@@ -51,17 +51,22 @@ jobs:
         name: Install Android tools from the version catalog
         run: |
           python3 - <<'PY'
+          import os
           import subprocess
           import tomllib
           with open("gradle/libs.versions.toml", "rb") as catalog:
               versions = tomllib.load(catalog)["versions"]
-          subprocess.run(["sdkmanager", "platforms;android-" + versions["android-compileSdk"],
+          manager = os.path.join(os.environ["ANDROID_HOME"], "cmdline-tools/latest/bin/sdkmanager")
+          sdk = versions["android-compileSdk"]
+          platform = sdk + ".0" if sdk.isdigit() and int(sdk) >= 37 else sdk
+          subprocess.run([manager, "platforms;android-" + platform,
                           "ndk;" + versions["android-ndk"], "cmake;" + versions["native-cmake"]], check=True)
           PY
-      - run: ./gradlew testAndroidHostTest testDebugUnitTest --continue --stacktrace --console=plain
+      - id: tests
+        run: ./gradlew testAndroidHostTest testDebugUnitTest --continue --stacktrace --console=plain
       - &results
         name: Summarize test results
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && steps.tests.outcome != 'skipped' }}
         run: python3 -B scripts/ci/results.py "$GITHUB_JOB" >> "$GITHUB_STEP_SUMMARY"
       - &diagnostics
         name: Save failure diagnostics
@@ -88,6 +93,7 @@ jobs:
       - *checkout
       - *java
       - *gradle
+      - *android-sdk
       - run: ./gradlew :core:tiff-native:prepareLibtiff --console=plain
       - name: Prepare the sparse BigTIFF fixture
         run: |
@@ -123,6 +129,7 @@ jobs:
           sudo udevadm settle
           test -w /dev/kvm
       - name: Run connected tests on a disposable emulator
+        id: tests
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: 35
@@ -146,6 +153,7 @@ jobs:
       - *checkout
       - *java
       - *gradle
+      - *android-sdk
       - name: Cache Kotlin/Native dependencies
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
@@ -162,6 +170,7 @@ jobs:
           echo "IOS_DEVICE=$device" >> "$GITHUB_ENV"
           xcrun simctl bootstatus "$device" -b
       - name: Run common and iOS tests
+        id: tests
         run: |
           ./gradlew iosSimulatorArm64Test --continue --stacktrace --console=plain --max-workers=1 \
             -Pkotlin.compiler.execution.strategy=in-process \
