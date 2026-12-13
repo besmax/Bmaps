@@ -24,6 +24,11 @@ android {
 }
 
 dependencies {
+    constraints {
+        add("debugImplementation", libs.findLibrary("androidx-concurrent-futures-ktx").get().get()) {
+            because("AndroidX Test and the debug app must resolve the same concurrent-futures version")
+        }
+    }
     add("androidTestImplementation", libs.findLibrary("androidx-compose-ui-test").get())
     add("androidTestImplementation", libs.findLibrary("androidx-testExt-junit").get())
     add("testImplementation", libs.findLibrary("androidx-compose-ui-test").get())

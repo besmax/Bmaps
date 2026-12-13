@@ -24,6 +24,7 @@ On 2026-12-13 the [full Android host run](5_IMPLEMENTATION_PLAN.md#recorded-resu
 | [BM-04](#bm-04) | Cyrillic search misses case variants | SQL risk and local SQLite example |
 | [BM-06](#bm-06) | Shell navigation test stops at SQLite initialization | Host environment failure |
 | [BM-07](#bm-07) | Wall-clock rollback test invokes Android time API | Host environment failure |
+| [BM-08](#bm-08) | Viewer tests encounter an unset main dispatcher | Linux host failure |
 
 ## BM-01
 
@@ -50,6 +51,10 @@ Compare the first activity ID and samples in the authoritative store with the Ro
 ## BM-07
 
 **The location rollback host test reaches an Android clock.** `LocationFixSelectionTest.nativeMonotonicFixesRemainFreshAndOrderedAfterWallClockRollback` encounters an unmocked `elapsedRealtime` call. The exception occurs at `LocationFixSelectionTest.kt:21` via `AndroidLocation.kt:204`, before the first assertion. The test needs a controllable monotonic clock to exercise [fix selection](20_CURRENT_LOCATION.md#ownership-and-contracts) across a wall-clock change.
+
+## BM-08
+
+**Viewer tests encounter an unset main dispatcher.** The [Ubuntu host job at `8e49ac5`](https://github.com/besmax/Bmaps/actions/runs/49147674342/job/151187309163) passed 301 of 306 tests. Alongside BM-02, BM-06 and BM-07, `CalloutLocationViewModelTest.unsupportedPreferenceDoesNotDisplayWgs84AndSelectionClearsPreviousPoint` reported access to an unset `Dispatchers.Main`. Then `MapObjectsViewModelTest.routeCalloutUsesTapAndEditingPreservesFullGeometryAndSourceData` reported `UncaughtExceptionsBeforeTest` with the same dispatcher error. Check whether background work outlives the test dispatcher before treating these as separate failures. All four picker tests for BM-05 passed.
 
 ## Resolved issues
 
