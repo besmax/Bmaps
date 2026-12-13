@@ -1,0 +1,202 @@
+name: Bmaps CI
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review, converted_to_draft]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bmaps-ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality:
+    name: Documentation and notices
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - run: python3 -B -m unittest discover -s scripts -p 'test_*.py'
+      - run: python3 -B scripts/check_docs.py
+      - run: python3 -B scripts/license_headers.py
+      - name: Check whitespace against the PR base
+        if: github.event_name == 'pull_request'
+        run: git diff --check HEAD^1 HEAD
+
+  host:
+    name: Kotlin and Android host tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - *checkout
+      - &java
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: '21'
+      - &gradle
+        uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-provider: basic
+          cache-read-only: ${{ github.event.pull_request.head.repo.fork == true }}
+      - &android-sdk
+        name: Install Android tools from the version catalog
+        run: |
+          python3 - <<'PY'
+          import subprocess
+          import tomllib
+          with open("gradle/libs.versions.toml", "rb") as catalog:
+              versions = tomllib.load(catalog)["versions"]
+          subprocess.run(["sdkmanager", "platforms;android-" + versions["android-compileSdk"],
+                          "ndk;" + versions["android-ndk"], "cmake;" + versions["native-cmake"]], check=True)
+          PY
+      - run: ./gradlew testAndroidHostTest testDebugUnitTest --continue --stacktrace --console=plain
+      - &results
+        name: Summarize test results
+        if: ${{ !cancelled() }}
+        run: python3 -B scripts/ci/results.py "$GITHUB_JOB" >> "$GITHUB_STEP_SUMMARY"
+      - &diagnostics
+        name: Save failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ github.job }}-diagnostics-${{ github.run_attempt }}
+          retention-days: 5
+          if-no-files-found: warn
+          path: |
+            **/build/test-results/**/*.xml
+            **/build/reports/tests/**
+            **/build/outputs/androidTest-results/**/*.xml
+            **/build/outputs/androidDeviceTest-results/**/*.xml
+            **/build/reports/androidTests/**
+            **/build/reports/androidDeviceTests/**
+            build/ci/**
+
+  native:
+    name: DEM reader and sanitizers
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - *checkout
+      - *java
+      - *gradle
+      - run: ./gradlew :core:tiff-native:prepareLibtiff --console=plain
+      - name: Prepare the sparse BigTIFF fixture
+        run: |
+          python3 -m venv "$RUNNER_TEMP/fixture-env"
+          python="$RUNNER_TEMP/fixture-env/bin/python"
+          "$python" -m pip install --only-binary=:all: tifffile==2026.12.12 numpy==2.5.5
+          "$python" core/tiff-native/src/test/generate_large_fixture.py "$RUNNER_TEMP/large.tif"
+      - name: Run both reader suites
+        env:
+          CC: clang
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+        run: |
+          mkdir -p build/ci
+          bash scripts/ci/dem.sh "$RUNNER_TEMP" 2>&1 | tee build/ci/dem.log
+        shell: bash
+      - *diagnostics
+
+  android:
+    name: Android instrumentation (API 35)
+    if: &full github.event_name == 'workflow_dispatch' || github.event.pull_request.draft == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 55
+    steps:
+      - *checkout
+      - *java
+      - *gradle
+      - *android-sdk
+      - name: Enable hardware acceleration
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          sudo udevadm settle
+          test -w /dev/kvm
+      - name: Run connected tests on a disposable emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          cores: 2
+          ram-size: 4096M
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader -no-snapshot -noaudio -no-boot-anim -camera-back none -prop persist.sys.locale=en-US
+          script: bash scripts/ci/android.sh
+      - *results
+      - *diagnostics
+
+  ios:
+    name: iOS simulator (ARM64)
+    if: *full
+    runs-on: macos-26
+    timeout-minutes: 75
+    steps:
+      - *checkout
+      - *java
+      - *gradle
+      - name: Cache Kotlin/Native dependencies
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.konan/dependencies
+          key: konan-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('gradle/libs.versions.toml') }}
+      - name: Boot an available iPhone for Keychain tests
+        run: |
+          device=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          devices = json.load(sys.stdin)["devices"]
+          print(next(d["udid"] for runtime in sorted(devices, reverse=True)
+                     if ".iOS-" in runtime for d in devices[runtime] if d["name"].startswith("iPhone")))
+          ')
+          echo "IOS_DEVICE=$device" >> "$GITHUB_ENV"
+          xcrun simctl bootstatus "$device" -b
+      - name: Run common and iOS tests
+        run: |
+          ./gradlew iosSimulatorArm64Test --continue --stacktrace --console=plain --max-workers=1 \
+            -Pkotlin.compiler.execution.strategy=in-process \
+            -Pbmaps.test.iosDevice="$IOS_DEVICE" -Pbmaps.cmake="$(command -v cmake)"
+      - *results
+      - name: Collect simulator errors
+        if: failure() && env.IOS_DEVICE != ''
+        run: |
+          mkdir -p build/ci
+          xcrun simctl spawn "$IOS_DEVICE" log show --last 10m --style compact \
+            --predicate 'messageType == error OR messageType == fault' | tail -n 1500 > build/ci/ios.log
+      - *diagnostics
+
+  passed:
+    name: CI Passed
+    if: always()
+    needs: [quality, host, native, android, ios]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Require every applicable job to succeed
+        env:
+          JOBS: ${{ toJSON(needs) }}
+          FULL: ${{ github.event_name == 'workflow_dispatch' || github.event.pull_request.draft == false }}
+        run: |
+          python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
+          import json, os
+          jobs = json.loads(os.environ["JOBS"])
+          required = {"quality", "host", "native", "android", "ios"}
+          optional = set() if os.environ["FULL"] == "true" else {"android", "ios"}
+          passed = required <= jobs.keys()
+          print("| Job | Result |\n| --- | --- |")
+          for name, job in jobs.items():
+              result = job["result"]
+              print(f"| {name} | {result} |")
+              passed &= result == "success" or (name in optional and result == "skipped")
+          raise SystemExit(0 if passed else 1)
+          PY

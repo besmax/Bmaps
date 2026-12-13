@@ -40,7 +40,7 @@ Android requires API 30 or newer. Install the SDK and NDK versions from the cata
 
 ## Build and run
 
-Project builds and all device/emulator/simulator runs belong to the user. Agents run focused tests without devices and ask before a full test run; see the [verification policy](AGENTS.md#verification-policy). Documentation changes use the [local documentation checks](CONTRIBUTING.md#documentation-maintenance), also run in CI.
+Local project builds and local device runs belong to the user. Agents run focused tests without devices and ask before a full test run; see the [verification policy](AGENTS.md#verification-policy). Documentation changes use the [local documentation checks](CONTRIBUTING.md#documentation-maintenance), also run in CI.
 
 Use Android Studio with the configured JDK/Android SDK to run `androidApp`, or build its APK:
 
@@ -55,6 +55,8 @@ On macOS, open `iosApp/iosApp.xcodeproj` in Xcode, choose a simulator or provisi
 ```
 
 ## Checks
+
+[Bmaps CI](docs/23_CI_CD.md) runs documentation, host and native DEM checks on draft pull requests to `main`. Ready pull requests and manual runs also exercise the Android emulator and iOS simulator. See [workflow runs](https://github.com/besmax/Bmaps/actions/workflows/ci.yml) for results.
 
 Follow [AGENTS.md](AGENTS.md#verification-policy) and the [documentation checks](CONTRIBUTING.md#documentation-maintenance). The [recorded results](docs/5_IMPLEMENTATION_PLAN.md#recorded-results) include focused Gradle commands and links to known test failures.
 

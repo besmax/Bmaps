@@ -10,7 +10,7 @@ Do not insert hidden tracking, intentional defects, or obfuscated watermark stri
 
 ## Verification responsibilities
 
-Follow the authoritative [verification policy](AGENTS.md#verification-policy): the user owns project builds and all device/emulator/simulator runs; agents run focused tests without devices, then ask before running the full suite. Compilation needed by a selected test task is allowed. Report actual results separately from authored checks and pending native acceptance. Historical handoffs do not change these responsibilities.
+Follow the authoritative [verification policy](AGENTS.md#verification-policy): the user owns local project builds and local device/emulator/simulator runs; agents run focused tests without devices, then ask before running the full suite. Compilation needed by a selected test task is allowed. Report actual results separately from authored checks and pending native acceptance. Historical handoffs do not change these responsibilities.
 
 ## Documentation maintenance
 
@@ -29,4 +29,4 @@ git diff --check
 
 The checker supports inline and explicit reference links, ATX/Setext headings, repeated GitHub-style heading anchors and local relative paths, including URL-encoded paths. It skips fenced examples, inline code, HTML comments and external URLs. It does not fetch external links, resolve prose references such as "document 22", evaluate dynamic Gradle settings or verify the semantic correctness of contracts. Keep task-guide entries as actual Markdown links with section anchors where useful. If Gradle project paths become dynamic or use custom directories, update the checker and its focused regression tests with that change.
 
-The [Documentation workflow](.github/workflows/documentation.yml) runs the checker and its focused tests on pushes and pull requests, without building or launching the app. The separate [License notices workflow](.github/workflows/license-notices.yml) checks source headers and packaged notices.
+The [Bmaps CI workflow](.github/workflows/ci.yml) runs these checks and all Python tests in its quality job. See [CI triggers and test jobs](docs/23_CI_CD.md) for the draft, ready-for-review and manual run policies.

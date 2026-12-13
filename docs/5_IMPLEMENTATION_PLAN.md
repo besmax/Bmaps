@@ -13,7 +13,7 @@
 | 9 · Coordinates and relief | [DEM downloads](16_ELEVATION_DOWNLOADS.md), [sampling](17_ELEVATION_READER.md), [relief layers](21_ELEVATION_COLOR_LAYERS.md), [offline PROJ](9_MAP_ENGINE.md#phase-9-proj-integration--2026-09-29) | Single-band DEM subset, no grid-dependent CRS operations |
 | 10 · Transfer | [Native sharing, package export and import, standalone MBTiles import](19_PACKAGE_TRANSFER.md) | Version 1 archives, up to 32 GB of payload |
 | Location and activities | [Location](20_CURRENT_LOCATION.md), phone recording, route guidance, activity review and export | [Interface limits](22_TRACK_MODE_AND_TELEMETRY.md#interface-limits), [Apple Watch prototypes only](22_TRACK_MODE_AND_TELEMETRY.md#9-current-state-and-evidence) |
-| 11 · Distribution | Release shrinking, packaged notices, documentation and notice workflows | Production signing, dependency notice inventory and application CI |
+| 11 · Distribution | Release shrinking, packaged notices and [PR test workflow](23_CI_CD.md) | Production signing and dependency notice inventory |
 
 This table describes the source tree. The [roadmap](ROADMAP.md) lists planned features. The [issue register](KNOWN_ISSUES.md) distinguishes reports, observed test failures and risks identified in code. The [raster layer size policy](6_CONTRACTS_AND_PACKAGE_FORMAT.md#raster-layer-size-policy) is disabled across the application. Device storage and transfer limits still apply.
 
@@ -21,7 +21,7 @@ This table describes the source tree. The [roadmap](ROADMAP.md) lists planned fe
 
 The [Android application convention](../build-logic/src/main/kotlin/app.android.application.gradle.kts) owns the packaging NDK, shrinking and optimization. The [Android host](../androidApp/build.gradle.kts) selects the debug signing configuration even for release builds. Distribution requires a production signing configuration and a complete third-party notice inventory. Follow the [release procedure](18_LICENSING_AND_PROVENANCE.md#signed-release-procedure).
 
-[Repository workflows](../.github/workflows) check documentation and notices. Application builds and Kotlin test jobs, including a macOS job for iOS, are absent from CI.
+[Bmaps CI](23_CI_CD.md#test-jobs) defines quality, host, native DEM, Android emulator and iOS simulator jobs. Distribution remains separate from PR testing.
 
 ## Recorded results
 
