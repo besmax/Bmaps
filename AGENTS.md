@@ -11,14 +11,17 @@ Use this guide to select documentation, not as a mandatory reading checklist:
 
 | Task area | Relevant documentation |
 | --- | --- |
+| Code organization, comments, commit language, function design, dependency injection and result types | [Code style](CODE_STYLE.md) |
 | Product scope and requirements | [Product scope](docs/1_VISION_AND_PRODUCT.md) |
 | Architecture, dependency flow and umbrella boundaries | [Dependency flow](docs/2_ARCHITECTURE.md#1-macro-architecture--dependency-flow), [Umbrella](docs/2_ARCHITECTURE.md#2-the-umbrella-pattern-shared) |
 | Module ownership, dependencies, new modules and feature package organization | [Native hosts](docs/3_MODULES.md#native-application-hosts), [Module registry](docs/3_MODULES.md#1-umbrella-layer), [Feature packages](docs/3_MODULES.md#feature-package-organization), [Activity/map-builder domain packages](docs/3_MODULES.md#3-domain-layer-business-logic--contracts), [New modules](docs/3_MODULES.md#5-adding-a-new-module) |
 | UI state, ViewModels and one-off events | [MVVM+](docs/4_STATE_AND_UI.md#1-mvvm-presentation-architecture), [State/events](docs/4_STATE_AND_UI.md#2-state--event-management) |
 | Stable presentation models and composable/list/item decomposition | [Stable display models](docs/4_STATE_AND_UI.md#4-ui-performance--compose-stability), [Composable decomposition](docs/4_STATE_AND_UI.md#composable-decomposition) |
-| Application phase status and acceptance criteria | [Current status](docs/5_IMPLEMENTATION_PLAN.md#current-implementation-status), [Phase deliverables](docs/5_IMPLEMENTATION_PLAN.md#4-detailed-implementation-sequence), [Completion evidence](docs/5_IMPLEMENTATION_PLAN.md#6-verification-strategy-and-completion-tracking) |
+| Application status, release infrastructure and recorded results | [Current status](docs/5_IMPLEMENTATION_PLAN.md#current-implementation-status), [Release infrastructure](docs/5_IMPLEMENTATION_PLAN.md#release-infrastructure), [Recorded results](docs/5_IMPLEMENTATION_PLAN.md#recorded-results) |
+| Planned features and their user goals | [Product roadmap](docs/ROADMAP.md) |
+| Known issues, reported symptoms, code risks and host failures | [Issue register](docs/KNOWN_ISSUES.md) |
 | Verification responsibilities, test selection, documentation checker and CI | [Verification policy](#verification-policy), [Documentation maintenance](CONTRIBUTING.md#documentation-maintenance) |
-| Domain coordinates, package format, assets and lifecycle contracts | [Coordinates](docs/6_CONTRACTS_AND_PACKAGE_FORMAT.md#coordinates-and-levels), [Package format](docs/6_CONTRACTS_AND_PACKAGE_FORMAT.md#version-1-package-manifest), [Lifecycle](docs/6_CONTRACTS_AND_PACKAGE_FORMAT.md#lifecycle-consistency-and-cancellation) |
+| Domain coordinates, package format, assets and lifecycle contracts | [Coordinates](docs/6_CONTRACTS_AND_PACKAGE_FORMAT.md#coordinates-and-levels), [Package format](docs/6_CONTRACTS_AND_PACKAGE_FORMAT.md#version-1-package-manifest), [Raster layer size policy](docs/6_CONTRACTS_AND_PACKAGE_FORMAT.md#raster-layer-size-policy), [Lifecycle](docs/6_CONTRACTS_AND_PACKAGE_FORMAT.md#lifecycle-consistency-and-cancellation) |
 | Feature shell, navigation and application composition | [Shell/DI ownership](docs/7_FEATURE_SHELL.md#module-ownership), [Navigation/settings](docs/7_FEATURE_SHELL.md#navigation-and-settings-layout), [Activity destinations](docs/7_FEATURE_SHELL.md#activity-navigation) |
 | Providers, networking and credentials | [Ownership](docs/8_PROVIDER_NETWORKING_AND_CREDENTIALS.md#ownership-and-composition), [Requests](docs/8_PROVIDER_NETWORKING_AND_CREDENTIALS.md#url-builders-and-configuration), [Credentials](docs/8_PROVIDER_NETWORKING_AND_CREDENTIALS.md#credential-storage), [Provider availability](docs/8_PROVIDER_NETWORKING_AND_CREDENTIALS.md#online-constructor-and-provider-availability) |
 | Map rendering, camera APIs and coordinate transformations | [Coordinates/coverage](docs/9_MAP_ENGINE.md#coordinates-and-coverage), [Renderer/camera](docs/9_MAP_ENGINE.md#raster-api-and-engine-limits), [PROJ](docs/9_MAP_ENGINE.md#phase-9-proj-integration--2026-09-29) |
@@ -46,7 +49,7 @@ Use this guide to select documentation, not as a mandatory reading checklist:
 | Activity telemetry, clocks, recording quality, pause, recovery and spatial/catalog consistency | [Storage/batching](docs/22_TRACK_MODE_AND_TELEMETRY.md#82-selected-storage-and-consistency-design), [Lifecycle/clocks](docs/22_TRACK_MODE_AND_TELEMETRY.md#83-start-clocks-lifecycle-and-recovery), [Persistence/import](docs/22_TRACK_MODE_AND_TELEMETRY.md#87-persistence-and-detailed-gpx-import) |
 | Activity lists/details, paginated history/routes, charts/map/timeline, vector review and GPX/JSON exports | [Completion/reuse](docs/22_TRACK_MODE_AND_TELEMETRY.md#7-completion-review-and-reusable-routes), [Browsing/review/exports](docs/22_TRACK_MODE_AND_TELEMETRY.md#811-activity-browsing-review-and-sharing) |
 | Apple Watch, wearable protocol, buffering and platform feasibility | [Watch scope](docs/22_TRACK_MODE_AND_TELEMETRY.md#6-apple-watch), [Protocol/buffering](docs/22_TRACK_MODE_AND_TELEMETRY.md#84-wearable-protocol-and-retention), [Feasibility/probes](docs/22_TRACK_MODE_AND_TELEMETRY.md#85-platform-feasibility-assessment-and-source-probe) |
-| Track T0–T7 status, authored checks, verification handoff and remaining acceptance | [Current feature status](docs/22_TRACK_MODE_AND_TELEMETRY.md#9-current-state-and-evidence), [Test coverage](docs/22_TRACK_MODE_AND_TELEMETRY.md#authored-verification-coverage), [Acceptance/remaining work](docs/22_TRACK_MODE_AND_TELEMETRY.md#10-temporary-implementation-plan) |
+| Track T0–T7 status and regression coverage | [Feature status and results](docs/22_TRACK_MODE_AND_TELEMETRY.md#9-current-state-and-evidence), [Test coverage](docs/22_TRACK_MODE_AND_TELEMETRY.md#authored-verification-coverage) |
 
 For tasks spanning multiple areas, read the relevant sections from each affected area. Discover additional documents with targeted filename or text searches when needed. Reuse context already read in the conversation unless it has changed or needs verification. Update affected documentation when behavior, contracts, or implementation status changes.
 
@@ -66,9 +69,8 @@ Documents under `docs/plans/` describe proposals and implementation approaches; 
 
 # Bmaps: AI Agent Core Conventions
 
-## 1. Commenting and Documentation
-* **Minimal Comments:** Write comments *only* when absolutely necessary to explain complex, non-obvious logic or the "why" behind a specific architectural decision. If the code is self-explanatory, do not leave any comments.
-* **English Only:** All comments, commit messages, and documentation must be written strictly in English.
+## 1. Code Style and Documentation
+* Follow [Bmaps code style](CODE_STYLE.md) when writing or reviewing code, comments, documentation and commit messages.
 * **License Notices:** Preserve original Bmaps license/provenance headers and `NOTICE`. Add the standard header to new original source files using `scripts/license_headers.py --write` after reviewing ownership; check with `scripts/license_headers.py`. Required legal notices are an intentional exception to the minimal-comments rule. Never replace third-party notices or attribute third-party code to the project owner. See `CONTRIBUTING.md` and `docs/18_LICENSING_AND_PROVENANCE.md`.
 
 ## 2. Architectural Boundaries

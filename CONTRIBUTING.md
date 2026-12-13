@@ -1,6 +1,6 @@
 # Contributing to Bmaps
 
-Read [AGENTS.md](AGENTS.md) and the documentation relevant to your change. Bmaps original code uses [PolyForm Noncommercial 1.0.0](LICENSE); commercial permissions are handled separately as described in [COMMERCIAL-LICENSE.md](COMMERCIAL-LICENSE.md).
+Read [AGENTS.md](AGENTS.md), follow the [Bmaps code style](CODE_STYLE.md) and consult the documentation relevant to your change. Bmaps original code uses [PolyForm Noncommercial 1.0.0](LICENSE); commercial permissions are handled separately as described in [COMMERCIAL-LICENSE.md](COMMERCIAL-LICENSE.md).
 
 Before a nontrivial contribution from another rightsholder is merged, agree in writing with Maksim Bespalov on permission to distribute that contribution under both the public license and separate commercial licenses. A pull request alone is not treated as copyright assignment or blanket permission to relicense. Keep the contributor's applicable copyright notices; do not attribute third-party work to the project owner.
 

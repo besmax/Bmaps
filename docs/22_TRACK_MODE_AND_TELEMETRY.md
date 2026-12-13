@@ -6,9 +6,7 @@ purpose: "Define track navigation, route-free recording, telemetry, Apple Watch 
 
 # Track mode and telemetry
 
-Updated: 2026-10-19. This document owns track-mode behavior, contracts, limits and feature-local implementation status. [Current state and evidence](#9-current-state-and-evidence) separates source implementation, automated verification and device acceptance. Under the [verification policy](../AGENTS.md#verification-policy), agents run focused tests without devices; the owner retains project builds and every device/emulator/simulator run. Ask before running the full test suite.
-
-Sections 1–7 define product behavior; section 8 defines current contracts and implementation limits; section 9 owns the T0–T7 status and verification handoff. Section 10 retains acceptance targets and remaining work until full feature acceptance. Keep current behavior in place rather than appending activity change history or superseded designs. Once the complete feature is accepted, remove section 10 after retaining enduring constraints and verification evidence in sections 1–9.
+This document defines track-mode behavior, storage and platform limits. [Section 9](#9-current-state-and-evidence) distinguishes phone features, domain-only capabilities, watch proposals and recorded results.
 
 ## Contents
 
@@ -37,38 +35,26 @@ Sections 1–7 define product behavior; section 8 defines current contracts and 
   - [8.12 Map-owned route storage](#812-map-owned-route-storage)
 - [9. Current state and evidence](#9-current-state-and-evidence)
   - [Authored verification coverage](#authored-verification-coverage)
-  - [Verification handoff](#verification-handoff)
-- [10. Temporary implementation plan](#10-temporary-implementation-plan)
-  - [T0 — Contracts and platform feasibility](#t0--contracts-and-platform-feasibility)
-  - [T1 — Durable data and detailed routes](#t1--durable-data-and-detailed-routes)
-  - [T2 — Recording and lifecycle](#t2--recording-and-lifecycle)
-  - [T3 — Complex-track navigation](#t3--complex-track-navigation)
-  - [T4 — Map interface](#t4--map-interface)
-  - [T5 — History and reusable routes](#t5--history-and-reusable-routes)
-  - [T6 — Phone acceptance and performance](#t6--phone-acceptance-and-performance)
-  - [T7 — Apple Watch integration and final closure](#t7--apple-watch-integration-and-final-closure)
-  - [Remaining decisions and calibration](#remaining-decisions-and-calibration)
 
 ## 1. Scope
 
-The first complete version combines navigation along complex imported tracks, recording without a predefined route, detailed telemetry, and basic Apple Watch integration. Intermediate phases are delivery slices, not reductions of that scope.
+Phone activities combine route guidance, route-free recording and telemetry review. [Apple Watch](#6-apple-watch) is a proposed extension.
 
-Supported activity profiles are hiking, off-road motorcycle riding, and road travel. Profiles select appropriate display fields and navigation/movement policies; they do not alter route geometry. Parameters require device evidence rather than assumed universal thresholds.
+Supported activity profiles are hiking, off-road motorcycle riding, and road travel. Profiles select appropriate display fields and navigation/movement policies; they do not alter route geometry.
 
 The feature is offline-first. Internet access is not required to record an activity or follow an available route. Raster coverage and DEM availability are separate from location, recording, and route geometry. Missing map coverage must not stop recording.
 
-First-version scope:
+Phone features include the following.
 
 - Start an activity with or without a predefined route, from the map.
 - Follow complex routes in either direction and start from a selected intermediate section.
-- Record the actual path, available speed, heart rate, and elevation, with measurement timestamps and provenance.
+- Record the actual path, available speed and elevation, with measurement timestamps and provenance.
 - Continue recording with the phone screen locked or the map screen closed, subject to native platform lifecycle restrictions.
 - Recover committed data after interruption without inventing samples for the missing interval.
 - Show compact expandable map controls, route progress, sustained-deviation alerts, and data-quality states.
-- Use Apple Watch as the first wearable for available heart-rate measurements, compact activity display, alerts, and pause/resume commands.
 - Review completed activities on a map with synchronized telemetry charts.
-- Automatically retain a reusable route after route-free recording; optionally derive a new route from any activity.
-- Export reusable route geometry and share recorded paths. T5 defines segmented geometry GPX and a separate versioned JSON telemetry export.
+- Retain a reusable route after a route-free recording with usable geometry.
+- Share recorded paths as GPX and export activity telemetry as versioned JSON.
 
 Deferred scope includes automatic road/trail routing, automatic detour generation, reliable turn-by-turn maneuver generation, automatic pause, autonomous navigation/recording on Apple Watch without an iPhone, and additional wearable ecosystems. A future wearable adapter must not require changing the activity model.
 
@@ -158,7 +144,7 @@ Store start/finish, manual pauses/resumes, control points, source availability t
 Lifecycle rules:
 
 - The activity owner outlives map/ViewModel composition and owns one continuous location collection; map consumers observe its state instead of opening duplicate recording subscriptions.
-- Android requires an appropriate foreground location service and visible native status. iOS requires an explicit background-location lifecycle and capabilities. Native configuration is implemented; supported execution behavior still requires owner-run acceptance.
+- Android requires an appropriate foreground location service and visible native status. iOS requires an explicit background-location lifecycle and capabilities.
 - Screen lock, panel collapse, immersive mode, and navigation to another app screen do not end an activity.
 - System termination or force quit is not a promise of uninterrupted execution. Reconcile durable state and mark missing intervals on recovery; never fabricate continuation.
 - Commit bounded batches and lifecycle transitions durably. The batching bounds, flush policy and capacity failure behavior are defined in section 8.2.
@@ -172,7 +158,7 @@ Manual pause stops recording the path, distance, heart rate, speed, elevation, a
 
 ## 6. Apple Watch
 
-Apple Watch is the first wearable target, implemented only in final phase T7 after phone recording, navigation, history, and phone acceptance. The first version uses an iPhone-owned activity; standalone watch navigation and recording are deferred. Existing T0 headless probes remain inactive feasibility artifacts, without further watch implementation before T7.
+Apple Watch is the proposed first wearable. Only protocol definitions and headless feasibility probes exist. The design below assumes an iPhone-owned activity.
 
 Target watch behavior:
 
@@ -198,7 +184,7 @@ Finishing durably closes the activity and sensor ownership before presenting its
 
 The summary includes planned and actual geometry, measured distance, elapsed/recording/moving times, available speed/elevation/heart-rate statistics, control points, pauses, and gaps. Map selection and chart selection refer to the same timeline. Missing intervals remain visible and must not be interpolated as recorded facts.
 
-A route-free activity automatically creates a reusable route in its source map from its accepted path segments. Naming can default to date/time; renaming is optional. A degenerate activity without usable geometry remains a valid history entry but must not create an invalid navigable route. Deriving a route from a routed activity is an explicit action.
+A route-free activity automatically creates a reusable route in its source map from its accepted path segments. Naming can default to date/time; renaming is optional. A degenerate activity without usable geometry remains a valid history entry but must not create an invalid navigable route. Explicit derivation for routed activities is available only through the repository.
 
 Reusable geometry retains gaps. Display simplification must not overwrite the recording. Route export and activity export must disclose what is included; exporting geometry alone must not claim to include heart-rate telemetry.
 
@@ -276,7 +262,7 @@ Elapsed time includes pause/interruption and is accumulated from monotonic owned
 
 Default quality candidates in `ActivityQualityPolicy` are position age <= 5 seconds, future allowance <= 2 seconds, accuracy <= 50 m, segment break after a 10-second position gap, and live-heart-rate age <= 15 seconds. They are application defaults awaiting device calibration, not sensor guarantees. Source conflict makes a position ineligible for path accumulation/matching until trust recovers. Position contributions are strictly chronological within a segment; a presentation correction to an older selected fix does not add backward distance. Cross-device clock uncertainty affects freshness, not acquisition timestamp rewriting.
 
-T2 adds initial profile-specific movement hysteresis; T3 adds deviation policy. Fixture execution and device calibration remain pending; no physical speed, ascent, or warning threshold is claimed calibrated in T0. Preserve speed source, never differentiate noisy positions without a defined quality policy, and never merge unidentified elevation references. Negative elevation is valid; zero heart rate is invalid/missing.
+T2 adds initial profile-specific movement hysteresis; T3 adds deviation policy. Thresholds are application policy. Preserve speed source, never differentiate noisy positions without a defined quality policy, and never merge unidentified elevation references. Negative elevation is valid; zero heart rate is invalid/missing.
 
 ### 8.4 Wearable protocol and retention
 
@@ -294,13 +280,13 @@ Acknowledgments distinguish durably recorded `sampleIds` from `ignoredSampleIds`
 
 API/documentation assessment date: 2026-10-12. Source/header inspection is separate from compilation and physical testing.
 
-| Platform / scenario | Selected direction and evidence | Remaining verification |
+| Platform / scenario | Platform design | Scope |
 | --- | --- | --- |
-| Android | Keep project minSdk 30; start from a resumed user action using a location foreground service, fine location, `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_LOCATION`; no initial background-location permission or boot auto-resume | T2 source present; user-run API-level/device, notification and interruption acceptance |
-| iPhone | Keep current deployment minimum iOS 18.2; foreground-started Core Location with location background mode and `allowsBackgroundLocationUpdates`; When In Use authorization and visible background-location status; disable automatic activity pauses while recording | T2 source/capability changes present; physical locked-screen/background evidence pending; no force-quit guarantee |
-| Apple Watch hiking | Proposed minimum watchOS 10; real outdoor hiking workout with HealthKit live builder and mirrored workout data. No hardware model whitelist is asserted beyond platform/API availability | T7 physical paired device, read denial/no samples, competing workout, screen-off, full telemetry pause, battery and disconnection |
+| Android | Keep project minSdk 30; start from a resumed user action using a location foreground service, fine location, `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_LOCATION`; no initial background-location permission or boot auto-resume | Android phone implementation |
+| iPhone | Keep current deployment minimum iOS 18.2; foreground-started Core Location with location background mode and `allowsBackgroundLocationUpdates`; When In Use authorization and visible background-location status; disable automatic activity pauses while recording | iPhone implementation, no force-quit guarantee |
+| Apple Watch hiking | Proposed minimum watchOS 10; real outdoor hiking workout with HealthKit live builder and mirrored workout data. No hardware model whitelist is asserted beyond platform/API availability | Proposed hiking integration |
 | Apple Watch motorized profiles | Compact state/commands can use Watch Connectivity when the watch app is reachable; passive authorized heart-rate history is opportunistic, not a continuous sensor subscription | No supported dedicated continuous motorized heart-rate/session policy established; background alert/display reliability without a workout also remains unresolved |
-| watchOS UI | Owner-approved SwiftUI companion target; Android/iOS retain Compose | Target/toolchain and physical verification in T7 |
+| watchOS UI | SwiftUI is permitted only for this companion. Android and iOS retain Compose. | Proposed watch target |
 
 A missing/denied heart-rate read cannot be reliably diagnosed just from a successful HealthKit authorization request; authorization completion does not prove read access or live samples. Display unavailable telemetry without claiming a particular denial cause. Apple Watch allows one active workout; a competing workout can end this sensor session, but must not finish the phone activity. Motorcycle/road profiles must not start a pretend hiking/cycling/Other workout to gain background execution. This leaves a known first-version capability risk, not a silently removed requirement.
 
@@ -312,9 +298,9 @@ Original headless probe sources are in `prototypes/apple-watch/`:
 - `WatchWorkoutProbe.swift`: HealthKit authorization, real hiking session/live builder, source-time most-recent heart-rate statistics, mirrored transmission, receive callback, cancellation-token guarding, and cleanup/discard without saving an exercise record.
 - `PhoneWorkoutProbe.swift`: mirrored-session handler installation, retained delegate/session, bounded matching-activity batch decode, and reverse data send callback. HealthKit state notifications remain sensor observations, never automatic Bmaps lifecycle authority.
 
-The probe is not part of production Gradle/Xcode targets and has no UI, durable outbox, exhaustive raw-sample capture, automatic remote launch, or production command processor. Most-recent builder statistics can coalesce measurements; exhaustive recording must be addressed in T7. It establishes source integration shape only and has not been compiled or executed.
+The probe is not part of production Gradle/Xcode targets and has no UI, durable outbox, exhaustive raw-sample capture, automatic remote launch, or production command processor. Most-recent builder statistics can coalesce measurements; exhaustive recording must be addressed in T7.
 
-For user-run validation, add the shared protocol and respective platform source to paired temporary iPhone/watchOS targets, enable HealthKit and the appropriate workout-processing capability, provide localized health read/update purpose strings, and install with matching companion identifiers/signing. Keep the probe objects alive, install the phone handler before starting `startHiking` on the watch with matching activity/generation IDs, and observe callbacks without logging raw location or health values. End with `stop`/`uninstall`. Do not copy these prototype hooks into production app startup before the activity owner exists.
+To exercise the isolated probes, add the shared protocol and respective platform source to paired temporary iPhone/watchOS targets, enable HealthKit and the appropriate workout-processing capability, provide localized health read/update purpose strings, and install with matching companion identifiers/signing. Keep the probe objects alive, install the phone handler before starting `startHiking` on the watch with matching activity/generation IDs, and observe callbacks without logging raw location or health values. End with `stop`/`uninstall`. Do not copy these prototype hooks into production app startup.
 
 Primary sources reviewed:
 
@@ -329,7 +315,7 @@ Primary sources reviewed:
 
 `feature:viewer` owns `activity.ui`/`activity.presentation` for map preparation/live controls, activity lists/details and review. These packages are implemented. `feature:shell` exposes the library top-bar Activities callback; `:shared` wires history/viewer destinations and no feature imports another feature. An activity-only viewer has optional map-package context and remains available after package deletion. Reuse map-engine geometry/camera contracts without moving map constructor behavior into this workflow.
 
-The dedicated tracking panel shows speed, recording time and lifecycle state when collapsed. Expanded fields include actual distance, planned-route progress, course and available live heart rate. Metric customization is deferred until the fixed presets/layout pass acceptance. Coordinates, DEM readout, callouts, and activity panels share a visibility/layout policy rather than independent overlapping expansions.
+The dedicated tracking panel shows speed, recording time and lifecycle state when collapsed. Expanded fields include actual distance, planned-route progress, course and available live heart rate. The panel uses fixed metrics. Coordinates, DEM readout, callouts, and activity panels share a visibility/layout policy rather than independent overlapping expansions.
 
 The T2 activity owner is application-scoped through Metro with platform service ownership. `core:location` supplies raw native observation and retains source selection/quality behavior, with T2 uptime/provenance/altitude metadata extensions. The map widget and owner use `SharedLocationService`; foreground maps release their consumer on lifecycle stop, while recording retains its background consumer. Native wearable infrastructure is a separate future core adapter, not a dependency on viewer or domain; source DTO mapping happens in the activity domain adapter.
 
@@ -347,7 +333,7 @@ Pause eligibility uses durable lifecycle events plus any events in the pending a
 
 Compare-and-set protects both activity and route revisions. Activity control revisions change only with lifecycle state; generation changes only for explicit recovery from interruption. Initial create uses a stable content fingerprint; retrying the same create returns the existing record. Command-bearing commits retain fingerprint/result metadata, so identical retries return the original result without repeating events or samples. Same sample identity/content is deduplicated within/across batches; conflicting identity payloads fail and roll back. Batches accept at most 256 samples, 256 events and 256 KiB combined encoded header/event/sample input. The recorder uses the one-second flush scheduler; every repository commit is synchronous/durable.
 
-Room schema 4 adds `activity_catalog` and `activity_route_catalog`, without package foreign keys. The explicit 3-to-4 migration preserves package/job/preferences rows. Startup/explicit reconciliation scans authoritative headers and route summaries in 500-row pages, stamps projection generations, and prunes stale catalog entries only after a successful scan. Stale/missing Room rows do not delete spatial data. Generated schema 4 is present. Schema review and native migration execution remain pending; no identity hash is hand-authored.
+Room schema 4 adds `activity_catalog` and `activity_route_catalog`, without package foreign keys. The explicit 3-to-4 migration preserves package/job/preferences rows. Startup/explicit reconciliation scans authoritative headers and route summaries in 500-row pages, stamps projection generations, and prunes stale catalog entries only after a successful scan. Stale/missing Room rows do not delete spatial data. Generated schema 4 is present.
 
 Activity deletion is refused while recording, paused or finalizing. Deleting completed/interrupted activities transactionally removes their samples/events/snapshot/checkpoint/command data and owner slot, and retains an ID tombstone so stale writes or repeated creation cannot resurrect them. Independently saved routes remain. Route deletion retains derivation identity/tombstones to prevent finalization retries recreating an explicitly deleted route. `secure_delete=ON` is configured; this is a SQLite policy, not a physical flash-erasure guarantee.
 
@@ -375,7 +361,7 @@ Pause persists its boundary and removes the recorder's sensor consumer. Late cal
 
 Android owns a non-exported `location` foreground service, native foreground-service permissions and a low-importance ongoing notification. The notification observes live session snapshots and silently refreshes changed display values, including recording time at whole-second precision. Its title is the activity name (with an unnamed fallback); the summary contains recording/paused status, profile and navigation/location status. The compact metrics show recording time (HH:MM:SS), recorded distance and available remaining route distance, with locale-aware kilometer values. Expanded text repeats the summary/metrics and adds available current speed in km/h. Free recording omits remaining distance. Pause preserves recording time/distance and suppresses live speed/remaining distance; unavailable or untrusted position suppresses those measurements and shows No GPS. Route uncertainty and segment gaps are explicit rather than reported as on route. English and Russian labels are provided. Pause/Resume and Finish actions carry immutable activity ID, generation, control revision and a deterministic command identity; stale actions cannot target a replacement activity. Tapping the notification opens the active-owner tracking destination through the native host/umbrella navigation wiring, including an existing Activity receiving a new intent. Start checks fine permission, enabled location and a resumed activity, and waits for service foreground promotion. Resume from the paused notification uses the retained service; without an existing service a new start/resume still requires foreground ownership. `START_NOT_STICKY` and no boot receiver prevent auto-restart; a control intent without an active owner stops the service. Notification permission is declared but not required to record; the viewer offers a contextual Android 13+ request because denial limits notification visibility. The Application exposes graph-backed service/session properties only; business policy stays in `domain:activity`.
 
-The iOS app declares location background mode and an updated usage explanation. Recording configures Core Location background updates/indicator and disables automatic pausing. The native host checks foreground state, services, When In Use/Always authorization and full accuracy without prompting or requesting Always. Reduced accuracy/authorization loss during recording interrupts the owner; ordinary map requests retain foreground cleanup and reported reduced accuracy. Physical locked-screen delivery remains unverified. API references: [Android foreground-service restrictions](https://developer.android.com/develop/background-work/services/fgs/restrictions-bg-start), [Android location service type](https://developer.android.com/develop/background-work/services/fgs/service-types#location), [Apple authorization](https://developer.apple.com/documentation/corelocation/requesting-authorization-to-use-location-services), and [Apple background configuration](https://developer.apple.com/documentation/corelocation/cllocationmanager/allowsbackgroundlocationupdates).
+The iOS app declares location background mode and an updated usage explanation. Recording configures Core Location background updates/indicator and disables automatic pausing. The native host checks foreground state, services, When In Use/Always authorization and full accuracy without prompting or requesting Always. Reduced accuracy/authorization loss during recording interrupts the owner; ordinary map requests retain foreground cleanup and reported reduced accuracy. API references: [Android foreground-service restrictions](https://developer.android.com/develop/background-work/services/fgs/restrictions-bg-start), [Android location service type](https://developer.android.com/develop/background-work/services/fgs/service-types#location), [Apple authorization](https://developer.apple.com/documentation/corelocation/requesting-authorization-to-use-location-services), and [Apple background configuration](https://developer.apple.com/documentation/corelocation/cllocationmanager/allowsbackgroundlocationupdates).
 
 `ActivityRecord.statistics` persists elapsed/recording/moving/interrupted time and distance. Owned time uses monotonic deltas; pause adds no recording/motion, and cross-continuity downtime is estimated without filling motion. Movement uses consecutive points in one segment at most ten seconds apart and horizontal geodesic distance. Initial speed hysteresis starts hiking at 0.5 m/s and motorized profiles at 1 m/s; stop thresholds are half those values. Without native speed, displacement must exceed both 3 m and half the sum of accuracy radii. Displacements below 1 m do not count. These heuristics await device calibration; movement-filtered distance can differ from reusable-route geometry length. Moving time is capped by recording time; distance/time never bridge segments.
 
@@ -409,7 +395,7 @@ Control points are visited once per route in an activity, using confirmed proxim
 
 `RecordedReturnRoute` reads committed positions in insertion-sequence order through custom 500-row pages, including across wall-clock rollback. Return preparation flushes pending recording first. It freezes original coordinates/timestamps into ordered segments, removes consecutive exact duplicates and excludes isolated non-navigable older segments. The latest segment must contain at least two distinct vertices. It caps inspected source positions at 200,000 and navigable segments at 2,000; excess fails without truncation. The snapshot begins at its last vertex and is interpreted in reverse. Recording continues independently, so later points never mutate the selected return geometry. Repeating Return with a new command explicitly creates a new snapshot. Optional elevation/health rows remain separate telemetry, with no invented vertex-height association.
 
-The initial activity SQLite schema 1 includes `navigation_snapshots(activity_id, id, payload)`. Routes SQLite is schema 1 and Room is schema 4. Unsupported development table layouts are not migrated or deleted automatically; schema creation/reopen still requires owner verification. Frozen return snapshots and their navigation command/header/event commit in one activity transaction; a failed write cannot leave a selected orphan snapshot. Snapshot input has its own 64 MB bound and capacity allowance, independent of ordinary 256 KiB sample/header batch limits. Multiple snapshots can be retained for the activity timeline and cascade only with activity deletion; they do not become reusable-route catalog rows or map-package assets. The current return geometry is cached as an immutable owned snapshot, avoiding decode/rewrite on each GPS update. Activity version-1 headers gain defaulted navigation state/command fields; the new reader accepts older headers lacking these fields.
+The initial activity SQLite schema 1 includes `navigation_snapshots(activity_id, id, payload)`. Routes SQLite is schema 1 and Room is schema 4. Unsupported development table layouts are not migrated or deleted automatically. Frozen return snapshots and their navigation command/header/event commit in one activity transaction; a failed write cannot leave a selected orphan snapshot. Snapshot input has its own 64 MB bound and capacity allowance, independent of ordinary 256 KiB sample/header batch limits. Multiple snapshots can be retained for the activity timeline and cascade only with activity deletion; they do not become reusable-route catalog rows or map-package assets. The current return geometry is cached as an immutable owned snapshot, avoiding decode/rewrite on each GPS update. Activity version-1 headers gain defaulted navigation state/command fields; the new reader accepts older headers lacking these fields.
 
 ### 8.10 Map preparation and tracking UI
 
@@ -431,15 +417,15 @@ Following uses a central free area (30–70% of width, 25–60% of height). Leav
 
 `TrackMapLayer` projects and clips separate planned, return-guidance, preview, selected-edge and recorded-path strokes to the current package tile rectangle. It never creates connectors between segments or across the date line; unsupported Web Mercator positions split rendering. Route previews retain at most 10,000 vertices under the existing preview contract; matching still uses the complete snapshot. The incremental recording display keeps at most 20,000 points and the latest 2,000 segments, thinning only presentation geometry while retaining each displayed segment's endpoints. Older segments beyond that display budget are omitted; all raw samples remain stored. The insertion-sequence page also returns `lastSequence` on a nonempty final page so polling can advance without repeatedly rereading it; `nextSequence` retains its existing pagination meaning. Committed positions refresh approximately once a second, with catch-up pages read in batches of 500. This is a rendering budget, not a recording limit or measured performance result.
 
-Durable navigation alerts become transient Channel events. While the viewer is RESUMED, meaningful transitions trigger the Compose haptic effect and a compact snackbar; immersive mode retains haptics and suppresses visible messages. New alerts replace earlier transient messages, and none are replayed after leaving/backgrounding. There is no separate background sound/haptic service. Physical alert delivery and phone vibration require acceptance; watch alerts remain T7.
+Durable navigation alerts become transient Channel events. While the viewer is RESUMED, meaningful transitions trigger the Compose haptic effect and a compact snackbar; immersive mode retains haptics and suppresses visible messages. New alerts replace earlier transient messages, and none are replayed after leaving/backgrounding. There is no separate background sound/haptic service.
 
 ### 8.11 Activity browsing, review and sharing
 
 `feature:viewer.activity.presentation` owns HistoryViewModel, ReviewViewModel, immutable list/chart/timeline/action models and ActivityReviewReader. UI lists/items, maps, statistics, charts and dialogs receive display values/callbacks. The shell/library expose callbacks and the umbrella wires destinations; no feature imports another feature. Successful foreground Finish opens details after durable finalization. Opening any list or review never starts recording.
 
-The library top bar exposes an Activities waveform icon beside Settings. The shell emits a navigation callback and the umbrella opens the viewer-owned `activities` destination, without feature-to-feature dependencies. Track-menu entries use the same list; the library FAB contains only Build and Import. `ActivityListScreen` shows completed recordings newest first through the existing catalog keyset query (50 rows/page), supports name search and Load more, and presents the current non-completed recorder owner in a separate card with its name, profile, status and a return-to-controls action. Empty/error/loading states are explicit. Route viewing and management use the opened map; no global route-list destination or activity-list route shortcut is exposed. A future route list scoped to one map is planned, not implemented. Opening the activity list does not acquire location or start recording.
+The library top bar exposes an Activities waveform icon beside Settings. The shell emits a navigation callback and the umbrella opens the viewer-owned `activities` destination, without feature-to-feature dependencies. Track-menu entries use the same list; the library FAB contains only Build and Import. `ActivityListScreen` shows completed recordings newest first through the existing catalog keyset query (50 rows/page), supports name search and Load more, and presents the current non-completed recorder owner in a separate card with its name, profile, status and a return-to-controls action. Empty/error/loading states are explicit. Route viewing and management use the opened map; no global route-list destination or activity-list route shortcut is exposed. Opening the activity list does not acquire location or start recording.
 
-Activity-list loading progress overlays the top of the list area instead of adding a row between search and the list. HistoryViewModel exposes loading visibility separately from operation busy state: show the indicator only after 250 ms of continuous work and retain it for at least 350 ms once shown. Fast loads and refreshes never flash it; results, errors and interaction availability update immediately when work finishes, independently of the minimum display interval. Replacement searches preserve an already visible indicator and cancel pending visibility when work finishes early. Initial loading, search, paging and refresh after returning from details keep list bounds unchanged. Loaded rows remain visible during refresh. The user reports stable list placement; device acceptance of delayed indicator appearance remains pending.
+Activity-list loading progress overlays the top of the list area instead of adding a row between search and the list. HistoryViewModel exposes loading visibility separately from operation busy state: show the indicator only after 250 ms of continuous work and retain it for at least 350 ms once shown. Fast loads and refreshes never flash it; results, errors and interaction availability update immediately when work finishes, independently of the minimum display interval. Replacement searches preserve an already visible indicator and cancel pending visibility when work finishes early. Initial loading, search, paging and refresh after returning from details keep list bounds unchanged. Loaded rows remain visible during refresh.
 
 T2 automatic route-free finalization remains authoritative and idempotent. Degenerate recordings remain valid history entries without a navigable derived route. The route repository supports explicit derivation for completed routed activities, without a current history UI action, and handles deliberate deletion of a derived route: a later explicit derive can replace the stale derivation link with a new route ID in one route-store transaction. Repeated derivation returns that replacement. Existing tombstoned IDs are not resurrected, and the historical activity's original derived-route reference is not rewritten. This behavior uses the existing schema-1 tables; it adds no migration.
 
@@ -453,20 +439,20 @@ Review loads acquisition-ordered telemetry and insertion-ordered positions in pa
 
 Activity lists, details, timeline events, chart labels and selected measurement/position timestamps use the device time zone with an explicit UTC offset at each instant, including daylight-saving transitions. Stored epochs and GPX/JSON export timestamps remain unchanged; existing recordings need no migration. All charts use the same epoch-based acquisition-time axis. Tapping or dragging horizontally across a chart selects the nearest displayed measurement on that same time axis and sets the shared time cursor, as do selecting a timeline event or a recorded map stroke. The chart exposes time-based progress adjustment to accessibility services instead of a separate sample-index slider. Charts label their minimum/maximum values with units and their start/end local dates and times with UTC offsets; selected measurement values and timestamps appear directly above the chart. Selection value/time and position/source rows reserve a fixed line count, including unavailable and pending states, so asynchronous lookup cannot shift the chart or scroll extent. A chart selection exposes its stored display value immediately while raw position lookup runs. A visible hint explains selection and missing-data gaps. Recorded-path selections retain the selected sample ID/time through display thinning. Position lookup uses raw samples within five seconds; an exact referenced position is preferred, and ambiguous equally close candidates are unavailable. The map highlights and centers the measured position when supported, with separate labels for the selected time and actual position acquisition time. Health-only samples do not acquire invented coordinates. A temporal neighbor is displayed as a nearby recorded measurement, not an interpolated position. Wall-clock rollback remains visible through actual acquisition epochs and split clock runs; monotonic stored duration totals are not rebuilt from that axis.
 
-Review vectors preserve segments and use the existing clipping/date-line limits. The map keeps at most 20,000 displayed positions across at most 2,000 segments, retaining segment boundaries and endpoint IDs. Each chart keeps at most 1,200 display points; statistics still include all processed samples. Reader limits are two million telemetry samples/positions, 10,000 events and 32 source/reference series. Exceeding a review limit fails explicitly without discarding stored data; export remains independently available from activity details. These are conservative source limits, not measured T6 performance. Dedicated details uses the portrait/landscape layout above; viewing history, fitting a map or closing review/export does not change the current session lifecycle.
+Review vectors preserve segments and use the existing clipping/date-line limits. The map keeps at most 20,000 displayed positions across at most 2,000 segments, retaining segment boundaries and endpoint IDs. Each chart keeps at most 1,200 display points; statistics still include all processed samples. Reader limits are two million telemetry samples/positions, 10,000 events and 32 source/reference series. Exceeding a review limit fails explicitly without discarding stored data; export remains independently available from activity details. Dedicated details uses the portrait/landscape layout above; viewing history, fitting a map or closing review/export does not change the current session lifecycle.
 
 `domain:activity.ActivityExporter` streams caller-owned sinks and `core:sharing.SharedDocumentStore` provides private outbound `.gpx`/`.json` files and the existing native share sheet. Export choices disclose their contents before file creation:
 
-- GPX 1.1 contains the route/activity name, 2D coordinates, separate track segments and available point acquisition times. It excludes altitude, speed, heart rate, control-point events and quality/provenance metadata. Reusable-route export uses its complete copied geometry; recorded-path export reads all accepted positions in insertion order, including degenerate segments, without display simplification. A geometry-only file does not claim to include telemetry.
+- GPX 1.1 contains the route/activity name, 2D coordinates, separate track segments and available point acquisition times. It excludes altitude, speed, heart rate, control-point events and quality/provenance metadata. The domain-only reusable-route writer uses complete copied geometry. Recorded-path export reads all accepted positions in insertion order, including degenerate segments, without display simplification. A geometry-only file does not claim to include telemetry.
 - JSON identifies `format: bmaps.activity` and `version: 1`, with `activity`, `navigationRoute`, `samples` and `events`. The activity includes its frozen planned snapshot and stored statistics; `navigationRoute` is the current planned/private return geometry. Samples preserve canonical measurement values/units, sources, quality fields, phase, acquisition/receipt times and segment identity. Events retain durable sequence/time and navigation/related IDs. Older replaced private return geometries are not embedded; their event identifiers remain in the timeline. JSON import is not implemented.
 
 Export reads records only when completed/interrupted, verifies the revision at the end and aborts rather than sharing a mixed snapshot when data changes. The UTF-8 output limit is 512 MB per file, writes flush in bounded chunks, invalid XML names fail, and no caller sink is closed. Explicit cancellation cancels the export job; existing share-store cleanup removes partial files. The GPX importer still has its separate 32 MB/200,000-vertex limits, so a large exported recording is not promised to be reimportable as a navigable route. Existing outbound-cache retention remains 24 hours with first-use cleanup, independently of activity deletion; previously shared copies cannot be revoked. Completed outbound files can also be purged by the OS. No active recording stops merely because a review/export UI is closed.
 
-The package-free viewer uses a global Web Mercator pyramid (levels 0–18) with zero raster layers on a themed neutral surface. It installs no tile sources or network providers; package-only layers/annotations/DEM tools are inactive. The source implementation of empty-layer rendering does not establish native acceptance. Verification state is recorded in section 9; Apple Watch remains T7.
+The package-free viewer uses a global Web Mercator pyramid (levels 0–18) with zero raster layers on a themed neutral surface. It installs no tile sources or network providers; package-only layers/annotations/DEM tools are inactive.
 
 ### 8.12 Map-owned route storage
 
-`PackageRouteStore` is a primitive core interface implemented by `LocalPackageRepository` and bound through Metro. It reads/writes a package's full JSON route asset under the existing package operation/file locks. Writes compare the prior payload, reserve capacity, mark metadata dirty and atomically replace the asset/manifest at the non-cancellable commit boundary. Reconciliation registers a committed route asset after interruption, updates inventory/size and rebuilds package-prefixed Room summaries. A single-package text cache avoids repeated asset decoding; manual full verification clears it. The asset is limited to 64 MB UTF-8 and 1,000 routes per package; per-route geometry limits remain unchanged. These bounds are storage guards, not performance acceptance.
+`PackageRouteStore` is a primitive core interface implemented by `LocalPackageRepository` and bound through Metro. It reads/writes a package's full JSON route asset under the existing package operation/file locks. Writes compare the prior payload, reserve capacity, mark metadata dirty and atomically replace the asset/manifest at the non-cancellable commit boundary. Reconciliation registers a committed route asset after interruption, updates inventory/size and rebuilds package-prefixed Room summaries. A single-package text cache avoids repeated asset decoding; manual full verification clears it. The asset is limited to 64 MB UTF-8 and 1,000 routes per package; per-route geometry limits remain unchanged.
 
 Route IDs encode map ownership as `map:<packageId>:<routeIdentity>`; archive import validates the route document and rebinds IDs to the newly imported map. Full coordinates, segment gaps, control points, heights and source times are preserved; no display preview is written back. `ActivityRouteQuery.packageId` filters through the core Room query without a schema change; package-projection generations survive independent activity reconciliation. Package-owned derived rows in the private spatial store are internal recording-derived snapshots, not independent user routes. Frozen activity snapshots and recorded telemetry never look up the deleted package during historical review/export.
 
@@ -476,43 +462,45 @@ The active record persists its source package ID with a version-1 default. A sha
 
 ## 9. Current state and evidence
 
-This section is the source of truth for track-mode implementation and verification status. Checked deliverables in section 10 mean source present, not passed acceptance. Keep a current evidence summary here; do not append activity implementation/change history. Update behavior and contracts in place. Agents select focused host tests; the owner retains project builds and all device/emulator/simulator runs under the verification policy. Historical unrun results below remain unverified; the new allocation of work is not execution evidence.
+| Area | Current scope |
+| --- | --- |
+| T0 · Contracts | Activity lifecycle, telemetry, validation, wearable DTOs and inactive feasibility probes |
+| T1 · Storage | Independent recordings and frozen snapshots, map-owned routes, GPX import and catalog repair. See [BM-01](KNOWN_ISSUES.md#bm-01) for the disappearing history entry. |
+| T2 · Recording | Shared phone location, Android foreground service and notification controls, iOS background location, pause, recovery and statistics |
+| T3 · Navigation | Ordered route matching, progress, gap handling, deviation alerts and return along the recorded path |
+| T4 · Tracking UI | Map preparation, start selection, dedicated tracking view, direction arrow and follow/free camera. |
+| T5 · Review | Activity list, details, charts, timeline, map, recorded-path GPX and telemetry JSON |
+| T6 · Phone tuning | The phone uses profile-specific movement and deviation thresholds. See [recording](#88-phone-recording-and-recovery) and [navigation](#89-route-matching-progress-and-recorded-return). |
+| T7 · Apple Watch | No production target, live sensor adapter, telemetry outbox or command transport. [Watch behavior](#6-apple-watch) is a proposal. |
 
-| Phase / area | Source implementation | Automated verification / evidence | Device acceptance / next step |
-| --- | --- | --- | --- |
-| T0 contracts and feasibility | Contracts, lifecycle/validation, wearable DTOs and inactive Apple probes present | Prior owner app build/launch report has no platform or test detail; no passing result for the current feature | Watch feasibility belongs to T7 |
-| T1 storage/import | Independent activity/snapshot storage, map-owned route asset, repairable catalogs, detailed GPX and package transfer integration present | Regression source and generated Room schema 4 present; successful current builds/tests unreported | Owner-run schema/migration, IO/recovery, import/transfer and deletion checks |
-| T2 phone recording | Shared location distribution, phone session, native background ownership, live Android notification controls/metrics, bounded flush/statistics and recovery present | Notification host tests: 7 passed; session tests: 10 passed, 1 failed (source-conflict availability assertion). Native storage and remaining suites unverified | Owner-run background/lock, permission, pause, interruption and storage acceptance |
-| T3 navigation | Full-geometry index, ordered matching, progress/gaps/alerts and frozen recorded return present | Navigation/session/storage regression source present; successful execution unreported | Fixture execution, physical navigation and threshold/performance calibration |
-| T4 map/tracking UI | Start dialog, map-position picker, dedicated tracking screen, arrow, follow/free camera and overlays present | Presentation/ViewModel/picker regression source present; static syntax/resource checks reported; builds/tests unreported | Owner-run navigation, camera, layout/accessibility and alerts |
-| T5 activity browsing/review/export | Completed list/current-owner card, details, synchronized charts/map, map-owned routes and GPX/JSON sharing present | Focused list/details/tracking host tests passed; exact commands and limits are recorded below. Application builds and device navigation remain unverified | Owner-run mutation, chart/map/share, vector fallback and long-recording checks |
-| T6 phone acceptance/performance | Pending | No completed acceptance or measured performance result recorded | Run complete phone workflow before T7 |
-| T7 Apple Watch | Production target, sensors, buffering and commands pending; probes inactive | API/local SDK assessment only; probes uncompiled/unrun | Paired physical devices, per-profile capability decisions and final closure |
+### Interface limits
 
-Prior static checks reported successful Kotlin PSI syntax parsing, resource XML/reference checks, license/provenance checks, documentation/module-boundary checks and whitespace checks. They do not resolve Kotlin/Compose/Metro types, execute native APIs or establish runtime acceptance. The focused command `./gradlew :feature:viewer:testAndroidHostTest --tests '*HistoryViewModelTest'` passed all nine tests with no failures or skips and compiled current viewer source as its prerequisite. These tests cover paging/filtering/search, rename validation and virtual-time loading visibility (fast/slow/long requests, replacements and errors), not native visual appearance. The focused command `./gradlew :feature:viewer:testAndroidHostTest --tests '*ActivityDetailsTest' --tests '*ReviewBuffersTest'` also passed all nine tests without failures or skips and compiled the chart UI as a prerequisite. These checks cover details selection/state, immediate chart values during delayed lookup and rapid reselection, statistics and chart gap/reduction behavior; direct chart dragging, time/value labels and accessibility adjustment remain unverified on a device. Application builds, other feature suites and complete device acceptance remain unverified.
+- The [activity exporter](../domain/activity/src/commonMain/kotlin/bes/max/bmaps/domain/activity/exchange/ActivityExport.kt) can write GPX for a reusable route. [Activity details](../feature/viewer/src/commonMain/kotlin/bes/max/bmaps/feature/viewer/activity/presentation/ReviewViewModel.kt) offers recorded-path GPX and telemetry JSON only. Map-owned routes travel with the map.
+- The repository can derive a route from a completed routed activity. The history UI has no action for this. Automatic derivation applies to route-free recordings with usable geometry.
+- Map objects shows routes for the open package. There is no global route browser or UI for assigning an unassigned route to a map. Activity JSON is export-only.
 
-An unresolved owner report describes a completed route-free activity disappearing from the Activities list after starting another activity from its derived map route; the disappearance persists after application restart. Source inspection has not established whether the authoritative record is missing or the catalog/list omits it. The focused command `./gradlew :feature:viewer:testAndroidHostTest --tests '*TrackViewModelTest.followingRouteAfterFreeRecordingCreatesAnotherActivityIdentity'` passed one test, confirming separate start IDs at the presentation boundary only. `ActivityStorageScenarios.followingRecordedRoutePreservesBothActivitiesAfterReopen` adds checks for the original samples, both completed records and their history entries across reopen, with Android device/iOS wrappers; these native checks remain unrun. An attempted Android host storage wrapper failed before its assertions with `UnsatisfiedLinkError: no sqliteJni in java.library.path` using `./gradlew :domain:activity:testAndroidHostTest --tests '*ActivityStorageHostTest'`; the temporary host wrapper/dependency was removed. Device database inspection and native reproduction remain pending; no fix or data recovery is claimed.
+### Recorded results
+
+| Scope | Recorded result |
+| --- | --- |
+| [BM-05](KNOWN_ISSUES.md#bm-05) focused rerun, 2026-12-13 | `./gradlew :feature:viewer:testAndroidHostTest --tests '*TrackStartPickingTest' --console=plain` passed all four cases with zero skips. Coverage includes interior and distant taps, distinct passages and gaps, shared vertices and antimeridian exclusion. |
+| [Full host run before BM-05 correction, 2026-12-13](5_IMPLEMENTATION_PLAN.md#recorded-results) | All 59 activity domain tests and 73 of 75 viewer tests passed. Both failures are in [BM-05](KNOWN_ISSUES.md#bm-05). |
+| Activity and viewer package reorganization | 59 domain and 40 of 42 selected viewer host tests passed. |
+| GPS conflict handling | The focused session and statistics rerun passed, including `cachedDuplicatePoorAndConflictingFixesDoNotAccumulate`. |
+| Recording notification | Seven notification tests and two notification entry tests passed. |
+| Recording controls | The focused pause/finish and collapse test passed. |
+| Time zones | 18 formatter, details and history tests passed before package relocation. |
+| Route callouts | 15 object, callout and editor host tests passed. |
+| Activity identity | `TrackViewModelTest.followingRouteAfterFreeRecordingCreatesAnotherActivityIdentity` passed for separate start IDs at the presentation boundary. See [BM-01](KNOWN_ISSUES.md#bm-01) for storage scope. |
+
+The focused package and GPS runs used these commands.
+
+```sh
+./gradlew :domain:activity:testAndroidHostTest --tests 'bes.max.bmaps.domain.activity.*' :feature:viewer:testAndroidHostTest --tests 'bes.max.bmaps.feature.viewer.activity.presentation.*' --tests '*MapObjectsViewModelTest'
+./gradlew :domain:activity:testAndroidHostTest --tests 'bes.max.bmaps.domain.activity.PhoneActivitySessionTest' --tests 'bes.max.bmaps.domain.activity.ActivityRecordingStatisticsTest'
+```
 
 ### Authored verification coverage
-
-Tracking-panel verification: `./gradlew :feature:viewer:testAndroidHostTest --tests '*TrackViewModelTest.pauseAndFinishUseCurrentIdentityAndCollapsingNeverSendsACommand' --console=plain` passed one host test with no failures or skips and compiled the updated viewer UI as a test prerequisite. It verifies pause/finish identity and that collapsing sends no session command; it does not verify visual layout or icon interaction. The 17 documentation-checker tests, documentation/link checker, license checker and `git diff --check` passed. Portrait/landscape layout, large fonts, translucent appearance, icon accessibility and immersive hide/restore remain owner device checks.
-
-Current domain-package organization verification: `./gradlew :domain:activity:testAndroidHostTest --tests 'bes.max.bmaps.domain.activity.*' :feature:viewer:testAndroidHostTest --tests 'bes.max.bmaps.feature.viewer.activity.presentation.*' --tests '*MapObjectsViewModelTest'` passed all 59 activity host tests and 40 of 42 selected viewer host tests. The two previously recorded `TrackStartPickingTest` failures remain: `selectsInteriorFractionAndRejectsDistantTap` returns no candidate, and `crossingHasDistinctPassagesAndGapIsNotSelectable` omits the horizontal passage. Relocation preserves declaration bodies, including the split session/repository/result contracts; only packages/imports and the Android service manifest class name change. Documentation checks, all 17 checker tests and license checks passed. Application builds, iOS compilation, native storage/device checks and the full suite remain unrun for this reorganization.
-
-GPS conflict verification: `./gradlew :domain:activity:testAndroidHostTest --tests 'bes.max.bmaps.domain.activity.PhoneActivitySessionTest' --tests 'bes.max.bmaps.domain.activity.ActivityRecordingStatisticsTest'` passed all selected host tests, including the previously failing `cachedDuplicatePoorAndConflictingFixesDoNotAccumulate`. New cases cover same-time repeated conflicts, unchanged recorded telemetry/distance, segment-breaking recovery, stale/future rejection and pre-resume rejection. No device or iOS execution was performed; the full suite has not been rerun after this correction. OSM's ALLOWED configuration is explicitly retained as a temporary owner-approved development measure; the provider-policy test mismatch remains pending the production restriction.
-
-Full host verification after the tracking-panel update: `./gradlew testAndroidHostTest testDebugUnitTest --continue --rerun-tasks --console=plain` executed 305 tests: 300 passed, five failed, none skipped. Failures were `LocationFixSelectionTest.nativeMonotonicFixesRemainFreshAndOrderedAfterWallClockRollback` (unmocked Android elapsedRealtime), `ProviderContractsTest.osmandDoesNotInheritPublicOsmDownloadPolicy` (PROHIBITED expected, ALLOWED returned), two `TrackStartPickingTest` cases (`crossingHasDistinctPassagesAndGapIsNotSelectable`: passages [0, 1] expected, [1] returned; `selectsInteriorFractionAndRejectsDistantTap`: empty list), and `ShellNavigationHostTest.settingsApplyImmediatelyAndSurviveRecreationAndBack` (missing sqliteJni). These same cases also failed in the prior full host run; the current run does not fix or accept them. The domain map-builder host tests compiled and ran in this run. All current TrackViewModel tests passed. This command compiled umbrella/application sources as unit-test prerequisites; no application assembly, launches or device/simulator tests ran. All 17 Python checker tests and the documentation/license/diff checks passed. Full host acceptance remains incomplete.
-
-Activity UI verification: `./gradlew :feature:viewer:testAndroidHostTest --tests 'bes.max.bmaps.feature.viewer.activity.presentation.HistoryViewModelTest' --tests 'bes.max.bmaps.feature.viewer.activity.presentation.ActivityDetailsTest' --tests 'bes.max.bmaps.feature.viewer.activity.presentation.TrackViewModelTest'` passed after removal of the global route browser. The first attempt failed compilation because the extracted activity-export dialog lacked its MaterialTheme import; the corrected rerun passed. Viewer sources compiled as test prerequisites; umbrella/application builds and device navigation remain unverified. List coverage retains completed-only filtering, search, paging and loading visibility; rename/delete coverage belongs to activity details. The former list-rename test was removed with its obsolete UI action.
-
-Activity time-zone verification before the package relocation: `./gradlew :feature:viewer:testAndroidHostTest --tests 'bes.max.bmaps.feature.viewer.history.presentation.ActivityTimeFormatTest' --tests 'bes.max.bmaps.feature.viewer.history.presentation.ActivityDetailsTest' --tests 'bes.max.bmaps.feature.viewer.history.presentation.HistoryViewModelTest'` passed 18 host tests with no failures or skips. Formatter cases cover Moscow's three-hour offset and date rollover, negative/fractional offsets, daylight-saving overlap and multiline chart labels. The details and history tests cover existing summary, selection and list behavior. Device display acceptance and iOS verification remain pending.
-
-Android notification verification: `./gradlew :domain:activity:testAndroidHostTest --tests '*ActivityRecordingNotificationTest' --tests '*PhoneActivitySessionTest'` executed 18 tests: all 7 notification tests passed; 10 session tests passed and `cachedDuplicatePoorAndConflictingFixesDoNotAccumulate` failed because availability was `UNRELIABLE` rather than the expected `SOURCE_CONFLICT`. This was the earlier notification-only result; the session assertion now passes in the focused GPS-conflict verification below. `./gradlew :androidApp:testDebugUnitTest --tests '*ActivityNotificationEntryTest'` passed both host tests for notification intent delivery to an existing Activity and retention of a pending navigation request across recreation. These host tests compile native/shared/application sources as prerequisites and exercise notification resources/actions without an actual recording/storage session. They do not establish full Compose destination navigation, physical notification layout, screen-lock action delivery or background location acceptance; those remain owner checks.
-
-
-Shared route callout verification: `./gradlew :feature:viewer:testAndroidHostTest --tests '*MapObjectsViewModelTest' --tests '*CalloutLocationViewModelTest' --tests '*AnnotationEditorTest'` passed 15 tests with no failures or skips. New route-action cases cover the clicked anchor/stored height, description display, revision-checked metadata edits preserving detailed segmented geometry and source measurements, and failed-save/delete retry with overlay/list cleanup after success. Existing coordinate/elevation and annotation-editor checks also passed. Viewer source compiled as a prerequisite of these tests; application builds, iOS compilation and native callout appearance/interaction remain unverified.
-
-These sources contain regression scenarios; their presence does not imply execution:
 
 | Sources | Coverage |
 | --- | --- |
@@ -524,118 +512,3 @@ These sources contain regression scenarios; their presence does not imply execut
 | `TrackViewModelTest`, `TrackPresentationTest`, `TrackStartPickingTest` | Preparation/commands, course/metric quality, completed-owner cleanup, overlays, exact start fractions, ambiguous passages and picker cancellation |
 | `MapObjectsViewModelTest`, `PackageUseGuardTest`, native package transfer scenarios | Confirmed mixed imports/retry, package-required writes, asset CAS, active-map retention, package ID rebinding and preserved source metadata |
 | `HistoryViewModelTest`, `ActivityDetailsTest`, `ReviewBuffersTest`, `ViewerViewModelTest`, `ActivityExportWriterTest` | Completed activity paging/search, detail rename/delete, timeline preservation, statistics/chart reduction/gaps, vector fallback, GPX/JSON streaming and caller-owned sinks |
-
-### Verification handoff
-
-Agents choose the relevant host suites for the change; do not run every feature suite for unrelated work:
-
-```sh
-./gradlew :core:location:testAndroidHostTest :domain:activity:testAndroidHostTest :feature:viewer:testAndroidHostTest
-```
-
-The owner runs project builds and all device/emulator/simulator tests, including:
-
-```sh
-./gradlew :domain:activity:iosSimulatorArm64Test :feature:viewer:iosSimulatorArm64Test
-./gradlew :domain:activity:connectedAndroidDeviceTest
-```
-
-Confirm Android device task naming with the installed Gradle plugin. Review generated Room schema 4 and test the non-destructive schema-3 upgrade. Verify spatial schema creation/reopen, unsupported schemas, journals/cancellation, low storage, atomic snapshot commits and catalog recovery. Package export/import must preserve route geometry/heights/times and rebind ownership; active-map deletion must be blocked, while completed recordings/snapshots survive source-map deletion.
-
-Phone scenarios: start from manual/imported routes and free recording, reverse/intermediate starts, exact map-picked fractions at crossings/gaps, cancellation and failed submissions, pause without telemetry with foreground map updates, lock/background/return, permission/source/owner loss, clock changes, explicit interruption recovery and finalization retry. Check recorded return, section correction without recording mutation, sustained deviation/rejoin, suppressed alerts and no delayed replay.
-
-UI/review scenarios: library top-bar/track-menu and native Back flows, source-map return, repeated recording after Finish, pan/pinch/zoom/recenter, arrow wrap/stop/lost/conflicted fixes, absent heart rate, arrival without automatic Finish, portrait/landscape/large fonts/accessibility. Exercise more than 50 completed records, search/paging, current-owner controls, rename conflicts, confirmed deletion, GPX/JSON sharing/cancellation/native failure and revision/output/storage failures. Compare stored versus exported data; check chart/map/timeline timestamps, source-specific/negative altitude, pauses/gaps and ambiguous/missing measured positions. Test deleted/corrupt/missing source fallback and full-path vector fitting. Measure long recordings, large routes, battery, memory and overlay/matching budgets. No scenario is marked accepted without a reported result.
-
-## 10. Temporary implementation plan
-
-Remove this entire section after implementation and acceptance, moving enduring decisions and actual limits into sections 1–9 first. Phase identifiers below are feature-local and do not renumber the application phases in document 5.
-
-Phase status and verification evidence are maintained only in [section 9](#9-current-state-and-evidence). T1 depends on T0; T2 on T1; T3 on T1–T2; T4 on T2–T3; T5 on T1–T4; T6 accepts the complete phone feature; T7 follows accepted T1–T6 and the T0 API assessment.
-
-### T0 — Contracts and platform feasibility
-
-- [x] Write concrete route, lifecycle, telemetry, quality, query/session/repository, and wearable contracts with independent validation and regression source.
-- [x] Define map-owned routes, independent activity/snapshot storage and domain/core/feature ownership; register `domain:activity` and update architecture/contracts/module documents.
-- [x] Define start prerequisites, clock/duration semantics, explicit interruption recovery, full telemetry stop on pause, and finalization transitions.
-- [x] Complete official API/local SDK assessment of phone background lifecycle, watch platform support, hiking workout mirroring, and motorized-profile capability limits; record proposed OS minima without claiming device verification.
-- [x] Author isolated live-heart-rate/mirroring source probes without introducing UI or production capabilities. Keep these existing probes inactive until T7.
-- [x] Apply watchOS-only SwiftUI and full telemetry stop on pause; reserve production watch integration and physical feasibility checks for T7.
-
-Acceptance targets: concrete contracts, ownership and phone lifecycle policies; API feasibility constraints remain explicit. Physical watch evidence and unresolved motorized capabilities belong to T7 and do not gate phone phases T1–T6. Source/API assessment does not establish device acceptance; current evidence is in section 9.
-
-### T1 — Durable data and detailed routes
-
-- [x] Implement versioned activity, route snapshot, segmented positions, telemetry, event, and checkpoint storage with bounded IO and custom history queries.
-- [x] Define write-loss bounds, flush/finalization behavior, migration, capacity failures, deletion, and orphan recovery.
-- [x] Add detailed GPX route import preserving route/track grouping and segment gaps. Enforce explicit byte/point/segment limits.
-- [x] Retain source geometry and separate render simplification; adapt existing selected annotation lines to routes without changing package ownership.
-
-Acceptance targets: realistic detailed 5–30 km fixtures round-trip without silent truncation; gaps survive import/storage; interrupted writes recover; deleting an inactive map removes its user routes while preserving activities and frozen snapshots; active-map deletion is refused. User-run verification must establish these runtime targets; current evidence is in section 9.
-
-### T2 — Recording and lifecycle
-
-- [x] Implement one activity owner, shared location distribution, accepted positional recording, telemetry/event recording, and explicit quality states.
-- [x] Add Android foreground-service ownership and iOS background-location integration with appropriate permissions and native status.
-- [x] Implement start/pause/resume/finish, locked-screen recording, durable interruption recovery, and storage-failure handling.
-- [x] Stop all telemetry/path recording during manual pause; retain lifecycle events and elapsed time; start a new path segment on resume.
-- [x] Compute elapsed, recording, moving time, and distance without counting duplicate fixes or bridging gaps.
-
-Acceptance targets: routed and route-free activities record through screen lock and leaving the map; ordinary non-recording maps retain lifecycle cleanup; pause records no telemetry; interruption restores committed data with explicit gaps; denied sensors and write failures have truthful states.
-
-### T3 — Complex-track navigation
-
-- [x] Implement indexed/bounded route matching using ordered progress, direction, continuity, and quality rather than nearest-point distance alone.
-- [x] Add reverse/intermediate starts, uncertain matching, manual section correction, control points, and planned-versus-actual distance.
-- [x] Add sustained-deviation detection, suppression/rejoin behavior, and throttled alert transitions.
-- [x] Add return along a recorded path with explicit gap handling.
-
-Acceptance targets: intersection, loop, shared-return-section, parallel-trail, off-route, poor-fix, source-conflict, and segment-gap fixtures preserve sensible progress or report uncertainty. Corrections do not modify recorded samples.
-
-### T4 — Map interface
-
-- [x] Add route selection/Follow, one Track icon, a start-settings dialog and full-geometry map position selection.
-- [x] Add the dedicated tracking screen with collapsed/expanded presentation, navigator arrow, primary metrics, pause/resume, overflow actions and finish confirmation.
-- [x] Add follow/free camera state, Return to position, route/recording overlays, and compact quality/deviation states.
-- [x] Integrate existing coordinate readout, callouts, controls, portrait/landscape insets, accessibility, and immersive gestures.
-
-Acceptance: both start paths are discoverable on the map; normal activity display stays compact; panels do not overlap critical controls; free inspection and immersive mode preserve recording and guidance. Phone functionality requires no watch.
-
-### T5 — History and reusable routes
-
-- [x] Add an accessible activity-history entry point and paginated summaries, with completed records and a separate current-owner card.
-- [x] Add map/chart-linked review, available phone telemetry statistics, quality gaps, pauses, and control points. Leave absent heart rate unavailable until a source exists.
-- [x] Automatically derive a reusable segmented route after route-free completion; retain repository support for optional derivation from routed activities and degenerate recordings without a history UI action.
-- [x] Add renaming, deletion, route export, and recorded-path sharing with explicit payload contents and independently retained health data.
-
-Acceptance: route-free completion produces one valid reusable route in the source map when geometry permits; interrupted finalization cannot duplicate it; chart/map timestamps agree; exports preserve declared geometry and gaps without claiming omitted telemetry. History/export is complete without Apple Watch and can consume its samples later.
-
-### T6 — Phone acceptance and performance
-
-- [ ] Complete agent-run focused host algorithm/persistence checks and owner-run builds/device/emulator/simulator tests with recorded results.
-- [ ] Obtain device acceptance for routed and route-free hike/ride scenarios, locked-screen/background lifecycle, camera/panels, GPS loss, full telemetry pauses, and recovery.
-- [ ] Measure detailed-route matching/rendering, long-recording memory/storage, and battery behavior on representative Android/iPhone devices.
-- [ ] Update implementation descriptions and remaining phone limitations before watch integration begins.
-
-Acceptance: the complete phone workflow and history/export operate without a wearable; source completion, automated results, and device acceptance are recorded separately. No unperformed verification is marked passed. Keep the temporary plan until T7 finishes.
-
-### T7 — Apple Watch integration and final closure
-
-- [ ] Revisit the T0 headless probes and obtain user-run compilation/physical feasibility evidence for supported activity profiles; resolve live heart rate and background alert limits explicitly.
-- [ ] Implement the watchOS-only SwiftUI target and platform adapters, authorization, available live heart rate, and session-conflict handling.
-- [ ] Show compact metrics/control-point status and haptic navigation alerts.
-- [ ] Implement acknowledged, idempotent pause/resume commands with session identity and explicit stale/undelivered states.
-- [ ] Implement durable bounded telemetry buffering, timestamp/provenance preservation, deduplication, reconnection, and buffer cleanup. Discard all paused-interval samples, including late arrivals, using durable ignored-sample acknowledgments.
-- [ ] Verify the complete phone/watch workflow, screen-off operation, permission failures, disconnection, delayed samples, competing workouts, full telemetry pause/resume, history, and supported activity profiles on physical devices.
-- [ ] Measure bounded reconciliation, recording impact, and phone/watch battery behavior; confirm phone-only operation still works.
-- [ ] Reconcile documents 1–5, 10, 13, 15, 19, and 20 where responsibilities/behavior change; keep AGENTS.md discovery accurate.
-- [ ] Rewrite sections 1–9 around the delivered implementation and actual limitations; remove this temporary plan only after full scope and acceptance are complete.
-
-Acceptance: Apple Watch is the final functionality implemented after phone acceptance. Phone recording survives watch loss; no paused telemetry is recorded or restored from a backlog. Capability limits and source/automated/physical evidence are explicit. No phase checklist remains after final closure.
-
-### Remaining decisions and calibration
-
-| Area | Open work | Required before |
-| --- | --- | --- |
-| Phone quality/movement/navigation | Calibrate provisional gates, movement/deviation thresholds and performance/battery budgets with fixtures and representative devices | T6 acceptance |
-| Apple Watch capabilities | Resolve continuous motorized heart rate and background alert/display limits without fabricated workouts | T7 production commitment |
-| Apple Watch transport | Verify bounded telemetry reconciliation and mirrored live-data budgets on physical paired devices | T7 acceptance |

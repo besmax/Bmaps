@@ -15,12 +15,12 @@ Bmaps is an offline-first, privacy-focused map constructor and viewer. It allows
     * Raster content supports PNG and JPEG. Provider/style configuration includes geographic boundaries, initial scale/scroll, scale limits, source level limits, tile matrix details, and endpoint parameters. Credentials are runtime inputs, not package contents.
 * **Offline Constructor:** Users define a bounding box and zoom levels to download map segments for offline use.
     * There is no application-wide zoom cap of 18. Rendering must accommodate all available source/package levels, including level 0, with display scaling separate from source availability. Provider-specific limits still apply to tile requests.
-    * Each raster tile layer is limited to 300 MB (300,000,000 bytes), including its MBTiles database overhead. Multiple layers have independent allowances; elevation, annotations, and package metadata do not consume them. There is no aggregate package-size cap. Size estimates are advisory; writers enforce actual layer sizes and device free-space requirements. This limit must not silently truncate selected zoom levels or produce incomplete maps labeled as ready.
+    * The optional 300 MB ceiling per raster layer is disabled. The [raster layer size policy](6_CONTRACTS_AND_PACKAGE_FORMAT.md#raster-layer-size-policy) preserves compatibility with stored settings. Writers check available disk space and require every requested tile before marking a map ready.
 * **Layer Composition:** Support for overlaying multiple raster map files on top of each other (initially restricted to identical geographic bounding boxes without offsets).
 * **Opacity Control:** Independent transparency/opacity sliders for each rendered tile layer.
 * **Annotations & Overlays:** Users can place markers (pins), draw routes, and highlight areas (polygons) on top of the map.
 * **Elevation Data (DEM):** Integration of Digital Elevation Models to extract and display altitude information, parsing data from `.tiff` or `.geotiff` files.
-    * Phase 9's libtiff feasibility reader supports a bounded, single-band, north-up WGS 84 subset. The offline viewer now shows a black crosshair with white outline, center coordinates in the saved format, and optional altitude rounded to tenths of a meter. Known OpenTopography datasets supply the meter/vertical-reference contract; unknown or unsupported metadata is not interpreted as altitude. Actual provider-file and native acceptance remain pending. Supported encodings, rejected variants, pixel semantics and memory limits are specified in `17_ELEVATION_READER.md`.
+    * Phase 9's libtiff feasibility reader supports a bounded, single-band, north-up WGS 84 subset. The offline viewer now shows a black crosshair with white outline, center coordinates in the saved format, and optional altitude rounded to tenths of a meter. Known OpenTopography datasets supply the meter/vertical-reference contract; unknown or unsupported metadata is not interpreted as altitude. Supported encodings, rejected variants, pixel semantics and memory limits are specified in `17_ELEVATION_READER.md`.
 
 ## 3. Storage Architecture
 Maps are stored entirely locally to maintain offline capabilities. Each downloaded map is packaged into an isolated folder within the device's internal storage.
@@ -36,7 +36,7 @@ Maps are stored entirely locally to maintain offline capabilities. Each download
 
 Activity recordings, telemetry and frozen route snapshots remain application-owned and readable after source-map deletion. An active activity protects its source map from deletion. Detailed ownership and feature status belong to [document 22](22_TRACK_MODE_AND_TELEMETRY.md#2-product-entities-and-ownership).
 
-The Phase 1 contracts and package lifecycle rules are specified in `6_CONTRACTS_AND_PACKAGE_FORMAT.md`. This defines the format; actual IO and size-limit enforcement are implemented in later phases.
+The [package format](6_CONTRACTS_AND_PACKAGE_FORMAT.md) defines the manifest and lifecycle. [Storage](11_PACKAGE_STORAGE.md) covers writes and recovery.
 
 ## 4. Architectural Future-Proofing
 The architecture must remain highly modular to accommodate the following future expansions without requiring fundamental rewrites:
@@ -51,9 +51,9 @@ The application handles complex geospatial mathematics and must not be hardcoded
 * **PZ-90.11 — EPSG:9475** (geographic 2D).
 * Interface contracts for adding new local coordinate reference systems (CRS) as needed.
 
-The September 29 scope revision replaces SK-91 with these three exact CRS identifiers. EPSG:4284 does not select a Gauss–Krüger projected zone; zoned easting/northing systems require separate definitions and are outside this increment. Coordinate system and angular display format remain separate preferences. Package geometry and DEM lookup remain WGS 84; switching the display CRS does not reproject raster tiles or change the DEM vertical reference.
+EPSG:4284 does not select a Gauss–Krüger projected zone; zoned easting/northing systems require separate definitions and are outside this increment. Coordinate system and angular display format remain separate preferences. Package geometry and DEM lookup remain WGS 84; switching the display CRS does not reproject raster tiles or change the DEM vertical reference.
 
-PROJ is the transformation engine behind the renderer-independent contract. Its matching `proj.db` is embedded for offline use; grid-dependent operations are rejected because no grids are bundled. Select operations by area of use, report operation identity and accuracy, reject ballpark fallback, and report unavailable operations explicitly. Source implementation is present; independent reference fixtures and Android/iOS acceptance remain required before declaring the additional systems verified. See `9_MAP_ENGINE.md`.
+PROJ is the transformation engine behind the renderer-independent contract. Its matching `proj.db` is embedded for offline use; grid-dependent operations are rejected because no grids are bundled. Select operations by area of use, report operation identity and accuracy, reject ballpark fallback, and report unavailable operations explicitly. See `9_MAP_ENGINE.md`.
 
 ## 6. Import, Export, and Sharing
 The application acts as a hub for geospatial data and must support seamless peer-to-peer package transfers.
@@ -62,4 +62,4 @@ The application acts as a hub for geospatial data and must support seamless peer
 
 ## Current location
 
-Online and offline maps show the device location while visible, with an accuracy circle and a My location action. The builder centers once on a fresh location at source zoom 13, constrained by provider and renderer limits; early user interaction preserves the chosen view. Offline maps retain their package viewport and recenter only within package coverage. A shared continuous location stream prepares for future navigator mode; automatic camera following and background tracking are not implemented. See `20_CURRENT_LOCATION.md`.
+Online and offline maps show the device location while visible, with an accuracy circle and a My location action. The builder centers once on a fresh location at source zoom 13, constrained by provider and renderer limits; early user interaction preserves the chosen view. Offline maps retain their package viewport and recenter only within package coverage. See [location behavior](20_CURRENT_LOCATION.md). During a [phone activity](22_TRACK_MODE_AND_TELEMETRY.md#810-map-preparation-and-tracking-ui), the recorder supports background updates and the tracking screen supports follow and free camera modes.

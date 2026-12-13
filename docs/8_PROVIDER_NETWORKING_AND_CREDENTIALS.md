@@ -51,7 +51,7 @@ HTTP is consumed inside Ktor's scoped streaming `execute` block, in chunks with 
 
 MapComposeMP 1.1.3's source confirms its provider signature is `suspend getTileStream(row: Int, col: Int, zoomLvl: Int): RawSource?`; the renderer closes the source after decoding and does not recover from arbitrary provider exceptions. The thin renderer bridge and user-visible failure handling are therefore part of 3B/3C.
 
-The per-tile response bound is separate from the 300,000,000-byte limit on each offline MBTiles layer. Elevation streaming uses an independent request type with 64-bit byte counters and no configured DEM byte cap; physical capacity is enforced on each write.
+The per-tile response bound is separate from the [raster layer size policy](6_CONTRACTS_AND_PACKAGE_FORMAT.md#raster-layer-size-policy). Elevation streaming uses an independent request type with 64-bit byte counters and no configured DEM byte cap; physical capacity is enforced on each write.
 
 ## Credential storage
 
@@ -66,19 +66,19 @@ The Phase 3C dialog supports saving, replacing, and removing a key. Its masked d
 
 ## Online constructor and provider availability
 
-Opening Build loads OSM; the default Library destination does not request map tiles. The selector lists all registered styles. The presentation layer validates projection, square tile dimensions, source levels, geographic coverage support, initial viewport, and scale limits before creating a raster session. Unsupported matrices fail explicitly rather than truncating levels. The current online presentation supports global Web Mercator pyramids representable by the renderer; regional rebasing is still future work.
+Opening Build loads OSM; the default Library destination does not request map tiles. The selector lists all registered styles. The presentation layer validates projection, square tile dimensions, source levels, geographic coverage support, initial viewport, and scale limits before creating a raster session. Unsupported matrices fail explicitly rather than truncating levels. The constructor selects a Web Mercator window with `worldTileWindow` and starts a new session when the required pyramid changes. See [renderer limits](9_MAP_ENGINE.md#raster-api-and-engine-limits).
 
-`OnlineMapViewModel` exposes one immutable state stream. Source factories create independently owned sources only when rendering begins. Switching or Retry creates a new generation; callbacks from retired generations are ignored. Retry retains the last observed viewport, clears the error, and reopens the source. Missing tiles and typed network/authentication failures are visible; the first error remains until Retry or source selection. Successful tile validation ends the initial loading indicator. The ViewModel-owned renderer keeps the engine and decoded tiles across background/foreground transitions. Cancellation when the ViewModel is cleared owns engine shutdown and source closure. Durable viewport restoration and the full background/network recovery matrix remain Phase 3D/6 work.
+`OnlineMapViewModel` exposes one immutable state stream. Source factories create independently owned sources only when rendering begins. Switching or Retry creates a new generation; callbacks from retired generations are ignored. Retry retains the last observed viewport, clears the error, and reopens the source. Missing tiles and typed network/authentication failures are visible; the first error remains until Retry or source selection. Successful tile validation ends the initial loading indicator. The ViewModel-owned renderer keeps the engine and decoded tiles across background/foreground transitions. Cancellation when the ViewModel is cleared owns engine shutdown and source closure.
 
-| Source | Current availability | Remaining requirements |
+| Source | Online configuration | Offline download setting |
 | --- | --- | --- |
-| OSM / WorldStreetMap | Enabled; source levels 0–19, visible linked attribution, identifying User-Agent, persistent native HTTP cache | The current development configuration temporarily sets offline download permission to ALLOWED by owner decision. Restore the required production restriction before release; the provider-policy test still expects PROHIBITED. |
-| Thunderforest / Atlas | Configured at `api.thunderforest.com`; levels 0–22; linked Thunderforest and OSM attribution; masked key entry | User account/key required. Authenticated native rendering has not been verified. Offline entitlement must be verified separately. |
-| OsmAnd / OsmAndHd | Configured and selectable; no embedded credential | Establish permission for third-party use of the endpoint. OSM's standard-tile policy does not cover it. |
-| ArcGIS / World Imagery | Configured and selectable; JPEG source levels 0–23 and service attribution | Verify licensed access, effective coverage, and regional rendering beyond the current global engine limits. |
-| Yandex / Map | Configured and selectable; masked runtime API-key entry and Yandex attribution/logo | Verify account requirements, signing where required, branding obligations, and effective projection/image scale. |
+| OSM / WorldStreetMap | Levels 0–19, linked attribution, identifying User-Agent and native HTTP cache | `ALLOWED` for development by owner decision. See [BM-02](KNOWN_ISSUES.md#bm-02). |
+| Thunderforest / Atlas | Levels 0–22, masked API key and linked Thunderforest and OSM attribution | `ALLOWED` |
+| OsmAnd / OsmAndHd | Levels 1–19, 512 px tiles, separate endpoint | `REQUIRES_VERIFICATION` through the style override |
+| ArcGIS / World Imagery | JPEG, levels 0–19, service attribution | `ALLOWED` |
+| Yandex / Map | Levels 0–20, masked API key, attribution and logo | `ALLOWED` |
 
-The ArcGIS metadata retrieved on 2026-09-09 advertises JPEG, 256 × 256 tiles, EPSG:3857, and levels 0–23. Its projected extent is approximately ±20,037,507.23 east/west and ±19,971,868.88 north/south. Copyright text names Esri, Vantor, Earthstar Geographics, and the GIS User Community. The current source definition uses this metadata and attribution; runtime metadata resolution, licensing verification, and regional rebasing remain future work.
+These flags come from [BuiltInProviders](../domain/providers/src/commonMain/kotlin/bes/max/bmaps/domain/providers/BuiltInProviders.kt). Provider terms and account permissions govern actual use. ArcGIS service metadata advertised levels 0–23 on 2026-09-09. Bmaps configures levels 0–19 and uses static attribution and coverage metadata.
 
 `OnlineMapAvailability` records integration readiness in the provider domain. Adding a catalog definition does not automatically approve a live source. Provider policy and account requirements must be reviewed alongside its rendering configuration.
 
@@ -89,7 +89,7 @@ The ArcGIS metadata retrieved on 2026-09-09 advertises JPEG, 256 × 256 tiles, E
 - Android uses OkHttp's 64 MiB disk cache under the app cache directory.
 - iOS uses a dedicated NSURLCache with 8 MiB memory and 64 MiB disk capacity and the native protocol cache policy. The uncached session has no URL cache.
 
-The engines honor HTTP freshness and conditional validation. No default no-cache headers or bulk prefetch are added. Only viewport requests are made. Cache files are disposable OS cache data, separate from encrypted credentials and future offline packages; they do not make a downloaded package or count toward a tile layer’s 300,000,000-byte limit. No Ktor `HttpCache` body-buffering plugin is installed.
+The engines honor HTTP freshness and conditional validation. No default no-cache headers or bulk prefetch are added. Only viewport requests are made. Cache files are disposable OS cache data, separate from encrypted credentials and offline packages. They are excluded from layer size accounting. No Ktor `HttpCache` body-buffering plugin is installed.
 
 The Android native-cache host test uses a local server to verify fresh responses survive client recreation, stale responses send ETag conditional requests and reuse the body after 304, and uncached requests continue to reach the server. Common transport tests verify opt-in routing and rejection of cached query URLs. iOS runtime inspection found 55 persisted OSM responses in its dedicated cache; iOS conditional-revalidation automation remains future verification.
 
@@ -97,30 +97,9 @@ Debug smoke entry points: iOS `--online-map` starts on Build; `--preview-map` re
 
 ## Verification
 
-`./gradlew :feature:constructor:testAndroidHostTest --tests 'bes.max.bmaps.feature.constructor.map.presentation.OnlineMapViewModelTest'` passed both host tests with no failures or skips. The retry test retains the viewport, ignores retired-generation events and reports missing credentials. Its test-owned ViewModelStore is cleared and pending cancellation work drained before resetting Dispatchers.Main, fixing the previous teardown failure. These assertions do not establish native rendering, real provider access or background recovery; those remain owner checks.
-
-```sh
-./gradlew :core:network:testAndroidHostTest :domain:providers:testAndroidHostTest :core:datastore:testAndroidHostTest
-./gradlew :androidApp:assembleDebug :androidApp:assembleDebugAndroidTest
-./gradlew :shared:compileKotlinIosArm64 :shared:linkDebugFrameworkIosSimulatorArm64
-```
+`./gradlew :feature:constructor:testAndroidHostTest --tests 'bes.max.bmaps.feature.constructor.map.presentation.OnlineMapViewModelTest'` passed both host tests with no failures or skips.
 
 For native Keychain tests, boot one iOS simulator before running the task. The `app.ios.keychain-test` convention embeds simulator-only test entitlements and disables Kotlin's standalone simulator mode. Set `-Pbmaps.test.iosDevice=<simulator-UUID>` if multiple simulators are running.
-
-```sh
-./gradlew :core:datastore:iosSimulatorArm64Test
-./gradlew :androidApp:connectedDebugAndroidTest
-```
-
-The native cipher scenarios verify fresh ciphertext, key reuse, tampering rejection, and rejection when moving ciphertext to another credential identifier. Common repository tests use a deterministic cipher stand-in to isolate persistence/error behavior. Host networking/provider tests use MockEngine or fake transport; they make no real provider requests. On 2026-09-09, 32 host tests, five native iOS credential tests, Android APK builds, and iOS compilation/framework linking passed. The native iOS tests include the real encrypted DataStore path. Android Keystore instrumentation execution remains unverified due to the UTP dependency and emulator storage issues recorded in the implementation plan.
-
-If the configured AGP cannot resolve its UTP runner, the already-built test APK can be run directly on a device with sufficient space:
-
-```sh
-adb install -r androidApp/build/outputs/apk/debug/androidApp-debug.apk
-adb install -r androidApp/build/outputs/apk/androidTest/debug/androidApp-debug-androidTest.apk
-adb shell am instrument -w -e class bes.max.bmaps.AndroidCredentialCipherTest bes.max.bmaps.test/androidx.test.runner.AndroidJUnitRunner
-```
 
 ## Reference sources
 

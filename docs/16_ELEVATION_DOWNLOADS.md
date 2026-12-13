@@ -1,6 +1,6 @@
 # Elevation downloads
 
-Initial download implementation: 2026-09-22. The 2026-10-09 source update requests DEM for complete tile coverage with an outward grid margin and checks the returned GeoTIFF footprint before commit. Builds, automated execution, manual API and device acceptance for this update remain with the user.
+Production downloads request the full tile envelope plus an outward grid margin and check the returned GeoTIFF footprint before commit.
 
 The libtiff reader and package-owned elevation sampling are documented in `17_ELEVATION_READER.md`; generated color layers are documented in `21_ELEVATION_COLOR_LAYERS.md`.
 
@@ -20,13 +20,13 @@ The downloader resolves the credential afresh for each attempt. HTTP 401 produce
 
 `DownloadRunner` downloads elevation after all requested raster layers. Zero missing tiles is no longer sufficient to bypass asset downloading. Layer-specific Android workers only start elevation after the final layer. A failed DEM leaves completed tiles intact and the package incomplete. Restore skips committed tiles and a committed elevation asset. Interrupted DEM transfers restart from byte zero; HTTP Range resume is not assumed. Pause/cancel clean up the partial DEM. Process-start reconciliation also removes `.part` files.
 
-`PackageBuildStorage` exposes begin/append/finish/discard operations. `core:storage` writes `elevation.geotiff.part` in the staging package, taking filesystem/repository locks only for individual writes rather than waiting on the network while holding them. Every chunk checks actual free space. Elevation does not consume the independent 300 MB tile-layer allowances, and no aggregate package-size cap is applied. Manifest writes retain their own format bound and capacity checks. Completion screens classic TIFF/BigTIFF byte order, magic, and first-directory offset, synchronizes the file, and atomically renames it to `elevation.geotiff` before recording its size. For downloads through `DownloadRunner`, `finishElevation(id, expectedBounds)` also opens the provisional file through the native DEM reader and checks its geographic footprint against the complete tile envelope before rename/checkpoint. Unsupported native layouts/limits produce UnsupportedContent; unreadable content produces CorruptData; insufficient geographic coverage produces ElevationUnavailable. The reader is always closed. Existing/imported assets retain header/inventory checks without retroactive full-coverage enforcement. This validates layout/geographic extent, not every sample or absence of internal NoData.
+`PackageBuildStorage` exposes begin/append/finish/discard operations. `core:storage` writes `elevation.geotiff.part` in the staging package, taking filesystem/repository locks only for individual writes rather than waiting on the network while holding them. Every chunk checks actual free space. The DEM is separate from the [raster layer size policy](6_CONTRACTS_AND_PACKAGE_FORMAT.md#raster-layer-size-policy). Manifest writes retain their own format bound and capacity checks. Completion screens classic TIFF/BigTIFF byte order, magic, and first-directory offset, synchronizes the file, and atomically renames it to `elevation.geotiff` before recording its size. For downloads through `DownloadRunner`, `finishElevation(id, expectedBounds)` also opens the provisional file through the native DEM reader and checks its geographic footprint against the complete tile envelope before rename/checkpoint. Unsupported native layouts/limits produce UnsupportedContent; unreadable content produces CorruptData; insufficient geographic coverage produces ElevationUnavailable. The reader is always closed. Existing/imported assets retain header/inventory checks without retroactive full-coverage enforcement. This validates layout/geographic extent, not every sample or absence of internal NoData.
 
 A crash between asset rename and database checkpoint leaves an uncommitted file that the next attempt replaces. A crash after the checkpoint allows the valid committed asset to be reused. Finalization requires the requested elevation asset, includes it in file-inventory/size checks, and promotes the complete package atomically as before.
 
 The version-1 manifest adds optional/defaulted `elevationDataset`; successful downloads set `elevation` to `{relativePath: "elevation.geotiff", sizeBytes: ...}` and the Room summary's `hasElevationData` to true. None leaves `elevation: null`. No key or request URL is stored. Legacy manifests remain readable. The file participates in existing package deletion and future export/import inventory.
 
-Estimates include a four-byte sample grid over the padded tile envelope at the dataset's nominal angular resolution plus a small header allowance. They are advisory: compression, latitude-dependent product grids, and provider output can change actual size. The 300 MB limit applies separately to each MBTiles layer. Elevation and annotations are excluded. The combined estimate still drives free-space validation for the entire download. Library progress labels distinguish the remaining asset/finalization stage when tile downloading is complete; DEM byte counts enter durable telemetry at asset commit.
+Estimates include a four-byte sample grid over the padded tile envelope at the dataset's nominal angular resolution plus a small header allowance. They are advisory: compression, latitude-dependent product grids, and provider output can change actual size. The combined estimate still drives free-space validation for the entire download. Library progress labels distinguish the remaining asset/finalization stage when tile downloading is complete; DEM byte counts enter durable telemetry at asset commit.
 
 ## Provider references
 
@@ -36,19 +36,9 @@ Estimates include a four-byte sample grid over the padded tile envelope at the d
 
 This work is based on API services provided by the OpenTopography Facility with support from the National Science Foundation under NSF Award Numbers 2410799, 2410800 & 2410801.
 
-## Verification
+## Test coverage
 
-Automated coverage includes encoded runtime credentials, missing/replaced keys, HTTP failure categories, bounded streaming, redirect refusal, storage error propagation, TIFF header screening, DEM retries without tile downloads, cancellation cleanup, dataset selection validation, and native package persistence/recovery. Verification results are recorded in the implementation plan.
-
-Manual checks for the user:
-
-1. Download with None and confirm the existing tile-only behavior and `elevation: null`.
-2. Select each dataset for a small area within its coverage. Confirm titles/descriptions, combined estimate, `elevation.geotiff`, dataset identity, file size, and elevation availability in the library/config.
-3. With no saved key, confirm the secure entry dialog opens and saving allows a second Download attempt. Restart the app and verify key reuse.
-4. Use a rejected/revoked key. Confirm the library offers replacement; save a working key and Retry without redownloading completed tiles. Check 403 and quota errors remain distinct from expired-key guidance.
-5. Pause, cancel, interrupt networking, and terminate the app during DEM transfer. Verify partial files are cleaned, restored transfers restart safely, and no incomplete package appears ready.
-6. Exercise insufficient space and the per-layer limit. Verify that multiple valid layers can exceed 300 MB together, and elevation does not reduce any layer allowance. Check unsupported coverage and a date-line selection with elevation versus None.
-7. Verify actual downloaded files independently (for example, with a GeoTIFF inspection tool), including bounds and dataset. Elevation sampling/display is not part of this increment.
+Automated coverage includes encoded runtime credentials, missing/replaced keys, HTTP failure categories, bounded streaming, redirect refusal, storage error propagation, TIFF header screening, DEM retries without tile downloads, cancellation cleanup, dataset selection validation, and native package persistence/recovery.
 
 ## Complete tile coverage with DEM margin — 2026-10-09
 
@@ -61,5 +51,3 @@ The settings estimate, submission validation, planner estimate, worker HTTP requ
 On completion, the worker passes the unpadded tile envelope as `expectedBounds`; the repository checks actual PixelIsArea/PixelIsPoint footprint coverage with a small numerical tolerance before committing. Header-only completion remains available to existing low-level callers omitting that optional argument; the production worker always supplies it. Geometric verification does not fill NoData or guarantee product coverage. Mismatch diagnostics contain package identity and geometry/metadata, never keys or request URLs. Failed downloads retain tile data; their provisional DEM is discarded by the worker and the next attempt downloads DEM again.
 
 The generator colors complete output tiles and clips only to actual DEM coverage/NoData. Existing stored DEMs and already generated layers are not automatically replaced. To remove missing borders from older maps, download the map again with this request policy and regenerate the layer; regeneration alone cannot recover absent elevation samples. No separate ready-map DEM refresh operation is added. Automatic color range still covers the entire package DEM, including its margin.
-
-Source scenarios added/updated, not executed: `ElevationDownloadAreaTest` (nested/sparse tile coverage, margin by dataset, world clamping, area-limit expansion, None/date-line behavior, Area/Point footprint checks), download worker request/completion-envelope assertions, constructor validation of low/high minimum zoom, full edge-tile coloring, and Android/iOS `PackageStorageScenarios.elevationCommitRejectsInsufficientFootprint` (uses the exact independent `int16-be-lzw.tif` fixture from `core:tiff-native`). Static checks only; builds, automated test execution and real OpenTopography/download/visual acceptance remain pending with the user.

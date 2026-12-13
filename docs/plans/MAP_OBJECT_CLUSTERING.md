@@ -1,8 +1,6 @@
-# Map object clustering: implementation proposal and Luna handoff
+# Map object clustering: original implementation proposal
 
 Current clustering behavior is defined in [Compact map object clustering](../15_ANNOTATIONS_AND_GEOJSON.md#compact-map-object-clustering). The original transitive-grouping and viewport-clamping proposal below has been superseded by the compact hierarchy and fixed map anchors. This plan is not completion evidence.
-
-Historical status: implementation started and Android host-verified on 2026-09-20. Device and simulator verification remains with the user. Preserve all existing workspace changes, including polygon encoding/recovery fixes and the user's editor formatting changes.
 
 ## 1. Product decisions
 

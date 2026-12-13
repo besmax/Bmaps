@@ -44,7 +44,7 @@ The authoritative [activity contracts](22_TRACK_MODE_AND_TELEMETRY.md#8-architec
 
 ## 6. Hardware & Transport Abstractions
 Given the offline-first nature and the need for peer-to-peer export/import of heavy map packages:
-* **Protocols:** The architecture must abstract data transport protocols. Interfaces in the `domain` layer will define generic package transfer operations.
+* **Protocols:** The architecture must abstract data transport protocols. The domain layer defines package transfer operations over streams.
 * **Implementations:** Platform-specific implementations (e.g., managing byte streams over Bluetooth or local Wi-Fi (UDP) environments) will reside in the infrastructure layer (`core:network` or a dedicated `core:transport` module).
 
 ## 7. Build System

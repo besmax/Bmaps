@@ -1,31 +1,42 @@
 # Bmaps
 
-An offline-first map constructor and viewer for Android and iOS, built with Kotlin and Compose Multiplatform.
+Build offline maps for Android and iOS, record a trip and review it on the map. Bmaps uses Kotlin Multiplatform and Compose Multiplatform. Downloaded maps, annotations and recorded activities live on the device.
 
-## License and attribution
+[Roadmap](docs/ROADMAP.md) · [Implementation status](docs/5_IMPLEMENTATION_PLAN.md) · [Known issues](docs/KNOWN_ISSUES.md) · [Project architecture](docs/2_ARCHITECTURE.md) · [Code style](CODE_STYLE.md) · [Contributing](CONTRIBUTING.md)
 
-Copyright © 2026 Maksim Bespalov. Canonical project: <https://github.com/besmax/Bmaps>.
+## Build your first map
 
-Original Bmaps material is available under [PolyForm Noncommercial 1.0.0](LICENSE). When distributing any part of the software, preserve the [required notices](NOTICE) and provide the license text or URL. Include the applicable notices when reusing source fragments. Third-party material retains its [own licenses](THIRD-PARTY-NOTICES.md).
+1. In **Your maps**, tap **+**, choose **Build a map**, select a raster source and enter a provider key if required. The [provider catalog](docs/8_PROVIDER_NETWORKING_AND_CREDENTIALS.md#online-constructor-and-provider-availability) lists available styles and access requirements. Use a source that permits your intended offline use.
+2. Select an area, add any aligned layers and choose the zoom levels to save. Optionally add an [OpenTopography elevation dataset](docs/16_ELEVATION_DOWNLOADS.md) with its own API key.
+3. Review the size estimate and start the download. The [library](docs/13_LIBRARY_AND_OFFLINE_VIEWER.md) shows progress and lets you pause or restore incomplete maps.
+4. Open the saved map offline. Change layer order, visibility and opacity, inspect coordinates and elevation, or generate a [colored relief layer](docs/21_ELEVATION_COLOR_LAYERS.md) from the downloaded DEM.
 
-For uses outside the public license's permissions, contact **bespalov.m.9@gmail.com**. Additional permissions and fees are agreed individually in a separate written agreement; see [commercial licensing requests](COMMERCIAL-LICENSE.md). Uses already permitted by the public license require no separate agreement. This is source-available software with noncommercial restrictions.
+The [300 MB raster layer limit](docs/6_CONTRACTS_AND_PACKAGE_FORMAT.md#raster-layer-size-policy) is disabled. Plan for working space as well as the final map. Downloads require free space of at least twice the displayed estimate.
 
-See [contribution requirements](CONTRIBUTING.md) and [provenance and release-signing guidance](docs/18_LICENSING_AND_PROVENANCE.md). Run `python3 scripts/license_headers.py` to check source notices and packaged license documents.
+## Use maps in the field
 
-The implementation includes provider networking and credentials, durable offline downloads, the local map library/viewer, raster layer composition, annotations/GeoJSON, and elevation/coordinate support. Phase 10 adds native `.bmaps` package import/sharing and bounded standalone MBTiles/GeoJSON file flows. Mobile build and runtime acceptance remain pending where recorded in the [implementation plan](docs/5_IMPLEMENTATION_PLAN.md).
+- Add markers, lines and polygons. [Map objects](docs/15_ANNOTATIONS_AND_GEOJSON.md) support editing, clustering and import with a confirmation step.
+- Display coordinates in WGS 84, Pulkovo 1942 or PZ-90.11 where an [offline transformation](docs/9_MAP_ENGINE.md#phase-9-proj-integration--2026-09-29) is available.
+- [Record a phone activity](docs/22_TRACK_MODE_AND_TELEMETRY.md#3-map-entry-points-and-layout) with or without a route. Follow your position, pause and resume, or use the recorded path for return guidance.
+- Review completed activities with synchronized charts, a map and a timeline. See [BM-01](docs/KNOWN_ISSUES.md#bm-01) for a reported history issue when reusing a recorded route.
 
-See [package transfer](docs/19_PACKAGE_TRANSFER.md) for supported file formats, import-as-copy behavior, limits, and Android/iOS verification steps.
+## Exchange data
 
-## Project structure
+| Format | Import | Export |
+| --- | --- | --- |
+| [`.bmaps`](docs/19_PACKAGE_TRANSFER.md) | New local copy | Map snapshot including map-owned assets |
+| MBTiles | [Supported raster subset](docs/19_PACKAGE_TRANSFER.md#standalone-mbtiles-subset) | Included in map snapshots |
+| GeoJSON | [Map objects](docs/15_ANNOTATIONS_AND_GEOJSON.md#geojson-mapping) | Map objects |
+| GPX | [Objects and detailed routes](docs/15_ANNOTATIONS_AND_GEOJSON.md#unified-object-import-and-map-owned-routes) | Recorded paths |
+| Activity JSON | Export only | [Telemetry, events and activity metadata](docs/22_TRACK_MODE_AND_TELEMETRY.md#811-activity-browsing-review-and-sharing) |
 
-- `androidApp` and `iosApp`: native application hosts.
-- `shared`: Metro graph assembly, feature navigation composition, and platform entry points. Only this module generates the static iOS framework.
-- `feature`: shell, constructor, library, and viewer presentation. Features do not depend on other features.
-- `domain`: provider registry/online tile adapters and package/build contracts.
-- `core`: infrastructure and renderer-independent contracts.
-- `build-logic`: Gradle convention plugins, with dependencies managed by `gradle/libs.versions.toml`.
+Detailed routes belong to the map. Recordings and frozen route snapshots belong to the application and survive deletion of the source map. Export activities separately from map packages. Provider secrets stay on the device.
 
-Read [AGENTS.md](AGENTS.md) and the [documentation](docs/5_IMPLEMENTATION_PLAN.md) before extending the architecture. See [feature shell details](docs/7_FEATURE_SHELL.md) for graph lifetimes and preferences behavior, and [provider networking details](docs/8_PROVIDER_NETWORKING_AND_CREDENTIALS.md) for networking, caching, online constructor behavior, provider availability, and verification. [Map engine documentation](docs/9_MAP_ENGINE.md) covers coordinates, renderer limits, ownership, and Phase 3B checks.
+## Development
+
+The [module registry](docs/3_MODULES.md) describes the native hosts, the `shared` Metro graph and iOS framework, the shell, constructor, library and viewer features, and the providers, map-builder and activity domains. Shared infrastructure lives in `core`. Gradle conventions live in `build-logic` and use the [version catalog](gradle/libs.versions.toml).
+
+Android requires API 30 or newer. Install the SDK and NDK versions from the catalog. The iOS deployment target is 18.2. Apple Watch support consists of protocol definitions and feasibility probes only. See [release infrastructure](docs/5_IMPLEMENTATION_PLAN.md#release-infrastructure) before distributing builds.
 
 ## Build and run
 
@@ -43,11 +54,16 @@ On macOS, open `iosApp/iosApp.xcodeproj` in Xcode, choose a simulator or provisi
 ./gradlew :shared:linkDebugFrameworkIosSimulatorArm64
 ```
 
-## Verify the shell
+## Checks
 
-```sh
-./gradlew :core:datastore:testAndroidHostTest :feature:shell:testAndroidHostTest :androidApp:testDebugUnitTest
-./gradlew :androidApp:connectedDebugAndroidTest
-```
+Follow [AGENTS.md](AGENTS.md#verification-policy) and the [documentation checks](CONTRIBUTING.md#documentation-maintenance). The [recorded results](docs/5_IMPLEMENTATION_PLAN.md#recorded-results) include focused Gradle commands and links to known test failures.
 
-The first command runs persistence, ViewModel, and Robolectric UI checks without an emulator. The second runs the shared navigation/recreation scenario on a connected Android device or emulator.
+## License and attribution
+
+Copyright © 2026 Maksim Bespalov. Canonical project: <https://github.com/besmax/Bmaps>.
+
+Original Bmaps material is available under [PolyForm Noncommercial 1.0.0](LICENSE). When distributing any part of the software, preserve the [required notices](NOTICE) and provide the license text or URL. Include the applicable notices when reusing source fragments. Third-party material retains its [own licenses](THIRD-PARTY-NOTICES.md).
+
+For uses outside the public license's permissions, contact **bespalov.m.9@gmail.com**. Additional permissions and fees are agreed individually in a separate written agreement; see [commercial licensing requests](COMMERCIAL-LICENSE.md). Uses already permitted by the public license require no separate agreement. This is source-available software with noncommercial restrictions.
+
+See [contribution requirements](CONTRIBUTING.md) and [provenance and release-signing guidance](docs/18_LICENSING_AND_PROVENANCE.md). Run `python3 scripts/license_headers.py` to check source notices and packaged license documents.

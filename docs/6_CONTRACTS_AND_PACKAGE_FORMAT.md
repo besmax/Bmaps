@@ -1,6 +1,6 @@
 # Phase 1 Contracts and Package Format
 
-This document owns shared geospatial and package contracts, including manifest/asset format and package lifecycle APIs. [Document 5](5_IMPLEMENTATION_PLAN.md#current-implementation-status) owns current application phase status. Detailed activity contracts and verification state belong to document 22, linked below. Historical Phase 1 verification results are recorded in the Verification section and do not establish acceptance of later source changes.
+This document owns shared geospatial and package contracts, including manifest/asset format and package lifecycle APIs. [Document 5](5_IMPLEMENTATION_PLAN.md#current-implementation-status) owns current application phase status. Detailed activity contracts and verification state belong to document 22, linked below.
 
 ## Ownership
 
@@ -14,12 +14,12 @@ No screen logic, use-case implementation, or DI graph is introduced in Phase 1. 
 
 - `GeographicCoordinate` and `BoundingBox` use WGS-84 degrees. Bounds are west/south/east/north. West greater than east denotes antimeridian crossing; it must not be sorted away. Full-world longitude coverage is -180 to 180.
 - `ProjectedCoordinate` carries a CRS identifier and x/y in that CRS's units and axis convention. For EPSG:4326 in this application, x is longitude and y is latitude. EPSG:3857 uses easting/northing in meters.
-- CRS identifiers are extensible strings. Phase 9 display targets are WGS 84 (`EPSG:4326`), SK-42 / Pulkovo 1942 (`EPSG:4284`) and PZ-90.11 (`EPSG:9475`), superseding SK-91. All three are geographic 2D systems. The PROJ adapter normalizes geographic input/output to x=longitude, y=latitude, selects area-valid operations with documented accuracy, and rejects ballpark or grid-dependent operations unavailable offline. PZ-90.11 time-dependent operations use their reference epoch 2010.0, shown with the operation details. Existing x/y contracts do not define ellipsoidal height; DEM orthometric height is never substituted into a horizontal transformation. Independent reference-point acceptance remains pending.
+- CRS identifiers are extensible strings. Phase 9 display targets are WGS 84 (`EPSG:4326`), SK-42 / Pulkovo 1942 (`EPSG:4284`) and PZ-90.11 (`EPSG:9475`), superseding SK-91. All three are geographic 2D systems. The PROJ adapter normalizes geographic input/output to x=longitude, y=latitude, selects area-valid operations with documented accuracy, and rejects ballpark or grid-dependent operations unavailable offline. PZ-90.11 time-dependent operations use their reference epoch 2010.0, shown with the operation details. Existing x/y contracts do not define ellipsoidal height; DEM orthometric height is never substituted into a horizontal transformation.
 - `TileKey` always uses canonical top-origin XYZ coordinates. Columns and rows use `Long`; levels use `Int`. Provider adapters convert to their endpoint convention and MBTiles adapters convert to bottom-origin storage. URL path ordering (ArcGIS z/row/column) is independent of row origin.
 - No model applies an arbitrary maximum level of 18. Level 0 is valid. `LevelLimitsConfig` describes source availability, not renderer magnification. A null maximum means unresolved/not declared, not proof that the server has unlimited levels. The source integration must resolve finite supported levels before enumerating a download.
 - `ScaleLimitsConfig` constrains display magnification independently. Null means no provider-imposed display constraint. Initial scale is relative to the renderer's fit-to-bounds scale; scroll coordinates are normalized map coordinates, with (0, 0) at top-left and (0.5, 0.5) centered. The renderer adapter translates these conventions rather than exposing engine scroll units.
 - Empty `BoundariesConfig.boundingBoxList` means no additional provider-specific coverage restriction; projection coverage still applies. Multiple boxes denote the union of available areas.
-- The later planner must detect arithmetic overflow and avoid materializing the entire tile matrix. Supporting all available levels does not mean requesting nonexistent tiles or unlimited precision.
+- The planner streams tile keys and checks for arithmetic overflow. Available source levels remain subject to the numeric limits of the renderer.
 
 ## Providers and styles
 
@@ -31,17 +31,17 @@ Each provider has full configuration, attribution, and capabilities. A style may
 | --- | --- | --- | --- |
 | `osm` / `world-street-map` | `https://tile.openstreetmap.org/{z}/{x}/{y}.png` | 0–19 | PNG |
 | `osm` / `osmand-hd` | `https://tile.osmand.net/hd/{z}/{x}/{y}.png` | 1–19 | PNG, 512 × 512 |
-| `arcgis` / `world-imagery` | `https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}` | Resolve from service metadata in Phase 3 | JPEG |
+| `arcgis` / `world-imagery` | `https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}` | 0–19 | JPEG |
 | `yandex` / `map` | `https://tiles.api-maps.yandex.ru/v1/tiles/` | 0–20 | PNG |
 | `thunderforest` / `atlas` | `https://api.thunderforest.com/atlas/{z}/{x}/{y}.png` | 0–22 | PNG |
 
-The initial endpoint URLs follow the requested catalog. They are not claims that unauthenticated requests succeed or that every geographic area has imagery at every advertised level. ArcGIS format/coverage and exact contributor attribution must be reconciled with service metadata during integration. Phase 3C uses the documented `api.thunderforest.com` host.
+The table reflects [BuiltInProviders](../domain/providers/src/commonMain/kotlin/bes/max/bmaps/domain/providers/BuiltInProviders.kt). Source levels describe application configuration. Actual coverage can vary geographically.
 
 `TileEndpoint.address` substitutes only z/x/y and returns an unencoded structured address. It does not perform HTTP, attach keys, validate coordinates, or authorize downloads. The Phase 3A online adapter merges declared endpoint parameters with their defaults, rejects missing mandatory values, resolves `CredentialReference` through platform credential storage, and lets Ktor encode query values exactly once. Keys, signed URLs, and credential values must never enter manifests, progress objects, or logs.
 
 Yandex declares `lang`, `scale`, `projection`, and `maptype`; defaults are `en_US`, `1.0`, `web_mercator`, and `map`. Its coordinate query includes x/y/z and l=map. `projection` is a string in the current API, not a float. Spherical Mercator is explicitly selected to match the default tile matrix. Changing projection or image scale must also change the effective matrix configuration; the UI validation/integration must prevent mismatches. Request signing, where needed by the selected account, belongs to the runtime credential adapter.
 
-Online viewing and offline permission are separate capabilities. The public OSM endpoint is `PROHIBITED` for offline downloads. Other seed definitions are `REQUIRES_VERIFICATION` until actual account/provider terms are established; this does not inherit OSM's prohibition for OsmAnd. Runtime rate limits and required attribution may be more specific than the initial catalog. Missing verified download capability must be surfaced before scheduling work.
+Online viewing and offline downloads use separate capabilities. The executor requires `ALLOWED` for the effective style before fetching tiles. A style override replaces the provider capability. See [provider configuration](8_PROVIDER_NETWORKING_AND_CREDENTIALS.md#online-constructor-and-provider-availability) for the current values and development exceptions.
 
 Sources checked for catalog design:
 
@@ -75,7 +75,15 @@ Package IDs and layer IDs are generated stable opaque storage identifiers, restr
 
 Each asset records its byte size and optional SHA-256 digest. A manifest does not list itself as an asset or checksum itself. Annotation and route-asset edits invalidate previous sizes/digests; update metadata after changes and generate a consistent snapshot at export. The central database holds the actual total package size; compute it from all files, including `config.json`, rather than merely summing listed assets.
 
-The historical application limit is **300,000,000 bytes per raster tile layer**, including that layer’s MBTiles database overhead. There is no aggregate package limit; elevation, annotations, and metadata are excluded from the layer allowance. `PackageSizePolicy.maxLayerBytes` records the requested per-layer limit, clamped to the application maximum. The legacy version-1 field `maxBytes` is accepted as a deserialization alias and interpreted per layer; new manifests and durable requests write `maxLayerBytes`. Missing policies retain the 300 MB per-layer default. Existing manifests and resumable jobs remain readable. Download `receivedBytes` measures network payload; `packageBytes` measures actual package storage including database/manifest overhead. They are not interchangeable. Temporary staging, SQLite journals, and export copies also require additional free-space checks. As of 2026-10-10, `PackageSizePolicy.ENFORCE_LAYER_SIZE_LIMIT = false` temporarily sets the effective limit to `Long.MAX_VALUE`, including existing serialized policies, for device testing. The 300 MB defaults and policy fields remain serialized without a schema change. Writers enforce the effective layer limit transactionally and check each layer during finalization/opening; `SizeLimitExceeded` never silently drops tiles. Total estimates and actual package bytes remain available for capacity checks and display. Manifest read/write bounds remain independent format constraints.
+### Raster layer size policy
+
+**The per-layer ceiling is disabled.** `PackageSizePolicy.ENFORCE_LAYER_SIZE_LIMIT = false` makes `effectiveLayerLimit` equal to `Long.MAX_VALUE` for new and existing maps and resumable jobs. The switch is retained so a ceiling can be reintroduced if large tile sets exceed renderer capacity. Downloads, restore, opening, finalization, generated layers and MBTiles import share this policy.
+
+The version 1 field `maxLayerBytes` defaults to 300,000,000 bytes. Readers also accept the legacy alias `maxBytes`. With enforcement enabled, each raster database including MBTiles overhead is limited to the smaller of the recorded value and 300,000,000 bytes. Other layers, DEM, annotations and metadata do not consume that allowance. Exceeding an enforced limit yields `SizeLimitExceeded` without silently dropping tiles.
+
+Local packages have no aggregate size cap. `receivedBytes` measures network payload and `packageBytes` measures stored files including database and manifest overhead. Capacity checks account for staging, journals and export copies. Manifest bounds and [transfer limits](19_PACKAGE_TRANSFER.md#version-1-bmaps-wire-format) apply independently.
+
+### Raster content
 
 Version 1 supports PNG and JPEG tile content only. `VECTOR` reserves a future discriminator but reports unsupported compatibility now. Unknown schema versions and unknown formats must be rejected; no automatic migration is implied. Adding unknown required semantics needs a version change. JSON round-trip fixtures in `ManifestContractsTest` cover mixed raster layers, optional assets, absent version, and unsupported content/version.
 
@@ -113,15 +121,13 @@ Commands:
 ./gradlew :shared:linkDebugFrameworkIosSimulatorArm64 :androidApp:assembleDebug
 ```
 
-Both commands passed, with 10 host tests and no test failures. Apps were not launched and native tests were not executed. Existing build warnings report Compose runtime/plugin version skew, compile SDK 37 beyond AGP 9.1.0's tested range, and an inferred shared framework bundle ID. Phase 0 should align and validate the stack before renderer/device integration. Successful contract compilation does not resolve those runtime compatibility warnings.
-
+Both commands passed, with 10 host tests and no test failures.
 
 ## Phase 4 additions — 2026-09-12
 
 `BuildLayerRequest.zoomLevels` and `PackageLayer.zoomLevels` preserve exact levels, including legacy non-contiguous selections. New constructor downloads require a continuous inclusive range. Empty sets retain the original inclusive-range semantics. Final layers record their verified `tileCount`; a null count identifies a draft or a package requiring import validation. New package writes serialize defaulted `elevationDataset` (`NONE` for legacy/tile-only requests). Successful optional DEM downloads populate `elevation` with the `elevation.geotiff` asset; tile-only packages retain `elevation: null`. See `16_ELEVATION_DOWNLOADS.md`. Summaries expose elevation availability and durable tile counters; bounds may be null for corrupt orphan entries without readable metadata.
 
 `PackageBuildStorage` supplies durable request lookup, bounded batch storage, existence checks for resume, state/checkpoint persistence, progress observation, finalization, and reconciliation. It performs no network scheduling. Tile blobs and unresolved failure identities share each layer database transaction; Room counts follow and can be rebuilt. Package opening/deletion now have local implementations and owned tile sources. Paths, size limits, completeness, and native verification limitations are detailed in `11_PACKAGE_STORAGE.md`.
-
 
 ## Phase 6 library preferences
 
@@ -131,27 +137,25 @@ Both commands passed, with 10 host tests and no test failures. Apps were not lau
 
 `AnnotationRepository` queries, upserts batches, and deletes stable annotation IDs within a package. `Annotation` holds WGS-84 point/line/single-ring-polygon geometry, name, description, RGB hex color, stable SVG icon key, and arbitrary nonreserved JSON properties. Presentation invokes `AnnotationValidation` before mutations. The GeoJSON boundary validates external input separately; structural repository operations assume validated geometry.
 
-The optional manifest annotation asset is fixed to `annotations.db`. SQLite schema version 1 is independent of manifest version 1 and Room schema version 2. Committed annotation rows are authoritative; package recovery reconciles their size and timestamp into the manifest and catalog. The GeoJSON subset, limits, property mapping, viewport query semantics, SVG catalog extension, and recovery protocol are specified in `15_ANNOTATIONS_AND_GEOJSON.md`.
+The optional manifest annotation asset is fixed to `annotations.db`. SQLite schema version 1 is independent of manifest version 1 and the Room catalog schema. Committed annotation rows are authoritative; package recovery reconciles their size and timestamp into the manifest and catalog. The GeoJSON subset, limits, property mapping, viewport query semantics, SVG catalog extension, and recovery protocol are specified in `15_ANNOTATIONS_AND_GEOJSON.md`.
 
 Phase 9 viewer sampling uses the existing `elevationDataset` identity as the provider meter/vertical-reference contract and does not change manifest version 1. Unknown (`NONE`) dataset identities with an elevation asset return unsupported altitude. `OpenedPackage.elevation` owns no caller-visible native handle and distinguishes missing, NoData, outside coverage, unsupported and unavailable results. See `17_ELEVATION_READER.md`.
 
 ## Phase 10 package transfer
 
-`PackageTransfer` defines export/import over caller-owned raw streams and standalone MBTiles import independently of native document UI. The package manifest remains schema 1. A separate version 1 `.bmaps` frame contains a checksummed manifest and exact-length, SHA-256-verified assets. SQLite snapshots include committed WAL data; imports rebind identities into new staged copies before promotion and registration. See `19_PACKAGE_TRANSFER.md` for the byte-level format, resource limits, supported standalone subset, native access lifetime, cleanup, and pending acceptance.
+`PackageTransfer` defines export/import over caller-owned raw streams and standalone MBTiles import independently of native document UI. The package manifest remains schema 1. A separate version 1 `.bmaps` frame contains a checksummed manifest and exact-length, SHA-256-verified assets. SQLite snapshots include committed WAL data; imports rebind identities into new staged copies before promotion and registration. See `19_PACKAGE_TRANSFER.md` for the byte-level format, resource limits, supported standalone subset, native access lifetime, cleanup, and transfer limits.
 
 ## Generated elevation layer contract — 2026-10-09
 
 `PackageLayer.elevationRelief` is optional and defaults to null for legacy/provider layers. A generated layer has the stable ID `elevation-relief`, no provider style, PNG content, and an immutable `layers/elevation-relief-<generation-token>.mbtiles` asset. It matches the root's tile dimensions and exact zoom selection. The metadata carries requested palette/range/direction and resolved minimum/maximum heights in meters. This is an additive version-1 field; ordinary layers retain their existing path contract.
 
-The generated asset belongs to normal layer inventory, snapshots, transfer, and the independent raster-layer size limit. Actual map bytes include its database and updated manifest; provisional work lives outside the ready package and consumes additional temporary storage. Ready-map tile summaries include generated tiles without rewriting original network-download totals. See `21_ELEVATION_COLOR_LAYERS.md` for commit/recovery and pending verification.
+The generated asset belongs to normal layer inventory, snapshots, transfer, and the effective raster layer size policy. Actual map bytes include its database and updated manifest; provisional work lives outside the ready package and consumes additional temporary storage. Ready-map tile summaries include generated tiles without rewriting original network-download totals. See `21_ELEVATION_COLOR_LAYERS.md` for commit/recovery and storage accounting.
 
-Palette endpoints (2026-10-09): `ElevationReliefOptions` adds optional `minimumColorPosition`/`maximumColorPosition`, each finite in [0, 1], supplied together. Absent fields retain the full preset endpoints and legacy `reversed` semantics. Explicit fields override `reversed`, may be crossed or equal, and choose preset positions assigned to minimum/maximum elevation. New UI requests persist both positions with `reversed = false`. Rendering, legends, job restore and package transfer use the same interpretation. Defaults/legacy manifests retain their previous appearance; manifest schema remains version 1. Source/serialization scenarios added, execution pending.
+Palette endpoints. `ElevationReliefOptions` adds optional `minimumColorPosition`/`maximumColorPosition`, each finite in [0, 1], supplied together. Absent fields retain the full preset endpoints and legacy `reversed` semantics. Explicit fields override `reversed`, may be crossed or equal, and choose preset positions assigned to minimum/maximum elevation. New UI requests persist both positions with `reversed = false`. Rendering, legends, job restore and package transfer use the same interpretation. Defaults/legacy manifests retain their previous appearance; manifest schema remains version 1.
 
-DEM coverage (2026-10-09): the download request derives a complete selected XYZ tile envelope plus two nominal DEM grid cells and outward rounding. `BuildRequest.bounds`/manifest/layer bounds remain the original selection; no schema field or tile count changes. `PackageBuildStorage.finishElevation` accepts optional `expectedBounds` for footprint verification; production workers always supply the unpadded tile envelope. Returned file metadata governs sampling. Larger DEM and generated MBTiles use actual asset byte accounting; transfer preserves those files without recomputing coverage. Existing/imported maps are not retroactively invalidated. See `16_ELEVATION_DOWNLOADS.md`.
+**DEM coverage.** The download request derives a complete selected XYZ tile envelope plus two nominal DEM grid cells and outward rounding. `BuildRequest.bounds`/manifest/layer bounds remain the original selection; no schema field or tile count changes. `PackageBuildStorage.finishElevation` accepts optional `expectedBounds` for footprint verification; production workers always supply the unpadded tile envelope. Returned file metadata governs sampling. Larger DEM and generated MBTiles use actual asset byte accounting; transfer preserves those files without recomputing coverage. Existing/imported maps are not retroactively invalidated. See `16_ELEVATION_DOWNLOADS.md`.
 
-
-Annotation height contract (2026-10-10): annotation features may carry optional vertex-aligned `bmaps-elevations` properties containing finite meter values and their vertical reference, or null. Missing properties remain readable as unknown heights; geometry remains two-dimensional. No manifest, transfer or SQLite table version change is required. Full mapping and validation are in `15_ANNOTATIONS_AND_GEOJSON.md`.
-
+**Annotation height contract.** Annotation features may carry optional vertex-aligned `bmaps-elevations` properties containing finite meter values and their vertical reference, or null. Missing properties remain readable as unknown heights; geometry remains two-dimensional. No manifest, transfer or SQLite table version change is required. Full mapping and validation are in `15_ANNOTATIONS_AND_GEOJSON.md`.
 
 ## Package verification contract — 2026-10-11
 
