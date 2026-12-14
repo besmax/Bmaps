@@ -18,16 +18,19 @@ class LocationFixSelectionTest {
     private val base = LocationFix(60.060066, 30.439427, 5.0, 100_000)
 
     @Test fun nativeMonotonicFixesRemainFreshAndOrderedAfterWallClockRollback() {
-        val monotonic = locationMonotonicMillis()
+        var monotonic = 50_000L
         val first = base.copy(monotonicMillis = monotonic)
         val next = base.copy(timestampMillis = 90_000, monotonicMillis = monotonic + 1)
-        val selector = LocationFixSelector()
+        val selector = LocationFixSelector { monotonic }
         assertTrue(selector.record("gps", first, 90_000))
-        selector.select(90_000)
+        assertEquals(first, selector.select(90_000)?.fix)
+        monotonic++
         assertTrue(selector.record("gps", next, 90_000))
         assertEquals(next, selector.select(90_000)?.fix)
-        assertTrue(next.isFresh(1_000_000))
+        assertTrue(next.isFresh(1_000_000) { monotonic })
         assertTrue(canReplaceLocationFix(first, next))
+        monotonic += 30_001
+        assertNull(selector.select(90_000))
     }
 
     @Test fun almostSimultaneousResultsChooseAccuracyRegardlessOfArrivalOrderOrSource() {

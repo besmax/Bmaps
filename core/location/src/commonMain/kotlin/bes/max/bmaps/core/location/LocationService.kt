@@ -55,8 +55,8 @@ internal expect fun locationTimeMillis(): Long
 internal expect fun locationMonotonicMillis(): Long
 internal expect fun locationDiagnostic(message: String, error: Throwable? = null)
 
-internal fun LocationFix.isFresh(nowMillis: Long) =
-    (monotonicMillis?.let { locationMonotonicMillis() - it } ?: (nowMillis - timestampMillis)) in -5_000L..30_000L
+internal fun LocationFix.isFresh(nowMillis: Long, monotonicNow: () -> Long = ::locationMonotonicMillis) =
+    (monotonicMillis?.let { monotonicNow() - it } ?: (nowMillis - timestampMillis)) in -5_000L..30_000L
 
 internal val LocationFix.orderMillis: Long get() = monotonicMillis ?: timestampMillis
 
