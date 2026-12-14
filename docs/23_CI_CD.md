@@ -22,7 +22,7 @@ The five jobs can run independently. A failed host test leaves device jobs runni
 | Job | Environment | Coverage |
 | --- | --- | --- |
 | Quality | Ubuntu 24.04 | Python tests, [documentation checks](../CONTRIBUTING.md#documentation-maintenance), source notices and whitespace in the proposed merge |
-| Host | Ubuntu 24.04 | `testAndroidHostTest testDebugUnitTest` across modules, including Robolectric |
+| Host | Ubuntu 24.04 | `testAndroidHostTest testDebugUnitTest` across modules, including Robolectric with the catalog-matched JVM SQLite native library |
 | Native | Ubuntu 24.04 | [DEM fixtures](17_ELEVATION_READER.md#reader-tests-and-measurements) and sparse 512 MiB BigTIFF with Clang in Debug and with AddressSanitizer and UndefinedBehaviorSanitizer |
 | Android | Ubuntu 24.04 with KVM | API 35 Google APIs x86_64 emulator, app instrumentation and KMP storage tests |
 | iOS | macOS 26 ARM64 | `iosSimulatorArm64Test` across modules, including common tests and native Keychain, DEM, SQLite and repository scenarios |
