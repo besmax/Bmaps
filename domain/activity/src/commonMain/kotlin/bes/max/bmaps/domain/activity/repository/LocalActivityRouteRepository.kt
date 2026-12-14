@@ -185,8 +185,12 @@ class LocalActivityRouteRepository(private val store: LocalActivityStore, privat
     override suspend fun delete(id: String): ActivityResult<Unit> {
         routePackageId(id)?.let { owner -> return packageOperation {
             val (text, values) = readPackage(owner)
+            if (values.none { it.id == id }) activityFail(ActivityFailure.NotFound)
             writePackage(owner, text, values.filterNot { it.id == id })
-            when (val deleted = store.operation { routes.delete(id); store.records.deleteRoute(id) }) {
+            when (val deleted = store.operation {
+                routes.deleteIfPresent(id)
+                store.records.deleteRoute(id)
+            }) {
                 is ActivityResult.Failure -> activityFail(deleted.reason)
                 is ActivityResult.Success -> Unit
             }

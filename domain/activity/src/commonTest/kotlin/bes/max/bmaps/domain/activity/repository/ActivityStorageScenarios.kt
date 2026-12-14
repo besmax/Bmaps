@@ -85,6 +85,12 @@ class ActivityStorageScenarios(private val database: (String) -> PackageDatabase
         assertEquals(second, f.activities.get(second.id).success())
         assertEquals(2, f.activities.positions(first.id, ActivityPositionQuery()).success().items.size)
         assertEquals(route, f.routes.get(route.id).success())
+        f.routes.delete(route.id).success()
+        f.reopen()
+        assertEquals(ActivityFailure.NotFound, assertIs<ActivityResult.Failure>(f.routes.get(route.id)).reason)
+        assertEquals(route, f.activities.get(second.id).success().route?.snapshot)
+        val replacement = assertNotNull(f.routes.derive(first.id, "replacement").success())
+        assertEquals(packageRouteId("map", "replacement"), replacement.id)
     }
 
     suspend fun ownerStatisticsAndCommandPayloadSurviveReopen() = fixture { f ->
@@ -251,6 +257,8 @@ class ActivityStorageScenarios(private val database: (String) -> PackageDatabase
         assertEquals(ActivityFailure.RevisionConflict, assertIs<ActivityResult.Failure>(imported).reason)
         assertEquals(ActivityFailure.NotFound, assertIs<ActivityResult.Failure>(f.routes.get(packageRouteId("map", "new-route"))).reason)
         f.routes.delete(source.id).success()
+        assertEquals(ActivityFailure.NotFound, assertIs<ActivityResult.Failure>(f.routes.get(source.id)).reason)
+        assertEquals(ActivityFailure.NotFound, assertIs<ActivityResult.Failure>(f.routes.delete(source.id)).reason)
         f.packageRoutes.remove("map")
         f.reopen()
         assertEquals(source, f.activities.get(selected.id).success().route?.snapshot)
