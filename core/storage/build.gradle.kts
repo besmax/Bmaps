@@ -16,9 +16,6 @@ kotlin {
     sourceSets.commonTest.dependencies {
         implementation(libs.kotlinx.coroutines.test)
     }
-    sourceSets.getByName("androidDeviceTest").dependencies {
-        implementation(libs.androidx.testExt.junit)
-    }
     sourceSets.androidMain.dependencies {
         implementation(project(":core:tiff-native"))
     }

@@ -40,4 +40,8 @@ kotlin {
             instrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         }
     }
+    sourceSets.getByName("androidDeviceTest").dependencies {
+        implementation(libs.findLibrary("androidx-testRunner").get())
+        implementation(libs.findLibrary("androidx-testExt-junit").get())
+    }
 }
