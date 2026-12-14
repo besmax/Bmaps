@@ -13,6 +13,7 @@ import bes.max.bmaps.core.mapengine.TileKey
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.serialization.json.Json
@@ -81,8 +82,24 @@ class ProviderContractsTest {
 
     @Test
     fun osmandDoesNotInheritPublicOsmDownloadPolicy() {
-        val osm = BuiltInProviders.osm
+        val osm = assertNotNull(ProviderRegistry.builtIn().registration(BuiltInProviders.osm.id)).provider
         assertEquals(OfflineDownloadPermission.PROHIBITED, osm.capabilitiesFor(osm.styles[0]).offlineDownload)
         assertEquals(OfflineDownloadPermission.REQUIRES_VERIFICATION, osm.capabilitiesFor(osm.styles[1]).offlineDownload)
+    }
+
+    @Test
+    fun developmentOnlyOverridesOfflinePermissionsForEveryBuiltInStyle() {
+        val development = ProviderRegistry.builtIn(development = true)
+        val production = ProviderRegistry.builtIn()
+        for (original in BuiltInProviders.all) {
+            val provider = assertNotNull(development.registration(original.id)).provider
+            assertEquals(original, assertNotNull(production.registration(original.id)).provider)
+            assertEquals(original.styles.map { it.id }, provider.styles.map { it.id })
+            for ((before, after) in original.styles.zip(provider.styles)) {
+                assertEquals(before.endpoint, after.endpoint)
+                val allowed = original.capabilitiesFor(before).copy(offlineDownload = OfflineDownloadPermission.ALLOWED)
+                assertEquals(allowed, provider.capabilitiesFor(after))
+            }
+        }
     }
 }

@@ -42,16 +42,34 @@ class ProviderRegistry(registrations: List<ProviderRegistration>) : ProviderRepo
     fun registration(id: ProviderId): ProviderRegistration? = byId[id]
 
     companion object {
-        fun builtIn(): ProviderRegistry = ProviderRegistry(listOf(
-            ProviderRegistration(BuiltInProviders.osm) { endpoint, parameters, _ -> OsmUrlTileBuilder(endpoint, parameters) },
-            ProviderRegistration(BuiltInProviders.arcGis) { endpoint, parameters, _ -> ArcGisUrlTileBuilder(endpoint, parameters) },
-            ProviderRegistration(BuiltInProviders.yandex) { endpoint, parameters, credential ->
-                YandexUrlTileBuilder(endpoint, parameters, checkNotNull(credential))
+        fun builtIn(): ProviderRegistry = builtIn(development = false)
+
+        internal fun builtIn(development: Boolean): ProviderRegistry {
+            val registrations = listOf(
+                ProviderRegistration(BuiltInProviders.osm) { endpoint, parameters, _ -> OsmUrlTileBuilder(endpoint, parameters) },
+                ProviderRegistration(BuiltInProviders.arcGis) { endpoint, parameters, _ -> ArcGisUrlTileBuilder(endpoint, parameters) },
+                ProviderRegistration(BuiltInProviders.yandex) { endpoint, parameters, credential ->
+                    YandexUrlTileBuilder(endpoint, parameters, checkNotNull(credential))
+                },
+                ProviderRegistration(BuiltInProviders.thunderforest) { endpoint, parameters, credential ->
+                    ThunderforestUrlTileBuilder(endpoint, parameters, checkNotNull(credential))
+                },
+            )
+            if (!development) return ProviderRegistry(registrations)
+            return ProviderRegistry(registrations.map { entry ->
+                ProviderRegistration(entry.provider.forDevelopment(), entry.urlBuilderFactory)
+            })
+        }
+
+        // TODO(BM-02): Remove the development override after reviewing offline permissions before release.
+        private fun TileProvider.forDevelopment() = copy(
+            capabilities = capabilities.copy(offlineDownload = OfflineDownloadPermission.ALLOWED),
+            styles = styles.map { style ->
+                style.copy(capabilitiesOverride = style.capabilitiesOverride?.copy(
+                    offlineDownload = OfflineDownloadPermission.ALLOWED,
+                ))
             },
-            ProviderRegistration(BuiltInProviders.thunderforest) { endpoint, parameters, credential ->
-                ThunderforestUrlTileBuilder(endpoint, parameters, checkNotNull(credential))
-            },
-        ))
+        )
     }
 }
 
@@ -59,11 +77,3 @@ class ProviderRegistry(registrations: List<ProviderRegistration>) : ProviderRepo
 @SingleIn(AppScope::class)
 @ContributesBinding(AppScope::class)
 class RegisteredProviderRepository(private val registry: ProviderRegistry) : ProviderRepository by registry
-
-@dev.zacsweers.metro.BindingContainer
-@dev.zacsweers.metro.ContributesTo(AppScope::class)
-object ProviderBindings {
-    @dev.zacsweers.metro.Provides
-    @SingleIn(AppScope::class)
-    fun registry(): ProviderRegistry = ProviderRegistry.builtIn()
-}
