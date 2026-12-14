@@ -28,7 +28,7 @@ class PackageStorageDeviceTest {
     @Test fun cancelledFullVerificationPreservesTrustAndReleasesResources() = runBlocking { scenarios.cancelledFullVerificationPreservesTrustAndReleasesResources() }
     @Test fun generatedElevationLayerReplacementAndSizeAccounting() = runBlocking { scenarios.generatedElevationLayerReplacementAndSizeAccounting() }
     @Test fun transferRoundTripAndInterruptedImport() = runBlocking { scenarios.transferRoundTripAndInterruptedImport() }
-    @Test fun eachLayerHasItsOwnLimitAndElevationIsExcluded() = runBlocking { scenarios.eachLayerHasItsOwnLimitAndElevationIsExcluded() }
+    @Test fun disabledLayerLimitPreservesOversizedTileAndCountsAllAssets() = runBlocking { scenarios.disabledLayerLimitPreservesOversizedTileAndCountsAllAssets() }
     @Test fun elevationIsRequiredAndSurvivesRestart() = runBlocking { scenarios.elevationIsRequiredAndSurvivesRestart() }
     @Test fun annotationsSurviveRestartAndStayIsolated() = runBlocking { scenarios.annotationsSurviveRestartAndStayIsolated() }
     @Test fun layerConfigurationSurvivesReopening() = runBlocking { scenarios.layerConfigurationSurvivesReopening() }

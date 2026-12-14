@@ -8,8 +8,6 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.viewer.annotations.presentation
 
-import androidx.lifecycle.ViewModelStore
-import androidx.lifecycle.viewModelScope
 import bes.max.bmaps.core.mapengine.BoundingBox
 import bes.max.bmaps.core.mapengine.GeographicCoordinate
 import bes.max.bmaps.core.sharing.PickedDocument
@@ -175,16 +173,12 @@ class MapObjectsViewModelTest {
     private fun track() = "<trk><trkseg><trkpt lat=\"50\" lon=\"30\"/><trkpt lat=\"50.1\" lon=\"30.1\"/></trkseg></trk>"
     private fun mixed() = "<gpx version=\"1.1\"><wpt lat=\"50\" lon=\"30\"/>${track()}</gpx>"
     private suspend fun TestScope.fixture(block: suspend (MapObjectsViewModel, Routes, Objects) -> Unit) {
-        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-        val store = ViewModelStore()
-        var scopeJob: Job? = null
-        try {
+        withAnnotationOwner { owner ->
             val routes = Routes(); val objects = Objects()
             val model = MapObjectsViewModel(routes, objects, AnnotationElevationResolver { _, values -> values })
-            scopeJob = model.viewModelScope.coroutineContext[Job]
-            store.put("objects", model)
+            owner.attach(model)
             block(model, routes, objects)
-        } finally { store.clear(); scopeJob?.join(); runCurrent(); Dispatchers.resetMain() }
+        }
     }
     private suspend fun MapObjectsViewModel.await(predicate: (MapObjectsState) -> Boolean) {
         yield()

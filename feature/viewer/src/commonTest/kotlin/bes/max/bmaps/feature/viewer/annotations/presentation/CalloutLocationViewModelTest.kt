@@ -8,7 +8,6 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.viewer.annotations.presentation
 
-import androidx.lifecycle.ViewModelStore
 import bes.max.bmaps.core.datastore.*
 import bes.max.bmaps.core.mapengine.*
 import bes.max.bmaps.domain.mapbuilder.model.MapAvatar
@@ -30,12 +29,10 @@ import kotlinx.coroutines.test.*
 @OptIn(ExperimentalCoroutinesApi::class)
 class CalloutLocationViewModelTest {
     @Test fun changingDisplaySystemReprojectsSelectedPointWithoutOpeningPackage() = runTest {
-        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-        val owner = ViewModelStore()
-        try {
+        withAnnotationOwner { owner ->
             val preferences = CalloutPreferences()
             val model = CalloutLocationViewModel(NoElevationRepository(), preferences, ProjTransformerFactory())
-            owner.put("callout", model)
+            owner.attach(model)
             val point = GeographicCoordinate(55.75, 37.6)
             model.select(PackageId("map"), point, false)
             val original = model.awaitCoordinate(point, CoordinateSystemId.Wgs84)
@@ -52,16 +49,14 @@ class CalloutLocationViewModelTest {
             }
             preferences.setDefaultCoordinateSystem("EPSG:4326")
             assertEquals(original.displayCoordinate, model.awaitCoordinate(point, CoordinateSystemId.Wgs84).displayCoordinate)
-        } finally { owner.clear(); runCurrent(); Dispatchers.resetMain() }
+        }
     }
 
     @Test fun unsupportedPreferenceDoesNotDisplayWgs84AndSelectionClearsPreviousPoint() = runTest {
-        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-        val owner = ViewModelStore()
-        try {
+        withAnnotationOwner { owner ->
             val preferences = CalloutPreferences()
             val model = CalloutLocationViewModel(NoElevationRepository(), preferences, ProjTransformerFactory())
-            owner.put("callout", model)
+            owner.attach(model)
             val point = GeographicCoordinate(55.75, 37.6)
             model.select(PackageId("map"), point, false)
             model.awaitCoordinate(point, CoordinateSystemId.Wgs84)
@@ -81,7 +76,7 @@ class CalloutLocationViewModelTest {
             val selected = model.awaitCoordinate(next, CoordinateSystemId.Wgs84)
             assertEquals(PackageId("other-map"), selected.packageId)
             assertEquals(next.latitude, selected.displayCoordinate?.y)
-        } finally { owner.clear(); runCurrent(); Dispatchers.resetMain() }
+        }
     }
 
     private suspend fun CalloutLocationViewModel.awaitCoordinate(point: GeographicCoordinate, system: CoordinateSystemId) =

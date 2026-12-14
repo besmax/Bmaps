@@ -8,7 +8,6 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.viewer.annotations.presentation
 
-import androidx.lifecycle.ViewModelStore
 import bes.max.bmaps.core.datastore.*
 import bes.max.bmaps.core.mapengine.*
 import bes.max.bmaps.domain.mapbuilder.annotations.Annotation
@@ -31,15 +30,13 @@ import kotlinx.coroutines.test.*
 @OptIn(ExperimentalCoroutinesApi::class)
 class AnnotationEditorTest {
     @Test fun persistedClusteringPreferenceUpdatesOpenViewerWithoutLosingObjects() = runTest {
-        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-        val owner = ViewModelStore()
-        try {
+        withAnnotationOwner { owner ->
             val repository = MemoryAnnotations().apply {
                 values = listOf(Annotation("pin", AnnotationKind.MARKER, listOf(GeographicCoordinate(0.0, 0.0))))
             }
             val preferences = MemoryPreferences()
             val model = AnnotationEditorViewModel(repository, preferences, AnnotationElevationResolver { _, values -> values })
-            owner.put("editor", model)
+            owner.attach(model)
             model.open(PackageId("one")); runCurrent()
             assertTrue(model.state.value.catalogReady)
             preferences.setDisplayPreferences(ThemePreference.SYSTEM, false, preferences.preferences.value.coordinateFormat, preferences.preferences.value.defaultCoordinateSystem); runCurrent()
@@ -47,18 +44,16 @@ class AnnotationEditorTest {
             assertEquals(1, annotationOverlays(model.state.value, TilePyramid(ZoomRange(0, 0))).markers.size)
             preferences.setDisplayPreferences(ThemePreference.SYSTEM, true, preferences.preferences.value.coordinateFormat, preferences.preferences.value.defaultCoordinateSystem); runCurrent()
             assertTrue(model.state.value.clusteringEnabled)
-        } finally { owner.clear(); runCurrent(); Dispatchers.resetMain() }
+        }
     }
 
     @Test fun catalogLimitAndRetryNeverExposeIncompleteCounts() = runTest {
-        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-        val owner = ViewModelStore()
-        try {
+        withAnnotationOwner { owner ->
             val repository = MemoryAnnotations().apply {
                 values = (0..1000).map { Annotation("p$it", AnnotationKind.MARKER, listOf(GeographicCoordinate(0.0, 0.0))) }
             }
             val model = AnnotationEditorViewModel(repository, MemoryPreferences(), AnnotationElevationResolver { _, values -> values })
-            owner.put("editor", model)
+            owner.attach(model)
             model.open(PackageId("one")); runCurrent()
             assertFalse(model.state.value.catalogReady)
             assertTrue(model.state.value.catalogTooMany)
@@ -66,16 +61,14 @@ class AnnotationEditorTest {
             model.retry(); runCurrent()
             assertTrue(model.state.value.catalogReady)
             assertEquals(1000, model.state.value.catalog.size)
-        } finally { owner.clear(); runCurrent(); Dispatchers.resetMain() }
+        }
     }
 
     @Test fun drawingUndoEditingAndCancelPreserveCommittedGeometry() = runTest {
-        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-        val owner = ViewModelStore()
-        try {
+        withAnnotationOwner { owner ->
             val repository = MemoryAnnotations()
             val model = AnnotationEditorViewModel(repository, MemoryPreferences(), AnnotationElevationResolver { _, values -> values })
-            owner.put("editor", model)
+            owner.attach(model)
             model.open(PackageId("one")); runCurrent()
             model.start(AnnotationKind.POLYGON)
             val a = GeographicCoordinate(0.0, 0.0)
@@ -97,16 +90,14 @@ class AnnotationEditorTest {
             model.removeVertex(0); model.cancel()
             assertEquals(saved, repository.values.single())
             assertNull(model.state.value.draft)
-        } finally { owner.clear(); runCurrent(); Dispatchers.resetMain() }
+        }
     }
 
     @Test fun failedSaveRetainsDraftAndImportAddsFreshIds() = runTest {
-        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-        val owner = ViewModelStore()
-        try {
+        withAnnotationOwner { owner ->
             val repository = MemoryAnnotations()
             val model = AnnotationEditorViewModel(repository, MemoryPreferences(), AnnotationElevationResolver { _, values -> values })
-            owner.put("editor", model)
+            owner.attach(model)
             model.open(PackageId("one")); runCurrent()
             model.start(AnnotationKind.MARKER); model.addPoint(GeographicCoordinate(1.0, 2.0)); model.color("#43A047")
             repository.fail = true
@@ -121,16 +112,14 @@ class AnnotationEditorTest {
             assertEquals(2, repository.values.map { it.id }.distinct().size)
             model.open(PackageId("two")); runCurrent()
             assertNull(model.state.value.draft)
-        } finally { owner.clear(); runCurrent(); Dispatchers.resetMain() }
+        }
     }
 
     @Test fun gpxImportWaitsForConfirmationAndInvalidBatchWritesNothing() = runTest {
-        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-        val owner = ViewModelStore()
-        try {
+        withAnnotationOwner { owner ->
             val repository = MemoryAnnotations()
             val model = AnnotationEditorViewModel(repository, MemoryPreferences(), AnnotationElevationResolver { _, values -> values })
-            owner.put("editor", model)
+            owner.attach(model)
             model.open(PackageId("one")); runCurrent()
             val text = """<gpx version="1.1"><wpt lat="1" lon="2"><name>Camp</name></wpt></gpx>"""
             model.geoJson(true); model.geoJsonText(text)
@@ -146,13 +135,11 @@ class AnnotationEditorTest {
             model.importAnnotations(); model.state.first { !it.busy }; runCurrent()
             assertEquals(before, repository.values)
             assertNotNull(model.state.value.error)
-        } finally { owner.clear(); runCurrent(); Dispatchers.resetMain() }
+        }
     }
 
     @Test fun movingDraftVertexInvalidatesOldHeightAndUndoRestoresIt() = runTest {
-        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-        val owner = ViewModelStore()
-        try {
+        withAnnotationOwner { owner ->
             val oldHeight = AnnotationElevation(15.0, "EGM96")
             val marker = Annotation("pin", AnnotationKind.MARKER, listOf(GeographicCoordinate(1.0, 1.0)),
                 elevations = listOf(oldHeight))
@@ -163,7 +150,7 @@ class AnnotationEditorTest {
                 sampled = true
                 values.map { it.copy(elevations = listOf(AnnotationElevation(27.0, "EGM2008"))) }
             })
-            owner.put("editor", model)
+            owner.attach(model)
             model.open(PackageId("one")); runCurrent()
             model.select(marker.id); model.edit(); model.replaceVertex(0)
             model.addPoint(GeographicCoordinate(2.0, 2.0))
@@ -174,7 +161,7 @@ class AnnotationEditorTest {
             model.save(); runCurrent()
             assertTrue(sampled)
             assertEquals(27.0, repository.values.single().elevations.single()?.meters)
-        } finally { owner.clear(); runCurrent(); Dispatchers.resetMain() }
+        }
     }
 
     @Test fun svgCatalogUsesTintableVectorPaths() {

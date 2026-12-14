@@ -46,10 +46,15 @@ class ActivityRouteDatabase internal constructor(private val sql: SpatialSql) {
         value.id
     }
 
-    suspend fun delete(id: String) = sql.transaction {
-        if (get(id) == null) throw SpatialNotFound()
+    suspend fun delete(id: String) {
+        if (!deleteIfPresent(id)) throw SpatialNotFound()
+    }
+
+    suspend fun deleteIfPresent(id: String): Boolean = sql.transaction {
+        if (sql.scalar("SELECT count(*) FROM routes WHERE id=?", id) == 0L) return@transaction false
         sql.execute("INSERT OR IGNORE INTO route_tombstones(id) VALUES(?)", id)
         sql.execute("DELETE FROM routes WHERE id=?", id)
+        true
     }
 
     private fun put(value: StoredActivityRoute, expected: Long?) {

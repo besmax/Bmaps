@@ -16,8 +16,9 @@ import kotlin.uuid.Uuid
 
 internal object SqliteSnapshotScenario {
     suspend fun includesCommittedWal() {
-        val root = Path(SystemTemporaryDirectory, "bmaps-snapshot-${Uuid.random()}")
-        SystemFileSystem.createDirectories(root)
+        val directory = Path(SystemTemporaryDirectory, "bmaps-snapshot-${Uuid.random()}")
+        SystemFileSystem.createDirectories(directory)
+        val root = SystemFileSystem.resolve(directory)
         val source = Path(root, "source.db")
         val snapshot = Path(root, "snapshot.db")
         try {

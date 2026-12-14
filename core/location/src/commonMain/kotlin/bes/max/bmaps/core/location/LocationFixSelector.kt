@@ -21,14 +21,14 @@ private const val SOURCE_CONFLICT_TRAVEL_METERS_PER_SECOND = 100.0
 
 internal data class SelectedLocationFix(val source: String, val fix: LocationFix, val sourceConflict: Boolean = false)
 
-internal class LocationFixSelector {
+internal class LocationFixSelector(private val monotonicNow: () -> Long = ::locationMonotonicMillis) {
     private val fixes = mutableMapOf<String, LocationFix>()
     private var selected: SelectedLocationFix? = null
     private val quarantined = mutableSetOf<String>()
     val conflictingSources: Set<String> get() = quarantined.toSet()
 
     fun record(source: String, fix: LocationFix, nowMillis: Long): Boolean {
-        if (!fix.isValid() || !fix.isFresh(nowMillis)) return false
+        if (!fix.isValid() || !fix.isFresh(nowMillis, monotonicNow)) return false
         val previous = fixes[source]
         if (previous != null && (fix.orderMillis < previous.orderMillis ||
                 (fix.orderMillis == previous.orderMillis && fix.accuracyMeters >= previous.accuracyMeters))) {
@@ -43,7 +43,7 @@ internal class LocationFixSelector {
     }
 
     fun select(nowMillis: Long): SelectedLocationFix? {
-        fixes.entries.removeAll { !it.value.isFresh(nowMillis) }
+        fixes.entries.removeAll { !it.value.isFresh(nowMillis, monotonicNow) }
         fixes["network"]?.takeIf { it.accuracyMeters <= NETWORK_CONFLICT_MAX_ACCURACY_METERS }?.let { network ->
             for (source in listOf("gps", "fused", "google-fused")) {
                 val satellite = fixes[source] ?: continue
@@ -56,7 +56,7 @@ internal class LocationFixSelector {
             }
         }
         val conflict = quarantined.isNotEmpty()
-        val current = selected?.takeIf { it.fix.isFresh(nowMillis) && it.source in fixes && it.source !in quarantined }
+        val current = selected?.takeIf { it.fix.isFresh(nowMillis, monotonicNow) && it.source in fixes && it.source !in quarantined }
         val candidates = fixes.filterKeys { it !in quarantined }
             .map { SelectedLocationFix(it.key, it.value, conflict) } + listOfNotNull(current?.copy(sourceConflict = conflict))
         val newest = candidates.maxOfOrNull { it.fix.orderMillis } ?: return null
@@ -66,7 +66,7 @@ internal class LocationFixSelector {
             return candidate.fix.accuracyMeters + lagMillis / 1_000.0 * movementMetersPerSecond
         }
         val next = candidates.asSequence()
-            .filter { canReplaceLocationFix(selected?.fix?.takeIf { fix -> fix.isFresh(nowMillis) }, it.fix, conflict) }
+            .filter { canReplaceLocationFix(selected?.fix?.takeIf { fix -> fix.isFresh(nowMillis, monotonicNow) }, it.fix, conflict) }
             .minWithOrNull(compareBy<SelectedLocationFix> { score(it) }
                 .thenByDescending { it.fix.orderMillis }
                 .thenBy { it.source })

@@ -70,15 +70,17 @@ Opening Build loads OSM; the default Library destination does not request map ti
 
 `OnlineMapViewModel` exposes one immutable state stream. Source factories create independently owned sources only when rendering begins. Switching or Retry creates a new generation; callbacks from retired generations are ignored. Retry retains the last observed viewport, clears the error, and reopens the source. Missing tiles and typed network/authentication failures are visible; the first error remains until Retry or source selection. Successful tile validation ends the initial loading indicator. The ViewModel-owned renderer keeps the engine and decoded tiles across background/foreground transitions. Cancellation when the ViewModel is cleared owns engine shutdown and source closure.
 
-| Source | Online configuration | Offline download setting |
+| Source | Online configuration | Production offline download setting |
 | --- | --- | --- |
-| OSM / WorldStreetMap | Levels 0–19, linked attribution, identifying User-Agent and native HTTP cache | `ALLOWED` for development by owner decision. See [BM-02](KNOWN_ISSUES.md#bm-02). |
+| OSM / WorldStreetMap | Levels 0–19, linked attribution, identifying User-Agent and native HTTP cache | `PROHIBITED` |
 | Thunderforest / Atlas | Levels 0–22, masked API key and linked Thunderforest and OSM attribution | `ALLOWED` |
 | OsmAnd / OsmAndHd | Levels 1–19, 512 px tiles, separate endpoint | `REQUIRES_VERIFICATION` through the style override |
 | ArcGIS / World Imagery | JPEG, levels 0–19, service attribution | `ALLOWED` |
 | Yandex / Map | Levels 0–20, masked API key, attribution and logo | `ALLOWED` |
 
-These flags come from [BuiltInProviders](../domain/providers/src/commonMain/kotlin/bes/max/bmaps/domain/providers/BuiltInProviders.kt). Provider terms and account permissions govern actual use. ArcGIS service metadata advertised levels 0–23 on 2026-09-09. Bmaps configures levels 0–19 and uses static attribution and coverage metadata.
+These defaults come from [BuiltInProviders](../domain/providers/src/commonMain/kotlin/bes/max/bmaps/domain/providers/BuiltInProviders.kt). The [registry](../domain/providers/src/commonMain/kotlin/bes/max/bmaps/domain/providers/ProviderRegistry.kt) temporarily sets offline permission to `ALLOWED` for every built-in style in debuggable Android applications and debug Kotlin/Native binaries. The constructor and background downloads share this setting. API keys, attribution, request limits and custom registrations remain unchanged. Review this override before distribution.
+
+Provider terms and account permissions govern actual use. The [OSM tile policy](https://operations.osmfoundation.org/policies/tiles/) prohibits offline prefetch on the public server. Use fixtures or permitted endpoints for offline development. ArcGIS service metadata advertised levels 0–23 on 2026-09-09. Bmaps configures levels 0–19 and uses static attribution and coverage metadata.
 
 `OnlineMapAvailability` records integration readiness in the provider domain. Adding a catalog definition does not automatically approve a live source. Provider policy and account requirements must be reviewed alongside its rendering configuration.
 

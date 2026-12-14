@@ -54,7 +54,7 @@ import kotlinx.io.files.*
 import kotlinx.io.readByteArray
 
 internal class PackageStorageScenarios(private val database: (String) -> PackageDatabase) {
-    suspend fun eachLayerHasItsOwnLimitAndElevationIsExcluded() = fixture { root ->
+    suspend fun disabledLayerLimitPreservesOversizedTileAndCountsAllAssets() = fixture { root ->
         var db = database(Path(root, "catalog.db").toString())
         val files = PackageFileStorage(PackageStorageLocation(Path(root, "packages").toString()))
         var repository = LocalPackageRepository(PackageCatalog(db), files, DemReaderFactory(), bes.max.bmaps.core.storage.PackageUseGuard())
@@ -83,14 +83,15 @@ internal class PackageStorageScenarios(private val database: (String) -> Package
             assertTrue(repository.contains(id, baseId, keys.first()).success())
             repository.setState(id, BuildJobState.RUNNING).success()
             for (layer in manifest.layers) {
-                repository.write(id, layer.id, keys.map { tile(it, 32_000) }, emptyList(), 160_000).success()
+                val remaining = if (layer.id == baseId) keys.drop(1) else keys
+                repository.write(id, layer.id, remaining.map { tile(it, 32_000) }, emptyList(), remaining.size * 32_000L).success()
             }
             repository.finalize(id).success()
             db.close()
             db = database(Path(root, "catalog.db").toString())
             repository = LocalPackageRepository(PackageCatalog(db), files, DemReaderFactory(), bes.max.bmaps.core.storage.PackageUseGuard())
             val opened = repository.open(id).success()
-            assertTrue(opened.manifest.layers.any { it.tiles.sizeBytes > policy.maxLayerBytes })
+            assertTrue(opened.manifest.layers.single { it.id == baseId }.tiles.sizeBytes > policy.maxLayerBytes)
             assertTrue(opened.manifest.layers.sumOf { it.tiles.sizeBytes } > policy.maxLayerBytes)
             assertEquals(300_000L, opened.manifest.elevation?.sizeBytes)
             opened.close()

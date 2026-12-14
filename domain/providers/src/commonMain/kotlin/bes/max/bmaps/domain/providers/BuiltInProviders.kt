@@ -46,7 +46,7 @@ object BuiltInProviders {
         requestPolicy = TileRequestPolicy(cachePublicResponses = true),
         attribution = listOf(osmAttribution),
         capabilities = ProviderCapabilities(
-            offlineDownload = OfflineDownloadPermission.ALLOWED,
+            offlineDownload = OfflineDownloadPermission.PROHIBITED,
             policyUrl = "https://operations.osmfoundation.org/policies/tiles/",
             requiresIdentifyingUserAgent = true,
         ),
