@@ -36,6 +36,12 @@ Allow the corner radius to animate from zero to half the side of a square image 
 
 Test a non-square source in all three shapes, independent clipping of the photo and pin, picking at clipped corners, anchor stability and stale image replacement. In the 10,000-symbol replay, compare repeated images with distinct images and record texture allocations, uploads, peak memory and frame times.
 
+### Photo stacks
+
+Support a composite marker with one map anchor and stable photo IDs. Show a bounded stack of overlapping thumbnails with small per-image rotations. On selection, fan out the photos around the anchor. Animate from the current pose when the user reverses the transition. Pick the topmost visible photo using its current transform and clip. Preserve the selected photo by ID across reordering.
+
+Keep the full collection in the data source. Request only the visible subset at the required resolution and reuse the image cache above. Test large collections, shared thumbnails, interrupted expansion, removal during loading and overlapping hit targets. Verify that panning and zooming keep the stack attached throughout the animation.
+
 ## Graphics decision
 
 Own a small internal frame description. It carries a camera snapshot, ordered draw batches, clips, texture and buffer references, upload limits and the target surface generation. Keep graphics handles and synchronization private to each implementation. Avoid a general-purpose wrapper for every GPU operation.
@@ -113,6 +119,24 @@ The [implementation reviews](#implementation-reviews) section lists the recommen
 | M27 | Synchronize sample overlays with presented frames | Use actual bgfx rendering and shared camera snapshots for the GPU reference and tracked Compose marker. Replay the M15 probes on both platforms with fast movement, clipping and navigation. | Owner reconfirms the M15 surface selections against the frozen limits using actual presentation timestamps, single-threaded input-to-display latency, overlay drift at the M05 velocities and touch behavior. | GPT-6.3 Astra High |
 | M28 | Record the bgfx graphics bring-up gate | Capture single-threaded latency, frame buffering, in-process surface recovery, recoverable fallback, safe next launch, size per ABI and reference images across Vulkan, forced GLES and Metal. Check the spike results from M19, record reproduced limitations and resolve other bring-up blockers before adding raster features. | Host lifecycle checks pass. Owner accepts the sample evidence and approves any exceptions carried forward to M56. | GPT-6.2 Astra High |
 
+### Stage 3.1. Investigate overlay synchronization and marker animation
+
+Proposed follow-up to the [M28 findings](../5_IMPLEMENTATION_PLAN.md#mir-graphics-evidence) while the Stage 3 gate is open. Use the existing sample scenes. Keep the M01–M80 numbering and the M28 acceptance requirements. S1–S11 are experiments. The production implementation belongs to Stage 4. Write and run the focused failing tests before each implementation, preserve the assertions and commit each step separately.
+
+| ID | Commit subject | Scope | Check or exit evidence | Recommended model |
+| --- | --- | --- | --- | --- |
+| S1 | Identify displayed camera revisions | Encode the revision actually drawn by each of Mir and Compose in separate visible patches. | Captures distinguish matching, stale and missing revisions on both platforms. | GPT-6.2 Astra High |
+| S2 | Measure signed frame and marker offsets | Decode both patches and marker centers from the same capture. | Synthetic pairs cover both directions, dropped frames and missing markers. | GPT-6.2 Sol High |
+| S3 | Trace overlay scheduling across backends | Join camera, submission and display evidence for the M27 motions. | Identify which layer leads on Vulkan, GLES and Metal or record missing evidence. | GPT-6.3 Astra High |
+| S4 | Compare overlay submission paths | Compare Compose draw timing and platform synchronization with a same-frame GPU marker anchored at its base. | Measure latency and drift independently. Keep the live overlay control and API 29 path. | GPT-6.3 Astra High |
+| S5 | Animate marker appearance and movement | Prototype scale, fade, movement and rotation with interruptible transitions. | Verify anchor stability, retargeting and picking at the visible pose. | GPT-6.3 Astra High |
+| S6 | Cache marker artwork and thumbnail clips | Compare cached Compose artwork and shared GPU images. Prototype [photo stacks](#photo-stacks). | Test clipping, fan reversal, hit order and upload reuse during motion. | GPT-6.2 Astra High |
+| S7 | Drive marker properties from Compose | Compare native transitions with Compose-driven scale and opacity. | Count property updates, recompositions and texture uploads. | GPT-6.2 Astra High |
+| S8 | Exercise dynamic artwork and live markers | Compare changing texture content with interactive Compose controls. Assess shared GPU texture feasibility. | Record update cost, latency, gesture routing, accessibility and platform limitations. | GPT-6.3 Astra High |
+| S9 | Transition between marker representations | Promote a selected symbol to a detailed marker and a live card. | Preserve identity, focus and position without blank or duplicate frames. | GPT-6.3 Astra High |
+| S10 | Replay dense marker scenes | Exercise 1,000, 10,000 and 100,000 objects with shared and unique images. | Report visible and animated counts, memory, uploads, frame times and drift. Treat counts as workloads. | GPT-6.2 Astra High |
+| S11 | Record the marker architecture decision | Compare batch symbols, cached markers and live UI. Propose the Kotlin API and split production work into atomic steps. | Document supported paths, unresolved constraints and owner decisions before M29. | GPT-6.3 Astra High |
+
 ### Stage 4. Deliver standalone raster and geometry (M29–M44)
 
 | ID | Commit subject | Scope | Check or exit evidence | Recommended model |
@@ -129,7 +153,7 @@ The [implementation reviews](#implementation-reviews) section lists the recommen
 | M38 | Preserve tile edges during filtering | Handle texture borders and sampling under fractional zoom and rotation. | Owner compares grid and label captures on all bgfx paths against image tolerances. | GPT-6.2 Astra High |
 | M39 | Tune raster transitions with fixture replays | Compare instant replacement and short adaptive transitions for photos and labels within the same layer and budget. | Host checks verify interruption behavior and owner records comparison captures and chosen transition. | GPT-6.2 Sol High |
 | M40 | Verify the standalone raster gate | Run local image, dense and sparse scenes with delayed completions and memory pressure. Check coverage, seams, opacity and gesture responsiveness. | Host replays confirm bounded work. Owner accepts device captures and timings against M05, with any approved bgfx exceptions recorded for M56. | GPT-6.2 Astra High |
-| M41 | Batch symbols and implement picking | Add stable-ID symbol batches, [marker images](#marker-images), clipping, hit ordering and an incremental update path. | Host checks and the standalone samples cover picking and batch updates. Owner measures 10,000 symbols. | GPT-6.2 Astra High |
+| M41 | Batch symbols and implement picking | Add stable-ID symbol batches, [marker images](#marker-images), [photo stacks](#photo-stacks), clipping, hit ordering and an incremental update path. | Host checks and the standalone samples cover picking and batch updates. Owner measures 10,000 symbols. | GPT-6.2 Astra High |
 | M42 | Append tracks in immutable geometry blocks | Draw independently segmented paths and update only the open block on append. | Host checks verify completed blocks stay intact. Owner measures a million-point track. | GPT-6.2 Astra High |
 | M43 | Fill and pick clipped polygons | Tessellate polygon fills, preserve stroke and alpha order and align picks with visible geometry. | Host geometry fixtures and owner reference captures cover clipping and translucent overlap. | GPT-6.3 Astra High |
 | M44 | Verify independent Mir publication | Publish to a local repository and resolve the same coordinates from clean consumers with substitution disabled. Verify before Bmaps renderer integration in M49. Document the API, toolchains, notices and release process. | Host resolution tests and owner builds of both samples verify standalone consumption. | GPT-6.2 Sol High |
@@ -201,6 +225,9 @@ Record missing required evidence as pending and keep the gate open. Resolve revi
 | M20–M25 | M25 | Review shader reproducibility, coordinator ownership, backend selection and concurrent surfaces. | Require isolated-view tests and device captures. |
 | M26 | M26 | Audit recovery, fatal breadcrumbs, crash attribution and retry bounds. | Block false attribution, stale submissions and restart loops. |
 | M27–M28 | M28 | Review actual presentation timing, overlay drift, fallback and graphics readiness. | Require owner acceptance or documented permitted exceptions. |
+| S1–S4 | S4 | Review revision decoding, clock alignment and cross-platform controls. | Reject inferred presentation times and missing marker pairs counted as agreement. |
+| S5–S9 | S9 | Review animation interruption, photo stacks, texture ownership and live UI transitions. | Check hit targets, anchor drift, focus continuity and bounded uploads. |
+| S10–S11 | S11 | Review density results, API tradeoffs and M28 evidence. | Require owner acceptance or approved exceptions before Stage 4. |
 | M29–M35 | M35 | Review cartography, animation, scheduling, decoding and resource accounting. | Block overflow, starvation, stale delivery or unbounded memory. |
 | M36–M40 | M40 | Review coverage substitution, compositing, filtering and transitions against the CPU oracle and GPU captures. | Block unexplained visual or budget failures. |
 | M41–M44 | M44 | Review geometry correctness, marker clipping and texture reuse, picking, stress results and independent publication. | Require clean consumers without composite substitution. |
