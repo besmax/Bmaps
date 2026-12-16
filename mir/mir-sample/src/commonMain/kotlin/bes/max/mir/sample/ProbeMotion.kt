@@ -34,7 +34,7 @@ fun reference(motion: Motion, start: Long, now: Long, width: Int, height: Int): 
         (height / 2.0 + radius * sin(angle)).toFloat())
 }
 
-enum class MotionPath { Live, Late, Gpu, Base }
+enum class MotionPath { Live, Late, Gpu, Base, Raster }
 
 class SubmissionQueue<T : Any>(private val path: MotionPath) {
     private var previous: T? = null

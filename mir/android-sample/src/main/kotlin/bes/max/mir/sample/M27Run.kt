@@ -15,15 +15,18 @@ import kotlin.math.pow
 internal data class M27Launch(val options: BackendOptions, val motion: Motion, val path: MotionPath)
 
 internal fun m27Launch(choice: String?, motion: String?, debug: Boolean, path: String? = null): M27Launch? {
-    val options = BackendOptions.parse(choice, debug, false) ?: return null
+    val requested = MotionPath.entries.firstOrNull { it.name.equals(path, true) } ?: MotionPath.Live
+    val selected = if (!debug && requested == MotionPath.Raster) MotionPath.Live else requested
+    val backend = if (choice == null && selected == MotionPath.Raster) "auto" else choice
+    val options = BackendOptions.parse(backend, debug, false) ?: return null
     val initial = Motion.entries.firstOrNull { it.name.equals(motion ?: "Pan", ignoreCase = true) } ?: return null
-    return M27Launch(options, initial, MotionPath.entries.firstOrNull { it.name.equals(path, true) } ?: MotionPath.Live)
+    return M27Launch(options, initial, selected)
 }
 
 private object M27Native {
     external fun frame(
         owner: Long, revision: Long, input: Long, width: Int, height: Int, x: Float, y: Float, scale: Double, degrees: Double,
-        measure: Boolean, gpu: Boolean, base: Boolean, marker: FloatArray, frameId: LongArray,
+        measure: Boolean, gpu: Boolean, base: Boolean, raster: Boolean, marker: FloatArray, frameId: LongArray,
     ): Int
     external fun present(owner: Long, id: Long): Long
 }
@@ -103,7 +106,7 @@ internal class M27Run(
         val status = driver.render(owner) {
             M27Native.frame(
                 owner, tick.revision, now, width, height, target.x, target.y, scale, degrees,
-                !texture, path == MotionPath.Gpu, path == MotionPath.Base, marker, frameId,
+                !texture, path == MotionPath.Gpu, path == MotionPath.Base, path == MotionPath.Raster, marker, frameId,
             )
         }
         val submitted = System.nanoTime()

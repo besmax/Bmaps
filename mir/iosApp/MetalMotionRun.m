@@ -8,6 +8,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 #import "MetalMotionRun.h"
 #import <Metal/Metal.h>
+#include <mir/raster_sample.h>
 
 BOOL MirMetalMotionLaunch(NSArray<NSString *> *arguments) {
     return [arguments containsObject:@"m27"];
@@ -78,13 +79,13 @@ BOOL MirMetalMotionLaunch(NSArray<NSString *> *arguments) {
 
 @end
 
-static BOOL makePlan(MirMotionSample sample, uint64_t generation, mir_bgfx_plan *plan) {
+static BOOL makePlan(MirMotionSample sample, uint64_t generation, BOOL raster, mir_bgfx_plan *plan) {
     if (!isfinite(sample.centerX) || !isfinite(sample.centerY) ||
         fabs(sample.centerX) > UINT16_MAX * 2 || fabs(sample.centerY) > UINT16_MAX * 2) return NO;
     double x = floor(sample.centerX), y = floor(sample.centerY);
     plan->generation = generation;
     plan->scene_revision = 1;
-    plan->revision_patch = 1;
+    plan->revision_patch = !raster;
     static dispatch_once_t once;
     static BOOL gpu, base;
     dispatch_once(&once, ^{
@@ -92,8 +93,8 @@ static BOOL makePlan(MirMotionSample sample, uint64_t generation, mir_bgfx_plan 
         base = [args containsObject:@"base"];
         gpu = !base && [args containsObject:@"gpu"];
     });
-    plan->gpu_marker = gpu;
-    plan->base_marker = base;
+    plan->gpu_marker = !raster && gpu;
+    plan->base_marker = !raster && base;
     plan->grid_rgb = 0xffffff;
     plan->clip = (mir_bgfx_clip){0, 0, sample.width, sample.height};
     plan->camera = (mir_camera_snapshot){
@@ -113,8 +114,15 @@ static BOOL makePlan(MirMotionSample sample, uint64_t generation, mir_bgfx_plan 
 }
 
 @implementation MetalMotionRun {
+    BOOL _raster;
     uint64_t _submittedGeneration;
     int64_t _revision, _inputNanos;
+}
+
+- (instancetype)init {
+    self = [super init];
+    if (self) _raster = [NSProcessInfo.processInfo.arguments containsObject:@"raster"];
+    return self;
 }
 
 - (BOOL)submit:(MirMotionSample)sample generation:(uint64_t)generation {
@@ -125,12 +133,12 @@ static BOOL makePlan(MirMotionSample sample, uint64_t generation, mir_bgfx_plan 
         (sample.revision <= _revision || sample.inputNanos < _inputNanos)) return NO;
 
     mir_bgfx_plan plan = {0};
-    if (!makePlan(sample, generation, &plan)) return NO;
+    if (!makePlan(sample, generation, _raster, &plan)) return NO;
     if (layer.presentsWithTransaction == sample.alternate) layer.presentsWithTransaction = !sample.alternate;
-    // The single-threaded coordinator acquires this plan's drawable inside mir_bgfx_frame.
+    // The single-threaded coordinator acquires this plan's drawable during submission.
     BOOL replay = _submittedGeneration && _revision == sample.revision && _inputNanos == sample.inputNanos;
     layer.submission = [[MetalMotionTicket alloc] initWithRun:self plan:plan replay:replay];
-    int status = mir_bgfx_frame(self.owner, &plan, 1);
+    int status = _raster ? mir_raster_sample(self.owner, &plan) : mir_bgfx_frame(self.owner, &plan, 1);
     layer.submission = nil;
     if (status || self.evidence.mismatched) {
         NSLog(@"M27 Metal generation=%llu status=%d mismatched=%lu", generation, status,

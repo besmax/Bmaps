@@ -17,6 +17,7 @@
 | Mir · Stage 1 | [Independent host fixtures and replay](../mir/README.md), [MapComposeMP diagnostic](../benchmarks/mir/README.md) | Physical baseline pending. MapComposeMP remains the production renderer. |
 | Mir · Stage 2 | [Native session and camera](../mir/README.md#headless-native-tests), [mobile bindings and samples](../mir/MOBILE.md) | Source implemented. Surface selection is provisional. The iOS simulator exceeded the moving-marker limit. Physical synchronization acceptance remains open. |
 | Mir · Stage 3 and 3.1 | [Graphics gate](#mir-graphics-evidence) | M18–M28 and S1–S11 probes implemented. Live overlay drift exceeds the limit. GPU upload counts, dense device rendering and frame-by-frame handoff remain open. M28 accepted with exceptions for Stage 4. |
+| Mir · Stage 4 | [Raster evidence](#mir-raster-evidence) | M29–M40 host implementation and mobile probe. Raster acceptance pending. |
 
 This table describes the source tree. The [roadmap](ROADMAP.md) lists planned features. The [issue register](KNOWN_ISSUES.md) distinguishes reports, observed test failures and risks identified in code. The [raster layer size policy](6_CONTRACTS_AND_PACKAGE_FORMAT.md#raster-layer-size-policy) is disabled across the application. Device storage and transfer limits still apply.
 
@@ -140,6 +141,14 @@ for sample in "$apk" "$sim" mir/build/iosArm64/MirProbe.app/MirProbe; do
 done
 python3 -B mir/verification/collect_packaged_sizes.py "$apk" "$sim"
 ```
+
+### Mir raster evidence
+
+Mir Stage 4, M29–M40, 2026-12-16. The [raster pipeline](../mir/README.md#raster-pipeline) has focused host coverage. The exported fixture replay verified delayed completion, cancellation during a gesture, sparse fallback under pressure, ordering and opacity. Separate tests exercised interrupted replacement, fractional sampling and camera limits. The Android and Metal motion host checks passed. The standalone Android debug sample and simulator framework linked. The simulator linker warned about an ICU object targeting 18.5 with a minimum target of 16.0.
+
+The sample rendered 14 fixed textures on Honor ROD2-W09 and the iPhone 17 Pro simulator. Retained Pan frames cover [Vulkan](../benchmarks/mir/graphics/raster-vulkan.png), [GLES](../benchmarks/mir/graphics/raster-gles.png) and [simulated Metal](../benchmarks/mir/graphics/raster-metal.png). Twelve interior samples per Pan capture across six Android and two simulator frames differed from the reference by at most one channel unit using approximate Display P3 conversion on Honor. Combined motion also produced images on all three paths. These spot checks leave rotated seam counts and full-frame tolerances open.
+
+Short GLES SurfaceView runs measured synthetic callback to EGL display time. Pan had 312 observations with p95 32.01 ms and p99 32.04 ms. Combined had 331 with p95 31.98 ms and p99 32.06 ms. The runs used prepared tiles. Streaming under load, matched M05 runs, physical iOS, Vulkan presentation timing, transition comparison and owner acceptance remain pending at M40. Bmaps still uses MapComposeMP.
 
 ### Earlier Mir evidence
 

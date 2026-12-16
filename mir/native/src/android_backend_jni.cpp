@@ -14,6 +14,9 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 #include <GLES3/gl3.h>
 #ifdef EGL_VERSION_1_0
 #include "android_m27.hpp"
+#if defined(MIR_RASTER_SAMPLE)
+#include <mir/raster_sample.h>
+#endif
 #endif
 #include <chrono>
 #include <cstdio>
@@ -275,18 +278,27 @@ Java_bes_max_mir_sample_BackendNative_stop(JNIEnv*, jobject, jlong owner) {
 extern "C" JNIEXPORT jint JNICALL
 Java_bes_max_mir_sample_M27Native_frame(JNIEnv* env, jobject, jlong owner, jlong revision, jlong input,
     jint width, jint height, jfloat x, jfloat y, jdouble scale, jdouble degrees,
-    jboolean measure, jboolean gpu, jboolean base, jfloatArray marker, jlongArray frameId) {
+    jboolean measure, jboolean gpu, jboolean base, jboolean raster, jfloatArray marker, jlongArray frameId) {
     if (!owns(owner) || active->secondary) return MIR_BGFX_STALE;
     if (revision <= 0 || input <= 0 || !marker || !frameId || env->GetArrayLength(marker) != 2 ||
         env->GetArrayLength(frameId) != 1) return MIR_BGFX_INVALID;
     auto plan = active->scene.primaryPlan({revision, 0, 0, 0, 0, 0, 0xffffff});
-    plan.revision_patch = 1;
+    plan.revision_patch = raster ? 0u : 1u;
     plan.gpu_marker = gpu ? 1u : 0u;
     plan.base_marker = base ? 1u : 0u;
     if (width != plan.clip.width || height != plan.clip.height) return MIR_BGFX_STALE;
     if (!projectProbe(plan, input, x, y, scale, degrees)) return MIR_BGFX_INVALID;
     const auto id = measure && active->selected == Backend::gles ? active->times.next() : -1;
-    const int code = mir_bgfx_frame(owner, &plan, 1);
+    int code;
+    if (raster) {
+#if defined(MIR_RASTER_SAMPLE)
+        code = mir_raster_sample(owner, &plan);
+#else
+        return MIR_BGFX_INVALID;
+#endif
+    } else {
+        code = mir_bgfx_frame(owner, &plan, 1);
+    }
     if (code) return code;
     const jlong confirmed = active->times.advancedOnce(id) ? id : -1;
     const jfloat center[] = {plan.marker_x, plan.marker_y};

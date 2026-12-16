@@ -124,6 +124,7 @@ private fun ProbeContent(
         }
     }
     Canvas(Modifier.fillMaxSize().clickable(onClick = toggle)) {
+        if (viewport.raster) return@Canvas
         viewport.frame?.let {
             drawComposeRevision(it.revision)
             if (!viewport.gpu) drawCircle(Color.Magenta, 16f, Offset(it.marker.x, it.marker.y), style = Stroke(4f))
@@ -142,6 +143,7 @@ private data class DisplayMarker(val revision: Long, val marker: ProbeFrame)
 private class ProbeViewport(private val run: M27Run) :
     SurfaceHolder.Callback, TextureView.SurfaceTextureListener {
     private var textureSurface: Surface? = null
+    val raster get() = run.path == MotionPath.Raster
     val gpu get() = run.path == MotionPath.Gpu || run.path == MotionPath.Base
     private var elapsed = 0L
     var generation by mutableStateOf(0L)

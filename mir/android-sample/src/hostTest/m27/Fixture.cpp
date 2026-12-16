@@ -7,7 +7,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 */
 
 #include <android/native_window_jni.h>
-#include <mir/bgfx_coordinator.h>
+#include <mir/raster_sample.h>
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
 #include <GLES3/gl3.h>
@@ -20,7 +20,7 @@ int fault, starts, submissions;
 uint64_t token, generation;
 EGLuint64KHR nextId = 30;
 EGLnsecsANDROID evidence = EGL_TIMESTAMP_PENDING_ANDROID;
-bool armed, enabled;
+bool armed, enabled, raster;
 }
 
 extern "C" JNIEXPORT jdoubleArray JNICALL
@@ -33,10 +33,10 @@ Java_bes_max_mir_sample_Fixture_state(JNIEnv* env, jobject, jint mode, jlong tim
         double(last.camera.timestamp_nanos), last.marker_x, last.marker_y, last.marker_radius,
         last.camera.pixels_per_unit, last.camera.clockwise_degrees, fixed.x, fixed.y,
         double(last.clip.width), double(last.clip.height), double(last.generation),
-        double(starts), double(submissions), double(last.camera.revision), double(last.revision_patch), double(last.gpu_marker), double(last.base_marker),
+        double(starts), double(submissions), double(last.camera.revision), double(last.revision_patch), double(last.gpu_marker), double(last.base_marker), double(raster),
     };
-    auto result = env->NewDoubleArray(17);
-    env->SetDoubleArrayRegion(result, 0, 17, values);
+    auto result = env->NewDoubleArray(18);
+    env->SetDoubleArrayRegion(result, 0, 18, values);
     return result;
 }
 
@@ -62,7 +62,7 @@ int mir_bgfx_resize(uint64_t, uint64_t old, int, int, uint64_t* out) {
     *out = generation = ++token;
     return 0;
 }
-int mir_bgfx_frame(uint64_t, const mir_bgfx_plan* plan, size_t count) {
+static int recordFrame(const mir_bgfx_plan* plan, size_t count) {
     assert(count == 1 && plan->generation == generation);
     if (fault == 5) return MIR_BGFX_STALE;
     if (fault == 2 || fault == 6) return MIR_BGFX_RESOURCES;
@@ -70,6 +70,15 @@ int mir_bgfx_frame(uint64_t, const mir_bgfx_plan* plan, size_t count) {
     last = *plan;
     submissions++;
     return 0;
+}
+int mir_bgfx_frame(uint64_t, const mir_bgfx_plan* plan, size_t count) {
+    raster = false;
+    return recordFrame(plan, count);
+}
+int mir_raster_sample(uint64_t owner, const mir_bgfx_plan* plan) {
+    assert(owner && plan->revision_patch == 0);
+    raster = true;
+    return recordFrame(plan, 1);
 }
 int mir_bgfx_stop(uint64_t) { return fault == 6 || fault == 7 ? MIR_BGFX_THREAD : MIR_BGFX_OK; }
 int mir_bgfx_add(uint64_t, void*, int, int, uint64_t*) { return MIR_BGFX_INVALID; }

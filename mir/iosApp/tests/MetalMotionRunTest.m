@@ -53,13 +53,14 @@ int mir_bgfx_resize(uint64_t session, uint64_t prior, int width, int height, uin
     return 0;
 }
 
-int mir_bgfx_frame(uint64_t session, const mir_bgfx_plan *plan, size_t count) {
+static int recordFrame(uint64_t session, const mir_bgfx_plan *plan, size_t count, BOOL raster) {
     assert(owner && session == owner && count == 1 && plan->generation == generation);
     assert(plan->clip.x == 0 && plan->clip.y == 0);
     assert(plan->clip.width == input.width && plan->clip.height == input.height);
     assert(plan->camera.version == MIR_CAMERA_SNAPSHOT_VERSION);
     assert(plan->camera.timestamp_nanos == input.inputNanos && plan->camera.revision == input.revision);
-    assert(plan->revision_patch == 1);
+    assert(raster == [NSProcessInfo.processInfo.arguments containsObject:@"raster"]);
+    assert(plan->revision_patch == !raster);
     assert(plan->base_marker == [NSProcessInfo.processInfo.arguments containsObject:@"base"]);
     if (plan->base_marker) {
         assert(plan->gpu_marker == 0);
@@ -77,6 +78,14 @@ int mir_bgfx_frame(uint64_t session, const mir_bgfx_plan *plan, size_t count) {
     ticket = layer.submission;
     assert(ticket);
     return fail ? MIR_BGFX_RESOURCES : 0;
+}
+
+int mir_bgfx_frame(uint64_t owner, const mir_bgfx_plan *plan, size_t count) {
+    return recordFrame(owner, plan, count, NO);
+}
+
+int mir_raster_sample(uint64_t owner, const mir_bgfx_plan *plan) {
+    return recordFrame(owner, plan, 1, YES);
 }
 
 int mir_bgfx_stop(uint64_t session) {

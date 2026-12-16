@@ -183,3 +183,21 @@ See [graphics dependencies and checks](GRAPHICS.md) for the pinned bgfx sources 
 ## Raster cartography
 
 [TileMatrix](native/include/mir/cartography.hpp) describes one source level. Image inputs use pixels from the top left. Web Mercator uses longitude and latitude in degrees at levels 0 through 52. Forward projection clamps valid polar latitudes. Geographic lookup rejects positions beyond the Mercator cutoff. In a bounded world the eastern and southern endpoints select the last tile. Horizontal wrapping maps the eastern seam to the first column. Plane queries use half-open extents. Check coverage after wrapping and use the actual dimensions of partial image tiles.
+
+### Raster pipeline
+
+[CameraMotion](native/include/mir/camera_motion.hpp) takes monotonic nanoseconds. Sample the trajectory before taking over a flight or fling. A gesture cancels follow until an explicit follow command enables it again.
+
+Plan the viewport with explicit source levels and coverage. Keep the revision and session token with each request through read, decode and upload. Discard superseded work before publication. The decoder accepts non-interlaced 8-bit RGB and RGBA PNGs. Budget temporary PNG and zlib storage separately from retained tiles. Charge both versions while replacing a texture.
+
+For each layer, draw the ready tile or cover disjoint pieces with cached descendants and ancestors. Transparent texels count as covered. Extend tile borders with available neighbors before filtering. Interpolate premultiplied samples within one layer, apply its opacity once and draw layers in order. The bgfx probe uses a single primary surface and fixed texture slots.
+
+The host gate exercises delayed completion and cache pressure. The mobile raster probe uses a fixed set of textures and exercises sampling, composition and camera motion. It does not measure continuous tile streaming.
+
+After [exporting the fixtures](#raster-comparison-fixtures), run the focused replay from the repository root.
+
+```sh
+cmake -S mir -B /tmp/mir-raster -G Ninja -DCMAKE_BUILD_TYPE=Debug -DMIR_FIXTURES=/tmp/mir-raster-fixtures
+cmake --build /tmp/mir-raster --target mir_raster_gate_test mir_raster_sample_test
+ctest --test-dir /tmp/mir-raster --output-on-failure -R '^mir_raster_(gate|sample)_test$'
+```
