@@ -32,7 +32,7 @@ internal class M27Run(
     host: AndroidRendererHost,
     private val options: BackendOptions,
     private val texture: Boolean,
-    private val safe: () -> Unit,
+    safe: () -> Unit,
     private val log: (String) -> Unit,
 ) {
     private val driver = SurfaceDriver(host, safe, log)
@@ -81,9 +81,11 @@ internal class M27Run(
             2.0.pow(1.0 - abs((seconds * 2 + 1) % 4 - 2))
         } else 1.0
         val degrees = if (motion == Motion.Rotation || motion == Motion.Combined) seconds * 90 else 0.0
-        val status = M27Native.frame(
-            owner, now, width, height, target.x, target.y, scale, degrees, !texture, marker, frameId,
-        )
+        val status = driver.render(owner) {
+            M27Native.frame(
+                owner, now, width, height, target.x, target.y, scale, degrees, !texture, marker, frameId,
+            )
+        }
         val submitted = System.nanoTime()
         if (status != 0) {
             fail("frame", status)
@@ -110,7 +112,6 @@ internal class M27Run(
             } else if (time in sample.input..System.nanoTime()) {
                 if (!sample.work.presented()) {
                     close()
-                    safe()
                     return
                 }
                 log("owner=$owner eglId=${sample.id} inputNs=${sample.input} presentNs=$time " +
@@ -140,6 +141,6 @@ internal class M27Run(
 
     private fun fail(stage: String, status: Int) {
         driver.failure(stage, status)
-        close()
+        destroyed()
     }
 }

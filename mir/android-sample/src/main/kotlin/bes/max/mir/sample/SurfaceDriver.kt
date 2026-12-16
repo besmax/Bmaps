@@ -54,6 +54,7 @@ internal class SurfaceDriver(
         return code
     }
 
+    private var storageFailureReported = false
     private var running: RendererAttempt? = null
     private var runningOwner = 0L
     private var rendererFailed = false
@@ -109,6 +110,10 @@ internal class SurfaceDriver(
     }
 
     private fun blocked(reason: RendererDecision): Long {
+        if (reason == RendererStop.StorageFailure) {
+            if (storageFailureReported) return 0L
+            storageFailureReported = true
+        }
         report("selected=none reason=$reason")
         when (reason) {
             RendererStop.Safe, RendererStop.Exhausted, RendererStop.StorageFailure -> useSafeRenderer()
@@ -141,9 +146,12 @@ internal class SurfaceDriver(
     override fun frame(owner: Long, primary: LongArray, secondary: LongArray?) =
         render(owner) { submitted(owner, DualNative.frame(owner, primary, secondary)) }
 
-    private inline fun render(owner: Long, operation: () -> Int): Int {
-        if (!owns(owner)) return STALE
-        val code = operation()
+    inline fun render(owner: Long, operation: () -> Int): Int =
+        if (owns(owner)) recordResult(operation()) else staleResult()
+
+    private fun staleResult() = STALE
+
+    private fun recordResult(code: Int): Int {
         when (code) {
             LIMIT, INIT, RESOURCES, UNSUPPORTED, IO -> rendererFailed = true
         }
@@ -164,6 +172,7 @@ internal class SurfaceDriver(
         secondaryFailed = false
         if (code != 0) {
             host.retainRuntimeStop(owner, attempt, failed)
+            if (host.recovery?.storageReady == false) blocked(RendererStop.StorageFailure)
             return code
         }
         val policy = checkNotNull(host.recovery)

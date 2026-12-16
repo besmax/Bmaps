@@ -44,7 +44,7 @@ On 2026-12-13 Gradle listed 18 `testAndroidHostTest` and three `testDebugUnitTes
 
 ### Mir graphics evidence
 
-Mir Stage 3, M18–M28, 2026-12-16. The standalone sample reached the [graphics gate](../mir/GRAPHICS.md#graphics-acceptance). Owner acceptance is pending. The default Bmaps renderer is unchanged.
+Mir Stage 3, M18–M28, 2026-12-16. The standalone sample reached the [graphics gate](../mir/GRAPHICS.md#graphics-acceptance). Owner acceptance is pending. The default Bmaps renderer is unchanged. Claude Opus and Gemini Neon High reviewed M19, M25, M26 and M28 sequentially. Device captures preceded the final recovery fixes. Android host tests subsequently verified fresh display confirmation after resize, stale motion recovery, terminal faults, deferred stop and failed persistence.
 
 **Lifecycle and recovery.** The pinned inputs and notices passed verification. Five native and Metal host checks passed in both Debug and Release. On Honor ROD2-W09 (Android 16), Vulkan and GLES each completed the M19 surfaces, replace and reinit cases with 60 frame calls per phase. On the iPhone 17 Pro simulator with iOS 26, Metal completed all four phases. A simulated fatal callback blocked the next probe with status 4. The API 29 emulator also blocked a second launch after the explicit GLES loss probe. No deliberate device crashes were run on Honor.
 
@@ -65,7 +65,7 @@ The API 29 emulator ran automatic, forced Vulkan, forced GLES and injected fallb
 
 Vulkan now requests one frame in flight. Its previous SurfaceView combined maximum was 35.45 px. Both Vulkan modes and both simulator modes still exceed the 5 px limit. Honor also exercised inset, pause, exit and reopen on TextureView. No physical surface choice is final.
 
-**Timing.** The single-threaded GLES SurfaceView probe on Honor matched synthetic callback times to EGL display timestamps. Peak overlap counts confirmed input-to-display intervals outstanding at once. This is a lower bound on outstanding samples, not a swapchain depth measurement. The Vulkan SurfaceFlinger query returned a refresh period without usable frame pairs. TextureView and the simulator supplied no attributable presentation times. Physical input delivery, complete pacing, buffering on other backends and M04 comparisons remain open.
+**Timing.** The single-threaded GLES SurfaceView probe on Honor matched synthetic callback times to EGL display timestamps. Peak overlap counts confirmed input-to-display intervals outstanding at once. This gives a lower bound on outstanding samples. Swapchain depth requires separate measurement. The Vulkan SurfaceFlinger query returned a refresh period without usable frame pairs. TextureView and the simulator supplied no attributable presentation times. Physical input delivery, complete pacing, buffering on other backends and M04 comparisons remain open.
 
 | Motion | Matched | p50 ms | p95 ms | p99 ms | Peak overlap |
 | --- | ---: | ---: | ---: | ---: | ---: |
@@ -74,7 +74,7 @@ Vulkan now requests one frame in flight. Its previous SurfaceView combined maxim
 | Rotation | 354 | 26.35 | 27.32 | 28.91 | 3 |
 | Combined | 341 | 42.94 | 43.86 | 44.09 | 3 |
 
-**Packaging.** All six shader payloads matched in every Android ABI and the iOS simulator executable. Debug APK libmir.so entries were uncompressed. The simulator executable measured 102,020,592 bytes. The linker warned that the ICU data object targets simulator 18.5 above the 16.0 floor. The opt-in Bmaps SharedMirLinkSmoke release framework linked at M22 with a default bundle ID warning. The repeat after the M27 Metal adaptation also linked successfully and passed the Mir and bgfx symbol checks.
+**Packaging.** All six shader payloads matched in every Android ABI and both iOS executables. The unsigned arm64 iPhone build linked without installation. Five host tests verified the Metal source transformation. The generated source matched byte for byte on both targets after the final build checks were added. Debug APK libmir.so entries were uncompressed. The simulator executable measured 102,020,592 bytes. The linker warned that the ICU data object targets simulator 18.5 above the 16.0 floor. The opt-in Bmaps SharedMirLinkSmoke release framework linked at M22 with a default bundle ID warning. The repeat after the M27 Metal adaptation also linked successfully and passed the Mir and bgfx symbol checks.
 
 | ABI | libmir.so bytes | All native library bytes |
 | --- | ---: | ---: |
@@ -101,6 +101,9 @@ sh mir/verification/android_restart/test.sh
 sh mir/verification/metal-restart.sh
 sh mir/android-sample/src/hostTest/m27/test.sh
 sh mir/verification/metal-motion.sh
+python3 -B mir/verification/test_metal_presentation.py -v
+./gradlew -p mir -Pmir.mobile=true -Pmir.samples=true :mir-sample:linkDebugFrameworkIosArm64 --offline --console=plain --no-configuration-cache --max-workers=3
+sh mir/iosApp/link.sh iphoneos
 MIR_M20_SHADERC=$PWD/mir/build/deps/host/shaderc MIR_M20_BGFX_INCLUDE=$PWD/mir/build/deps/bgfx-src/bgfx/src python3 -B -m unittest discover -s mir/verification -p 'test_bgfx_shader*.py' -v
 python3 -B -m unittest discover -s mir/verification -p 'test_shared_bgfx*_link.py'
 ./gradlew -Pmir.linkSmoke=true -Pmir.mobile=true -Pmir.samples=true :shared:linkMirLinkSmokeReleaseFrameworkIosSimulatorArm64 --offline --console=plain --no-configuration-cache --max-workers=3 --no-daemon
@@ -108,7 +111,7 @@ python3 -B mir/verification/check_shared_bgfx_link.py --require-m21 shared/build
 python3 -B mir/verification/test_collect_packaged_sizes.py -v
 apk=mir/android-sample/build/outputs/apk/debug/android-sample-debug.apk
 sim=mir/build/iosSimulatorArm64/MirProbe.app/MirProbe
-for sample in "$apk" "$sim"; do
+for sample in "$apk" "$sim" mir/build/iosArm64/MirProbe.app/MirProbe; do
     python3 -B mir/verification/check_packaged_shaders.py mir/build/shader-check/native/shaders/variants "$sample"
 done
 python3 -B mir/verification/collect_packaged_sizes.py "$apk" "$sim"

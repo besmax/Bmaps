@@ -64,13 +64,14 @@ int mir_bgfx_resize(uint64_t, uint64_t old, int, int, uint64_t* out) {
 }
 int mir_bgfx_frame(uint64_t, const mir_bgfx_plan* plan, size_t count) {
     assert(count == 1 && plan->generation == generation);
-    if (fault == 2) return MIR_BGFX_RESOURCES;
+    if (fault == 5) return MIR_BGFX_STALE;
+    if (fault == 2 || fault == 6) return MIR_BGFX_RESOURCES;
     nextId += fault == 3 ? 2 : 1;
     last = *plan;
     submissions++;
     return 0;
 }
-int mir_bgfx_stop(uint64_t) { return 0; }
+int mir_bgfx_stop(uint64_t) { return fault == 6 || fault == 7 ? MIR_BGFX_THREAD : MIR_BGFX_OK; }
 int mir_bgfx_add(uint64_t, void*, int, int, uint64_t*) { return MIR_BGFX_INVALID; }
 int mir_bgfx_remove(uint64_t, uint64_t) { return MIR_BGFX_INVALID; }
 

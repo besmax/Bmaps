@@ -20,7 +20,13 @@ private object Fixture {
 
 private class Store : RendererStore {
     var saved = ""
+    var rejectWrites = false
+    var selections = 0
     var safe = false
+        set(value) {
+            if (value) selections++
+            field = value
+        }
     val host = AndroidRendererHost.open(Files.createTempDirectory("m27").toFile()) {
         RendererRecovery(this, RendererPlatform.Android29, RendererLaunch("run", 9, "test", 1), it, emptyList())
     }
@@ -28,7 +34,11 @@ private class Store : RendererStore {
     val presented get() = saved.lines().last() == "true"
     val logs = mutableListOf<String>()
     override fun read(): String? = null
-    override fun write(state: String): Boolean { saved = state; return true }
+    override fun write(state: String): Boolean {
+        if (rejectWrites) return false
+        saved = state
+        return true
+    }
     override fun publishAttempt(token: String) = error("API 29")
     fun run(mode: Int = 0, texture: Boolean = false) =
         M27Run(host, BackendOptions(mode, false), texture, { safe = true }, logs::add)
@@ -155,7 +165,63 @@ private fun driverPresentation() = with(Store()) {
     check(driver.stop(owner) == 0)
 }
 
+private fun motionFailures() {
+    for (fault in listOf(2, 5, 6)) with(Store()) {
+        Fixture.state()
+        val probe = run()
+        val surface = Surface()
+        probe.changed(surface, 100, 100)
+        Fixture.state(fault)
+        check(probe.draw(Motion.Pan, 1, 2) == null)
+        Fixture.state()
+        when (fault) {
+            2 -> check(selections == 1 && policy.begin() == RendererStop.Exhausted)
+            5 -> {
+                check(!safe && policy.active == null)
+                probe.changed(surface, 110, 110)
+                check(probe.draw(Motion.Pan, 2, 3) != null)
+            }
+            6 -> {
+                check(policy.active != null && !safe)
+                check(host.retryRuntimeStop() == RendererStop.Exhausted)
+                check(policy.active == null && policy.begin() == RendererStop.Exhausted)
+            }
+        }
+        probe.close()
+    }
+}
+
+private fun presentationWriteFailure() {
+    for (motion in listOf(true, false)) for (failStop in listOf(false, true)) with(Store()) {
+        Fixture.state()
+        val mode = if (failStop) 7 else 0
+        if (motion) {
+            val probe = run(2)
+            probe.changed(Surface(), 100, 100)
+            check(probe.draw(Motion.Pan, 1, 2) != null)
+            rejectWrites = true
+            Fixture.state(mode, 3)
+            probe.poll()
+            probe.close()
+        } else {
+            val driver = SurfaceDriver(host, { safe = true }, logs::add)
+            val owner = driver.start(Surface(), 100, 100, BackendOptions(2, false))
+            check(driver.frame(owner) == 0)
+            rejectWrites = true
+            Fixture.state(mode, System.nanoTime())
+            driver.frame(owner)
+            driver.stop(owner)
+        }
+        check(!policy.storageReady && selections == 1 && logs.count { "StorageFailure" in it } == 1) { logs }
+        Fixture.state()
+        if (failStop) check(host.retryRuntimeStop() == RendererStop.StorageFailure)
+        check(host.retryRuntimeStop() == null)
+    }
+}
+
 fun main() {
+    motionFailures()
+    presentationWriteFailure()
     driverPresentation()
     motion()
     check(m27Launch(null, "Pan", true) == null)
