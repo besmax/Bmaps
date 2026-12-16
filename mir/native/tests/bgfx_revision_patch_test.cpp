@@ -50,7 +50,56 @@ void checkBatch(int width, int height, bool enabled, unsigned draws) {
     assert(mir_bgfx_stop(owner) == MIR_BGFX_OK);
 }
 
+void checkGpuMarker() {
+    mir_bgfx_plan p{};
+    p.camera.pixels_per_unit = 1;
+    p.marker_radius = 10;
+    p.marker_x = 92.25f;
+    p.marker_y = 76.75f;
+    assert(!plan(p, 321, 160).gpuMarker);
+    p.gpu_marker = 1;
+    for (int step = 0; step < 2; ++step) {
+        const auto frame = plan(p, 321, 160);
+        const auto& disc = frame.draws[2];
+        assert(disc.texture == Texture::Disc && disc.blend);
+        assert(disc.r == 0 && disc.g == 255 && disc.b == 255 && disc.a == 255);
+        assert(disc.left == p.marker_x - 10 && disc.right == p.marker_x + 10);
+        assert(disc.top == p.marker_y - 10 && disc.bottom == p.marker_y + 10);
+        assert(frame.gpuMarker);
+        const auto& marker = *frame.gpuMarker;
+        assert(marker.texture == Texture::GpuMarker && marker.blend);
+        assert(marker.r == 255 && marker.g == 255 && marker.b == 255 && marker.a == 255);
+        assert(marker.left == p.marker_x - 32 && marker.right == p.marker_x + 32);
+        assert(marker.top == p.marker_y - 42 && marker.bottom == p.marker_y + 22);
+        p.marker_x += 41.5f;
+        p.marker_y -= 12.25f;
+    }
+    p.marker_radius = 0;
+    assert(!plan(p, 321, 160).gpuMarker);
+
+    int white = 0;
+    for (int y = 0; y < 64; ++y) {
+        for (int x = 0; x < 64; ++x) {
+            const auto pixel = gpuMarkerPixel(x, y);
+            const double dx = x - 31.5, dy = y - 41.5;
+            const double radius = std::hypot(dx, dy);
+            if (radius >= 14 && radius < 18) {
+                assert(pixel.r == 255 && pixel.g == 0 && pixel.b == 255 && pixel.a == 255);
+            } else if (pixel.a) {
+                assert(pixel.r == 255 && pixel.g == 255 && pixel.b == 255 && pixel.a == 255);
+                assert(std::abs(dx) < 8 && dy < -20 && dy > -40);
+                ++white;
+            }
+        }
+    }
+    assert(white > 80);
+    assert(gpuMarkerPixel(32, 10).a == 0);
+    assert(gpuMarkerPixel(37, 10).a == 255 && gpuMarkerPixel(26, 10).a == 255);
+    assert(gpuMarkerPixel(32, 19).a == 255 && gpuMarkerPixel(37, 19).a == 0);
+}
+
 int main() {
+    checkGpuMarker();
     checkBatch(240, 100, true, 4);
     checkBatch(239, 100, true, 3);
     checkBatch(240, 99, true, 3);

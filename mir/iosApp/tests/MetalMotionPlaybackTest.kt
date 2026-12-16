@@ -9,6 +9,10 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 package bes.max.mir.sample
 
 fun main() {
+    val queue = SubmissionQueue<Int>(MotionPath.Late)
+    check(queue.submit(1) == 1 && queue.submit(2) == 1 && queue.submit(3) == 2)
+    check(queue.submit(4, reset = true) == 4 && queue.submit(5) == 4)
+    check(SubmissionQueue<Int>(MotionPath.Live).submit(7) == 7)
     val player = MetalMotionPlayback(Motion.Pan, false)
     check(player.tick(500, 900) == null)
     val first = checkNotNull(player.resize(800, 600, 1_000))

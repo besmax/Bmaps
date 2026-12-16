@@ -220,7 +220,29 @@ private fun presentationWriteFailure() {
     }
 }
 
+private fun paths() {
+    for (mode in MotionPath.entries) with(Store()) {
+        val probe = M27Run(host, BackendOptions(2, false), false, { safe = true }, mode, logs::add)
+        val surface = Surface()
+        Fixture.state()
+        probe.changed(surface, 400, 400)
+        val start = 10L
+        val now = start + 20_000_000L
+        check(probe.draw(Motion.Pan, start, start) == reference(Motion.Pan, start, start, 400, 400))
+        check(probe.draw(Motion.Pan, start, now) == reference(Motion.Pan, start, now, 400, 400))
+        val gpu = Fixture.state()
+        check(gpu[15] == if (mode == MotionPath.Gpu) 1.0 else 0.0)
+        check(gpu[13].toLong() == probe.revision - if (mode == MotionPath.Late) 1 else 0)
+        check(gpu[0].toLong() == if (mode == MotionPath.Late) start else now)
+        probe.changed(surface, 410, 410)
+        check(probe.draw(Motion.Pan, start, now + 1) != null)
+        check(Fixture.state()[0].toLong() == now + 1)
+        probe.close()
+    }
+}
+
 fun main() {
+    paths()
     motionFailures()
     presentationWriteFailure()
     driverPresentation()

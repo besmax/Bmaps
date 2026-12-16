@@ -85,6 +85,10 @@ static BOOL makePlan(MirMotionSample sample, uint64_t generation, mir_bgfx_plan 
     plan->generation = generation;
     plan->scene_revision = 1;
     plan->revision_patch = 1;
+    static dispatch_once_t once;
+    static BOOL gpu;
+    dispatch_once(&once, ^{ gpu = [NSProcessInfo.processInfo.arguments containsObject:@"gpu"]; });
+    plan->gpu_marker = gpu;
     plan->grid_rgb = 0xffffff;
     plan->clip = (mir_bgfx_clip){0, 0, sample.width, sample.height};
     plan->camera = (mir_camera_snapshot){

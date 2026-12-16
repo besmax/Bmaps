@@ -36,8 +36,10 @@ typedef struct mir_bgfx_plan {
     float marker_x, marker_y, marker_radius; /* physical pixels, zero radius hides the disc */
 #ifdef __cplusplus
     uint32_t revision_patch = 0;
+    uint32_t gpu_marker = 0;
 #else
     uint32_t revision_patch;
+    uint32_t gpu_marker;
 #endif
 } mir_bgfx_plan;
 

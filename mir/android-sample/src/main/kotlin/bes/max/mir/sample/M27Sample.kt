@@ -72,7 +72,7 @@ internal fun M27Sample(host: AndroidRendererHost, launch: M27Launch, safe: () ->
         Box(Modifier.fillMaxSize().padding(if (compact) 48.dp else 8.dp).clip(RoundedCornerShape(32.dp))) {
             key(texture) {
                 val viewport = remember {
-                    ProbeViewport(M27Run(host, launch.options, texture, safe) { Log.i("MirM27", it) })
+                    ProbeViewport(M27Run(host, launch.options, texture, safe, launch.path) { Log.i("MirM27", it) })
                 }
                 DisposableEffect(viewport) { onDispose { viewport.close() } }
                 ProbeContent(viewport, texture, motion, paused) { paused = !paused }
@@ -126,7 +126,7 @@ private fun ProbeContent(
     Canvas(Modifier.fillMaxSize().clickable(onClick = toggle)) {
         viewport.frame?.let {
             drawComposeRevision(it.revision)
-            drawCircle(Color.Magenta, 16f, Offset(it.marker.x, it.marker.y), style = Stroke(4f))
+            if (!viewport.gpu) drawCircle(Color.Magenta, 16f, Offset(it.marker.x, it.marker.y), style = Stroke(4f))
         }
     }
 }
@@ -142,6 +142,7 @@ private data class DisplayMarker(val revision: Long, val marker: ProbeFrame)
 private class ProbeViewport(private val run: M27Run) :
     SurfaceHolder.Callback, TextureView.SurfaceTextureListener {
     private var textureSurface: Surface? = null
+    val gpu get() = run.path == MotionPath.Gpu
     private var elapsed = 0L
     var generation by mutableStateOf(0L)
         private set
@@ -159,7 +160,9 @@ private class ProbeViewport(private val run: M27Run) :
     }
 
     fun freeze(motion: Motion, now: Long) {
-        if (frame == null) draw(motion, now - elapsed, now)
+        if (frame == null || run.path == MotionPath.Late) {
+            frame = run.draw(motion, now - elapsed, now, flush = true)?.let { DisplayMarker(run.revision, it) }
+        }
     }
 
     private fun changed(surface: Surface, width: Int, height: Int) {

@@ -33,10 +33,10 @@ Java_bes_max_mir_sample_Fixture_state(JNIEnv* env, jobject, jint mode, jlong tim
         double(last.camera.timestamp_nanos), last.marker_x, last.marker_y, last.marker_radius,
         last.camera.pixels_per_unit, last.camera.clockwise_degrees, fixed.x, fixed.y,
         double(last.clip.width), double(last.clip.height), double(last.generation),
-        double(starts), double(submissions), double(last.camera.revision), double(last.revision_patch),
+        double(starts), double(submissions), double(last.camera.revision), double(last.revision_patch), double(last.gpu_marker),
     };
-    auto result = env->NewDoubleArray(15);
-    env->SetDoubleArrayRegion(result, 0, 15, values);
+    auto result = env->NewDoubleArray(16);
+    env->SetDoubleArrayRegion(result, 0, 16, values);
     return result;
 }
 
@@ -78,7 +78,10 @@ int mir_bgfx_remove(uint64_t, uint64_t) { return MIR_BGFX_INVALID; }
 EGLDisplay eglGetCurrentDisplay() { return reinterpret_cast<EGLDisplay>(1); }
 EGLSurface eglGetCurrentSurface(EGLint) { return reinterpret_cast<EGLSurface>(2); }
 EGLBoolean eglQuerySurface(EGLDisplay, EGLSurface, EGLint key, EGLint* value) {
-    *value = key == EGL_TIMESTAMPS_ANDROID ? enabled : 100;
+    if (key == EGL_TIMESTAMPS_ANDROID) *value = enabled;
+    else if (key == EGL_WIDTH) *value = last.clip.width;
+    else if (key == EGL_HEIGHT) *value = last.clip.height;
+    else return EGL_FALSE;
     return EGL_TRUE;
 }
 void glGetIntegerv(GLenum, GLint* value) { *value = 8; }

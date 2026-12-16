@@ -32,6 +32,7 @@ for test in Timing Run; do
         compile "$@" -DMIR_M26=1
         "$build/test" safe
         "$build/test" < "$build/Replay"
+        "$build/test" gpu < "$build/Replay"
     else
         compile "$@"
         "$build/test"

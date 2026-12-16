@@ -70,25 +70,39 @@ private fun MotionViewport(surface: UIView, sink: MetalMotionSink) {
     }
     var compact by remember { mutableStateOf(false) }
     var frame by remember { mutableStateOf<MetalMotionFrame?>(null) }
-    val current = frame
+    val path = remember {
+        val args = NSProcessInfo.processInfo.arguments
+        when {
+            "gpu" in args -> MotionPath.Gpu
+            "late" in args -> MotionPath.Late
+            else -> MotionPath.Live
+        }
+    }
+    val queue = remember { SubmissionQueue<MetalMotionFrame>(path) }
+    var submission by remember { mutableStateOf<MetalMotionFrame?>(null) }
+    fun display(next: MetalMotionFrame?, reset: Boolean = true) {
+        frame = next
+        submission = next?.let { queue.submit(it, reset) }
+    }
+    val current = submission
     val playing = current != null && !player.paused
     LaunchedEffect(playing) {
         if (playing) {
             while (true) withFrameNanos { time ->
-                player.tick(time, inputNanos())?.let { frame = it }
+                player.tick(time, inputNanos())?.let { display(it, false) }
             }
         }
     }
 
     val togglePause = {
         val input = inputNanos()
-        frame = player.togglePause(input)
+        display(player.togglePause(input))
         println("M27 Metal tap inputNanos=$input paused=${player.paused}")
     }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-        MotionControl(if (player.alternate) "B" else "A") { frame = player.toggleMode(inputNanos()) }
+        MotionControl(if (player.alternate) "B" else "A") { display(player.toggleMode(inputNanos())) }
         MotionControl(arrayOf("↔", "±", "↻", "∑")[player.motion.ordinal]) {
-            frame = player.nextMotion(inputNanos())
+            display(player.nextMotion(inputNanos()))
         }
         MotionControl("↗") { compact = !compact }
         MotionControl(if (player.paused) "▶" else "Ⅱ", togglePause)
@@ -96,7 +110,7 @@ private fun MotionViewport(surface: UIView, sink: MetalMotionSink) {
     Box(
         Modifier.fillMaxSize().padding(if (compact) 48.dp else 8.dp)
             .clip(RoundedCornerShape(32.dp))
-            .onSizeChanged { frame = player.resize(it.width, it.height, inputNanos()) },
+            .onSizeChanged { display(player.resize(it.width, it.height, inputNanos())) },
     ) {
         UIKitView(
             factory = { surface },
@@ -107,7 +121,7 @@ private fun MotionViewport(surface: UIView, sink: MetalMotionSink) {
         Canvas(Modifier.fillMaxSize().clickable(onClick = togglePause)) {
             frame?.let { drawn ->
                 drawComposeRevision(drawn.revision)
-                drawCircle(Color.Magenta, 16f, Offset(drawn.marker.x, drawn.marker.y), style = Stroke(4f))
+                if (path != MotionPath.Gpu) drawCircle(Color.Magenta, 16f, Offset(drawn.marker.x, drawn.marker.y), style = Stroke(4f))
             }
         }
     }

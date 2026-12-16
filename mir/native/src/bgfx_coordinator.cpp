@@ -305,7 +305,7 @@ int mir_bgfx_frame(uint64_t owner, const mir_bgfx_plan* plans, size_t count) {
         if (byView[view]) return MIR_BGFX_INVALID;
         if (int status = prepare(*slot, p, frames[view])) return status;
         byView[view] = &p;
-        const uint32_t sceneDraws = p.marker_radius > 0 ? 3 : 2;
+        const uint32_t sceneDraws = (p.marker_radius > 0 ? 3 : 2) + frames[view].gpuMarker.has_value();
         draws += sceneDraws;
         vertices += sceneDraws * 6;
         if (mir::reference::showRevisionPatch(p, slot->width, slot->height)) {
@@ -334,6 +334,10 @@ int mir_bgfx_frame(uint64_t owner, const mir_bgfx_plan* plans, size_t count) {
         for (const auto& draw : frame.draws) {
             if (draw.texture == mir::reference::Texture::Disc && !p.marker_radius) continue;
             resources.submit(view, draw, buffer, first, slot.width, slot.height);
+            first += 6;
+        }
+        if (frame.gpuMarker) {
+            resources.submit(view, *frame.gpuMarker, buffer, first, slot.width, slot.height);
             first += 6;
         }
         if (mir::reference::showRevisionPatch(p, slot.width, slot.height)) {

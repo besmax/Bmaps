@@ -82,6 +82,25 @@ void referenceScene() {
     CHECK(plan(p, 128, 64).draws[2].left == plan(p, 128, 64).draws[2].right);
 }
 
+void gpuMarkerBatch(bool strip, float radius, unsigned draws) {
+    uint64_t owner = 0;
+    CHECK(mir_bgfx_start(MIR_BGFX_NOOP, nullptr, 321, 160, &owner) == MIR_BGFX_OK);
+    auto p = scene(owner);
+    CHECK(p.gpu_marker == 0);
+    p.clip = {0, 0, 321, 160};
+    p.marker_y = 82.75f;
+    p.marker_radius = radius;
+    p.revision_patch = strip;
+    p.gpu_marker = 1;
+    for (int i = 0; i < 2; ++i) {
+        p.marker_x += 31.5f;
+        ++p.camera.revision;
+        CHECK(mir_bgfx_frame(owner, &p, 1) == MIR_BGFX_OK);
+    }
+    CHECK(bgfx::getStats()->numDrawCallsPeak == draws);
+    CHECK(mir_bgfx_stop(owner) == MIR_BGFX_OK);
+}
+
 void ownership() {
     uint64_t owner = 42;
     int window;
@@ -216,6 +235,9 @@ void windows() {
 
 int main() {
     referenceScene();
+    gpuMarkerBatch(true, 10, 5);
+    gpuMarkerBatch(false, 10, 4);
+    gpuMarkerBatch(true, 0, 3);
     ownership();
     limits();
     windows();

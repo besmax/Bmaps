@@ -62,6 +62,7 @@ class MainActivity : ComponentActivity() {
             intent.getStringExtra("m27"),
             intent.getStringExtra("motion"),
             applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0,
+            intent.getStringExtra("path"),
         )
         val dual = dualRequested(intent.getStringExtra("m25"))
         val backend = BackendOptions.parse(

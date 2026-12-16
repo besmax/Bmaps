@@ -275,12 +275,13 @@ Java_bes_max_mir_sample_BackendNative_stop(JNIEnv*, jobject, jlong owner) {
 extern "C" JNIEXPORT jint JNICALL
 Java_bes_max_mir_sample_M27Native_frame(JNIEnv* env, jobject, jlong owner, jlong revision, jlong input,
     jint width, jint height, jfloat x, jfloat y, jdouble scale, jdouble degrees,
-    jboolean measure, jfloatArray marker, jlongArray frameId) {
+    jboolean measure, jboolean gpu, jfloatArray marker, jlongArray frameId) {
     if (!owns(owner) || active->secondary) return MIR_BGFX_STALE;
     if (revision <= 0 || input <= 0 || !marker || !frameId || env->GetArrayLength(marker) != 2 ||
         env->GetArrayLength(frameId) != 1) return MIR_BGFX_INVALID;
     auto plan = active->scene.primaryPlan({revision, 0, 0, 0, 0, 0, 0xffffff});
     plan.revision_patch = 1;
+    plan.gpu_marker = gpu;
     if (width != plan.clip.width || height != plan.clip.height) return MIR_BGFX_STALE;
     if (!projectProbe(plan, input, x, y, scale, degrees)) return MIR_BGFX_INVALID;
     const auto id = measure && active->selected == Backend::gles ? active->times.next() : -1;

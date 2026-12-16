@@ -12,18 +12,18 @@ import android.view.Surface
 import kotlin.math.abs
 import kotlin.math.pow
 
-internal data class M27Launch(val options: BackendOptions, val motion: Motion)
+internal data class M27Launch(val options: BackendOptions, val motion: Motion, val path: MotionPath)
 
-internal fun m27Launch(choice: String?, motion: String?, debug: Boolean): M27Launch? {
+internal fun m27Launch(choice: String?, motion: String?, debug: Boolean, path: String? = null): M27Launch? {
     val options = BackendOptions.parse(choice, debug, false) ?: return null
     val initial = Motion.entries.firstOrNull { it.name.equals(motion ?: "Pan", ignoreCase = true) } ?: return null
-    return M27Launch(options, initial)
+    return M27Launch(options, initial, MotionPath.entries.firstOrNull { it.name.equals(path, true) } ?: MotionPath.Live)
 }
 
 private object M27Native {
     external fun frame(
         owner: Long, revision: Long, input: Long, width: Int, height: Int, x: Float, y: Float, scale: Double, degrees: Double,
-        measure: Boolean, marker: FloatArray, frameId: LongArray,
+        measure: Boolean, gpu: Boolean, marker: FloatArray, frameId: LongArray,
     ): Int
     external fun present(owner: Long, id: Long): Long
 }
@@ -33,8 +33,16 @@ internal class M27Run(
     private val options: BackendOptions,
     private val texture: Boolean,
     safe: () -> Unit,
+    val path: MotionPath,
     private val log: (String) -> Unit,
 ) {
+    constructor(host: AndroidRendererHost, options: BackendOptions, texture: Boolean,
+                safe: () -> Unit, log: (String) -> Unit) : this(host, options, texture, safe, MotionPath.Live, log)
+
+    private data class Tick(val revision: Long, val time: Long)
+    private val queue = SubmissionQueue<Tick>(path)
+    private var origin = 0L
+    private var sent = 0L
     private val driver = SurfaceDriver(host, safe, log)
     private val recovery = host.recovery?.let(::RendererSurface)
     private val marker = FloatArray(2)
@@ -74,9 +82,14 @@ internal class M27Run(
         log("owner=$owner surface=${if (texture) "TextureView" else "SurfaceView"} size=${w}x$h clock=monotonic")
     }
 
-    fun draw(motion: Motion, start: Long, now: Long): ProbeFrame? {
+    fun draw(motion: Motion, start: Long, input: Long, flush: Boolean = false): ProbeFrame? {
         val current = work ?: return null
-        if (now <= lastInput || start !in 0..now || !current.isCurrent()) return null
+        if (input <= lastInput || start !in 0..input || !current.isCurrent()) return null
+        val tick = queue.submit(Tick(++revision, input), flush || lastInput == 0L || origin != start)
+        origin = start
+        lastInput = input
+        val now = tick.time
+        if (sent == tick.revision) return reference(motion, start, input, width, height)
         val target = reference(motion, start, now, width, height)
         val seconds = (now - start) / 1e9
         val scale = if (motion == Motion.Zoom || motion == Motion.Combined) {
@@ -85,7 +98,8 @@ internal class M27Run(
         val degrees = if (motion == Motion.Rotation || motion == Motion.Combined) seconds * 90 else 0.0
         val status = driver.render(owner) {
             M27Native.frame(
-                owner, revision + 1, now, width, height, target.x, target.y, scale, degrees, !texture, marker, frameId,
+                owner, tick.revision, now, width, height, target.x, target.y, scale, degrees,
+                !texture, path == MotionPath.Gpu, marker, frameId,
             )
         }
         val submitted = System.nanoTime()
@@ -93,15 +107,15 @@ internal class M27Run(
             fail("frame", status)
             return null
         }
-        revision++
-        lastInput = now
+        sent = tick.revision
         val id = frameId[0]
         if (id >= 0) {
             if (pending.size == 32) pending.removeFirst()
             pending.addLast(Pending(id, now, current))
         }
-        log("owner=$owner motion=$motion revision=$revision inputNs=$now submitReturnNs=$submitted x=${marker[0]} y=${marker[1]} " +
+        log("owner=$owner motion=$motion revision=${tick.revision} inputNs=$now submitReturnNs=$submitted x=${marker[0]} y=${marker[1]} " +
             if (id >= 0) "eglId=$id" else "presentation=external")
+        if (tick.time != input) return reference(motion, start, input, width, height)
         return ProbeFrame(now, marker[0], marker[1])
     }
 

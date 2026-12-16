@@ -20,11 +20,26 @@ struct Vertex {
     uint8_t r, g, b, a;
 };
 
+struct Pixel { uint8_t r, g, b, a; };
+
+inline Pixel gpuMarkerPixel(int x, int y) {
+    const float dx = x + 0.5f - markerAnchorX;
+    const float dy = y + 0.5f - markerAnchorY;
+    // Keep a transparent gap between the pin and ring even under bilinear filtering.
+    if (dy < -20) {
+        const float head = dx * dx + (dy + 32) * (dy + 32);
+        const bool tail = dy > -32 && std::abs(dx) * 12 <= (-20 - dy) * 7;
+        const bool pin = head >= 3 * 3 && (head < 7 * 7 || tail);
+        return {255, 255, 255, uint8_t(pin ? 255 : 0)};
+    }
+    const float radiusSquared = dx * dx + dy * dy;
+    const bool ring = radiusSquared >= 14 * 14 && radiusSquared < 18 * 18;
+    return {255, 0, 255, uint8_t(ring ? 255 : 0)};
+}
+
 inline bgfx::TextureHandle createTexture(Texture kind) {
-    constexpr int size = 64;
-    struct Pixel { uint8_t r, g, b, a; };
-    std::array<Pixel, size * size> pixels;
-    const int edge = kind == Texture::White ? 1 : size;
+    std::array<Pixel, textureEdge * textureEdge> pixels;
+    const int edge = kind == Texture::White ? 1 : textureEdge;
     for (int y = 0; y < edge; ++y) {
         for (int x = 0; x < edge; ++x) {
             Pixel color{255, 255, 255, 255};
@@ -35,12 +50,14 @@ inline bgfx::TextureHandle createTexture(Texture kind) {
             } else if (kind == Texture::Disc) {
                 const int dx = 2 * x + 1 - edge, dy = 2 * y + 1 - edge;
                 if (dx * dx + dy * dy > edge * edge) color.a = 0;
+            } else if (kind == Texture::GpuMarker) {
+                color = gpuMarkerPixel(x, y);
             }
             pixels[y * edge + x] = color;
         }
     }
-    const auto flags = kind == Texture::Disc ? BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP
-                                              : BGFX_SAMPLER_POINT;
+    const bool marker = kind == Texture::Disc || kind == Texture::GpuMarker;
+    const auto flags = marker ? BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP : BGFX_SAMPLER_POINT;
     return bgfx::createTexture2D(edge, edge, false, 1, bgfx::TextureFormat::RGBA8, flags,
                                  bgfx::copy(pixels.data(), edge * edge * sizeof(Pixel)));
 }
@@ -67,8 +84,8 @@ struct Resources {
     bgfx::VertexLayout layout;
     bgfx::ProgramHandle program = BGFX_INVALID_HANDLE;
     bgfx::UniformHandle sampler = BGFX_INVALID_HANDLE;
-    std::array<bgfx::TextureHandle, 3> textures{{
-        BGFX_INVALID_HANDLE, BGFX_INVALID_HANDLE, BGFX_INVALID_HANDLE
+    std::array<bgfx::TextureHandle, 4> textures{{
+        BGFX_INVALID_HANDLE, BGFX_INVALID_HANDLE, BGFX_INVALID_HANDLE, BGFX_INVALID_HANDLE
     }};
 
     bool initialize(bgfx_shaders::Backend backend) {
@@ -82,7 +99,7 @@ struct Resources {
         if (!bgfx::isValid(program)) return false;
         sampler = bgfx::createUniform("s_tex", bgfx::UniformType::Sampler);
         if (!bgfx::isValid(sampler)) return false;
-        for (auto kind : {Texture::Grid, Texture::White, Texture::Disc}) {
+        for (auto kind : {Texture::Grid, Texture::White, Texture::Disc, Texture::GpuMarker}) {
             auto& handle = textures[size_t(kind)];
             handle = createTexture(kind);
             if (!bgfx::isValid(handle)) return false;

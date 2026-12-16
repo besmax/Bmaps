@@ -33,3 +33,15 @@ fun reference(motion: Motion, start: Long, now: Long, width: Int, height: Int): 
     return ProbeFrame(now, (width / 2.0 + pan + radius * cos(angle)).toFloat(),
         (height / 2.0 + radius * sin(angle)).toFloat())
 }
+
+enum class MotionPath { Live, Late, Gpu }
+
+class SubmissionQueue<T : Any>(private val path: MotionPath) {
+    private var previous: T? = null
+
+    fun submit(sample: T, reset: Boolean = false): T {
+        val prior = previous
+        previous = sample
+        return if (!reset && path == MotionPath.Late && prior != null) prior else sample
+    }
+}

@@ -13,10 +13,15 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 #include <array>
 #include <cmath>
 #include <numbers>
+#include <optional>
 
 namespace mir::reference {
 
-enum class Texture { Grid, White, Disc };
+enum class Texture { Grid, White, Disc, GpuMarker };
+
+constexpr int textureEdge = 64;
+constexpr int markerAnchorX = textureEdge / 2;
+constexpr int markerAnchorY = 42;
 
 struct UV {
     float u, v;
@@ -33,6 +38,7 @@ struct Draw {
 struct Frame {
     mir_bgfx_clip clip;
     std::array<Draw, 3> draws;
+    std::optional<Draw> gpuMarker{};
 };
 
 inline Frame plan(const mir_bgfx_plan& p, float width, float height) {
@@ -55,7 +61,14 @@ inline Frame plan(const mir_bgfx_plan& p, float width, float height) {
     const auto r = p.marker_radius;
     const Draw marker{Texture::Disc, true, 0, 255, 255, 255,
                       p.marker_x - r, p.marker_y - r, p.marker_x + r, p.marker_y + r};
-    return {p.clip, {grid, overlay, marker}};
+    Frame frame{p.clip, {grid, overlay, marker}};
+    if (p.gpu_marker == 1 && r > 0) {
+        const float left = p.marker_x - markerAnchorX;
+        const float top = p.marker_y - markerAnchorY;
+        frame.gpuMarker = Draw{Texture::GpuMarker, true, 255, 255, 255, 255,
+                               left, top, left + textureEdge, top + textureEdge};
+    }
+    return frame;
 }
 
 } // namespace mir::reference
