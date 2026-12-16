@@ -52,6 +52,7 @@ internal class SurfaceDriver(
         surface: Surface, width: Int, height: Int, scene: LongArray?, options: BackendOptions,
     ): Long {
         val policy = host.recovery ?: return blocked(RendererStop.StorageFailure)
+        host.retryRollback { BackendNative.stop(it) }?.let { return blocked(it) }
         val forced = when (options.mode) {
             1 -> RendererBackend.Vulkan
             2 -> RendererBackend.Gles
@@ -68,22 +69,29 @@ internal class SurfaceDriver(
             ))
             val owner = result[0]
             if (owner != 0L) {
-                if (result[1] != 0L) return 0L
+                if (result[1] != 0L) {
+                    host.retainRollback(owner, decision)
+                    return 0L
+                }
                 running = decision
                 return owner
             }
-            if (result[1] != RECOVERABLE) {
-                if (!policy.cancel(decision)) return blocked(RendererStop.StorageFailure)
-                return 0L
+            decision = when (result[1]) {
+                RECOVERABLE -> policy.recover(decision)
+                TERMINAL -> policy.exhaust(decision)
+                // JNI leaves the result empty when an existing owner prevents startup.
+                else -> if (policy.cancel(decision)) RendererStop.Busy else RendererStop.StorageFailure
             }
-            decision = policy.recover(decision)
         }
         return blocked(decision)
     }
 
     private fun blocked(reason: RendererDecision): Long {
         report("selected=none reason=$reason")
-        if (reason == RendererStop.Safe || reason == RendererStop.StorageFailure) useSafeRenderer()
+        when (reason) {
+            RendererStop.Safe, RendererStop.Exhausted, RendererStop.StorageFailure -> useSafeRenderer()
+            else -> Unit
+        }
         return 0L
     }
 
@@ -115,7 +123,7 @@ internal class SurfaceDriver(
         if (secondaryFailed) {
             // DualController immediately starts the surviving primary after RETRY_GLES.
             secondaryFailed = false
-            val next = policy.recover(attempt)
+            val next = policy.recoverSecondary(attempt)
             if (next is RendererAttempt) fallback = next else blocked(next)
         } else if (!policy.cancel(attempt)) {
             blocked(RendererStop.StorageFailure)
@@ -125,6 +133,7 @@ internal class SurfaceDriver(
 
     private companion object {
         const val RECOVERABLE = 1L
+        const val TERMINAL = 2L
         const val SECONDARY_UNAVAILABLE = -2
     }
 }

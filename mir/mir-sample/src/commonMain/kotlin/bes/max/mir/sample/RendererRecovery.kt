@@ -67,6 +67,7 @@ class RendererRecovery(
         private set
     val crash: RendererCrash?
     val manualSafe get() = state.manualSafe
+    val effectiveSafe get() = !storageReady || manualSafe || state.safe || exhausted
     val crashCount get() = listOf(state.vulkanFailed, state.safe).count { it }
 
     init {
@@ -105,14 +106,22 @@ class RendererRecovery(
     /** Call after releasing the failed initialization. Device loss after presentation is not retried. */
     fun recover(attempt: RendererAttempt): RendererDecision {
         if (attempt !== active || state.marker?.presented != false) return RendererStop.Stale
-        active = null
         if (allowFallback && attempt.backend == RendererBackend.Vulkan && !manualSafe) {
+            active = null
             skipVulkan = true
             return arm(RendererBackend.Gles)
         }
+        return exhaust(attempt)
+    }
+
+    /** After teardown, a presented primary cannot enter initialization fallback. */
+    fun recoverSecondary(attempt: RendererAttempt): RendererDecision =
+        if (state.marker?.presented == true) exhaust(attempt) else recover(attempt)
+
+    fun exhaust(attempt: RendererAttempt): RendererStop {
+        if (attempt !== active) return RendererStop.Stale
         exhausted = true
-        if (!save(state.copy(marker = null))) return RendererStop.StorageFailure
-        return RendererStop.Exhausted
+        return if (cancel(attempt)) RendererStop.Exhausted else RendererStop.StorageFailure
     }
 
     /** Only after the last owner shuts down cleanly. Surface loss keeps the process attempt alive. */

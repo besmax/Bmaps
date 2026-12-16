@@ -209,7 +209,124 @@ private fun malformedScenes() {
     }
 }
 
+private fun Launches.marker() = checkNotNull(RendererRecoveryState.decode(checkNotNull(read()))).marker
+
+private fun failedRollback() = with(Launches()) {
+    val host = open()
+    expect(nextFault = 5)
+    check(driver(host).startSingle(inject = true) == 0L)
+    val attempt = checkNotNull(policy.active)
+    val persisted = read()
+    check(marker()?.token == attempt.token && marker()?.presented == false)
+    expect("probe", arm(1, "Vulkan"), "vk", "one", "stop", nextFault = 5)
+    repeat(2) {
+        check(driver(host).startSingle() == 0L)
+        check(policy.active === attempt && read() == persisted && !safe)
+        expect("stop", nextFault = if (it == 0) 5 else 0)
+    }
+    val replacement = driver(host)
+    val owner = replacement.startSingle()
+    check(owner > 0 && policy.active !== attempt)
+    expect("stop", "probe", arm(2, "Vulkan"), "vk", "one")
+    check(replacement.stop(owner) == 0 && policy.active == null && marker() == null)
+    expect("stop")
+}
+
+private fun terminalStartup(fault: Int) = with(Launches()) {
+    val host = open()
+    expect(nextFault = fault)
+    check(driver(host).startSingle() == 0L)
+    if (fault == 2) expect("probe", arm(1, "Vulkan"))
+    else expect("probe", arm(1, "Vulkan"), "vk")
+    check(safe && policy.active == null && marker() == null && !host.canLaunchProbe)
+    check(driver(host).startSingle() == 0L && policy.begin() == RendererStop.Exhausted)
+    expect()
+}
+
+private fun contention() = with(Launches()) {
+    val host = open()
+    val first = driver(host)
+    val owner = first.startSingle()
+    val attempt = checkNotNull(policy.active)
+    expect("probe", arm(1, "Vulkan"), "vk", "one")
+    check(driver(host).startSingle() == 0L && policy.active === attempt && !safe)
+    val other = Launches()
+    val waiting = other.driver(other.open())
+    check(waiting.startSingle() == 0L && other.policy.active == null && !other.safe)
+    expect()
+    check(first.stop(owner) == 0)
+    val next = waiting.startSingle()
+    check(next > 0 && waiting.stop(next) == 0)
+    expect("stop", "probe", other.arm(2, "Vulkan"), "vk", "one", "stop")
+}
+
+private fun presentedSecondary(gles: Boolean) = with(Launches()) {
+    val host = open()
+    val maps = DualController(driver(host)) { _, _ -> }
+    if (gles) expect(nextFault = 1)
+    maps.changed(0, Surface(), 100, 100)
+    check(maps.draw() && marker()?.presented == false)
+    val surface = RendererSurface(policy)
+    val stale = surface.attach()
+    val current = surface.attach()
+    check(!stale.presented() && current.presented())
+    if (gles) expect("probe", arm(2, "Gles"), "gl", "one", "one", nextFault = 6)
+    else expect("probe", arm(1, "Vulkan"), "vk", "one", "one", nextFault = 6)
+    maps.changed(1, Surface(), 100, 100)
+    if (gles) expect("add", "stop") else expect("probe", "add", "stop")
+    check(!maps.draw() && !current.isCurrent() && policy.active == null && marker() == null)
+    maps.close()
+    expect()
+}
+
+private fun probeGate() = with(Launches()) {
+    val manual = open()
+    check(!manual.allowBgfx("safe", true) && !manual.canLaunchProbe)
+    check(manual.allowBgfx("reset", true) && manual.canLaunchProbe)
+    file.writeText((policy.begin() as RendererAttempt).token)
+    val vulkanFailure = open()
+    check(vulkanFailure.canLaunchProbe)
+    val fallback = policy.begin() as RendererAttempt
+    check(fallback.backend == RendererBackend.Gles)
+    file.writeText(fallback.token)
+    val glesFailure = open()
+    check(glesFailure.allowBgfx("reset", true) && !glesFailure.canLaunchProbe)
+    check(policy.begin() == RendererStop.Safe)
+    expect()
+}
+
+private fun staleTerminalFailure() = with(Launches()) {
+    open()
+    val old = policy.begin() as RendererAttempt
+    check(policy.cancel(old))
+    val current = policy.begin() as RendererAttempt
+    check(policy.exhaust(old) == RendererStop.Stale)
+    check(policy.active === current && marker()?.token == current.token)
+    check(policy.cancel(current) && policy.begin() is RendererAttempt)
+}
+
+private fun rollbackStorageFailure() = with(Launches()) {
+    val host = open()
+    expect(nextFault = 5)
+    check(driver(host).startSingle(inject = true) == 0L)
+    expect("probe", arm(1, "Vulkan"), "vk", "one", "stop")
+    writable = false
+    check(driver(host).startSingle() == 0L && safe && !policy.storageReady)
+    expect("stop")
+    check(driver(host).startSingle() == 0L && !host.canLaunchProbe)
+    expect()
+}
+
 fun main() {
+    probeGate()
+    staleTerminalFailure()
+    rollbackStorageFailure()
+    failedRollback()
+    terminalStartup(2)
+    terminalStartup(4)
+    contention()
+    presentedSecondary(false)
+    presentedSecondary(true)
     malformedScenes()
     standalone()
     manualSafe()

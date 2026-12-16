@@ -114,8 +114,10 @@ Run `sh mir/verification/mobile-graphics.sh` from the repository root with JDK 2
 
 ## Recovery
 
-Launch with Android extra `--es m26 safe` or iOS argument `m26-safe` to persist manual safe mode. Use `--es m26 reset` or `m26-reset` to clear the manual choice. The safe sample bypasses bgfx. Confirmed failures remain latched. One confirmed Vulkan failure selects GLES on the next automatic launch. A confirmed GLES or Metal failure selects the safe sample.
+Launch with Android extra `--es m26 safe` or iOS argument `m26-safe` to persist manual safe mode. Use `--es m26 reset` or `m26-reset` to clear the manual choice. The safe sample bypasses bgfx. Confirmed failures remain latched. One confirmed Vulkan failure selects GLES on the next automatic launch. A confirmed GLES or Metal failure selects the safe sample. Android also checks the effective safe state before launching the M19 debug probe. Resetting the manual choice cannot bypass a confirmed GLES failure.
 
 Each attempt persists a unique token before startup. A matching native fatal marker can attribute a failure even after a confirmed presentation. Android 30+ can also match the process exit record to the attempt. An abandoned marker alone cannot establish a crash. A recoverable automatic Vulkan startup can retry once with GLES. A failed stop retains ownership and blocks replacement until teardown succeeds.
+
+On Android the process host retains the owner and attempt if startup rollback fails. The next driver retries teardown before starting a new attempt. Contention with an existing owner leaves retries available. A terminal initialization failure clears the attempt and selects the safe sample for the rest of the process. A secondary failure after confirmed presentation also ends the attempt after teardown and disables further retries. Frame submission alone leaves presentation unconfirmed.
 
 On macOS run `sh mir/verification/android_restart/test.sh` with JAVA_HOME set to JDK 21 and `sh mir/verification/metal-restart.sh`. Both exercise host doubles. Run the common policy tests with `./gradlew -p mir -Pmir.mobile=true -Pmir.samples=true :mir-sample:jvmTest --tests '*RendererRecoveryTest*'`.

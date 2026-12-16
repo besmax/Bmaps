@@ -16,6 +16,25 @@ internal class AndroidRendererHost private constructor(
     val path: String,
     val recovery: RendererRecovery?,
 ) {
+    private class PendingRollback(val owner: Long, val attempt: RendererAttempt)
+    private var rollback: PendingRollback? = null
+
+    val canLaunchProbe get() = recovery != null && !recovery.effectiveSafe && recovery.active == null
+
+    fun retainRollback(owner: Long, attempt: RendererAttempt) {
+        check(rollback == null && recovery?.active === attempt)
+        rollback = PendingRollback(owner, attempt)
+    }
+
+    fun retryRollback(stop: (Long) -> Int): RendererStop? {
+        val pending = rollback ?: return null
+        if (stop(pending.owner) != 0) return RendererStop.Busy
+        rollback = null
+        val policy = checkNotNull(recovery)
+        if (policy.cancel(pending.attempt)) return null
+        return if (policy.storageReady) RendererStop.Stale else RendererStop.StorageFailure
+    }
+
     fun allowBgfx(command: String?, fresh: Boolean): Boolean {
         val policy = recovery ?: return false
         if (!policy.storageReady) return false

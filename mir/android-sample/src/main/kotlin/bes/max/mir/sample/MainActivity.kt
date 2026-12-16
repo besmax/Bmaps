@@ -46,7 +46,7 @@ class MainActivity : ComponentActivity() {
         }
         val allowed = host.allowBgfx(intent.getStringExtra("m26"), freshLaunch(savedInstanceState))
         if (!allowed) Log.i("MirBackend", "selected=Canvas manualSafe=${host.recovery?.manualSafe}")
-        val action = if (allowed) clearProbeAction(savedInstanceState) else null
+        val action = if (allowed && host.canLaunchProbe) clearProbeAction(savedInstanceState) else null
         if (action != null) {
             startActivity(
                 Intent().setClassName(this, "bes.max.mir.sample.ProbeActivity")
