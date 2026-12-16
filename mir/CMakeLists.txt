@@ -21,6 +21,7 @@ endif()
 
 target_sources(mir_core PRIVATE
     native/src/mir.cpp
+    native/src/plane.cpp
     native/src/viewport.cpp
     native/src/session.cpp
 )
@@ -56,4 +57,5 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     mir_test(abi_test c)
     target_compile_features(mir_abi_test PRIVATE c_std_11)
     mir_test(abi_thread_test)
+    mir_test(plane_test)
 endif()

@@ -145,3 +145,5 @@ The `:mir-core` module defines the [session API](mir-core/src/commonMain/kotlin/
 Keep layer IDs stable. Provide a suspending byte source that cooperates with cancellation and moves blocking IO off the owner dispatcher. Replacement and close drain earlier reads. From the repository root run `./gradlew -p mir :mir-core:jvmTest --tests '*MirSessionTest'` to exercise this contract without a GPU.
 
 See [mobile builds and linkage](MOBILE.md) for opt-in Android and iOS targets.
+
+The [local plane](native/include/mir/plane.hpp) stores each coordinate as a signed floor tile plus a fraction in [0, 1). Subtract tile indices before converting to floating point. Pixels per tile describe display scale independently of the source texture resolution. Level 63 supports the full nonnegative signed range for tile addresses. This does not extend geographic precision.
