@@ -17,7 +17,12 @@ import platform.Foundation.NSThread
 
 /** The calling thread owns the returned session, including teardown. */
 fun createMirSession(): MirResult<MirSession> = when (val driver = IosMirDriver.create()) {
-    is MirResult.Ok -> MirResult.Ok(MirSession(driver.value))
+    is MirResult.Ok -> try {
+        MirResult.Ok(MirSession(driver.value))
+    } catch (failure: Throwable) {
+        driver.value.close()
+        throw failure
+    }
     is MirResult.Err -> driver
 }
 
@@ -42,24 +47,33 @@ internal class IosMirDriver private constructor(private var handle: CPointer<mir
 
     override fun isOwnerThread(): Boolean = NSThread.currentThread == owner
 
+    private fun unavailable(): MirResult.Err? = when {
+        !isOwnerThread() -> MirResult.Err(MirError.WrongThread)
+        handle == null -> MirResult.Err(MirError.Closed)
+        else -> null
+    }
+
     override fun attach(token: SurfaceToken, width: Int, height: Int): MirResult<Unit> {
+        unavailable()?.let { return it }
         val retained = StableRef.create(token)
         val status = mir_session_attach(handle, retained.asCPointer().toLong().toULong(), width, height)
         if (status.toUInt() != MIR_OK) retained.dispose()
         return status.abiResult { surface = retained }
     }
 
-    override fun detach() = mir_session_detach(handle).abiResult { releaseSurface() }
+    override fun detach(): MirResult<Unit> = unavailable() ?: mir_session_detach(handle).abiResult { releaseSurface() }
 
-    override fun submit(commands: List<CameraCommand>, timestampNanos: Long) =
-        submitCamera(handle, commands, timestampNanos)
+    override fun submit(commands: List<CameraCommand>, timestampNanos: Long): MirResult<CameraSnapshot> =
+        unavailable() ?: submitCamera(handle, commands, timestampNanos)
 
-    override fun snapshot() = memScoped {
+    override fun snapshot(): MirResult<CameraSnapshot> = memScoped {
+        unavailable()?.let { return it }
         val out = alloc<mir_camera_snapshot>()
         mir_session_camera_snapshot(handle, out.ptr).abiResult { out.snapshot() }
     }
 
     override fun setLayer(id: LayerId, source: MirByteSource?): MirResult<Unit> = memScoped {
+        unavailable()?.let { return it }
         val bytes = try {
             id.value.encodeToByteArray(throwOnInvalidSequence = true)
         } catch (_: CharacterCodingException) {
@@ -82,10 +96,10 @@ internal class IosMirDriver private constructor(private var handle: CPointer<mir
     }
 
     internal suspend fun readBuffer(id: LayerId, key: String): MirResult<IosMirBuffer> {
-        if (!isOwnerThread()) return MirResult.Err(MirError.WrongThread)
-        if (handle == null) return MirResult.Err(MirError.Closed)
+        unavailable()?.let { return it }
         val entry = sources[id] ?: return MirResult.Err(MirError.Missing)
         val bytes = entry.source.read(key)
+        unavailable()?.let { return it }
         if (sources[id] !== entry) return MirResult.Err(MirError.StaleSource)
         return when (bytes) {
             is MirResult.Ok -> IosMirBuffer.copy(bytes.value)
@@ -95,6 +109,7 @@ internal class IosMirDriver private constructor(private var handle: CPointer<mir
 
     override fun close() = memScoped {
         check(isOwnerThread())
+        if (handle == null) return@memScoped
         val owned = alloc<CPointerVar<mir_session>>()
         owned.value = handle
         check(mir_session_destroy(owned.ptr).toUInt() == MIR_OK)
@@ -113,7 +128,11 @@ internal class IosMirDriver private constructor(private var handle: CPointer<mir
             if (mir_abi_version() != MIR_ABI_VERSION) return MirResult.Err(MirError.DriverFailure)
             val out = alloc<CPointerVar<mir_session>>()
             out.value = null
-            mir_session_create(MIR_ABI_VERSION, out.ptr).abiResult { IosMirDriver(checkNotNull(out.value)) }
+            val result = MirResult.Ok(IosMirDriver(null))
+            val status = mir_session_create(MIR_ABI_VERSION, out.ptr)
+            if (status.toUInt() != MIR_OK) return status.abiResult { error("Unexpected success") }
+            result.value.handle = checkNotNull(out.value)
+            result
         }
     }
 }

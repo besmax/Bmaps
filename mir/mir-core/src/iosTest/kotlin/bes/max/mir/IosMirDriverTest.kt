@@ -20,6 +20,89 @@ import kotlin.test.assertIs
 class IosMirDriverTest {
     private fun <T> MirResult<T>.value(): T = assertIs<MirResult.Ok<T>>(this).value
 
+    @OptIn(kotlin.experimental.ExperimentalNativeApi::class, kotlin.native.runtime.NativeRuntimeApi::class)
+    @Test
+    fun surfaceIsReleasedOnDetachAndClose() {
+        val driver = IosMirDriver.create().value()
+        fun attach(): kotlin.native.ref.WeakReference<SurfaceToken> {
+            val token = object : SurfaceToken {}
+            driver.attach(token, 64, 64).value()
+            return kotlin.native.ref.WeakReference(token)
+        }
+        // Keep the temporary strong reference out of the frame that verifies reclamation.
+        fun verifyRetention(first: kotlin.native.ref.WeakReference<SurfaceToken>) {
+            kotlin.native.runtime.GC.collect()
+            kotlin.test.assertNotNull(first.get())
+        }
+        try {
+            val first = attach()
+            verifyRetention(first)
+            driver.detach().value()
+            val second = attach()
+            driver.close()
+            kotlin.native.runtime.GC.collect()
+            kotlin.test.assertNull(first.get())
+            kotlin.test.assertNull(second.get())
+        } finally {
+            driver.close()
+        }
+    }
+
+    @Test
+    fun directCallsCheckOwnerBeforeClosedState() = runBlocking {
+        val driver = IosMirDriver.create().value()
+        fun verify(error: MirError) {
+            val expected = MirResult.Err(error)
+            assertEquals(expected, driver.snapshot())
+            assertEquals(expected, driver.attach(object : SurfaceToken {}, 64, 64))
+            assertEquals(expected, driver.detach())
+            assertEquals(expected, driver.setLayer(LayerId("test"), null))
+            assertEquals(expected, driver.submit(listOf(CameraCommand.Pan(1.0, 0.0)), 1))
+        }
+        try {
+            withContext(Dispatchers.Default) { verify(MirError.WrongThread) }
+        } finally {
+            driver.close()
+        }
+        verify(MirError.Closed)
+        withContext(Dispatchers.Default) { verify(MirError.WrongThread) }
+        driver.close()
+    }
+
+    @Test
+    fun closeDuringReadTakesPriorityOverStaleRegistration() = runBlocking {
+        val driver = IosMirDriver.create().value()
+        val entered = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val resume = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val id = LayerId("pending")
+        driver.setLayer(id, MirByteSource {
+            entered.complete(Unit)
+            resume.await()
+            MirResult.Ok(byteArrayOf(1))
+        }).value()
+        val old = async { driver.readBuffer(id, "tile") }
+        entered.await()
+        driver.close()
+        resume.complete(Unit)
+        assertEquals(MirResult.Err(MirError.Closed), old.await())
+    }
+
+    @Test
+    fun bufferReleaseSerializesWithWorkerReads() = runBlocking {
+        val expected = ByteArray(4096) { it.toByte() }
+        val buffer = IosMirBuffer.copy(expected).value()
+        val reader = async(Dispatchers.Default) {
+            runCatching { buffer.bytes() }
+        }
+        withContext(Dispatchers.Default) { buffer.close() }
+        reader.await().fold(
+            onSuccess = { assertContentEquals(expected, it) },
+            onFailure = { assertIs<IllegalStateException>(it) },
+        )
+        kotlin.test.assertFailsWith<IllegalStateException> { buffer.bytes() }
+        buffer.close()
+    }
+
     @Test
     fun tinyNegativeCenterRoundsToCanonicalOrigin() = runBlocking {
         val session = createMirSession().value()

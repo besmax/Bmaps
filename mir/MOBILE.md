@@ -80,3 +80,12 @@ The iPhone 17 Pro simulator on iOS 26 produced three 1206 × 2622 screenshots pe
 | Independent | 33.31 | 2.06 | 2.50 | 32.03 |
 
 Both exceeded the 5 px maximum. Use transaction presentation provisionally for the sample. Synchronization remains open. Avoid fixed frame offsets inferred from simulator timing. The simulator linker warned that the Skiko ICU data object targets 18.5. The iOS 16 deployment setting alone does not establish launch compatibility there.
+
+On a physical Honor ROD2-W09 (Android 16, arm64, 1920 × 3000, 4 KB pages), the M15 probe produced three screenshots per motion per candidate. Exact sRGB marker matching found no pairs. Repeating the capture with the measured interior RGB colors (117, 251, 253) and (234, 51, 247) gave the following center distances. The window trace reported 126 presentation times per candidate with a median interval of 16.63 ms. No separate physical SurfaceView trace was verified.
+
+| Honor candidate | Pan max | Zoom max | Rotation max | Combined max |
+| --- | ---: | ---: | ---: | ---: |
+| TextureView | 17.47 | 1.53 | 0.22 | 13.73 |
+| SurfaceView | 0.12 | 0.10 | 1.32 | 0.08 |
+
+These are short diagnostic runs on one device. The owner still needs comparable longer traces for acceptance.
