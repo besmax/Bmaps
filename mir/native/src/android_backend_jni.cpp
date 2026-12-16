@@ -46,6 +46,7 @@ const char* checkGles(int width, int height) {
 
 using Window = std::unique_ptr<ANativeWindow, decltype(&ANativeWindow_release)>;
 constexpr int retryGles = -1;
+constexpr int secondaryUnavailable = -2;
 
 bool readScene(JNIEnv* env, jlongArray source, MapScene& scene) {
     jlong values[7];
@@ -83,9 +84,8 @@ struct AndroidSurface {
         if (selected == Backend::vulkan && probeVulkan(next.get(), width, height)) return retryGles;
         const int code = dual.add(next.get(), width, height);
         if (!code) secondary = std::move(next);
-        if (selected == Backend::vulkan &&
-            (code == MIR_BGFX_UNSUPPORTED || code == MIR_BGFX_INIT || code == MIR_BGFX_RESOURCES))
-            return retryGles;
+        if (code == MIR_BGFX_UNSUPPORTED || code == MIR_BGFX_INIT || code == MIR_BGFX_RESOURCES)
+            return selected == Backend::vulkan ? retryGles : secondaryUnavailable;
         return code;
     }
 
@@ -111,46 +111,60 @@ bool owns(jlong owner) {
     return owner && active && static_cast<uint64_t>(owner) == active->scene.owner();
 }
 
-jstring start(JNIEnv* env, jint mode, jboolean inject, jobject surface, jint width, jint height,
-              jlongArray ownerOut, std::optional<MapScene> initial) {
+struct Startup {
+    AndroidSurface& surface;
+    JNIEnv* env;
+    jstring path;
+    jstring token;
+
+    const char* probe() const { return surface.probe(); }
+    Attempt stop() { return surface.stop(); }
+
+    Attempt start(Backend backend) {
+        const char* file = env->GetStringUTFChars(path, nullptr);
+        if (!file) return {Outcome::terminal, "missing breadcrumb path"};
+        const char* id = env->GetStringUTFChars(token, nullptr);
+        const int code = id ? mir_bgfx_arm(file, id) : MIR_BGFX_INVALID;
+        if (id) env->ReleaseStringUTFChars(token, id);
+        env->ReleaseStringUTFChars(path, file);
+        if (code) return {Outcome::terminal, "cannot arm fatal breadcrumb"};
+        return surface.start(backend);
+    }
+};
+
+} // namespace
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_bes_max_mir_sample_BackendNative_start(JNIEnv* env, jobject, jint mode, jboolean inject,
+    jobject surface, jint width, jint height, jlongArray scene, jstring path, jstring token, jlongArray output) {
     if (active) return env->NewStringUTF("selected=none reason=coordinator busy");
-    if (mode < 0 || mode > 2 || !surface || width <= 0 || height <= 0 ||
-        !ownerOut || env->GetArrayLength(ownerOut) != 1)
+    // Only the policy can retry. Each JNI call represents one persisted attempt.
+    if ((mode != 1 && mode != 2) || !surface || width <= 0 || height <= 0 ||
+        !path || !token || !output || env->GetArrayLength(output) != 2)
         return env->NewStringUTF("selected=none reason=invalid startup arguments");
+    MapScene initial{};
+    if (scene && !readScene(env, scene, initial))
+        return env->ExceptionCheck() ? nullptr : env->NewStringUTF("selected=none reason=invalid scene");
     auto* window = ANativeWindow_fromSurface(env, surface);
     if (!window) return env->NewStringUTF("selected=none reason=invalid Android surface");
 
     active.emplace(window, width, height);
-    active->initial = initial;
-    const auto result = selectBackend(static_cast<Mode>(mode), inject, *active);
+    if (scene) active->initial = initial;
+    Startup startup{*active, env, path, token};
+    const auto result = selectBackend(static_cast<Mode>(mode), inject, startup);
     active->selected = result.selected;
     const jlong owner = static_cast<jlong>(active->scene.owner());
     const char* names[] = {"none", "Vulkan", "GLES"};
     char diagnostic[512];
     std::snprintf(diagnostic, sizeof(diagnostic), "selected=%s Vulkan=%s GLES=%s",
                   names[static_cast<int>(result.selected)], result.vulkanReason, result.glesReason);
-    auto message = env->NewStringUTF(diagnostic);
-    if (message && result.selected != Backend::none) env->SetLongArrayRegion(ownerOut, 0, 1, &owner);
+    auto message = env->ExceptionCheck() ? nullptr : env->NewStringUTF(diagnostic);
+    const jlong status = result.selected != Backend::none ? 0 : (result.recoverable ? 1 : 2);
+    const jlong values[] = {owner, status};
+    if (message) env->SetLongArrayRegion(output, 0, 2, values);
     if (env->ExceptionCheck() && owner) active->stop();
     if (!active->scene.owner()) active.reset();
     return message;
-}
-
-} // namespace
-
-extern "C" JNIEXPORT jstring JNICALL
-Java_bes_max_mir_sample_BackendNative_start(JNIEnv* env, jobject, jint mode, jboolean inject,
-    jobject surface, jint width, jint height, jlongArray ownerOut) {
-    return start(env, mode, inject, surface, width, height, ownerOut, std::nullopt);
-}
-
-extern "C" JNIEXPORT jstring JNICALL
-Java_bes_max_mir_sample_DualNative_start(JNIEnv* env, jobject, jobject surface, jint width, jint height,
-    jlongArray scene, jboolean gles, jlongArray ownerOut) {
-    MapScene initial{};
-    if (!readScene(env, scene, initial)) return nullptr;
-    const Mode mode = gles ? Mode::gles : Mode::automatic;
-    return start(env, static_cast<int>(mode), false, surface, width, height, ownerOut, initial);
 }
 
 extern "C" JNIEXPORT jint JNICALL

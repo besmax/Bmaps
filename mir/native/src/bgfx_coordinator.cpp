@@ -7,6 +7,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 */
 
 #include "bgfx_resources.hpp"
+#include "bgfx_fatal.hpp"
 #include "bgfx_owner.hpp"
 
 #include <mutex>
@@ -30,6 +31,7 @@ struct Window {
 struct Coordinator {
     std::mutex mutex;
     mir::BgfxLease lease;
+    mir::BgfxFatal callbacks;
     std::thread::id thread;
     uint64_t serial = 0;
     uint64_t owner = 0;
@@ -59,7 +61,12 @@ struct Coordinator {
         resources.release();
         bgfx::shutdown();
         owner = 0;
+    }
+
+    void disarm() {
+        callbacks.disarm();
         thread = {};
+        lease.release();
     }
 };
 
@@ -98,6 +105,7 @@ int initialize(int backend, const bgfx::SwapChain& desc) {
         default: return MIR_BGFX_INVALID;
     }
     init.fallback = false;
+    init.callback = &renderer.callbacks;
     // Noop advertises every feature. bgfx adds the actual threading mode after this mask.
     init.capabilities &= ~BGFX_CAPS_RENDERER_MULTITHREADED;
     init.reset = resetFlags;
@@ -136,29 +144,43 @@ int resizeNoop(const bgfx::SwapChain& desc) {
     }
     renderer.windows[0] = saved[0];
     renderer.owner = owner;
-    renderer.thread = std::this_thread::get_id();
+    return MIR_BGFX_OK;
+}
+
+int startArmed(int backend, void* window, int width, int height, uint64_t* owner) {
+    if (!owner || (!window && backend != MIR_BGFX_NOOP)) return MIR_BGFX_INVALID;
+    if (int status = dimensions(width, height, UINT16_MAX)) return status;
+    if (renderer.serial == UINT64_MAX) return MIR_BGFX_LIMIT;
+
+    if (int status = initialize(backend, swapChain(window, width, height))) return status;
+    renderer.owner = ++renderer.serial;
+    renderer.windows[0] = {renderer.owner, window, uint16_t(width), uint16_t(height)};
+    *owner = renderer.owner;
     return MIR_BGFX_OK;
 }
 
 } // namespace
 
-int mir_bgfx_start(int backend, void* window, int width, int height, uint64_t* owner) {
+int mir_bgfx_arm(const char* absolute_path, const char* token) {
     std::lock_guard lock(renderer.mutex);
-    if (renderer.owner) return MIR_BGFX_BUSY;
-    if (!owner || (!window && backend != MIR_BGFX_NOOP)) return MIR_BGFX_INVALID;
-    if (int status = dimensions(width, height, UINT16_MAX)) return status;
-    if (renderer.serial == UINT64_MAX) return MIR_BGFX_LIMIT;
-
     if (!renderer.lease.acquire()) return MIR_BGFX_BUSY;
-    if (int status = initialize(backend, swapChain(window, width, height))) {
+    if (int status = renderer.callbacks.arm(absolute_path, token)) {
         renderer.lease.release();
         return status;
     }
     renderer.thread = std::this_thread::get_id();
-    renderer.owner = ++renderer.serial;
-    renderer.windows[0] = {renderer.owner, window, uint16_t(width), uint16_t(height)};
-    *owner = renderer.owner;
     return MIR_BGFX_OK;
+}
+
+int mir_bgfx_start(int backend, void* window, int width, int height, uint64_t* owner) {
+    std::lock_guard lock(renderer.mutex);
+    if (renderer.owner) return MIR_BGFX_BUSY;
+    if (renderer.thread == std::thread::id{})
+        return mir::BgfxLease::busy() ? MIR_BGFX_BUSY : MIR_BGFX_INVALID;
+    if (renderer.thread != std::this_thread::get_id()) return MIR_BGFX_THREAD;
+    int status = startArmed(backend, window, width, height, owner);
+    if (status != MIR_BGFX_OK) renderer.disarm();
+    return status;
 }
 
 int mir_bgfx_add(uint64_t owner, void* window, int width, int height, uint64_t* generation) {
@@ -193,7 +215,7 @@ int mir_bgfx_resize(uint64_t owner, uint64_t generation, int width, int height, 
     if (bgfx::isValid(slot->target)) bgfx::updateSwapChain(slot->target, desc);
     else if (bgfx::getRendererType() == bgfx::RendererType::Noop) {
         if (int status = resizeNoop(desc)) {
-            renderer.lease.release();
+            renderer.disarm();
             return status;
         }
     } else {
@@ -226,7 +248,7 @@ int mir_bgfx_stop(uint64_t owner) {
     std::lock_guard lock(renderer.mutex);
     if (int status = renderer.check(owner)) return status;
     renderer.release();
-    renderer.lease.release();
+    renderer.disarm();
     return MIR_BGFX_OK;
 }
 

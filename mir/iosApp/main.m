@@ -24,15 +24,23 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 - (BOOL)application:(UIApplication *)application
         didFinishLaunchingWithOptions:(NSDictionary *)launchOptions {
+#if MIR_BGFX
+    NSArray<NSString *> *arguments = NSProcessInfo.processInfo.arguments;
+#if MIR_M26
+    if (!MirMetalPrepare(arguments)) arguments = @[];
+    [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(fallback:)
+                                               name:MirMetalFallback object:nil];
+#endif
+#endif
     self.window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
 #if MIR_BGFX
-    MirMetalMode mode = MirMetalLaunch(NSProcessInfo.processInfo.arguments, TARGET_OS_SIMULATOR);
+    MirMetalMode mode = MirMetalLaunch(arguments, TARGET_OS_SIMULATOR);
     if (mode != MirMetalDisabled) {
         MetalProbeView *surface = [[MetalProbeView alloc] initWithMode:mode];
         self.window.rootViewController = [MirProbeMetalProbeControllerKt MetalProbeControllerSurface:surface];
     }
 #if MIR_M24
-    else if (MirMetalSceneLaunch(NSProcessInfo.processInfo.arguments)) {
+    else if (MirMetalSceneLaunch(arguments)) {
         MetalSceneView *surface = [[MetalSceneView alloc] initWithFrame:CGRectZero];
         self.window.rootViewController = [MirProbeMetalSceneControllerKt MetalSceneControllerSurface:surface];
     }
@@ -44,6 +52,12 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
     [self.window makeKeyAndVisible];
     return YES;
 }
+
+#if MIR_M26
+- (void)fallback:(NSNotification *)notification {
+    self.window.rootViewController = [MirProbeProbeControllerKt ProbeController];
+}
+#endif
 
 @end
 

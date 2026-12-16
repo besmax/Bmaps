@@ -18,7 +18,7 @@ extern "C" {
 enum {
     MIR_BGFX_OK = 0, MIR_BGFX_INVALID = 1, MIR_BGFX_BUSY = 2, MIR_BGFX_THREAD = 3,
     MIR_BGFX_STALE = 4, MIR_BGFX_LIMIT = 5, MIR_BGFX_INIT = 6, MIR_BGFX_RESOURCES = 7,
-    MIR_BGFX_UNSUPPORTED = 8
+    MIR_BGFX_UNSUPPORTED = 8, MIR_BGFX_IO = 9
 };
 enum { MIR_BGFX_NOOP = 0, MIR_BGFX_VULKAN = 1, MIR_BGFX_GLES = 2, MIR_BGFX_METAL = 3 };
 enum { MIR_BGFX_MAX_WINDOWS = 4 };
@@ -35,6 +35,14 @@ typedef struct mir_bgfx_plan {
     mir_bgfx_clip clip; /* nonempty, fully inside the window, top-left physical pixels */
     float marker_x, marker_y, marker_radius; /* physical pixels, zero radius hides the disc */
 } mir_bgfx_plan;
+
+/* Arm immediately before every start on the same thread. Use a private absolute
+ * path (missing or empty file) and 1..128 ASCII bytes in '!'..'~'. Both inputs
+ * may expire on return. Success reserves the process lease through a failed
+ * start or completed shutdown. The host consumes any previous evidence first.
+ * A reported fatal attempts one write of the exact token before aborting.
+ * Debug checks abort with a diagnostic and leave the file empty. */
+int mir_bgfx_arm(const char* absolute_path, const char* token);
 
 /* One process owner. Call on the starting thread, mutually exclusive with the probe.
  * Retain each native window until remove or stop. Only Noop permits a null primary.

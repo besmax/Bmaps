@@ -66,11 +66,19 @@ static mir_bgfx_plan mapPlan(MapScene scene, BOOL secondary, uint64_t generation
 - (void)clearSecondary {
     _secondary = nil;
     _secondaryGeneration = 0;
+    [_secondaryEvidence retire];
     _secondaryEvidence = nil;
 }
 
 - (void)stop {
-    [_primary stop];
+    [self finish:NO];
+}
+
+- (void)finish:(BOOL)failed {
+    [_secondaryEvidence retire];
+    _secondaryGeneration = 0;
+    if (failed) [_primary stopAfterFailure];
+    else [_primary stop];
     if (!_primary.owner) [self clearSecondary];
 }
 
@@ -81,7 +89,7 @@ static mir_bgfx_plan mapPlan(MapScene scene, BOOL secondary, uint64_t generation
         return NO;
     }
     // Changing the primary handle retires every generation owned by that session.
-    if (_primary.layer && _primary.layer != primary) {
+    if (_primary.owner && (!_primary.generation || _primary.layer != primary)) {
         [self stop];
         if (_primary.owner) return NO;
     }
@@ -93,7 +101,7 @@ static mir_bgfx_plan mapPlan(MapScene scene, BOOL secondary, uint64_t generation
     int status = [self updateSecondary:secondary pixels:second];
     if (status) {
         NSLog(@"M25 Metal secondary update status=%d", status);
-        [self stop];
+        [self finish:YES];
     }
     return status == MIR_BGFX_OK;
 }
@@ -117,6 +125,7 @@ static mir_bgfx_plan mapPlan(MapScene scene, BOOL secondary, uint64_t generation
     _secondary = layer;
     _secondaryGeneration = next;
     _second.size = size;
+    [_secondaryEvidence retire];
     _secondaryEvidence = [[MirMetalEvidence alloc] initWithWidth:width height:height];
     return MIR_BGFX_OK;
 }
@@ -139,7 +148,7 @@ static mir_bgfx_plan mapPlan(MapScene scene, BOOL secondary, uint64_t generation
     int status = mir_bgfx_frame(_primary.owner, plans, secondary ? 2 : 1);
     if (status) {
         NSLog(@"M25 Metal frame generations=%llu,%llu status=%d", primary, secondary, status);
-        [self stop];
+        [self finish:YES];
     }
     return status == MIR_BGFX_OK;
 }

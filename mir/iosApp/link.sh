@@ -22,7 +22,7 @@ cp -R sample-assets/third-party "$app/"
 xcrun --sdk "$sdk" clang -target "arm64-apple-ios$floor$suffix" -fobjc-arc -fmodules \
     -F "$framework" -framework MirProbe -framework UIKit -framework Foundation \
     -framework Metal -framework QuartzCore -ObjC -lc++ -lsqlite3 -lz \
-    -DMIR_BGFX=1 -DMIR_M24=1 -DMIR_M25=1 -framework CoreGraphics iosApp/MetalDualSceneRun.m iosApp/MetalDualSceneView.m iosApp/MetalSceneRun.m iosApp/MetalSceneView.m -Inative/include iosApp/MetalProbeRun.m iosApp/MetalProbeView.m \
+    -DMIR_BGFX=1 -DMIR_M24=1 -DMIR_M25=1 -DMIR_M26=1 -framework CoreGraphics iosApp/MetalDualSceneRun.m iosApp/MetalDualSceneView.m iosApp/MetalSceneRun.m iosApp/MetalSceneView.m -Inative/include iosApp/MetalProbeRun.m iosApp/MetalProbeView.m \
     -L "mir-core/build/native/$target/archive" -lmir_core -lbgfx -lbimg -lbx -lmir_bgfx_shaders \
     iosApp/main.m -o "$app/MirProbe"
 cat > "$app/Info.plist" <<PLIST

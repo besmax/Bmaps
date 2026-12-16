@@ -11,6 +11,7 @@ package bes.max.mir.sample
 import android.content.Intent
 import android.content.pm.ApplicationInfo
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -23,6 +24,7 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -36,7 +38,15 @@ import androidx.compose.ui.unit.dp
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val action = clearProbeAction(savedInstanceState)
+        val host = rendererHost ?: AndroidRendererHost.open(noBackupFilesDir) { fatal ->
+            openAndroidRendererRecovery(applicationContext, fatal)
+        }.also {
+            rendererHost = it
+            it.recovery?.crash?.let { crash -> Log.i("MirBackend", "restart $crash") }
+        }
+        val allowed = host.allowBgfx(intent.getStringExtra("m26"), freshLaunch(savedInstanceState))
+        if (!allowed) Log.i("MirBackend", "selected=Canvas manualSafe=${host.recovery?.manualSafe}")
+        val action = if (allowed) clearProbeAction(savedInstanceState) else null
         if (action != null) {
             startActivity(
                 Intent().setClassName(this, "bes.max.mir.sample.ProbeActivity")
@@ -54,21 +64,30 @@ class MainActivity : ComponentActivity() {
         val startInProbe = intent.getBooleanExtra("probe", false)
         setContentView(ComposeView(this).apply {
             setContent {
+                var safe by remember { mutableStateOf(!allowed) }
                 when {
-                    dual -> DualSample()
-                    backend != null -> BackendSample(backend)
+                    safe -> SampleModes(false)
+                    dual -> DualSample(host) { safe = true }
+                    backend != null -> BackendSample(host, backend) { safe = true }
                     else -> SampleModes(startInProbe)
                 }
             }
         })
     }
+
+    private companion object {
+        var rendererHost: AndroidRendererHost? = null
+    }
 }
+
+private fun ComponentActivity.freshLaunch(savedState: Bundle?) =
+    savedState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0
 
 internal fun ComponentActivity.clearProbeAction(savedState: Bundle?): ClearProbeAction? =
     ClearProbeAction.parse(
         extra = intent.getStringExtra("m19"),
         debuggable = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0,
-        fresh = savedState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0,
+        fresh = freshLaunch(savedState),
     )
 
 @Composable

@@ -11,6 +11,10 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 @class CAMetalLayer;
 
+#if MIR_M26
+extern NSNotificationName const MirMetalFallback;
+BOOL MirMetalPrepare(NSArray<NSString *> *arguments);
+#endif
 BOOL MirMetalSceneLaunch(NSArray<NSString *> *arguments);
 BOOL MirMetalDualLaunch(NSArray<NSString *> *arguments);
 CGSize MirMetalPixelSize(CGSize points, CGFloat scale);
@@ -22,6 +26,7 @@ CGSize MirMetalPixelSize(CGSize points, CGFloat scale);
 @property(atomic, readonly) NSUInteger presented;
 @property(atomic, readonly) double lastPresentedTime;
 - (instancetype)initWithWidth:(NSUInteger)width height:(NSUInteger)height;
+- (void)retire;
 - (void)recordUnavailable;
 - (void)recordWidth:(NSUInteger)width height:(NSUInteger)height matchesLayer:(BOOL)matchesLayer;
 - (void)recordPresentation:(double)time;
@@ -33,5 +38,6 @@ CGSize MirMetalPixelSize(CGSize points, CGFloat scale);
 @property(nonatomic, readonly) MirMetalEvidence *evidence;
 - (BOOL)update:(CAMetalLayer *)layer pixels:(CGSize)pixels;
 - (BOOL)frame:(uint64_t)generation;
+- (void)stopAfterFailure;
 - (void)stop;
 @end

@@ -142,11 +142,35 @@ static void checkLifecycle(void) {
     assert([events isEqualToString:@"SFRFXSSRXSFXSX"]);
 }
 
+static void checkFailedReplacement(void) {
+    MetalSceneRun *run = [MetalSceneRun new];
+    events = [NSMutableString string];
+    @autoreleasepool {
+        CAMetalLayer *first = [CAMetalLayer layer];
+        expectedLayer = first;
+        expectedSize = CGSizeMake(100, 100);
+        assert([run update:first pixels:expectedSize]);
+    }
+    CAMetalLayer *next = [CAMetalLayer layer];
+    failure = 'X';
+    assert(![run update:next pixels:expectedSize]);
+    assert(!run.generation && expectedLayer);
+    assert(![run update:next pixels:CGSizeMake(200, 200)]);
+    assert(!run.generation && expectedLayer);
+    failure = 0;
+    [run stop];
+    expectedLayer = next;
+    assert([run update:next pixels:expectedSize]);
+    [run stop];
+    assert([events isEqualToString:@"SXXXSX"]);
+}
+
 int main(void) {
     @autoreleasepool {
         checkLaunch();
         checkDrawableEvidence();
         checkLifecycle();
+        checkFailedReplacement();
         puts("Metal scene launch, drawable evidence and lifecycle passed");
     }
 }

@@ -111,3 +111,11 @@ Pass `m24` to the iOS sample. The Compose pane hosts a transaction-backed CAMeta
 Launch Android with `--es m25 auto` or iOS with `m25`. Two independently clipped scenes share one coordinator. Drag or tap either pane and confirm that the peer stays unchanged. Touching a clipped border must leave both scenes unchanged. Exercise resize and reattachment. Android keeps both SurfaceViews in the layout, toggling visibility to destroy and recreate the native windows. The secondary detaches in place. Losing the primary restarts the coordinator on its peer. Metal uses two layers with per-layer generation and acquisition counters.
 
 Run `sh mir/verification/mobile-graphics.sh` from the repository root with JDK 21. The runner uses the Android NDK headers, Kotlin compiler and a C++17 host compiler. Set ANDROID_NDK_HOME and KOTLIN_HOME when these are outside the default macOS Android Studio installation. It exercises backend selection, Vulkan surface requirements, coordinator adapters, dual-map controls and teardown. On macOS it also builds the single and dual Metal host tests against test doubles with assertions enabled.
+
+## Recovery
+
+Launch with Android extra `--es m26 safe` or iOS argument `m26-safe` to persist manual safe mode. Use `--es m26 reset` or `m26-reset` to clear the manual choice. The safe sample bypasses bgfx. Confirmed failures remain latched. One confirmed Vulkan failure selects GLES on the next automatic launch. A confirmed GLES or Metal failure selects the safe sample.
+
+Each attempt persists a unique token before startup. A matching native fatal marker can attribute a failure even after a confirmed presentation. Android 30+ can also match the process exit record to the attempt. An abandoned marker alone cannot establish a crash. A recoverable automatic Vulkan startup can retry once with GLES. A failed stop retains ownership and blocks replacement until teardown succeeds.
+
+On macOS run `sh mir/verification/android_restart/test.sh` with JAVA_HOME set to JDK 21 and `sh mir/verification/metal-restart.sh`. Both exercise host doubles. Run the common policy tests with `./gradlew -p mir -Pmir.mobile=true -Pmir.samples=true :mir-sample:jvmTest --tests '*RendererRecoveryTest*'`.

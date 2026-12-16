@@ -21,6 +21,10 @@ public:
     BgfxLease(const BgfxLease&) = delete;
     BgfxLease& operator=(const BgfxLease&) = delete;
 
+    static bool busy() {
+        return taken.test(std::memory_order_acquire);
+    }
+
     bool acquire() {
         if (taken.test_and_set(std::memory_order_acquire)) return false;
         held = true;

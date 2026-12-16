@@ -29,26 +29,17 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.viewinterop.AndroidView
 
-internal object BackendNative {
-    init { System.loadLibrary("mir") }
-
-    external fun start(mode: Int, inject: Boolean, surface: Surface, width: Int, height: Int, owner: LongArray): String
-    external fun resize(owner: Long, width: Int, height: Int): Int
-    external fun frame(owner: Long): Int
-    external fun stop(owner: Long): Int
-}
-
 @Composable
-internal fun BackendSample(options: BackendOptions) {
+internal fun BackendSample(host: AndroidRendererHost, options: BackendOptions, useSafeRenderer: () -> Unit) {
     var diagnostic by remember { mutableStateOf("") }
     Column(Modifier.fillMaxSize().background(Color.Black).safeDrawingPadding()) {
         BasicText(diagnostic, style = TextStyle(color = Color.White))
         AndroidView(
             factory = { context ->
-                BackendView(context, options) {
+                BackendView(context, options, SurfaceDriver(host, useSafeRenderer) {
                     diagnostic = it
                     Log.i("MirBackend", it)
-                }
+                })
             },
             modifier = Modifier.fillMaxWidth().weight(1f),
             onRelease = { it.dispose() },
@@ -57,22 +48,18 @@ internal fun BackendSample(options: BackendOptions) {
     }
 }
 
-private class BackendView(context: Context, options: BackendOptions, report: (String) -> Unit) :
+private class BackendView(context: Context, options: BackendOptions, driver: SurfaceDriver) :
     SurfaceView(context), SurfaceHolder.Callback, Runnable {
 
     private val controller = BackendSurfaceController<Surface>(
-        start = { surface, width, height ->
-            val owner = LongArray(1)
-            report(BackendNative.start(options.mode, options.injectFailure, surface, width, height, owner))
-            owner[0]
-        },
-        resize = BackendNative::resize,
-        frame = BackendNative::frame,
+        start = { surface, width, height -> driver.start(surface, width, height, options) },
+        resize = driver::resize,
+        frame = driver::frame,
         stop = { owner ->
-            val code = BackendNative.stop(owner)
-            if (code != 0) report("stop failed ($code)")
+            val code = driver.stop(owner)
+            if (code != 0) driver.failure("stop", code)
         },
-        failure = { stage, code -> report("$stage failed ($code)") },
+        failure = driver::failure,
     )
 
     init { holder.addCallback(this) }

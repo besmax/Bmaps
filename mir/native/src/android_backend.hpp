@@ -21,6 +21,7 @@ struct Attempt {
 
 struct Selection {
     Backend selected = Backend::none;
+    bool recoverable = false;
     const char* vulkanReason = "skipped";
     const char* glesReason = "skipped";
 };
@@ -43,10 +44,14 @@ Selection selectBackend(Mode mode, bool injectFailure, Driver& driver) {
             if (attempt.outcome == Outcome::ready) result.selected = Backend::vulkan;
             if (attempt.outcome != Outcome::recoverable) return result;
         }
-        if (mode == Mode::vulkan) return result;
+        if (mode == Mode::vulkan) {
+            result.recoverable = true;
+            return result;
+        }
     }
     const Attempt attempt = driver.start(Backend::gles);
     result.glesReason = attempt.reason;
+    result.recoverable = attempt.outcome == Outcome::recoverable;
     if (attempt.outcome == Outcome::ready) result.selected = Backend::gles;
     return result;
 }
