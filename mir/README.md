@@ -232,3 +232,7 @@ Use [MarkerImages](native/include/mir/marker_images.hpp) on the renderer owner t
 Attach a fresh generation and reserve an increasing submission serial for each frame. Render a placeholder wherever the returned slot is empty. Deliver each job exactly once with tightly packed RGBA8 or an empty span on cancellation or failure. A cancelled job keeps its reservation until that callback. The limits account for pending and decoded pixel storage, texture bytes and counts, and uploads per frame. Caller buffers and backend staging are separate.
 
 Advance `complete` only with evidence that the GPU has finished all work through that serial. A display timestamp or swap return cannot establish this. Detach retires the generation. Drain callbacks and GPU work before destroying the cache and its backend. A backend without completion fences must retain used slots until a verified drain or device teardown.
+
+## Photo stacks
+
+[PhotoStack](native/include/mir/photo_stack.hpp) retains up to eight visible entries in back-to-front order. Supply stable photo IDs and shared artwork revisions to `update`. Retargeting starts from the current local pose. A selected ID survives reordering outside the visible prefix until removed. `sample` resolves each visible artwork once, preserves the silhouette while loading and returns bounds and a back-to-front draw list. Pick the same frame in reverse order. Hidden parents issue no image requests.
