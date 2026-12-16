@@ -95,3 +95,9 @@ The [native coordinator](native/include/mir/bgfx_coordinator.h) owns one single-
 Replacing the primary window requires a restart. Resize returns a fresh generation, so plans produced before resize cannot be reused. The pinned Noop backend advertises no supported back-buffer formats. Its primary resize recreates the Noop context and secondary buffers. Mobile backends use reset for the primary and updateSwapChain for secondary targets. Noop results cannot establish mobile reset behavior.
 
 Add `mir_bgfx_coordinator_test` and `mir_bgfx_exclusion_test` to the host build targets above. Select them with `ctest --test-dir "$out" -R 'mir_bgfx_(coordinator|exclusion)_test' --output-on-failure`.
+
+## Android reference scene
+
+The Android sample links Vulkan and GLES in each ABI without declaring Vulkan as a required device feature. Start a fresh sample with `adb shell am start -S -W -n bes.max.mir.sample/.MainActivity --es m23 auto`. Debug builds also accept `vulkan` and `gles`. Inspect the MirBackend log or the status line. To test bounded fallback on a Vulkan-capable device, append `--ez m23_fail_vulkan_init true` in auto mode. This deliberately rejects a submitted Vulkan scene, tears it down and attempts GLES once.
+
+Preflight checks the actual Android surface and Vulkan capabilities. Selection requires coordinator startup and reference-frame submission. GLES also checks the current EGL surface, RGB channels and linked program. Forced Vulkan reports failure directly. Only the debug variant exposes the clear-only probe.

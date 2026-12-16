@@ -45,9 +45,14 @@ class MainActivity : ComponentActivity() {
             finish()
             return
         }
+        val backend = BackendOptions.parse(
+            intent.getStringExtra("m23"),
+            applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0,
+            intent.getBooleanExtra("m23_fail_vulkan_init", false),
+        )
         val startInProbe = intent.getBooleanExtra("probe", false)
         setContentView(ComposeView(this).apply {
-            setContent { SampleModes(startInProbe) }
+            setContent { if (backend == null) SampleModes(startInProbe) else BackendSample(backend) }
         })
     }
 }
