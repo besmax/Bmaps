@@ -117,3 +117,13 @@ Use matched physical MapComposeMP baselines where Bmaps supports the scenario. U
 - Measure marker displacement in presented pixels for each motion separately and all three together. Compare deterministic captures channel by channel and inspect seams and discontinuities. Apply the same pacing limits during scripted geometry navigation, picking and updates.
 - Record CPU and GPU allocation peaks, retained growth across open/close cycles and backend upload counters. Compare compressed sizes of matched release artifacts per ABI. Count idle submissions and measure incremental physical power against matched idle conditions.
 - Inject recoverable loss during uploads. Time recovery to the first correct presentation, count retries and check for stale frames and lost logical state.
+
+## Headless native tests
+
+Use CMake 3.22 or later, Ninja and a C++20 compiler. Run from the Mir directory. The host tests link the static core and use an in-memory graphics implementation without a mobile SDK or GPU.
+
+```sh
+cmake -S . -B build/host -G Ninja -DCMAKE_BUILD_TYPE=Debug
+cmake --build build/host
+ctest --test-dir build/host --output-on-failure
+```

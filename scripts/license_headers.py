@@ -11,7 +11,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-BLOCK_SUFFIXES = {".kt", ".kts", ".java", ".swift", ".c", ".h"}
+BLOCK_SUFFIXES = {".kt", ".kts", ".java", ".swift", ".c", ".h", ".cpp", ".hpp"}
 HASH_SUFFIXES = {".py", ".sh", ".cmake", ".def"}
 EXCLUDED_PARTS = {"build", ".cxx", ".gradle", ".git", "nativeSources", "vendor", "third_party"}
 LINES = (

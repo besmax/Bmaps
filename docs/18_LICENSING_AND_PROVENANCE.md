@@ -10,7 +10,7 @@ The policy applies to original Bmaps material. Upstream licenses and ownership r
 
 ## Provenance notices
 
-Original Kotlin/Kotlin DSL, Java, Swift, C headers/sources, Python, shell, CMake, and cinterop definition files carry SPDX identification, copyright, canonical project URL, and a license URL. File headers also travel with standalone components copied as files. When extracting a fragment, carry the applicable notice and license URL with it. There is no hidden runtime tracking or deliberately altered algorithm. These notices establish traceable origin; they cannot prevent someone from deleting a comment or override statutory exceptions.
+Original Kotlin/Kotlin DSL, Java, Swift, C and C++ headers/sources, Python, shell, CMake, and cinterop definition files carry SPDX identification, copyright, canonical project URL, and a license URL. File headers also travel with standalone components copied as files. When extracting a fragment, carry the applicable notice and license URL with it. There is no hidden runtime tracking or deliberately altered algorithm. These notices establish traceable origin; they cannot prevent someone from deleting a comment or override statutory exceptions.
 
 `scripts/license_headers.py` checks tracked and untracked non-ignored original sources and synchronizes the root license documents with the copies packaged by `feature:shell`. Generated build outputs, downloaded native sources, Gradle wrapper scripts, binary fixtures, and externally licensed assets are outside the header writer's scope. [Bmaps CI](23_CI_CD.md#triggers) includes this check in the quality job. Review ownership before using `--write`; the script is not a copyright audit.
 

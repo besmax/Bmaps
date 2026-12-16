@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# Required Notice: Copyright (c) 2026 Maksim Bespalov.
+# Required Notice: Bmaps — https://github.com/besmax/Bmaps
+# License: https://polyformproject.org/licenses/noncommercial/1.0.0
+# Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
+
+cmake_minimum_required(VERSION 3.22)
+project(Mir LANGUAGES CXX)
+
+add_library(mir_graphics INTERFACE)
+target_compile_features(mir_graphics INTERFACE cxx_std_20)
+target_include_directories(mir_graphics INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/native/include")
+
+add_library(mir_core STATIC native/src/viewport.cpp)
+target_compile_features(mir_core PUBLIC cxx_std_20)
+target_include_directories(mir_core
+    PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/native/include"
+    PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/native/src"
+)
+target_link_libraries(mir_core PUBLIC mir_graphics)
+
+include(CTest)
+if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
+    add_executable(mir_viewport_smoke_test native/tests/viewport_smoke_test.cpp)
+    target_link_libraries(mir_viewport_smoke_test PRIVATE mir_core)
+    add_test(NAME mir_viewport_smoke_test COMMAND mir_viewport_smoke_test)
+endif()
