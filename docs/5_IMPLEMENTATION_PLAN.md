@@ -17,7 +17,7 @@
 | Mir · Stage 1 | [Independent host fixtures and replay](../mir/README.md), [MapComposeMP diagnostic](../benchmarks/mir/README.md) | Physical baseline pending. MapComposeMP remains the production renderer. |
 | Mir · Stage 2 | [Native session and camera](../mir/README.md#headless-native-tests), [mobile bindings and samples](../mir/MOBILE.md) | Source implemented. Surface selection is provisional. The iOS simulator exceeded the moving-marker limit. Physical synchronization acceptance remains open. |
 | Mir · Stage 3 and 3.1 | [Graphics gate](#mir-graphics-evidence) | M18–M28 and S1–S11 probes implemented. Live overlay drift exceeds the limit. GPU upload counts, dense device rendering and frame-by-frame handoff remain open. M28 accepted with exceptions for Stage 4. |
-| Mir · Stage 4 | [Raster evidence](#mir-raster-evidence) | M29–M40 host implementation and mobile probe. Owner accepted M40 for marker development with outstanding measurements. |
+| Mir · Stage 4 | [Raster evidence](#mir-raster-evidence) | M29–M40 host implementation and mobile probe. Owner accepted M40 for marker development with outstanding measurements. [Marker evidence](#mir-marker-evidence). |
 
 This table describes the source tree. The [roadmap](ROADMAP.md) lists planned features. The [issue register](KNOWN_ISSUES.md) distinguishes reports, observed test failures and risks identified in code. The [raster layer size policy](6_CONTRACTS_AND_PACKAGE_FORMAT.md#raster-layer-size-policy) is disabled across the application. Device storage and transfer limits still apply.
 
@@ -141,6 +141,10 @@ for sample in "$apk" "$sim" mir/build/iosArm64/MirProbe.app/MirProbe; do
 done
 python3 -B mir/verification/collect_packaged_sizes.py "$apk" "$sim"
 ```
+
+### Mir marker evidence
+
+M41a adds [native symbol batches](../mir/README.md#native-symbol-batches). The focused test compares 400 seeded batches to full rebuilds, checks rejected batches and changes one record in a 10,000-symbol store. This tests CPU state only.
 
 ### Mir raster evidence
 

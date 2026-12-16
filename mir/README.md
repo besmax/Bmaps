@@ -201,3 +201,9 @@ cmake -S mir -B /tmp/mir-raster -G Ninja -DCMAKE_BUILD_TYPE=Debug -DMIR_REQUIRE_
 cmake --build /tmp/mir-raster --target mir_raster_gate_test mir_raster_sample_test
 ctest --test-dir /tmp/mir-raster --no-tests=error --output-on-failure -R '^mir_raster_(gate|sample)_test$'
 ```
+
+## Native symbol batches
+
+Use [SymbolStore](native/include/mir/symbols.hpp) on one owner thread. Supply inserts, complete replacements and removals to `apply`. A symbol ID may occur once in the entire call. Inserts require new IDs. Replacements and removals require existing IDs. Invalid batches leave all symbols unchanged. A successful call returns the number of records that changed. An identical update counts as zero.
+
+The split-plane position and pose can change without changing the artwork ID or revision. Scale must be finite and nonnegative, rotation finite and alpha in [0, 1]. Visit in ascending z order with ascending ID as the tie breaker. Keep the store fixed during traversal. Copy the values needed by a frame before removing symbols.
