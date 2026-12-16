@@ -1,0 +1,59 @@
+/*
+SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+Required Notice: Copyright (c) 2026 Maksim Bespalov.
+Required Notice: Bmaps — https://github.com/besmax/Bmaps
+License: https://polyformproject.org/licenses/noncommercial/1.0.0
+Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
+*/
+
+#ifndef MIR_BGFX_COORDINATOR_H
+#define MIR_BGFX_COORDINATOR_H
+
+#include <mir/mir.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+enum {
+    MIR_BGFX_OK = 0, MIR_BGFX_INVALID = 1, MIR_BGFX_BUSY = 2, MIR_BGFX_THREAD = 3,
+    MIR_BGFX_STALE = 4, MIR_BGFX_LIMIT = 5, MIR_BGFX_INIT = 6, MIR_BGFX_RESOURCES = 7,
+    MIR_BGFX_UNSUPPORTED = 8
+};
+enum { MIR_BGFX_NOOP = 0, MIR_BGFX_VULKAN = 1, MIR_BGFX_GLES = 2, MIR_BGFX_METAL = 3 };
+enum { MIR_BGFX_MAX_WINDOWS = 4 };
+
+typedef struct mir_bgfx_clip {
+    int32_t x, y, width, height;
+} mir_bgfx_clip;
+
+typedef struct mir_bgfx_plan {
+    uint64_t generation;
+    uint64_t scene_revision;
+    uint32_t grid_rgb; /* 0xRRGGBB tint, white for the original grid */
+    mir_camera_snapshot camera;
+    mir_bgfx_clip clip; /* nonempty, fully inside the window, top-left physical pixels */
+    float marker_x, marker_y, marker_radius; /* physical pixels, zero radius hides the disc */
+} mir_bgfx_plan;
+
+/* One process owner. Call on the starting thread, mutually exclusive with the probe.
+ * Retain each native window until remove or stop. Only Noop permits a null primary.
+ * Start selects the exact backend without fallback and creates fixture resources.
+ * Failures leave outputs unchanged. INIT and RESOURCES on start permit a fresh try.
+ * Fatal bgfx errors terminate the process. The owner token remains stable until stop
+ * and is also the initial generation of the primary window. */
+int mir_bgfx_start(int backend, void* window, int width, int height, uint64_t* owner);
+int mir_bgfx_add(uint64_t owner, void* window, int width, int height, uint64_t* generation);
+int mir_bgfx_resize(uint64_t owner, uint64_t generation, int width, int height, uint64_t* next);
+int mir_bgfx_remove(uint64_t owner, uint64_t generation); /* secondary only */
+
+/* One plan per active window, in any order. Scene and camera revisions and camera
+ * timestamps must never decrease within a generation. Success means submission.
+ * Stop releases all windows. Restart to replace the primary native handle. */
+int mir_bgfx_frame(uint64_t owner, const mir_bgfx_plan* plans, size_t count);
+int mir_bgfx_stop(uint64_t owner);
+
+#ifdef __cplusplus
+}
+#endif
+#endif

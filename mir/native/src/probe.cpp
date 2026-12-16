@@ -10,6 +10,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 #error "Mir requires a single-threaded bgfx build"
 #endif
 
+#include "bgfx_owner.hpp"
 #include <mir/probe.h>
 #include <mir/bgfx_shaders.hpp>
 #include <bgfx/bgfx.h>
@@ -48,6 +49,7 @@ struct Callbacks final : bgfx::CallbackI {
 };
 
 struct Probe {
+    mir::BgfxLease lease;
     std::thread::id owner;
     Callbacks callbacks;
     int directory = -1;
@@ -82,6 +84,7 @@ struct Probe {
         directory = -1;
         pending = false;
         owner = {};
+        lease.release();
     }
 
     int initialize(const bgfx::SwapChain& surface) {
@@ -159,8 +162,12 @@ int mir_probe_start(const char* files_dir, int backend, void* window, int width,
     }
     const auto type = rendererType(backend);
     if (!files_dir || !*files_dir || !valid(type, window, width, height)) return MIR_PROBE_INVALID;
+    if (!probe.lease.acquire()) return MIR_PROBE_STATE;
     probe.directory = open(files_dir, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
-    if (probe.directory < 0) return MIR_PROBE_IO;
+    if (probe.directory < 0) {
+        probe.lease.release();
+        return MIR_PROBE_IO;
+    }
     probe.callbacks.fatalFile = openat(probe.directory, fatalName, markerFlags, 0600);
     struct stat status{};
     if (fstat(probe.callbacks.fatalFile, &status) != 0 || !S_ISREG(status.st_mode)) {

@@ -87,3 +87,11 @@ variants=build/shader-check/native/shaders/variants
 python3 -B verification/check_packaged_shaders.py "$variants" android-sample/build/outputs/apk/debug/android-sample-debug.apk
 python3 -B verification/check_packaged_shaders.py "$variants" build/iosSimulatorArm64/MirProbe.app/MirProbe
 ```
+
+## Reference scene
+
+The [native coordinator](native/include/mir/bgfx_coordinator.h) owns one single-threaded bgfx instance per process. The clear-only probe shares the same exclusion guard. The owner submits one plan for each attached window, up to four windows. Each plan carries its own generation, camera snapshot, scene revision, tint, physical pixel clip and marker. Validation and vertex reservation precede all submissions. The renderer draws a repeating 64-unit grid, a translucent orange rectangle and an optional cyan marker in order. A successful call records submission only.
+
+Replacing the primary window requires a restart. Resize returns a fresh generation, so plans produced before resize cannot be reused. The pinned Noop backend advertises no supported back-buffer formats. Its primary resize recreates the Noop context and secondary buffers. Mobile backends use reset for the primary and updateSwapChain for secondary targets. Noop results cannot establish mobile reset behavior.
+
+Add `mir_bgfx_coordinator_test` and `mir_bgfx_exclusion_test` to the host build targets above. Select them with `ctest --test-dir "$out" -R 'mir_bgfx_(coordinator|exclusion)_test' --output-on-failure`.
