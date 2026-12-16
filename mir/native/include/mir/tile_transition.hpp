@@ -29,6 +29,10 @@ class TileTransition {
 public:
     using Time = std::chrono::milliseconds;
 
+    explicit TileTransition(TileTransitionContent content) noexcept
+        : TileTransition(content == TileTransitionContent::labels
+                         ? TileTransitionMode::instant : TileTransitionMode::adaptive, content) {}
+
     explicit TileTransition(TileTransitionMode mode, TileTransitionContent content) noexcept
         : mode_(mode), durationForContent_(content == TileTransitionContent::photo ? Time{120} : Time{48}) {}
 

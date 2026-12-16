@@ -192,6 +192,17 @@ void budgetAndInvalidInput() {
 } // namespace
 
 int main() {
+    for (const auto& fixture : {photos, labels}) {
+        TileTransition preferred(fixture.content);
+        CHECK(preferred.expect(1) && preferred.replace(1, 0ms, fixture.initial));
+        CHECK(preferred.expect(2) && preferred.replace(2, 1ms, fixture.detail, Image{}.size()));
+        const bool photo = fixture.content == TileTransitionContent::photo;
+        CHECK(preferred.active(120ms) == photo);
+        CHECK(!preferred.active(121ms));
+        checkFrame(preferred, 1ms, photo ? fixture.initialUpload : fixture.detailUpload);
+        CHECK(preferred.expect(3) && preferred.replace(3, 125ms, fixture.retarget, 0));
+        CHECK(!preferred.active(125ms) && preferred.overlapBytes() == 0);
+    }
     for (auto mode : {TileTransitionMode::instant, TileTransitionMode::adaptive}) {
         replay(photos, mode);
         replay(labels, mode);
