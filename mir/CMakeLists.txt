@@ -47,6 +47,7 @@ target_sources(mir_core PRIVATE
     native/src/plane.cpp
     native/src/cartography.cpp
     native/src/camera.cpp
+    native/src/camera_motion.cpp
     native/src/viewport.cpp
     native/src/session.cpp
 )
@@ -107,6 +108,7 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     mir_test(geographic_lookup_test)
     mir_test(camera_test c)
     target_compile_features(mir_camera_test PRIVATE c_std_11)
+    mir_test(camera_motion_test)
     mir_test(camera_replay_test)
     if(MIR_BGFX_PROBE AND UNIX)
         mir_test(bgfx_fatal_test)
