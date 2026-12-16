@@ -156,21 +156,21 @@ M41d [clip probe](../mir/GRAPHICS.md#marker-image-clipping) captured [Honor Vulk
 
 M41e [photo stacks](../mir/README.md#photo-stacks) passed Debug and Release checks for reversal, selection, placeholder replacement and bounded layout with 100,000 source photos.
 
-M41f [declarative artwork](../mir/README.md#declarative-artwork) passed five recorder tests and a Skiko Compose scene. Across 120 pose-only frames the upload callback received no extra pixels. Mobile GPU upload from this callback remains unverified.
+M41f [declarative artwork](../mir/README.md#declarative-artwork) passed five recorder tests and two Skiko Compose scene tests. Across 120 pose-only frames the upload callback received no extra pixels. Mobile GPU upload from this callback remains unverified.
 
 M41g [interaction handoff](../mir/README.md#interaction-handoff) passed eight JVM ownership, input and scene tests plus the Marker Lab handoff test. Honor displayed a fixed panel, toggled Save and retained the change after movement. This Compose fixture simulates the preview. Native GPU to Compose synchronization, accessibility services and every intermediate mobile frame remain unverified.
 
-M41h [dense replay](../mir/GRAPHICS.md#native-dense-replay) submitted 10,000 animated markers in both scenes. These short Pan runs measure elapsed native time through submission, including any blocking, after uploads and placeholders stopped. Values are median / p95 milliseconds with sample count. The Android comparison used the same debug app with a temporary CMake C++ flag `-O2` for arm64. Measurements precede final scale and opacity guards.
+M41h [dense replay](../mir/GRAPHICS.md#native-dense-replay) submitted 10,000 animated markers in both scenes. These short Pan runs measure elapsed native time through submission, including any blocking, after uploads and placeholders stopped. Values are median / p95 milliseconds with sample count. The Android comparison used the same debug app with a temporary CMake C++ flag `-O2` for arm64. The measured dense renderer is from 77a61dd. Optimized rows use a debug APK with native optimization, without release signing.
 
 | Backend | Shared | Unique |
 | --- | --- | --- |
-| Honor GLES debug | 26.94 / 49.65 (112) | 63.62 / 84.78 (34) |
-| Honor Vulkan debug | 36.08 / 67.63 (89) | 69.99 / 102.04 (23) |
-| Honor GLES optimized | 8.06 / 11.01 (418) | 18.44 / 23.34 (242) |
-| Honor Vulkan optimized | 10.22 / 16.02 (364) | 22.47 / 25.93 (202) |
-| Simulator Metal | 3.45 / 4.29 (189) | 5.92 / 6.66 (160) |
+| Honor GLES debug | 27.50 / 58.79 (103) | 25.19 / 41.88 (77) |
+| Honor Vulkan debug | 33.86 / 57.95 (93) | 31.11 / 44.80 (51) |
+| Honor GLES optimized | 8.04 / 10.62 (414) | 8.42 / 10.80 (400) |
+| Honor Vulkan optimized | 9.77 / 16.00 (365) | 10.67 / 16.58 (351) |
+| Simulator Metal | 3.98 / 4.82 (166) | 3.57 / 6.07 (197) |
 
-Shared and unique runs uploaded 2 and 51 textures including the placeholder, retaining 260 and 2,560,004 bytes of texture payload. Peak reported decoded payloads were 256 and 102,400 bytes. Warm frames used 1 and 50 ordered batches without reuploads. On four optimized Honor paused captures the isolated circle centroid differed from the final logged anchor by under 0.05 px. Physical drift during motion, presentation latency and total memory remain open. Unique images exceeded 16.67 ms even with optimization.
+Shared and unique runs uploaded 2 and 51 textures including the placeholder, retaining 260 and 2,560,004 bytes of texture payload. Peak reported decoded payloads were 256 and 102,400 bytes. Warm frames used 1 and 50 ordered batches without reuploads. On four optimized Honor paused captures the isolated circle centroid differed from the final logged anchor by under 0.06 px. Physical drift during motion, presentation latency and total memory remain open. Before reusing bindings the unique optimized medians were 18.59 ms on GLES and 22.61 ms on Vulkan. These short runs do not establish sustained frame pacing.
 
 Focused checks passed with the Android SDK CMake tools on PATH and JDK 21.
 
