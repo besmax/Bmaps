@@ -267,6 +267,39 @@ void priorityChangeWhileBusy() {
     assert(done->slots[2] && !backend.live.contains(active));
     assert(images.complete(1, 6) && images.detach(1));
 }
+
+void priorityUploadNeedsBothResidents() {
+    for (bool bothPinned : {true, false}) {
+        Backend backend;
+        auto budget = limits;
+        budget.gpuBytes = 16;
+        budget.gpuSlots = 2;
+        MarkerImages images(budget, backend);
+        assert(images.attach(1));
+        const MarkerImageRequest residents[]{a, b};
+        const MarkerImageRequest visible[]{a, {{3, 1, 2, 2}, 1}, b};
+        auto load = images.frame(1, 1, residents);
+        assert(load->jobs.size() == 2);
+        for (auto job : load->jobs) assert(images.decoded(job, Pixels(8)));
+        assert(images.frame(1, 2, residents)->uploads == 2);
+        assert(images.complete(1, 2));
+
+        auto request = images.frame(1, 3, std::span(visible).first(bothPinned ? 3 : 2));
+        assert(request->slots[0] && (!bothPinned || request->slots[2]));
+        assert(request->jobs.size() == 1 && request->jobs[0].key == visible[1].key);
+        assert(images.decoded(request->jobs[0], Pixels(16)));
+
+        auto waiting = images.frame(1, 4, visible);
+        assert(!waiting->uploads && waiting->jobs.empty() && backend.destroyed == 0);
+        assert(!waiting->slots[0] && !waiting->slots[1] && !waiting->slots[2]);
+        assert(images.complete(1, 3));
+        auto ready = images.frame(1, 5, visible);
+        assert(ready->uploads == 1 && ready->uploadBytes == 16 && ready->jobs.empty());
+        assert(!ready->slots[0] && ready->slots[1] && !ready->slots[2]);
+        assert(backend.destroyed == 2 && images.usage().gpuSlots == 1);
+        assert(images.complete(1, 5) && images.detach(1));
+    }
+}
 } // namespace
 
 int main() {
@@ -278,4 +311,5 @@ int main() {
     pressureAndEviction();
     limitsAndUploadFailure();
     priorityChangeWhileBusy();
+    priorityUploadNeedsBothResidents();
 }

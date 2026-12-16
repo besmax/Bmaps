@@ -322,17 +322,24 @@ private:
     bool makeRoom(std::size_t bytes, std::vector<Victim>& available) {
         std::size_t free = limits_.gpuBytes - usage_.gpuBytes;
         std::size_t count = 0;
-        while (free < bytes || (!count && usage_.gpuSlots == limits_.gpuSlots)) {
-            if (count == available.size()) return false;
+        bool pinned = false;
+        const auto needsRoom = [&] {
+            return free < bytes || (!count && usage_.gpuSlots == limits_.gpuSlots);
+        };
+        while (needsRoom() && count < available.size()) {
             const auto& victim = available[available.size() - count - 1];
             free += victim.texture->second.bytes;
+            pinned |= victim.pinned;
             ++count;
-            if (victim.pinned) {
-                // Drawing this fallback again would continually extend its fence.
-                if (victim.visible) victim.visible->slot.reset();
-                return false;
-            }
         }
+        if (pinned) {
+            // Redrawing any required fallback can keep the victims pinned in alternating frames.
+            for (const auto& victim : std::span(available).last(count)) {
+                if (victim.visible) victim.visible->slot.reset();
+            }
+            return false;
+        }
+        if (needsRoom()) return false;
         while (count > 0) {
             auto victim = available.back();
             available.pop_back();
