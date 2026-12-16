@@ -223,3 +223,14 @@ Local app builds, APK assembly, framework linking, app launches and device, emul
 | Recovery | Verify backend selection, bounded retries, no stale frames and preserved logical state after recoverable loss. |
 
 M05 freezes the numerical thresholds and workloads before measured Mir comparisons. Keep the same thresholds for the bgfx stability gate, direct parity and production decision. Apply owner-approved bgfx exceptions to reference evidence and keep the frozen budgets for direct acceptance. Record unsupported baseline scenarios explicitly and give them fixture-based acceptance criteria. These checks describe future evidence.
+
+## Temporary decision log
+
+Record a defect here only when its resolution affects later design choices or prevents a serious regression. Keep one short entry per decision and update it in place. At the end of Mir development, move any lasting constraints into the relevant contracts and delete this log or reduce it to the essential rationale.
+
+| Step | Failure | Decision |
+| --- | --- | --- |
+| M09–M14 | Reusing a source instance could make an old read appear current. | Give each registration a fresh identity. Recheck it after suspension and drain cancelled reads before releasing resources. |
+| M11–M14 | Tiny negative offsets could round the fractional tile coordinate to 1 and invalidate an entire camera batch. | Normalize the computed fraction to 0 in the next tile in the core and both bindings. Keep rejecting invalid caller-supplied fractions. |
+| M15 | The native marker and Compose overlay drifted apart during motion. | Provisionally use SurfaceView and transaction-backed CAMetalLayer. Both iOS modes exceeded the drift limit. Repeat [the comparison](../../mir/MOBILE.md#provisional-observations) on physical devices with bgfx at M27. |
+| M16–M17 | A placeholder could hide the first marker, and resize could replay coordinates from the previous viewport. | Draw interactive frames from the current attachment’s projection. Skip submission until that projection exists. |
