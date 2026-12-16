@@ -43,6 +43,7 @@ else()
 endif()
 
 target_sources(mir_core PRIVATE
+    native/src/tile_plan.cpp
     native/src/mir.cpp
     native/src/plane.cpp
     native/src/cartography.cpp
@@ -101,6 +102,7 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
         add_test(NAME mir_session_contract_${action} COMMAND mir_session_contract_test ${action})
         set_tests_properties(mir_session_contract_${action} PROPERTIES TIMEOUT 20)
     endforeach()
+    mir_test(tile_plan_test)
     mir_test(abi_test c)
     target_compile_features(mir_abi_test PRIVATE c_std_11)
     mir_test(abi_thread_test)

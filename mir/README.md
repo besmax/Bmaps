@@ -128,6 +128,12 @@ cmake --build build/host
 ctest --test-dir build/host --output-on-failure
 ```
 
+### Visible tile planning
+
+Pass [`planVisibleTiles`](native/include/mir/tile_plan.hpp) one view per available source level, with its matrix, inclusive viewport in that level's tile grid and explicit canonical coverage rectangles. Empty coverage contributes no tiles. The nearest available level wins, with ties going to the finer level. A forced level must exist. Use the raw address for placement and the canonical address for source reads. Dimensions include partial edge tiles.
+
+Level selection inspects at most 64 entries. Set `maxWork` to bound the number of rectangles and tile candidates examined, including misses, repeated worlds and overlaps. Set `maxTiles` to bound distinct placements. A truncated plan covers only a prefix in rectangle order, visiting each column from top to bottom. Put the most important rectangles first.
+
 ### Native session lifetime
 
 Create, attach, detach, revise and destroy a session on its owner thread. A detached session keeps its source. Carry the original work stamp into every async result and recheck it on the owner thread before use. Source changes invalidate reads even when an earlier revision number returns.
