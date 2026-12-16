@@ -224,3 +224,11 @@ Use one bounded `SymbolHistory` per renderer owner. Attach a fresh increasing ge
 | Eviction or detach | An evicted snapshot cannot be picked. Detach invalidates the entire generation. |
 
 `pick(generation, point)` defaults to `PickPolicy::Strict`. It tests the most recently confirmed snapshot, even while a newer submission is pending. Pass `PickPolicy::Approximate` explicitly to query the latest submitted snapshot of the current generation. Its result always has `confirmed == false`. An unavailable snapshot returns no result. A miss returns the frame key and an empty hit. Overlaps resolve from front to back by inverse-transforming the point into each local rectangle. A pick refers to the displayed or submitted ID at that time. Check that the ID still exists before editing it.
+
+## Marker image residency
+
+Use [MarkerImages](native/include/mir/marker_images.hpp) on the renderer owner thread. Supply all visible requests in draw order with one current revision per image ID. Equal ID, revision and pixel dimensions share a texture. Pose and corner radius are independent of this key. Higher priorities take precedence. At equal priority the scheduler preserves visible residents before new misses.
+
+Attach a fresh generation and reserve an increasing submission serial for each frame. Render a placeholder wherever the returned slot is empty. Deliver each job exactly once with tightly packed RGBA8 or an empty span on cancellation or failure. A cancelled job keeps its reservation until that callback. The limits account for pending and decoded pixel storage, texture bytes and counts, and uploads per frame. Caller buffers and backend staging are separate.
+
+Advance `complete` only with evidence that the GPU has finished all work through that serial. A display timestamp or swap return cannot establish this. Detach retires the generation. Drain callbacks and GPU work before destroying the cache and its backend. A backend without completion fences must retain used slots until a verified drain or device teardown.

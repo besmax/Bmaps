@@ -150,14 +150,16 @@ M41a.1 recorded [presentation capabilities](../mir/GRAPHICS.md#frame-identity-an
 
 M41b implements [animated symbol frames](../mir/README.md#animated-symbol-frames) in native C++. Three focused host tests passed in Debug and Release. They exercise interrupted movement, large coordinates, overlapping markers, quarter turns, delayed and missing confirmations, dropped submissions, eviction and surface replacement. The motion and frame tests also passed with undefined behavior checks. Mobile rendering and input routing still use their existing paths. The M41a.1 measurements concern the probe only.
 
+M41c adds [bounded marker images](../mir/README.md#marker-image-residency). A host backend tests late callbacks, identical image reuse, quota deferral, pressure and delayed completion across generations. Its simulated fences do not demonstrate mobile GPU completion.
+
 Focused checks passed with the Android SDK CMake tools on PATH and JDK 21.
 
 ```sh
 for config in Debug Release; do
     b="/tmp/mir-symbols-$config"
     cmake -S mir -B "$b" -G Ninja -DCMAKE_BUILD_TYPE="$config"
-    cmake --build "$b" --target mir_symbols_test mir_symbol_motion_test mir_symbol_frame_test mir_tile_transition_test
-    ctest --test-dir "$b" --no-tests=error --output-on-failure -R '^mir_(symbols|symbol_motion|symbol_frame|tile_transition)_test$'
+    cmake --build "$b" --target mir_symbols_test mir_symbol_motion_test mir_symbol_frame_test mir_marker_images_test mir_tile_transition_test
+    ctest --test-dir "$b" --no-tests=error --output-on-failure -R '^mir_(symbols|symbol_motion|symbol_frame|marker_images|tile_transition)_test$'
 done
 python3 -B -m unittest discover -s mir/verification -p 'test_trace_motion.py'
 sh mir/android-sample/src/hostTest/m27/test.sh
