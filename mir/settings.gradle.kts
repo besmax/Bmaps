@@ -8,6 +8,13 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 pluginManagement {
     repositories {
+        google {
+            mavenContent {
+                includeGroupAndSubgroups("androidx")
+                includeGroupAndSubgroups("com.android")
+                includeGroupAndSubgroups("com.google")
+            }
+        }
         mavenCentral()
         gradlePluginPortal()
     }
@@ -18,9 +25,22 @@ pluginManagement {
 
 dependencyResolutionManagement {
     repositories {
+        if (providers.gradleProperty("mir.mobile").orNull == "true") {
+            google {
+                mavenContent {
+                    includeGroupAndSubgroups("androidx")
+                    includeGroupAndSubgroups("com.android")
+                    includeGroupAndSubgroups("com.google")
+                }
+            }
+        }
         mavenCentral()
     }
 }
 
 rootProject.name = "mir"
 include(":mir-core", ":mir-test-support")
+
+if (providers.gradleProperty("mir.mobile").orNull == "true") {
+    include(":mir-android-native")
+}

@@ -5,7 +5,15 @@ junit = "4.13.2"
 kotlin = "2.4.10"
 coroutines = "1.11.0"
 
+agp = "9.1.0"
+android-compileSdk = "37"
+android-minSdk = "29"
+android-ndk = "28.2.13676358"
+native-cmake = "3.22.1"
+ios-minVersion = "16.0"
+
 [libraries]
+android-gradle-plugin = { module = "com.android.tools.build:gradle", version.ref = "agp" }
 kotlin-gradle-plugin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin" }
 kotlin-test = { module = "org.jetbrains.kotlin:kotlin-test", version.ref = "kotlin" }
 coroutines-core = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-core", version.ref = "coroutines" }

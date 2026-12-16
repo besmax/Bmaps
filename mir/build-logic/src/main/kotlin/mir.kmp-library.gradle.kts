@@ -27,3 +27,8 @@ kotlin {
         }
     }
 }
+
+if (providers.gradleProperty("mir.mobile").orNull == "true") {
+    pluginManager.apply("mir.android-kmp")
+    pluginManager.apply("mir.ios-library")
+}

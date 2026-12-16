@@ -1,0 +1,65 @@
+/*
+SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+Required Notice: Copyright (c) 2026 Maksim Bespalov.
+Required Notice: Bmaps — https://github.com/besmax/Bmaps
+License: https://polyformproject.org/licenses/noncommercial/1.0.0
+Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
+*/
+
+import javax.inject.Inject
+import org.gradle.api.DefaultTask
+import org.gradle.api.file.ConfigurableFileCollection
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.provider.Property
+import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.InputFiles
+import org.gradle.api.tasks.Internal
+import org.gradle.api.tasks.LocalState
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
+import org.gradle.api.tasks.TaskAction
+import org.gradle.process.ExecOperations
+
+abstract class MirIosArchive @Inject constructor(
+    private val execOperations: ExecOperations,
+) : DefaultTask() {
+    @get:Internal
+    abstract val sourceDirectory: DirectoryProperty
+
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val sources: ConfigurableFileCollection
+
+    @get:Input
+    abstract val sdkPath: Property<String>
+
+    @get:Input
+    abstract val deploymentTarget: Property<String>
+
+    @get:LocalState
+    abstract val cmakeDirectory: DirectoryProperty
+
+    @get:OutputDirectory
+    abstract val archiveDirectory: DirectoryProperty
+
+    @TaskAction
+    fun buildArchive() {
+        val build = cmakeDirectory.get().asFile
+        execOperations.exec {
+            commandLine(
+                "cmake", "-S", sourceDirectory.get().asFile, "-B", build, "-G", "Ninja",
+                "-DCMAKE_BUILD_TYPE=Release",
+                "-DCMAKE_SYSTEM_NAME=iOS",
+                "-DCMAKE_OSX_SYSROOT=${sdkPath.get()}",
+                "-DCMAKE_OSX_ARCHITECTURES=arm64",
+                "-DCMAKE_OSX_DEPLOYMENT_TARGET=${deploymentTarget.get()}",
+                "-DCMAKE_ARCHIVE_OUTPUT_DIRECTORY=${archiveDirectory.get().asFile}",
+                "-DBUILD_TESTING=OFF",
+            )
+        }
+        execOperations.exec {
+            commandLine("cmake", "--build", build, "--target", "mir_core")
+        }
+    }
+}

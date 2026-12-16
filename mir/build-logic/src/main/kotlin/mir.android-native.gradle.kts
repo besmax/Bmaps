@@ -1,0 +1,35 @@
+/*
+SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+Required Notice: Copyright (c) 2026 Maksim Bespalov.
+Required Notice: Bmaps — https://github.com/besmax/Bmaps
+License: https://polyformproject.org/licenses/noncommercial/1.0.0
+Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
+*/
+
+plugins {
+    id("com.android.library")
+}
+
+val catalog = extensions.getByType<VersionCatalogsExtension>().named("libs")
+
+android {
+    namespace = "bes.max.mir.nativecore"
+    compileSdk {
+        version = release(catalog.findVersion("android-compileSdk").get().requiredVersion.toInt()) {
+            minorApiLevel = 0
+        }
+    }
+    ndkVersion = catalog.findVersion("android-ndk").get().requiredVersion
+    defaultConfig {
+        minSdk = catalog.findVersion("android-minSdk").get().requiredVersion.toInt()
+        ndk.abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
+        externalNativeBuild.cmake {
+            arguments += listOf("-DANDROID_STL=c++_static", "-DBUILD_TESTING=OFF")
+            targets += "mir_core"
+        }
+    }
+    externalNativeBuild.cmake {
+        path = rootProject.file("CMakeLists.txt")
+        version = catalog.findVersion("native-cmake").get().requiredVersion
+    }
+}

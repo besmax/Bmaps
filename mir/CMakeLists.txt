@@ -11,7 +11,15 @@ add_library(mir_graphics INTERFACE)
 target_compile_features(mir_graphics INTERFACE cxx_std_20)
 target_include_directories(mir_graphics INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/native/include")
 
-add_library(mir_core STATIC
+if(ANDROID)
+    add_library(mir_core SHARED)
+    set_target_properties(mir_core PROPERTIES OUTPUT_NAME mir)
+    target_link_options(mir_core PRIVATE "-Wl,-z,max-page-size=16384")
+else()
+    add_library(mir_core STATIC)
+endif()
+
+target_sources(mir_core PRIVATE
     native/src/mir.cpp
     native/src/viewport.cpp
     native/src/session.cpp
