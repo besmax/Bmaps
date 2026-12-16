@@ -15,3 +15,4 @@ vec2 a_texcoord2 : TEXCOORD2;
 vec2 v_radiusScale : TEXCOORD2;
 vec4 a_texcoord3 : TEXCOORD3;
 vec4 v_uvBounds : TEXCOORD3;
+vec2 v_imageHalf : TEXCOORD4;

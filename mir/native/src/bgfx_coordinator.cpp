@@ -516,7 +516,7 @@ int quadFrame(uint64_t owner, const mir_bgfx_plan* plan, const Quad* quads, size
     uint32_t first = 0;
     for (uint32_t i = 0; i < count; ++i) {
         const auto& quad = quads[i];
-        const auto data = mir::raster::vertices(quad, window.width, window.height);
+        const auto data = mir::raster::vertices(mir::raster::submissionQuad(quad), window.width, window.height);
         std::memcpy(buffer.data + i * sizeof(data), data.data(), sizeof(data));
         const auto slot = mir::raster::rasterQuad(quad).slot;
         if (i + 1 < count && mir::raster::rasterQuad(quads[i + 1]).slot == slot) continue;

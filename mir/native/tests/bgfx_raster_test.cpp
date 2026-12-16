@@ -77,6 +77,43 @@ void markerVertices() {
     }
 }
 
+void markerAntialiasing() {
+    static_assert(sizeof(mir::reference::Vertex) == 64);
+    constexpr mir_marker_quad fit{
+        {31, {72, 16, 72, 48, 56, 48, 56, 16},
+             {.25f, .375f, .75f, .375f, .75f, .625f, .25f, .625f}, 103},
+        {-8, -4, 8, -4, 8, 4, -8, 4}, 8, 8, 6, 2, {.26f, .385f}, {.74f, .615f}
+    };
+    auto crop = fit;
+    crop.half_height = 4;
+    crop.radius = 0;
+    crop.uv_min[1] = .25f;
+    crop.uv_max[1] = .75f;
+    for (const auto& marker : {fit, crop}) {
+        const auto expanded = mir::raster::submissionQuad(marker);
+        const auto vertices = mir::raster::vertices(expanded, 128, 64);
+        constexpr size_t corners[]{0, 1, 2, 0, 2, 3};
+        for (size_t i = 0; i < vertices.size(); ++i) {
+            const auto& v = vertices[i];
+            const auto j = corners[i] * 2;
+            const int dx = marker.local[j] < 0 ? -1 : 1;
+            const int dy = marker.local[j + 1] < 0 ? -1 : 1;
+            // A quarter turn maps local +X to screen +Y and local +Y to screen -X.
+            assert((1 + v.x) * 64 == marker.quad.xy[j] - dy);
+            assert((1 - v.y) * 32 == marker.quad.xy[j + 1] + dx);
+            assert(v.localX == dx * 8.5f && v.localY == dy * 4.5f);
+            assert(std::abs(v.localX) - 1 / v.scale == 8);
+            assert(std::abs(v.localY) - 1 / v.scale == 4);
+            assert(v.halfWidth == 8 && v.halfHeight == marker.half_height && v.radius == marker.radius);
+            assert(v.u == marker.quad.uv[j] + dx / 64.f);
+            assert(v.v == marker.quad.uv[j + 1] + dy / 64.f);
+            assert(v.minU == marker.uv_min[0] && v.minV == marker.uv_min[1]);
+            assert(v.maxU == marker.uv_max[0] && v.maxV == marker.uv_max[1]);
+            assert(v.a == 103);
+        }
+    }
+}
+
 void markerBatches() {
     const auto owner = start();
     auto p = scene(owner);
@@ -88,12 +125,18 @@ void markerBatches() {
     assert(upload(owner, owner, 0) == MIR_BGFX_OK);
     auto future = p;
     ++future.scene_revision;
-    for (int field = 0; field < 4; ++field) {
+    for (int field = 0; field < 10; ++field) {
         auto q = photo;
         if (field == 0) q.scale = 0;
         if (field == 1) q.local[7] = std::numeric_limits<float>::quiet_NaN();
         if (field == 2) q.uv_min[0] = 1;
         if (field == 3) q.radius = -1;
+        if (field == 4) q.scale = std::numeric_limits<float>::denorm_min();
+        if (field == 5) q.local[2] = q.local[4] = q.local[0] = q.local[6] = 0;
+        if (field == 6) q.local[5] = 5;
+        if (field == 7) q.quad.xy[0] = std::numeric_limits<float>::max() / 2;
+        if (field == 8) q.quad.uv[0] = std::numeric_limits<float>::max();
+        if (field == 9) q.scale = std::numeric_limits<float>::max();
         assert(mir_bgfx_marker_frame(owner, &future, &q, 1) == MIR_BGFX_INVALID);
     }
     std::vector<mir_marker_quad> batch(10000, photo);
@@ -255,6 +298,7 @@ void uploadAndResidencyLimits() {
 int main() {
     geometryAndBlend();
     markerVertices();
+    markerAntialiasing();
     markerBatches();
     submissions();
     invalidInputs();
