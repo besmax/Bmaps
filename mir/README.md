@@ -240,3 +240,7 @@ Advance `complete` only with evidence that the GPU has finished all work through
 ## Declarative artwork
 
 The optional `mir-sample` Compose adapter records drawn content once per `MarkerArtworkKey` into premultiplied sRGB RGBA8. Include size in the key and bump the revision on visual changes. Keep pose outside the composition. Confine `MarkerArtworkRecorder` to the UI thread, copy the pixels in its upload callback and schedule a new request after eviction. Its byte and entry limits cover retained pixels. Allow temporary space for readback. The callback is an integration point for a renderer.
+
+## Interaction handoff
+
+Use one `MarkerHandoffState` per surface generation. Select a current hit and feed same-policy motion samples. Strict mode requires confirmation. Approximation requires explicit opt-in. Render moving artwork with the map while `showGpuPreview` is true. `MarkerHandoffHost` promotes one settled target on the next frame after successful panel placement and keeps one focusable action across the switch. Invalidate stale selections on removal and detach on surface loss. In [Marker Lab](GRAPHICS.md#marker-lab) choose Handoff and tap the fixed panel to save. The lab uses a Compose beacon to exercise the ownership protocol.

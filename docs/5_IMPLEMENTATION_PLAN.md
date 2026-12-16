@@ -158,6 +158,8 @@ M41e [photo stacks](../mir/README.md#photo-stacks) passed Debug and Release chec
 
 M41f [declarative artwork](../mir/README.md#declarative-artwork) passed five recorder tests and a Skiko Compose scene. Across 120 pose-only frames the upload callback received no extra pixels. Mobile GPU upload from this callback remains unverified.
 
+M41g [interaction handoff](../mir/README.md#interaction-handoff) passed eight JVM ownership, input and scene tests plus the Marker Lab handoff test. Honor displayed a fixed panel, toggled Save and retained the change after movement. This Compose fixture simulates the preview. Native GPU to Compose synchronization, accessibility services and every intermediate mobile frame remain unverified.
+
 Focused checks passed with the Android SDK CMake tools on PATH and JDK 21.
 
 ```sh

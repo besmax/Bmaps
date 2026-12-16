@@ -13,6 +13,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 
 internal const val FlightMs = 400
+internal const val BeaconId = 1L
+private const val LabGeneration = 1L
 
 internal class LabViewport {
     var pin by mutableStateOf(LabPin(0f, 0f))
@@ -39,11 +41,35 @@ internal class LabPin(x: Float, y: Float) {
         private set
     var visible by mutableStateOf(false)
         private set
+    var handoff by mutableStateOf<MarkerHandoffState?>(null)
+        private set
 
+    private var settled = false
     private var start = pose
     private var destination = pose
     private var motion = MarkerMotion(pose)
     private var tilt = 8f
+
+    fun toggleHandoff() {
+        if (handoff == null) {
+            handoff = MarkerHandoffState(LabGeneration, allowApproximate = true)
+            updateHandoff()
+        } else {
+            handoff?.detach()
+            handoff = null
+        }
+    }
+
+    private fun updateHandoff() {
+        val state = handoff ?: return
+        if (pose.opacity <= 0f) return state.remove(BeaconId)
+        val frame = MarkerHandoffFrame(LabGeneration, (state.frame?.revision ?: 0L) + 1, confirmed = false)
+        if (state.selection == null) {
+            state.select(BeaconId, frame, settled)
+        } else {
+            state.sample(BeaconId, frame, settled)
+        }
+    }
 
     fun show(visible: Boolean) {
         this.visible = visible
@@ -63,6 +89,7 @@ internal class LabPin(x: Float, y: Float) {
         destination = destination.resized()
         pose = pose.resized()
         motion = MarkerMotion(start).apply { retarget(destination, 0, FlightMs * 1_000_000L) }
+        updateHandoff()
     }
 
     fun resume() = fly(destination)
@@ -72,6 +99,8 @@ internal class LabPin(x: Float, y: Float) {
         destination = target
         motion = MarkerMotion(pose).apply { retarget(target, 0, FlightMs * 1_000_000L) }
         flight++
+        settled = false
+        updateHandoff()
     }
 
     fun sample(ms: Int, composeProgress: Float? = null) {
@@ -84,5 +113,7 @@ internal class LabPin(x: Float, y: Float) {
                 opacity = start.opacity + (destination.opacity - start.opacity) * composeProgress,
             )
         }
+        settled = ms >= FlightMs
+        updateHandoff()
     }
 }

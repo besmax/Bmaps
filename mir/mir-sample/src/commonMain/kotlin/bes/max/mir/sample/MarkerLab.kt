@@ -50,12 +50,16 @@ internal val Lagoon = Color(0xff0a726c)
 @Composable
 fun MarkerLab() {
     Column(Modifier.fillMaxSize().background(Ink).safeDrawingPadding()) {
-        LabText("MIR   /   Tap map to move   ·   Tap pin for details")
         var viewport by remember { mutableStateOf(IntSize.Zero) }
         val width = viewport.width.toFloat()
         val height = viewport.height.toFloat()
         val scene = remember { LabViewport() }
         val pin = scene.pin
+        val handoff = pin.handoff != null
+        LabText(
+            if (handoff) "Compose handoff   ·   Tap map to move   ·   Tap pin or panel to save"
+            else "MIR   /   Tap map to move   ·   Tap pin for details",
+        )
         val side = with(LocalDensity.current) { 68.dp.roundToPx() }
         val gallery = remember(side) { LabGallery<ImageBitmap>(side) }
         val anchor = Offset(width * .5f, maxOf(side.toFloat(), height * .32f))
@@ -79,6 +83,7 @@ fun MarkerLab() {
         }
         LabControls {
             LabButton(if (pin.visible) "Hide pin" else "Show pin") { pin.show(!pin.visible) }
+            LabButton(if (handoff) "Exit handoff" else "Handoff", pin::toggleHandoff)
             LabButton(if (driver.compose) "Compose" else "Deterministic") { driver.switch(pin) }
             LabButton(if (gallery.expanded) "Collapse" else "Fan out", gallery::toggle)
             LabButton(when (gallery.clip) {

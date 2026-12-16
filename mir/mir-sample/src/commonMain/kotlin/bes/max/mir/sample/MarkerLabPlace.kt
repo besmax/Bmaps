@@ -81,20 +81,17 @@ internal fun PinLayer(pin: LabPin, place: LabPlace, driver: LabDriver) {
     val pose = display.pose
     SideEffect { driver.committed(pose) }
     if (pose.opacity <= 0f) return
+    val handoff = pin.handoff
+    if (handoff != null) {
+        LabHandoff(handoff, display, place::toggleSaved)
+        return
+    }
     // The clickable and its focus target outlive all three content branches.
     key(display.focusId) {
         val marker = remember { FocusRequester() }
         var childFocused by remember { mutableStateOf(false) }
         Column(
-            Modifier.graphicsLayer {
-                translationX = pose.x - size.width / 2
-                translationY = pose.y - size.height
-                transformOrigin = TransformOrigin(0.5f, 1f)
-                scaleX = pose.scale
-                scaleY = pose.scale
-                alpha = pose.opacity
-                rotationZ = pose.degrees
-            }.semantics {
+            Modifier.pinPose(pose).semantics {
                 contentDescription = display.description
                 stateDescription = if (display.saved) "Saved" else "Unsaved"
             }.focusRequester(marker).onFocusChanged {
@@ -111,12 +108,30 @@ internal fun PinLayer(pin: LabPin, place: LabPlace, driver: LabDriver) {
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             if (display.form == LabForm.Symbol) {
-                Canvas(Modifier.size(48.dp, 56.dp)) { drawBeacon() }
+                LabBeacon()
             } else {
                 PlaceBubble(display, place::toggleSaved)
             }
         }
     }
+}
+
+internal fun Modifier.pinPose(pose: MarkerPose) = graphicsLayer {
+    translationX = pose.x - size.width / 2
+    translationY = pose.y - size.height
+    transformOrigin = TransformOrigin(0.5f, 1f)
+    scaleX = pose.scale
+    scaleY = pose.scale
+    alpha = pose.opacity
+    rotationZ = pose.degrees
+}
+
+internal val BeaconWidth = 48.dp
+internal val BeaconHeight = 56.dp
+
+@Composable
+internal fun LabBeacon(modifier: Modifier = Modifier) {
+    Canvas(modifier.size(BeaconWidth, BeaconHeight)) { drawBeacon() }
 }
 
 @Composable
