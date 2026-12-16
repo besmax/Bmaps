@@ -42,6 +42,31 @@ Support a composite marker with one map anchor and stable photo IDs. Show a boun
 
 Keep the full collection in the data source. Request only the visible subset at the required resolution and reuse the image cache above. Test large collections, shared thumbnails, interrupted expansion, removal during loading and overlapping hit targets. Verify that panning and zooming keep the stack attached throughout the animation.
 
+### Marker API proposal
+
+Use a stable map object ID across three representations. Keep dense symbols in batches. Draw cached artwork with the map and update pose separately from content. Reserve live Compose for a small interactive set such as a selected card. The following Kotlin sketch describes intent only. It adds no dependency on Compose to the engine.
+
+```kotlin
+interface MarkerLayer {
+    fun apply(changes: MarkerChanges)
+    fun animate(id: MarkerId, target: MarkerPose, transition: Transition)
+    fun pick(point: ScreenPoint, displayedFrame: FrameId): MarkerHit?
+}
+
+// Proposed optional Compose adapter
+@Composable
+fun MarkerLayer.SelectedMarker(
+    id: MarkerId,
+    artworkRevision: Long,
+    artwork: @Composable () -> Unit,
+    card: @Composable (MarkerHit) -> Unit,
+)
+```
+
+A batch carries inserted, changed and removed IDs. One frame snapshot owns camera, local poses, z order and hit geometry. Retarget from the sampled pose. A Compose animation may coalesce scale and alpha updates per frame. Native transitions consume start and target commands. Rerecord artwork only after an explicit content or resolution change. A selected card keeps one focus owner. Keep its GPU preview until the replacement is ready, then exchange visibility and hit ownership together. If live registration fails the motion limit, keep the same-frame marker and show details in a fixed panel during movement, subject to owner approval.
+
+The prototype uses independent Compose and bgfx resources. The current bridge exposes neither an interoperable texture handle nor a completion fence. Android Vulkan/GLES and Apple Metal each need a verified producer, ownership transfer, format and alpha agreement, a completion signal and device-loss teardown before considering direct sharing. Start with bounded immutable pixel copies and measured upload traffic. Keep previews resident across motion. Use placeholders and defer low-priority misses when the working set exceeds the cache. Validate against the [measured workloads](../5_IMPLEMENTATION_PLAN.md#mir-graphics-evidence).
+
 ## Graphics decision
 
 Own a small internal frame description. It carries a camera snapshot, ordered draw batches, clips, texture and buffer references, upload limits and the target surface generation. Keep graphics handles and synchronization private to each implementation. Avoid a general-purpose wrapper for every GPU operation.
@@ -153,7 +178,14 @@ Proposed follow-up to the [M28 findings](../5_IMPLEMENTATION_PLAN.md#mir-graphic
 | M38 | Preserve tile edges during filtering | Handle texture borders and sampling under fractional zoom and rotation. | Owner compares grid and label captures on all bgfx paths against image tolerances. | GPT-6.2 Astra High |
 | M39 | Tune raster transitions with fixture replays | Compare instant replacement and short adaptive transitions for photos and labels within the same layer and budget. | Host checks verify interruption behavior and owner records comparison captures and chosen transition. | GPT-6.2 Sol High |
 | M40 | Verify the standalone raster gate | Run local image, dense and sparse scenes with delayed completions and memory pressure. Check coverage, seams, opacity and gesture responsiveness. | Host replays confirm bounded work. Owner accepts device captures and timings against M05, with any approved bgfx exceptions recorded for M56. | GPT-6.2 Astra High |
-| M41 | Batch symbols and implement picking | Add stable-ID symbol batches, [marker images](#marker-images), [photo stacks](#photo-stacks), clipping, hit ordering and an incremental update path. | Host checks and the standalone samples cover picking and batch updates. Owner measures 10,000 symbols. | GPT-6.2 Astra High |
+| M41a | Apply stable symbol deltas | Batch insert, update and remove by ID. | Compare incremental state with full rebuilds. | GPT-6.2 Astra High |
+| M41b | Animate and pick displayed poses | Sample transitions and inverse hits from the same frame. | Interrupt movement and replay overlapping hits on moving cameras. | GPT-6.3 Astra High |
+| M41c | Bound marker image residency | Implement [marker images](#marker-images) with revision checks, eviction and upload quotas. | Reject stale callbacks and recycle after GPU completion. | GPT-6.3 Astra High |
+| M41d | Clip local marker images | Apply crop, fit and animated masks. | Verify atlas edges and hit parity across backends. | GPT-6.2 Astra High |
+| M41e | Animate bounded photo stacks | Implement [photo stacks](#photo-stacks) over shared images. | Reverse, reorder and remove during loading. | GPT-6.2 Astra High |
+| M41f | Cache declarative artwork | Record the optional Compose adapter into versioned pixels. | Pose-only animation causes zero reuploads. | GPT-6.3 Astra High |
+| M41g | Transfer active marker interaction | Promote a single ID to a live card and return it to the batch. | Verify focus, gestures and frame continuity on both platforms. | GPT-6.3 Astra High |
+| M41h | Replay production marker loads | Run shared and unique workloads on actual backends. | Owner measures 10,000 symbols, physical drift, uploads and memory. | GPT-6.2 Astra High |
 | M42 | Append tracks in immutable geometry blocks | Draw independently segmented paths and update only the open block on append. | Host checks verify completed blocks stay intact. Owner measures a million-point track. | GPT-6.2 Astra High |
 | M43 | Fill and pick clipped polygons | Tessellate polygon fills, preserve stroke and alpha order and align picks with visible geometry. | Host geometry fixtures and owner reference captures cover clipping and translucent overlap. | GPT-6.3 Astra High |
 | M44 | Verify independent Mir publication | Publish to a local repository and resolve the same coordinates from clean consumers with substitution disabled. Verify before Bmaps renderer integration in M49. Document the API, toolchains, notices and release process. | Host resolution tests and owner builds of both samples verify standalone consumption. | GPT-6.2 Sol High |
@@ -230,7 +262,9 @@ Record missing required evidence as pending and keep the gate open. Resolve revi
 | S10–S11 | S11 | Review density results, API tradeoffs and M28 evidence. | Require owner acceptance or approved exceptions before Stage 4. |
 | M29–M35 | M35 | Review cartography, animation, scheduling, decoding and resource accounting. | Block overflow, starvation, stale delivery or unbounded memory. |
 | M36–M40 | M40 | Review coverage substitution, compositing, filtering and transitions against the CPU oracle and GPU captures. | Block unexplained visual or budget failures. |
-| M41–M44 | M44 | Review geometry correctness, marker clipping and texture reuse, picking, stress results and independent publication. | Require clean consumers without composite substitution. |
+| M41a–M41d | M41d | Review snapshot ownership, clip and pick parity, cancellation and upload budgets. | Reject delayed GPU release races and pose-only uploads. |
+| M41e–M41h | M41h | Review fan reversal, live handoff, keyboard and accessibility focus and physical timings. | Require measured device evidence for the proposed API. |
+| M42–M44 | M44 | Review geometry correctness, marker clipping and texture reuse, picking, stress results and independent publication. | Require clean consumers without composite substitution. |
 | M45–M48 | M48 | Audit legacy size-limit isolation and clustering precision. | Require unchanged MapComposeMP behavior and extreme-coordinate regression tests. |
 | M49–M53 | M53 | Review experimental integration, source lifetimes, viewport retention, interactions and package-free activity review. | Block session leaks or policy leakage. |
 | M54–M56 | M56 | Audit feature parity and sustained bgfx stability. | Require owner sign-off and a reproducer, impact and direct acceptance check for every exception. |
@@ -281,3 +315,5 @@ Record a defect here only when its resolution affects later design choices or pr
 | M27 | Vulkan drift on Honor reached 35.45 px during combined motion. | Limit Vulkan to one frame in flight. Pan improved in the short replay, but a 17.63 px outlier still exceeds the limit. Keep acceptance open. |
 | M28 | Resizing a GLES surface could carry a previous display confirmation into the new generation. | Clear pending EGL timing and local confirmation together. Keep the durable presentation history for the renderer attempt. |
 | M28 | The Android motion sample bypassed failure classification and could close permanently on a stale frame. | Route motion through the same owner check and failure policy as other samples. Retire stale work, exhaust terminal failures and report persistence failure once. |
+| S4 | A fixed one-sample delay could make Compose lead or lag and added about 17 ms to median GLES latency. | Keep map-attached artwork in the map submission. Measure live UI independently. Verify the actual pin tip separately from the calibration ring. |
+| S10 | Sequential access to 20,000 distinct visible images evicted every entry before reuse in a 4,096-image cache. | Bound per-frame work as well as total memory. Prioritize visible residents and use placeholders under pressure. |

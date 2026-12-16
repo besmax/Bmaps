@@ -157,3 +157,23 @@ For the S4 controls launch the Android debug sample with `--es m27 gles --es mot
 GPU mode draws a reusable marker texture in the same submission as the cyan reference, with the ring centered on the projection and a white glyph ending about 20 px above it. The lower strip still tracks Compose. In this control `distance_px` measures GPU ring to reference alignment, while `delta` measures Compose revision minus GPU revision. Small distances here say nothing about live UI synchronization. Compare the [GPU control](../benchmarks/mir/graphics/gpu-revisions.csv) and [delayed submission](../benchmarks/mir/graphics/late-revisions.csv) with the live replay above. In all three datasets, coordinates identify ring alignment only. Every ios,A row denotes simulator Metal in transaction mode. Physical Metal timing remains unavailable.
 
 Use path `base` to test the bottom anchor independently. The renderer crops the white pin from the same texture through its last opaque row and places the bottom midpoint on the projected coordinate. The cyan disc remains visible around it. The magenta calibration ring is absent, so the two-marker decoder should report an incomplete pair in this mode.
+
+## Marker Lab
+
+Launch the standalone Android debug sample with `adb shell am start -S -n bes.max.mir.sample/.MainActivity --es path lab` or the iOS probe with arguments `m27 Pan lab`. The schematic map and three generated landscape thumbnails are local Compose fixtures. This isolates gesture handling and drawing from the M27 scheduler tests.
+
+Tap the background to retarget the pin. Tap the pin repeatedly to open details, open the live card and return to the symbol. Save changes local state only. Use Tab and Enter to check keyboard focus. Tap the stack to select the top visible photo and reverse the fan, or use Next photo. Switch between square, circle and rounded clips. Repaint changes one image revision. Live requests a new revision every 500 ms. Scroll the control rows horizontally on narrow screens.
+
+Select the motion driver and repeat Hide and Show. Screen and Pin count completed compositions after the first in their respective scopes. Updates count individual scale and alpha changes between pin commits. Fills count cached ImageBitmap creations. Raster times the latest creation. Request to draw ends when Compose records the matching image draw, before presentation. Skipped counts requests superseded before drawing. The CPU cache holds no bgfx handles and these counters cannot measure driver uploads.
+
+With JDK 21, Kotlin and a C++17 compiler available, run the focused checks from the repository root.
+
+```sh
+./gradlew -p mir -Pmir.mobile=true -Pmir.samples=true :mir-sample:jvmTest --tests '*Marker*' --offline --console=plain --no-configuration-cache --max-workers=3
+sh mir/verification/photo_stack/test.sh
+sh mir/verification/properties/test.sh
+python3 -B mir/verification/dense/test_dense.py
+python3 -B -m unittest discover -s mir/verification -p 'test_*motion.py'
+```
+
+Run `sh mir/verification/dense/run.sh` to print a fresh CPU replay. Compare counters with the [recorded run](../docs/5_IMPLEMENTATION_PLAN.md#mir-graphics-evidence). Timings vary with JVM warm-up, collection and host load.
