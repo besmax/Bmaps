@@ -12,36 +12,52 @@ import kotlin.math.floor
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
-internal class MetalProbe(private var draw: ((MetalFrame) -> Boolean)?) {
+internal class MetalProbe(
+    private var onDrawableSizeChanged: ((Int, Int) -> Unit)? = null,
+    private var draw: ((MetalFrame) -> Boolean)?,
+) {
     private var width = 0
     private var height = 0
     private var marker: ProbeFrame? = null
     private var transaction = true
     private var submitted: MetalFrame? = null
 
-    fun update(alternate: Boolean, frame: ProbeFrame) {
+    fun update(alternate: Boolean, frame: ProbeFrame?) {
+        if (draw == null) return
         marker = frame
         transaction = !alternate
         submitIfNeeded()
     }
 
     fun layout(widthPoints: Double, heightPoints: Double, scale: Double, active: Boolean) {
-        width = if (active) (widthPoints * scale).roundToInt() else 0
-        height = if (active) (heightPoints * scale).roundToInt() else 0
+        if (draw == null) return
+        val widthPixels = if (active) (widthPoints * scale).roundToInt() else 0
+        val heightPixels = if (active) (heightPoints * scale).roundToInt() else 0
+        if (widthPixels > 0 && heightPixels > 0) {
+            setDrawableSize(widthPixels, heightPixels)
+        } else {
+            setDrawableSize(0, 0)
+        }
         submitIfNeeded()
     }
 
     fun dispose() {
         draw = null
         marker = null
+        setDrawableSize(0, 0)
+        onDrawableSizeChanged = null
+    }
+
+    private fun setDrawableSize(width: Int, height: Int) {
+        if (this.width == width && this.height == height) return
+        this.width = width
+        this.height = height
         submitted = null
+        onDrawableSizeChanged?.invoke(width, height)
     }
 
     private fun submitIfNeeded() {
-        if (width <= 0 || height <= 0) {
-            submitted = null
-            return
-        }
+        if (width == 0) return
         val frame = MetalFrame(width, height, marker ?: return, transaction)
         if (frame != submitted && draw?.invoke(frame) == true) submitted = frame
     }

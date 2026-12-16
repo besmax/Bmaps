@@ -12,9 +12,7 @@ package bes.max.mir.sample
 
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.autoreleasepool
-import kotlinx.cinterop.useContents
 import kotlinx.cinterop.usePinned
-import platform.CoreGraphics.CGSizeMake
 import platform.Metal.MTLClearColorMake
 import platform.Metal.MTLCommandBufferProtocol
 import platform.Metal.MTLCreateSystemDefaultDevice
@@ -40,12 +38,6 @@ internal class MetalProducer {
 
     fun draw(frame: MetalFrame): Boolean = autoreleasepool {
         layer.presentsWithTransaction = frame.presentsWithTransaction
-        val width = frame.width.toDouble()
-        val height = frame.height.toDouble()
-        if (layer.drawableSize.useContents { this.width != width || this.height != height }) {
-            layer.drawableSize = CGSizeMake(width, height)
-        }
-
         val command = queue.commandBuffer() ?: return@autoreleasepool false
         val drawable = layer.nextDrawable() ?: return@autoreleasepool false
         val texture = drawable.texture() as MTLTextureProtocol

@@ -59,7 +59,7 @@ A and B select TextureView and SurfaceView on Android. On iOS they select CAMeta
 
 For Android 10, capture uncompressed frames with `adb exec-out screencap`. Skip the 16-byte header for this API 29 RGBA8888 capture and measure the distance between mean pixel coordinates of exact cyan and magenta. Use `adb shell dumpsys SurfaceFlinger --list` to find the activity and SurfaceView layers, then `adb shell dumpsys SurfaceFlinger --latency LAYER`. Quote the layer name in the device shell. Use column two of complete rows, discarding zero and pending timestamps. The ring buffer covers only recent presentations. TextureView shares the window trace. Keep screenshots separate from timing samples.
 
-On iOS, launch arguments `alternate` and one of `Pan`, `Zoom`, `Rotation`, `Combined` select the initial state. Device logs pair marker coordinates and input stamps with positive Metal drawable presentation times. The simulator SDK lacks the presented handler. Its screenshots only check visual behavior.
+On iOS, pass the launch argument `probe` to enter diagnostics. Additional arguments `alternate` and one of `Pan`, `Zoom`, `Rotation`, `Combined` select the initial state. Device logs pair marker coordinates and input stamps with positive Metal drawable presentation times. The simulator SDK lacks the presented handler. Its screenshots only check visual behavior.
 
 ### Provisional observations
 
@@ -95,3 +95,9 @@ These are short diagnostic runs on one device. The owner still needs comparable 
 Install `mir/android-sample/build/outputs/apk/debug/android-sample-debug.apk` on API 29 or later. Launch `bes.max.mir.sample/.MainActivity`. The default SurfaceView stays behind Compose inside a rectangular viewport. Compose handles pan, pinch and rotation. Each gesture batch updates the camera through the public session API. The disk and ring use one projected snapshot. The sample attaches a surface only at a positive physical size, detaches on loss or resize and closes the session on exit. Reopen creates a fresh session. Use **Compare surfaces** or launch with `--ez probe true` for the diagnostic.
 
 On Honor ROD2-W09, the interactive sample launched, moved the marker by approximately 279 px horizontally on a swipe, and returned to the starting position after exit and reopen. Both markers were within 0.1 px at all three settled checks.
+
+## Interactive iOS sample
+
+The default entry point opens a transaction-backed Metal layer under the Compose overlay. UIKit clips it to the viewport. The view converts bounds to physical pixels using the current window screen scale before reporting a usable surface. Inactivity, loss of a window, disposal or a zero size withdraws the attachment. The producer obtains and submits each drawable locally. The session only keeps a surface token. The exit and reopen controls destroy and recreate the session and native view. The gesture handler submits a single camera batch per transform.
+
+On the iOS 26 simulator the first static frame initially lacked the Metal disk. Skipping placeholder submissions until attachment fixed this. Three subsequent independent launches showed coincident disk and ring centers in the captured static frame. Motion acceptance and a launch on iOS 16 remain pending.

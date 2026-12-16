@@ -11,10 +11,14 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 package bes.max.mir.sample
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.UIKitInteropProperties
 import androidx.compose.ui.viewinterop.UIKitView
+import bes.max.mir.SurfaceToken
 import kotlinx.cinterop.useContents
+import platform.CoreGraphics.CGRectMake
+import platform.CoreGraphics.CGSizeMake
 import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSOperationQueue
 import platform.QuartzCore.CATransaction
@@ -26,18 +30,38 @@ import platform.UIKit.UIView
 
 @Composable
 fun ProbeSurface(alternate: Boolean, frame: ProbeFrame, modifier: Modifier) {
-    UIKitView(
-        factory = { ProbeView() },
-        modifier = modifier,
-        properties = UIKitInteropProperties(interactionMode = null),
-        update = { it.update(alternate, frame) },
-        onRelease = { it.dispose() },
-    )
+    MetalSurface(alternate, frame, modifier, surface = null)
 }
 
-private class ProbeView : UIView(frame = platform.CoreGraphics.CGRectMake(0.0, 0.0, 0.0, 0.0)) {
+@Composable
+internal fun MetalSurface(alternate: Boolean, frame: ProbeFrame, modifier: Modifier, surface: SampleSurface?) {
+    key(surface) {
+        UIKitView(
+            factory = { ProbeView(surface) },
+            modifier = modifier,
+            properties = UIKitInteropProperties(interactionMode = null),
+            update = { it.update(alternate, frame) },
+            onRelease = { it.dispose() },
+        )
+    }
+}
+
+private class ProbeView(surface: SampleSurface?) : UIView(frame = CGRectMake(0.0, 0.0, 0.0, 0.0)) {
+    // The view owns the layer. The producer owns drawable acquisition and submission.
     private var producer: MetalProducer? = MetalProducer()
-    private val probe = MetalProbe { producer?.draw(it) == true }
+    private val token = object : SurfaceToken {}
+    private val probe = MetalProbe(
+        onDrawableSizeChanged = { width, height ->
+            if (width == 0) {
+                surface?.unavailable(token)
+            } else {
+                // The drawable and Mir viewport use the same physical pixel size.
+                producer?.layer?.drawableSize = CGSizeMake(width.toDouble(), height.toDouble())
+                surface?.available(token, width, height)
+            }
+        },
+        draw = { producer?.draw(it) == true },
+    )
     private var active = UIApplication.sharedApplication.applicationState ==
         UIApplicationState.UIApplicationStateActive
     private val notifications = NSNotificationCenter.defaultCenter
@@ -55,13 +79,14 @@ private class ProbeView : UIView(frame = platform.CoreGraphics.CGRectMake(0.0, 0
     }
 
     init {
+        // UIKit clips the Metal sublayer to the view bounds while Compose handles gestures.
         userInteractionEnabled = false
         clipsToBounds = true
         layer.addSublayer(requireNotNull(producer).layer)
     }
 
     fun update(alternate: Boolean, frame: ProbeFrame) {
-        probe.update(alternate, frame)
+        probe.update(alternate, frame.takeUnless { it === DetachedFrame })
     }
 
     override fun didMoveToWindow() {

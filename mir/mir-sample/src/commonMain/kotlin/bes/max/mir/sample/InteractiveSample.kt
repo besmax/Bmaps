@@ -112,4 +112,4 @@ private fun SampleViewport(
     }
 }
 
-private val DetachedFrame = ProbeFrame(0, -32f, -32f)
+internal val DetachedFrame = ProbeFrame(0, -32f, -32f)
