@@ -184,6 +184,100 @@ private fun dual() {
     }
 }
 
+private fun runtimeFailure(dual: Boolean, resize: Boolean) = with(Launches()) {
+    val host = open()
+    val driver = driver(host)
+    val owner = driver.startSingle()
+    expect("probe", arm(1, "Vulkan"), "vk", "one")
+    if (dual) {
+        check(driver.add(owner, Surface(), 100, 100) == 0)
+        expect("probe", "add")
+    }
+    expect(nextFault = if (resize) 21 else 20)
+    val scene = longArrayOf(1, 0, 0, 0, 0, 0, 0)
+    val result = when {
+        resize && dual -> driver.resize(owner, true, 110, 110)
+        resize -> driver.resize(owner, 110, 110)
+        dual -> driver.frame(owner, scene, scene)
+        else -> driver.frame(owner)
+    }
+    check(result != 0 && !safe && policy.active != null)
+    if (!resize) expect(if (dual) "two" else "one")
+    check(driver.stop(owner) == 0)
+    expect("stop")
+    check(safe && policy.active == null && marker() == null)
+    check(driver(host).startSingle() == 0L && policy.begin() == RendererStop.Exhausted)
+    expect()
+}
+
+private fun runtimeRejection() = with(Launches()) {
+    val host = open()
+    val driver = driver(host)
+    for (fault in 22..24) {
+        val owner = driver.startSingle()
+        expect("probe", arm(fault - 21, "Vulkan"), "vk", "one", nextFault = fault)
+        check(driver.resize(owner, false, 110, 110) != 0)
+        check(driver.frame(owner) != 0)
+        check(driver.stop(owner) == 0 && !safe && policy.active == null)
+        expect("one", "stop")
+    }
+    val owner = driver.startSingle()
+    check(owner > 0 && driver.stop(owner) == 0)
+    expect("probe", arm(4, "Vulkan"), "vk", "one", "stop")
+}
+
+private fun runtimeOwnerMismatch() = with(Launches()) {
+    val host = open()
+    val driver = driver(host)
+    val owner = driver.startSingle()
+    val attempt = checkNotNull(policy.active)
+    expect("probe", arm(1, "Vulkan"), "vk", "one", nextFault = 5)
+    check(driver.stop(owner + 1) != 0)
+    check(driver(host).stop(owner) != 0)
+    check(policy.active === attempt && !safe)
+    expect()
+    check(driver.stop(owner) == 0)
+    expect("stop")
+}
+
+private fun runtimeCleanup(terminal: Boolean) = with(Launches()) {
+    val host = open()
+    val first = driver(host)
+    val owner = first.startSingle()
+    val attempt = checkNotNull(policy.active)
+    val persisted = read()
+    expect("probe", arm(1, "Vulkan"), "vk", "one", nextFault = 21)
+    if (terminal) check(first.resize(owner, false, 110, 110) != 0)
+    expect(nextFault = 5)
+    check(first.stop(owner) != 0)
+    expect("stop", nextFault = 5)
+    val replacement = driver(host)
+    check(first.stop(owner) != 0 && first.frame(owner) != 0)
+    check(replacement.startSingle() == 0L && !safe)
+    expect(nextFault = 5)
+    check(host.retryRuntimeStop() == RendererStop.Busy)
+    check(policy.active === attempt && read() == persisted && !host.canLaunchProbe)
+    expect("stop")
+    check(replacement.startSingle() == 0L && !safe)
+    expect()
+    val outcome = host.retryRuntimeStop()
+    expect("stop")
+    check(policy.active == null && marker() == null)
+    check(host.retryRuntimeStop() == null)
+    if (terminal) {
+        check(outcome == RendererStop.Exhausted && policy.effectiveSafe)
+        check(replacement.startSingle() == 0L && safe)
+        expect()
+    } else {
+        check(outcome == null && !policy.effectiveSafe)
+        val next = replacement.startSingle()
+        check(next > 0 && next != owner)
+        check(first.stop(next) != 0 && replacement.stop(owner) != 0)
+        check(replacement.stop(next) == 0 && !safe)
+        expect("probe", arm(2, "Vulkan"), "vk", "one", "stop")
+    }
+}
+
 private fun failedShutdown() = with(Launches()) {
     val host = open()
     val driver = driver(host)
@@ -334,6 +428,14 @@ fun main() {
     badEvidence()
     faults()
     dual()
+    runtimeCleanup(terminal = false)
+    runtimeCleanup(terminal = true)
+    runtimeRejection()
+    for (dual in listOf(false, true)) {
+        runtimeFailure(dual, resize = false)
+        runtimeFailure(dual, resize = true)
+    }
+    runtimeOwnerMismatch()
     failedShutdown()
     println("Android renderer restart host checks passed")
 }

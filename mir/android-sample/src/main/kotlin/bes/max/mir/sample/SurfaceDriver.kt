@@ -10,7 +10,7 @@ package bes.max.mir.sample
 
 import android.view.Surface
 
-private object BackendNative {
+internal object BackendNative {
     init { System.loadLibrary("mir") }
 
     external fun start(
@@ -37,6 +37,8 @@ internal class SurfaceDriver(
     private val report: (String) -> Unit,
 ) : DualDriver<Surface> {
     private var running: RendererAttempt? = null
+    private var runningOwner = 0L
+    private var rendererFailed = false
     private var secondaryFailed = false
     private var fallback: RendererAttempt? = null
 
@@ -73,6 +75,7 @@ internal class SurfaceDriver(
                     host.retainRollback(owner, decision)
                     return 0L
                 }
+                runningOwner = owner
                 running = decision
                 return owner
             }
@@ -95,34 +98,58 @@ internal class SurfaceDriver(
         return 0L
     }
 
+    private fun owns(owner: Long) = owner != 0L && owner == runningOwner
+
     override fun add(owner: Long, surface: Surface, width: Int, height: Int): Int {
+        if (!owns(owner)) return STALE
         val code = DualNative.add(owner, surface, width, height)
         secondaryFailed = code == DualDriver.RETRY_GLES || code == SECONDARY_UNAVAILABLE
         return code
     }
 
-    override fun remove(owner: Long) = DualNative.remove(owner)
+    override fun remove(owner: Long) = if (owns(owner)) DualNative.remove(owner) else STALE
 
     override fun resize(owner: Long, secondary: Boolean, width: Int, height: Int): Int =
-        if (secondary) DualNative.resizeSecondary(owner, width, height)
-        else BackendNative.resize(owner, width, height)
+        render(owner) {
+            if (secondary) DualNative.resizeSecondary(owner, width, height)
+            else BackendNative.resize(owner, width, height)
+        }
 
-    fun resize(owner: Long, width: Int, height: Int) = BackendNative.resize(owner, width, height)
+    fun resize(owner: Long, width: Int, height: Int) = resize(owner, false, width, height)
 
-    fun frame(owner: Long) = BackendNative.frame(owner)
+    fun frame(owner: Long) = render(owner) { BackendNative.frame(owner) }
 
     override fun frame(owner: Long, primary: LongArray, secondary: LongArray?) =
-        DualNative.frame(owner, primary, secondary)
+        render(owner) { DualNative.frame(owner, primary, secondary) }
+
+    private inline fun render(owner: Long, operation: () -> Int): Int {
+        if (!owns(owner)) return STALE
+        val code = operation()
+        when (code) {
+            LIMIT, INIT, RESOURCES, UNSUPPORTED, IO -> rendererFailed = true
+        }
+        return code
+    }
 
     override fun stop(owner: Long): Int {
-        val code = BackendNative.stop(owner)
-        if (code != 0) return code
+        if (!owns(owner)) return STALE
         val attempt = checkNotNull(running)
+        val code = BackendNative.stop(owner)
+        val failed = rendererFailed
+        val secondary = secondaryFailed
+        runningOwner = 0L
         running = null
+        rendererFailed = false
+        secondaryFailed = false
+        if (code != 0) {
+            host.retainRuntimeStop(owner, attempt, failed)
+            return code
+        }
         val policy = checkNotNull(host.recovery)
-        if (secondaryFailed) {
+        if (failed) {
+            blocked(policy.exhaust(attempt))
+        } else if (secondary) {
             // DualController immediately starts the surviving primary after RETRY_GLES.
-            secondaryFailed = false
             val next = policy.recoverSecondary(attempt)
             if (next is RendererAttempt) fallback = next else blocked(next)
         } else if (!policy.cancel(attempt)) {
@@ -135,5 +162,13 @@ internal class SurfaceDriver(
         const val RECOVERABLE = 1L
         const val TERMINAL = 2L
         const val SECONDARY_UNAVAILABLE = -2
+
+        // MIR_BGFX_* runtime statuses from mir/bgfx_coordinator.h.
+        const val STALE = 4
+        const val LIMIT = 5
+        const val INIT = 6
+        const val RESOURCES = 7
+        const val UNSUPPORTED = 8
+        const val IO = 9
     }
 }

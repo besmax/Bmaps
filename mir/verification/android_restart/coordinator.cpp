@@ -12,6 +12,18 @@ namespace {
 std::string logLines;
 int fault;
 uint64_t nextOwner;
+
+int runtimeStatus() {
+    switch (fault) {
+        case 20: return MIR_BGFX_RESOURCES;
+        case 21: return MIR_BGFX_LIMIT;
+        case 22: return MIR_BGFX_STALE;
+        case 23: return MIR_BGFX_BUSY;
+        case 24: return MIR_BGFX_INVALID;
+        default: return MIR_BGFX_OK;
+    }
+}
+
 void event(const std::string& line) { logLines += line + "\n"; }
 }
 
@@ -60,10 +72,12 @@ int mir_bgfx_add(uint64_t, void*, int, int, uint64_t* generation) {
 
 int mir_bgfx_frame(uint64_t, const mir_bgfx_plan*, size_t count) {
     event(count == 1 ? "one" : "two");
+    if (const int code = runtimeStatus()) return code;
     return 0;
 }
 
 int mir_bgfx_resize(uint64_t, uint64_t, int, int, uint64_t* generation) {
+    if (const int code = runtimeStatus()) return code;
     *generation = ++nextOwner;
     return 0;
 }

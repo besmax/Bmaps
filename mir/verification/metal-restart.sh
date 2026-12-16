@@ -22,6 +22,7 @@ compile single iosApp/tests/MetalRecoveryTest.m
 for op in a s f x; do "$build/single" "$op"; done
 compile dual -DMIR_M25=1 iosApp/MetalDualSceneRun.m iosApp/tests/MetalRecoveryTest.m
 "$build/dual" d
+"$build/dual" r
 compile fallback -DMIR_M25=1 iosApp/MetalDualSceneRun.m iosApp/tests/MetalFallbackTest.m
 "$build/fallback" safe
 "$build/fallback" stop

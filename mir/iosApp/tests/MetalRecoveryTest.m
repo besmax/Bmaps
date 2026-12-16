@@ -69,6 +69,7 @@ int mir_bgfx_start(int backend, void *window, int width, int height, uint64_t *o
 
 int mir_bgfx_resize(uint64_t session, uint64_t generation, int width, int height, uint64_t *out) {
     assert(session == owner && active && generation && width && height);
+    if (fault == 'r') return MIR_BGFX_RESOURCES;
     *out = ++serial;
     return 0;
 }
@@ -92,7 +93,7 @@ int mir_bgfx_frame(uint64_t session, const mir_bgfx_plan *plans, size_t count) {
 
 int mir_bgfx_stop(uint64_t session) {
     assert(active && armed && owner && session == owner);
-    if (fault == 'x') return MIR_BGFX_THREAD;
+    if (fault == 'x' || fault == 'r') return MIR_BGFX_THREAD;
     owner = 0;
     armed = NO;
     return 0;
@@ -129,6 +130,19 @@ int main(int argc, char **argv) {
         assert([pair frame:pair.primaryGeneration secondary:pair.secondaryGeneration]);
         MirMetalEvidence *old = pair.secondaryEvidence;
         [old recordWidth:100 height:100 matchesLayer:YES];
+        if (fault == 'r') {
+            uint64_t previous = pair.secondaryGeneration;
+            assert(![pair update:a pixels:CGSizeMake(50, 50) secondary:b pixels:size]);
+            assert(active && !pair.primaryGeneration && !pair.secondaryGeneration);
+            assert(![pair touch:CGPointMake(50, 50) secondary:YES generation:previous]);
+            [old recordPresentation:42];
+            drain();
+            assert(!presentations);
+            fault = 0;
+            [pair stop];
+            assert(!active && failures == 1);
+            return 0;
+        }
         assert([pair update:a pixels:size secondary:b pixels:CGSizeMake(50, 50)]);
         [old recordPresentation:42];
         drain();

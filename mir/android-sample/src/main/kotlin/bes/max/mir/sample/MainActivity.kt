@@ -24,7 +24,6 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -36,6 +35,8 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
 
 class MainActivity : ComponentActivity() {
+    private var safe by mutableStateOf(false)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val host = rendererHost ?: AndroidRendererHost.open(noBackupFilesDir) { fatal ->
@@ -44,8 +45,10 @@ class MainActivity : ComponentActivity() {
             rendererHost = it
             it.recovery?.crash?.let { crash -> Log.i("MirBackend", "restart $crash") }
         }
+        retryRuntimeStop(host)
         val allowed = host.allowBgfx(intent.getStringExtra("m26"), freshLaunch(savedInstanceState))
-        if (!allowed) Log.i("MirBackend", "selected=Canvas manualSafe=${host.recovery?.manualSafe}")
+        if (!allowed) safe = true
+        if (safe) Log.i("MirBackend", "selected=Canvas manualSafe=${host.recovery?.manualSafe}")
         val action = if (allowed && host.canLaunchProbe) clearProbeAction(savedInstanceState) else null
         if (action != null) {
             startActivity(
@@ -64,7 +67,6 @@ class MainActivity : ComponentActivity() {
         val startInProbe = intent.getBooleanExtra("probe", false)
         setContentView(ComposeView(this).apply {
             setContent {
-                var safe by remember { mutableStateOf(!allowed) }
                 when {
                     safe -> SampleModes(false)
                     dual -> DualSample(host) { safe = true }
@@ -73,6 +75,19 @@ class MainActivity : ComponentActivity() {
                 }
             }
         })
+    }
+
+    override fun onRestart() {
+        super.onRestart()
+        rendererHost?.let(::retryRuntimeStop)
+    }
+
+    private fun retryRuntimeStop(host: AndroidRendererHost) {
+        when (host.retryRuntimeStop()) {
+            RendererStop.Exhausted, RendererStop.StorageFailure -> safe = true
+            RendererStop.Busy -> Log.w("MirBackend", "Renderer teardown still pending")
+            else -> Unit
+        }
     }
 
     private companion object {

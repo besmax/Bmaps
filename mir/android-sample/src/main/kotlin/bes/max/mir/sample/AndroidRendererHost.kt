@@ -16,21 +16,45 @@ internal class AndroidRendererHost private constructor(
     val path: String,
     val recovery: RendererRecovery?,
 ) {
-    private class PendingRollback(val owner: Long, val attempt: RendererAttempt)
-    private var rollback: PendingRollback? = null
+    private enum class StopReason { StartupRollback, SurfaceLoss, RendererFailure }
+    private class PendingStop(val owner: Long, val attempt: RendererAttempt, val reason: StopReason)
+    private var pendingStop: PendingStop? = null
 
     val canLaunchProbe get() = recovery != null && !recovery.effectiveSafe && recovery.active == null
 
     fun retainRollback(owner: Long, attempt: RendererAttempt) {
-        check(rollback == null && recovery?.active === attempt)
-        rollback = PendingRollback(owner, attempt)
+        retain(owner, attempt, StopReason.StartupRollback)
+    }
+
+    fun retainRuntimeStop(owner: Long, attempt: RendererAttempt, failed: Boolean) {
+        retain(owner, attempt, if (failed) StopReason.RendererFailure else StopReason.SurfaceLoss)
+    }
+
+    private fun retain(owner: Long, attempt: RendererAttempt, reason: StopReason) {
+        val policy = checkNotNull(recovery)
+        check(pendingStop == null && owner != 0L)
+        check(policy.active === attempt || !policy.storageReady)
+        pendingStop = PendingStop(owner, attempt, reason)
     }
 
     fun retryRollback(stop: (Long) -> Int): RendererStop? {
-        val pending = rollback ?: return null
+        val pending = pendingStop ?: return null
+        if (pending.reason != StopReason.StartupRollback) return RendererStop.Busy
+        return retry(pending, stop)
+    }
+
+    fun retryRuntimeStop(): RendererStop? {
+        val pending = pendingStop ?: return null
+        if (pending.reason == StopReason.StartupRollback) return null
+        return retry(pending) { BackendNative.stop(it) }
+    }
+
+    private fun retry(pending: PendingStop, stop: (Long) -> Int): RendererStop? {
         if (stop(pending.owner) != 0) return RendererStop.Busy
-        rollback = null
+        pendingStop = null
         val policy = checkNotNull(recovery)
+        if (!policy.storageReady) return RendererStop.StorageFailure
+        if (pending.reason == StopReason.RendererFailure) return policy.exhaust(pending.attempt)
         if (policy.cancel(pending.attempt)) return null
         return if (policy.storageReady) RendererStop.Stale else RendererStop.StorageFailure
     }
