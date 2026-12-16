@@ -10,10 +10,15 @@ package bes.max.mir
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart.UNDISPATCHED
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -146,6 +151,136 @@ class MirSessionTest {
         session.close()
         assertFailsWith<CancellationException> { second.await() }
         assertEquals(MirResult.Err(MirError.StaleSource), source.read("2"))
+    }
+
+    @Test
+    fun replacementOnlyBlocksCompetingLayerMutations() = runTest {
+        val key = LayerId("base")
+        val release = CompletableDeferred<Unit>()
+        session.attach(token, 8, 8)
+        session.setLayer(key, gatedSource(release))
+        val old = driver.layers.getValue(key)
+        val read = async(start = UNDISPATCHED) { old.read("tile") }
+        val replace = async(start = UNDISPATCHED) { session.setLayer(key, null) }
+        try {
+            assertFalse(replace.isCompleted)
+            assertEquals(MirResult.Err(MirError.Busy), session.setLayer(key, null))
+            assertEquals(MirResult.Ok(Unit), session.detach())
+            assertEquals(MirResult.Ok(Unit), session.attach(token, 16, 16))
+            assertEquals(MirResult.Ok(driver.camera), session.snapshot())
+            assertEquals(MirResult.Ok(driver.camera), session.submit(listOf(CameraCommand.Pan(1.0, 0.0)), 1L))
+        } finally {
+            release.complete(Unit)
+        }
+        assertEquals(MirResult.Ok(Unit), replace.await())
+        assertFailsWith<CancellationException> { read.await() }
+        session.close()
+    }
+
+    @Test
+    fun closeDuringReplacementDrainsBothSourcesAndSharesTeardown() = runTest {
+        val key = LayerId("base")
+        val retiredRelease = CompletableDeferred<Unit>()
+        val currentRelease = CompletableDeferred<Unit>()
+        session.setLayer(key, gatedSource(retiredRelease))
+        val old = driver.layers.getValue(key)
+        val retiredRead = async(start = UNDISPATCHED) { old.read("old") }
+        val replace = async(start = UNDISPATCHED) { session.setLayer(key, gatedSource(currentRelease)) }
+        val current = driver.layers.getValue(key)
+        val currentRead = async(start = UNDISPATCHED) { current.read("current") }
+        val first = async(start = UNDISPATCHED) { session.close() }
+        val second = async(start = UNDISPATCHED) { session.close() }
+        try {
+            assertFalse(first.isCompleted)
+            assertFalse(second.isCompleted)
+            assertEquals(MirResult.Err(MirError.Closed), session.snapshot())
+            assertEquals(MirResult.Err(MirError.StaleSource), current.read("late"))
+            first.cancel()
+            retiredRelease.complete(Unit)
+            assertEquals(MirResult.Ok(Unit), replace.await())
+            testScheduler.runCurrent()
+            assertFalse(first.isCompleted)
+            assertFalse(second.isCompleted)
+            assertTrue(driver.lifecycle.isEmpty())
+        } finally {
+            retiredRelease.complete(Unit)
+            currentRelease.complete(Unit)
+            currentRead.cancel()
+        }
+        assertFailsWith<CancellationException> { first.await() }
+        assertEquals(MirResult.Ok(Unit), second.await())
+        assertFailsWith<CancellationException> { retiredRead.await() }
+        assertFailsWith<CancellationException> { currentRead.await() }
+        assertEquals(MirResult.Ok(Unit), session.close())
+        assertEquals(listOf("close"), driver.lifecycle)
+    }
+
+    @Test
+    fun inlineCloseFromCancellationWaitsForRetiredRead() = runTest {
+        val key = LayerId("base")
+        val release = CompletableDeferred<Unit>()
+        lateinit var close: Deferred<MirResult<Unit>>
+        session.setLayer(key, MirByteSource {
+            try {
+                suspendCancellableCoroutine<Nothing> { continuation ->
+                    continuation.invokeOnCancellation {
+                        close = async(start = UNDISPATCHED) { session.close() }
+                    }
+                }
+            } finally {
+                withContext(NonCancellable) { release.await() }
+            }
+        })
+        val old = driver.layers.getValue(key)
+        val read = async(start = UNDISPATCHED) { old.read("tile") }
+        val removal = async(start = UNDISPATCHED) { session.setLayer(key, null) }
+        try {
+            assertFalse(close.isCompleted)
+            assertTrue(driver.lifecycle.isEmpty())
+        } finally {
+            release.complete(Unit)
+        }
+        assertEquals(MirResult.Ok(Unit), removal.await())
+        assertEquals(MirResult.Ok(Unit), close.await())
+        assertFailsWith<CancellationException> { read.await() }
+        assertEquals(listOf("close"), driver.lifecycle)
+    }
+
+    @Test
+    fun throwingSourceReturnsSourceFailureAndCanBeReplacedAndClosed() = runTest {
+        val key = LayerId("base")
+        session.setLayer(key, MirByteSource { error("read failed") })
+        val old = driver.layers.getValue(key)
+        assertEquals(MirResult.Err(MirError.SourceFailure), old.read("tile"))
+        assertEquals(MirResult.Ok(Unit), session.setLayer(key, MirByteSource { MirResult.Err(MirError.Missing) }))
+        assertEquals(MirResult.Err(MirError.StaleSource), old.read("tile"))
+        assertEquals(MirResult.Ok(Unit), session.close())
+    }
+
+    @Test
+    fun wrongThreadReadSkipsSourceAndAllowsOwnerReplacementAndClose() = runTest {
+        val key = LayerId("base")
+        var reads = 0
+        session.setLayer(key, MirByteSource {
+            reads++
+            MirResult.Err(MirError.Missing)
+        })
+        val old = driver.layers.getValue(key)
+        driver.owner = false
+        assertEquals(MirResult.Err(MirError.WrongThread), old.read("tile"))
+        assertEquals(0, reads)
+        driver.owner = true
+        assertEquals(MirResult.Ok(Unit), session.setLayer(key, MirByteSource { MirResult.Err(MirError.Missing) }))
+        assertEquals(MirResult.Err(MirError.StaleSource), old.read("tile"))
+        assertEquals(MirResult.Ok(Unit), session.close())
+    }
+
+    private fun gatedSource(release: CompletableDeferred<Unit>) = MirByteSource {
+        try {
+            awaitCancellation()
+        } finally {
+            withContext(NonCancellable) { release.await() }
+        }
     }
 
     private class RecordingDriver : MirDriver {

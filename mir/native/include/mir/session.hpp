@@ -57,7 +57,8 @@ public:
     Work work() const;
     bool accepts(Work target) const;
 
-    // Cancellation may complete inline. Callbacks must not throw or mutate the session.
+    // Cancellation may complete inline. Throwing from a callback terminates the process.
+    // Callbacks must not mutate the session.
     // They must own their targets because cancellation can race the final source access.
     // Revalidate the work on the owner thread before consuming a queued result.
     ReadToken beginRead(Work target, std::function<void()> cancel = {});
@@ -68,7 +69,8 @@ public:
 
 private:
     void checkOwner() const;
-    void invalidate(bool detachSurface);
+    void invalidate(bool detachSurface) noexcept;
+    void teardown() noexcept;
 
     const std::thread::id owner_ = std::this_thread::get_id();
     std::unique_ptr<Resource> source_;

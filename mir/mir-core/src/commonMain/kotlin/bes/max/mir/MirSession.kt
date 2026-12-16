@@ -8,6 +8,8 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.mir
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
@@ -34,8 +36,8 @@ class MirSession internal constructor(private val driver: MirDriver, eventCapaci
     private val queue = Channel<MirEvent>(eventCapacity, BufferOverflow.DROP_OLDEST)
     private val layers = mutableMapOf<LayerId, LayerSource>()
     private var attached = false
-    private var closed = false
-    private var draining = false
+    private var teardown: CompletableDeferred<Unit>? = null
+    private var retiredReads = emptyList<Job>()
 
     /** Single-consumer stream. Overflow discards the oldest event. Close ends collection after drain. */
     val events: Flow<MirEvent> = queue.receiveAsFlow()
@@ -78,43 +80,60 @@ class MirSession internal constructor(private val driver: MirDriver, eventCapaci
     /** Pass null to remove a layer. On success the previous source has finished all reads. */
     suspend fun setLayer(id: LayerId, source: MirByteSource?): MirResult<Unit> {
         unavailable()?.let { return it }
+        if (retiredReads.isNotEmpty()) return MirResult.Err(MirError.Busy)
         if (id.value.isBlank()) return MirResult.Err(MirError.InvalidArgument)
         val next = source?.let { LayerSource(it, driver::isOwnerThread) }
         val result = driver.setLayer(id, next)
         if (result is MirResult.Err) return result
 
         val previous = if (next == null) layers.remove(id) else layers.put(id, next)
-        if (previous != null) drain(listOf(previous))
+        val pending = previous?.retire().orEmpty()
+        if (pending.isNotEmpty()) {
+            // Cancellation can synchronously reenter close on the owner thread.
+            retiredReads = pending
+            try {
+                withContext(NonCancellable) {
+                    pending.forEach { it.cancel() }
+                    pending.joinAll()
+                }
+            } finally {
+                retiredReads = emptyList()
+            }
+        }
         return result
     }
 
     suspend fun close(): MirResult<Unit> {
         if (!driver.isOwnerThread()) return MirResult.Err(MirError.WrongThread)
-        if (draining) return MirResult.Err(MirError.Busy)
-        if (closed) return MirResult.Ok(Unit)
-        closed = true
         withContext(NonCancellable) {
-            drain(layers.values)
-            layers.clear()
-            driver.close()
-            queue.close()
+            val existing = teardown
+            if (existing != null) {
+                existing.await()
+                return@withContext
+            }
+            val completion = CompletableDeferred<Unit>()
+            teardown = completion
+            try {
+                val retired = retiredReads
+                val current = layers.values.flatMap { it.retire() }
+                layers.clear()
+                current.forEach { it.cancel() }
+                current.joinAll()
+                retired.joinAll()
+                driver.close()
+                queue.close()
+                completion.complete(Unit)
+            } catch (failure: Throwable) {
+                completion.completeExceptionally(failure)
+                throw failure
+            }
         }
         return MirResult.Ok(Unit)
     }
 
-    private suspend fun drain(sources: Collection<LayerSource>) {
-        draining = true
-        try {
-            withContext(NonCancellable) { sources.flatMap { it.retire() }.joinAll() }
-        } finally {
-            draining = false
-        }
-    }
-
     private fun unavailable(): MirResult.Err? = when {
         !driver.isOwnerThread() -> MirResult.Err(MirError.WrongThread)
-        closed -> MirResult.Err(MirError.Closed)
-        draining -> MirResult.Err(MirError.Busy)
+        teardown != null -> MirResult.Err(MirError.Closed)
         else -> null
     }
 }

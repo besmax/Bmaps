@@ -41,6 +41,6 @@ internal class LayerSource(
 
     fun retire(): List<Job> {
         source = null
-        return reads.toList().also { pending -> pending.forEach { it.cancel() } }
+        return reads.toList()
     }
 }

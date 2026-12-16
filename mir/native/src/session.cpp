@@ -17,6 +17,11 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 namespace mir {
 
+// Unwinding through cancellation could release the source before its readers drain.
+static void requestCancellation(const std::function<void()>& cancel) noexcept {
+    if (cancel) cancel();
+}
+
 struct ReadToken::Group {
     std::mutex mutex;
     std::condition_variable drained;
@@ -71,7 +76,7 @@ bool ReadToken::cancel() const noexcept {
         // A synchronous acknowledgement can finish the read before the callback returns.
         ++group->outstanding;
         lock.unlock();
-        if (node.mapped()) node.mapped()();
+        requestCancellation(node.mapped());
     }
     group->release();
     return true;
@@ -135,7 +140,7 @@ ReadToken Session::beginRead(Work target, std::function<void()> cancel) {
     return token;
 }
 
-void Session::invalidate(bool detachSurface) {
+void Session::invalidate(bool detachSurface) noexcept {
     // Retire the entire generation before any callback can complete another read.
     decltype(reads_->pending) retired;
     {
@@ -144,12 +149,16 @@ void Session::invalidate(bool detachSurface) {
     }
     if (detachSurface) surface_.reset();
     for (auto& [state, cancel] : retired) {
-        if (cancel) cancel();
+        requestCancellation(cancel);
     }
 }
 
 void Session::close() {
     checkOwner();
+    teardown();
+}
+
+void Session::teardown() noexcept {
     if (!source_) return;
     auto source = std::move(source_);
     invalidate(true);
