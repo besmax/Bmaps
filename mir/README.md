@@ -12,6 +12,21 @@ gradle -I verification/bootstrap.init.gradle.kts :mirStandaloneSmoke --no-config
 
 The check verifies the module's coordinates, its JVM convention and its test dependency graph. To verify isolation, copy the Mir directory outside Bmaps, excluding Gradle caches and build outputs, and run the same command from that copy. The build requires only Gradle and the JDK.
 
+## Local publication
+
+From the repository root with Gradle 9.3.1, JDK 21 and cached dependencies, run the following offline checks. The mobile pass also requires the [mobile toolchains](MOBILE.md), Android NDK 28.2.13676358, CMake 3.22.1 and Xcode with the arm64 simulator SDK.
+
+```sh
+sh mir/verification/publication-smoke.sh portable
+sh mir/verification/publication-smoke.sh mobile
+```
+
+Set `GRADLE` to the executable if needed. Each run publishes into a temporary directory, copies the [consumer](verification/publication-consumer) into a clean build without included builds and resolves the Mir group exclusively from that repository. Both runs execute JVM camera and fixture code. Mobile also assembles an Android consumer, checks the transitive native library in all four ABIs and links arm64 iOS executables for the device and simulator.
+
+Depend on `bes.max.mir:mir-core:0.1.0-SNAPSHOT` for the [session API](#kotlin-session-api) and `bes.max.mir:mir-test-support:0.1.0-SNAPSHOT` for JVM fixtures. Android pulls `mir-android-native` transitively. The graphics probe, Compose experiments and C++ source headers are outside the published Kotlin API.
+
+For a local release candidate set the version in [the catalog](gradle/libs.versions.toml), verify both scopes, then use an empty absolute directory with `gradle -p mir -Pmir.mobile=true -Pmir.samples=false -Pmir.publicationRepository=/absolute/path publishAllPublicationsToMirLocalRepository`. Check the generated metadata and preserve the PolyForm Noncommercial license, required copyright and project notices from the POM and the repository [NOTICE](../NOTICE). Review [third-party notices](GRAPHICS.md) before distributing graphics builds. This process performs no remote upload or release signing.
+
 ## Bmaps composite check
 
 Run the composite smoke check from the Bmaps root.

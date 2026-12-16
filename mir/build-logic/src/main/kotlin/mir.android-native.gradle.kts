@@ -8,6 +8,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 plugins {
     id("com.android.library")
+    id("mir.local-publishing")
 }
 
 val catalog = extensions.getByType<VersionCatalogsExtension>().named("libs")
@@ -31,8 +32,18 @@ android {
             targets += "mir_core"
         }
     }
+    publishing.singleVariant("release")
     externalNativeBuild.cmake {
         path = rootProject.file("CMakeLists.txt")
         version = catalog.findVersion("native-cmake").get().requiredVersion
+    }
+}
+
+components.configureEach {
+    if (name == "release") {
+        val releaseComponent = this
+        publishing.publications.register<MavenPublication>("release") {
+            from(releaseComponent)
+        }
     }
 }

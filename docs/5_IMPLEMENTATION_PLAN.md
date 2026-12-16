@@ -176,6 +176,8 @@ M42 Track blocks captures on [Honor Vulkan](../mir/verification/geometry/track-v
 
 M43 Clipped polygons captures on [Honor Vulkan](../mir/verification/geometry/polygon-vulkan.png), [Honor GLES](../mir/verification/geometry/polygon-gles.png) and [simulated Metal](../mir/verification/geometry/polygon-metal.png). Debug and Release host tests checked nested holes, clip edges, translucent overlap, stroke order and reverse picking. The sample validates seven landmarks before submission. Captures are visual references. Pixel-level boundary tolerances remain open.
 
+M44 [local publication](../mir/README.md#local-publication) passed both offline smoke commands with JDK 21 and Gradle 9.3.1. Independent consumers ran JVM checks, verified Android native packaging and linked iOS simulator and device executables. Only the simulator was used for iOS runtime checks. The graphics samples still build from source. Bmaps continues to use MapComposeMP.
+
 Focused checks passed with the Android SDK CMake tools on PATH and JDK 21.
 
 ```sh

@@ -8,11 +8,10 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 plugins {
     id("org.jetbrains.kotlin.multiplatform")
+    id("mir.local-publishing")
 }
 
 val catalog = extensions.getByType<VersionCatalogsExtension>().named("libs")
-group = "bes.max.mir"
-version = catalog.findVersion("mir").get().requiredVersion
 
 kotlin {
     jvmToolchain(21)
