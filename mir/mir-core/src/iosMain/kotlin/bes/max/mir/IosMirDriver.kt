@@ -33,9 +33,11 @@ internal inline fun <T> Int.abiResult(success: () -> T): MirResult<T> = when (to
 }
 
 internal class IosMirDriver private constructor(private var handle: CPointer<mir_session>?) : MirDriver {
+    private class Registration(val revision: Long, val source: MirByteSource)
+
     private val owner = NSThread.currentThread
     private var surface: StableRef<SurfaceToken>? = null
-    private var sources = emptyMap<LayerId, MirByteSource>()
+    private var sources = emptyMap<LayerId, Registration>()
     private var revision = 0L
 
     override fun isOwnerThread(): Boolean = NSThread.currentThread == owner
@@ -64,10 +66,11 @@ internal class IosMirDriver private constructor(private var handle: CPointer<mir
             return MirResult.Err(MirError.InvalidArgument)
         }
         if (bytes.isEmpty()) return MirResult.Err(MirError.InvalidArgument)
-        val next = if (source == null) sources - id else sources + (id to source)
+        val entry = source?.let { Registration(revision + 1, it) }
+        val next = if (entry == null) sources - id else sources + (id to entry)
         val command = alloc<mir_command>()
         command.kind = if (source == null) MIR_REMOVE_LAYER else MIR_SET_LAYER
-        command.revision = if (source == null) 0 else revision + 1
+        command.revision = entry?.revision ?: 0
         command.layer_id_size = bytes.size.toUInt()
         bytes.usePinned { pinned ->
             command.layer_id = pinned.addressOf(0)
@@ -81,9 +84,9 @@ internal class IosMirDriver private constructor(private var handle: CPointer<mir
     internal suspend fun readBuffer(id: LayerId, key: String): MirResult<IosMirBuffer> {
         if (!isOwnerThread()) return MirResult.Err(MirError.WrongThread)
         if (handle == null) return MirResult.Err(MirError.Closed)
-        val source = sources[id] ?: return MirResult.Err(MirError.Missing)
-        val bytes = source.read(key)
-        if (sources[id] !== source) return MirResult.Err(MirError.StaleSource)
+        val entry = sources[id] ?: return MirResult.Err(MirError.Missing)
+        val bytes = entry.source.read(key)
+        if (sources[id] !== entry) return MirResult.Err(MirError.StaleSource)
         return when (bytes) {
             is MirResult.Ok -> IosMirBuffer.copy(bytes.value)
             is MirResult.Err -> bytes

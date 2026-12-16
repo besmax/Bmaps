@@ -57,7 +57,11 @@ bool splitAxis(double value, int64_t& tile, double& fraction) noexcept {
     const auto whole = std::floor(value);
     tile = static_cast<int64_t>(whole);
     fraction = value - whole;
-    return fraction < 1;
+    if (fraction == 1) {
+        ++tile;
+        fraction = 0;
+    }
+    return true;
 }
 
 bool decodeCommand(jint kind, const jdouble* values, mir_camera_command& command) noexcept {

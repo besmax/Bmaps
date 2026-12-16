@@ -9,6 +9,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 package bes.max.mir
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlin.test.Test
@@ -18,6 +19,46 @@ import kotlin.test.assertIs
 
 class IosMirDriverTest {
     private fun <T> MirResult<T>.value(): T = assertIs<MirResult.Ok<T>>(this).value
+
+    @Test
+    fun tinyNegativeCenterRoundsToCanonicalOrigin() = runBlocking {
+        val session = createMirSession().value()
+        try {
+            val command = CameraCommand.Set(Camera(-1e-20, -1e-18, 1.0, 0.0))
+            val snapshot = session.submit(listOf(command), 1).value()
+            assertEquals(Camera(0.0, 0.0, 1.0, 0.0), snapshot.camera)
+            assertEquals(snapshot, session.snapshot().value())
+        } finally {
+            session.close().value()
+        }
+    }
+
+    @Test
+    fun registrationIdentitySurvivesReuseOfSourceInstance() = runBlocking {
+        val driver = IosMirDriver.create().value()
+        val id = LayerId("same")
+        val entered = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val resume = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val source = MirByteSource {
+            entered.complete(Unit)
+            resume.await()
+            MirResult.Ok(byteArrayOf(42))
+        }
+        try {
+            driver.setLayer(id, source).value()
+            val old = async { driver.readBuffer(id, "tile") }
+            entered.await()
+            driver.setLayer(id, null).value()
+            driver.setLayer(id, source).value()
+            resume.complete(Unit)
+            val result = old.await()
+            if (result is MirResult.Ok) result.value.close()
+            assertEquals(MirResult.Err(MirError.StaleSource), result)
+        } finally {
+            resume.complete(Unit)
+            driver.close()
+        }
+    }
 
     @Test
     fun factoryOwnerAndSurfaceLifecycle() = runBlocking {

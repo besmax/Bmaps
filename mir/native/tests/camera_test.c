@@ -38,7 +38,18 @@ static void projects(mir_camera_snapshot s, mir_plane_point point, double x, dou
     near(screen.y, y);
 }
 
+static void tinyPan(void) {
+    mir_session *session = NULL;
+    assert(mir_session_create(MIR_ABI_VERSION, &session) == MIR_OK);
+    mir_camera_command pan = {.kind = MIR_CAMERA_PAN, .x = 0x1p-60};
+    mir_camera_snapshot frame;
+    assert(mir_session_camera_submit(session, &pan, 1, 1, &frame) == MIR_OK);
+    assert(frame.center.tile_x == 0 && frame.center.fraction_x == 0);
+    assert(mir_session_destroy(&session) == MIR_OK);
+}
+
 int main(void) {
+    tinyPan();
     const int64_t far = INT64_C(1) << 60;
     mir_session *session = NULL;
     assert(mir_session_create(MIR_ABI_VERSION, &session) == MIR_OK);

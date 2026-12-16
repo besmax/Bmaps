@@ -23,6 +23,19 @@ class AndroidMirDriverTest {
     private fun <T> onWorker(action: () -> T): T = FutureTask(action).also { Thread(it).start() }.get()
 
     @Test
+    fun tinyNegativeCenterRoundsToCanonicalOrigin() = runBlocking {
+        val session = createMirSession().value()
+        try {
+            val command = CameraCommand.Set(Camera(-1e-20, -1e-18, 1.0, 0.0))
+            val snapshot = session.submit(listOf(command), 1).value()
+            assertEquals(Camera(0.0, 0.0, 1.0, 0.0), snapshot.camera)
+            assertEquals(snapshot, session.snapshot().value())
+        } finally {
+            session.close().value()
+        }
+    }
+
+    @Test
     fun factoryCreatesIndependentOwnerConfinedSessions() = runBlocking {
         val session = createMirSession().value()
         val second = createMirSession().value()

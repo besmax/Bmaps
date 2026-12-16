@@ -68,6 +68,8 @@ std::optional<PlaneAxis> translate(PlaneAxis origin, double pixels, double scale
         if (tile == minimum) return {};
         --tile;
         fraction = part <= -0.5 ? (1 + part) + origin.fraction : 1 + fraction;
+        // A sub-ulp borrow can round back to the original tile boundary.
+        if (fraction == 1) return PlaneAxis{tile + 1, 0};
     } else if (fraction >= 1) {
         if (tile == maximum) return {};
         ++tile;

@@ -39,10 +39,12 @@ private fun mir_camera_command.encode(command: CameraCommand): Boolean {
             val tileY = floor(camera.centerY)
             if (!tileX.fitsTile() || !tileY.fitsTile()) return false
             kind = MIR_CAMERA_SET
-            center.tile_x = tileX.toLong()
-            center.tile_y = tileY.toLong()
-            center.fraction_x = camera.centerX - tileX
-            center.fraction_y = camera.centerY - tileY
+            val x = camera.centerX - tileX
+            val y = camera.centerY - tileY
+            center.tile_x = if (x == 1.0) tileX.toLong() + 1 else tileX.toLong()
+            center.tile_y = if (y == 1.0) tileY.toLong() + 1 else tileY.toLong()
+            center.fraction_x = if (x == 1.0) 0.0 else x
+            center.fraction_y = if (y == 1.0) 0.0 else y
             pixels_per_unit = camera.pixelsPerUnit
             clockwise_degrees = camera.clockwiseDegrees
         }

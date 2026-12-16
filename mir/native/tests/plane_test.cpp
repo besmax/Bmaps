@@ -88,6 +88,9 @@ void displayScaleIsIndependentOfTileAddress() {
     CHECK(zoomed.unproject(doubled) == target);
     const PlanePoint negative{{-1, 0.75}, {-2, 0}};
     const PlaneTransform unit{{}, 1};
+    CHECK(unit.unproject({-0x1p-60, 0}) == PlanePoint{});
+    const PlaneTransform half{{{0, 0.49999999999999994}, {}}, 1};
+    CHECK(half.unproject({-0.5, 0}) == PlanePoint{});
     CHECK(unit.unproject({-0.25, -2}) == negative);
 }
 
