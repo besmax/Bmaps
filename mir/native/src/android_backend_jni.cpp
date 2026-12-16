@@ -281,7 +281,7 @@ Java_bes_max_mir_sample_M27Native_frame(JNIEnv* env, jobject, jlong owner, jlong
         env->GetArrayLength(frameId) != 1) return MIR_BGFX_INVALID;
     auto plan = active->scene.primaryPlan({revision, 0, 0, 0, 0, 0, 0xffffff});
     plan.revision_patch = 1;
-    plan.gpu_marker = gpu;
+    plan.gpu_marker = gpu ? 1u : 0u;
     if (width != plan.clip.width || height != plan.clip.height) return MIR_BGFX_STALE;
     if (!projectProbe(plan, input, x, y, scale, degrees)) return MIR_BGFX_INVALID;
     const auto id = measure && active->selected == Backend::gles ? active->times.next() : -1;

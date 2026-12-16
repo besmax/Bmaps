@@ -220,6 +220,30 @@ private fun presentationWriteFailure() {
     }
 }
 
+private fun delayedPause() = with(Store()) {
+    val probe = M27Run(host, BackendOptions(2, false), false, { safe = true }, MotionPath.Late, logs::add)
+    val surface = Surface()
+    Fixture.state()
+    probe.changed(surface, 400, 400)
+    check(probe.draw(Motion.Pan, 1, 2) != null)
+    check(probe.draw(Motion.Zoom, 1, 3) != null)
+    check(Fixture.state()[0] == 3.0)
+    check(probe.draw(Motion.Zoom, 1, 4) != null)
+    check(probe.hasDelayedFrame)
+    val count = Fixture.state()[12]
+    check(probe.draw(Motion.Zoom, 1, 4, flush = true) == null)
+    check(probe.hasDelayedFrame)
+    check(probe.draw(Motion.Zoom, 2, 5, flush = true) != null)
+    check(!probe.hasDelayedFrame && Fixture.state()[12] == count + 1)
+    Fixture.state(5)
+    check(probe.draw(Motion.Pan, 2, 6) == null)
+    Fixture.state()
+    probe.changed(surface, 410, 410)
+    check(probe.draw(Motion.Pan, 2, 7) != null)
+    check(Fixture.state()[0] == 7.0 && !probe.hasDelayedFrame)
+    probe.close()
+}
+
 private fun paths() {
     for (mode in MotionPath.entries) with(Store()) {
         val probe = M27Run(host, BackendOptions(2, false), false, { safe = true }, mode, logs::add)
@@ -250,6 +274,7 @@ private fun paths() {
 }
 
 fun main() {
+    delayedPause()
     paths()
     motionFailures()
     presentationWriteFailure()

@@ -27,6 +27,7 @@ typedef struct mir_bgfx_clip {
     int32_t x, y, width, height;
 } mir_bgfx_clip;
 
+/* Zero-initialize the whole plan before populating fields. Probe flags accept only 0 or 1. */
 typedef struct mir_bgfx_plan {
     uint64_t generation;
     uint64_t scene_revision;

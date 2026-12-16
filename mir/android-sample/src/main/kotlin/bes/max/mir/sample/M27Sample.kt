@@ -160,8 +160,10 @@ private class ProbeViewport(private val run: M27Run) :
     }
 
     fun freeze(motion: Motion, now: Long) {
-        if (frame == null || run.path == MotionPath.Late) {
-            frame = run.draw(motion, now - elapsed, now, flush = true)?.let { DisplayMarker(run.revision, it) }
+        if (frame == null || run.hasDelayedFrame) {
+            run.draw(motion, now - elapsed, now, flush = true)?.let {
+                frame = DisplayMarker(run.revision, it)
+            }
         }
     }
 

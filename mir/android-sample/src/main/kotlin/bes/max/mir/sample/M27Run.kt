@@ -43,6 +43,8 @@ internal class M27Run(
     private val queue = SubmissionQueue<Tick>(path)
     private var origin = 0L
     private var sent = 0L
+    private var previousMotion: Motion? = null
+    val hasDelayedFrame get() = work != null && lastInput != 0L && sent != revision
     private val driver = SurfaceDriver(host, safe, log)
     private val recovery = host.recovery?.let(::RendererSurface)
     private val marker = FloatArray(2)
@@ -85,7 +87,9 @@ internal class M27Run(
     fun draw(motion: Motion, start: Long, input: Long, flush: Boolean = false): ProbeFrame? {
         val current = work ?: return null
         if (input <= lastInput || start !in 0..input || !current.isCurrent()) return null
-        val tick = queue.submit(Tick(++revision, input), flush || lastInput == 0L || origin != start)
+        val reset = flush || lastInput == 0L || origin != start || motion != previousMotion
+        val tick = queue.submit(Tick(++revision, input), reset)
+        previousMotion = motion
         origin = start
         lastInput = input
         val now = tick.time
