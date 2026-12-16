@@ -46,6 +46,10 @@ Manifest version 1 describes the 96 × 64 `local.png` in top-left-origin image p
 
 The host tests freeze SHA-256 checksums of decoded, row-major ARGB bytes. This keeps pixel verification independent of the PNG encoder's compression choices.
 
+The native `mir_tile_decode_test` includes the exporter's `dense/grid/1/0/0.png` and `dense/tint/1/0/0.png` as frozen inputs. The other PNGs in `native/tests/png` exercise RGB row filters, unsupported grayscale and malformed zlib streams.
+
+Use `mir::TileDecodeQueue` from `mir/tile_decode.hpp` on a single owning thread. Reserve an IO slot before starting a read, cap the reader at `maxEncodedBytes`, and call `cancelRead` if the read fails. Keep request IDs unique until all callbacks for the request have returned. If `completeRead` reports `busy`, retain the bytes and retry after a decode slot opens. Each `decodeOne` call processes at most one tile synchronously and needs a free staging slot. The decoder accepts non-interlaced 8-bit RGB and RGBA PNGs and produces top-down, straight-alpha RGBA8 pixels. The caller checks source revisions before submitting pixels to the renderer and calls `finishUpload` when an upload completes or is discarded.
+
 ## Renderer replay and frame capture
 
 The JVM module owns both wire formats in `bes.max.mir.replay`. `RendererReplay` and `FrameCapture` each provide `parse(String)` and `encode()`. Files are UTF-8 TSV with one record per line, literal tabs between columns, and LF output. There is no escaping or quoting. Identifiers start with an ASCII letter, digit or underscore and may also contain dots and hyphens after the first character. Reasons and checkpoint values are nonblank text without control characters. Unknown versions, unknown tags and invalid rows are rejected.

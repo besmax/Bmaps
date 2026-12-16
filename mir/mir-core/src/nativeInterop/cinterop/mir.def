@@ -7,4 +7,4 @@
 headers = mir/mir.h
 headerFilter = mir/mir.h
 package = bes.max.mir.cinterop
-linkerOpts = -lc++
+linkerOpts = -lc++ -lz

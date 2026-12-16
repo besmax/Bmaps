@@ -51,14 +51,16 @@ target_sources(mir_core PRIVATE
     native/src/camera_motion.cpp
     native/src/viewport.cpp
     native/src/session.cpp
+    native/src/tile_decode.cpp
 )
 find_package(Threads REQUIRED)
+find_package(ZLIB REQUIRED)
 target_compile_features(mir_core PUBLIC cxx_std_20)
 target_include_directories(mir_core
     PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/native/include"
     PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/native/src"
 )
-target_link_libraries(mir_core PUBLIC mir_graphics PRIVATE Threads::Threads)
+target_link_libraries(mir_core PUBLIC mir_graphics PRIVATE Threads::Threads ZLIB::ZLIB)
 
 if(MIR_BGFX_PROBE)
     set(MIR_SHADERC "${MIR_BGFX_CACHE}/host/shaderc" CACHE FILEPATH "Pinned shader compiler")
@@ -111,6 +113,8 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     mir_test(geographic_lookup_test)
     mir_test(tile_requests_test)
     mir_test(tile_prefetch_test)
+    mir_test(tile_decode_test)
+    target_compile_definitions(mir_tile_decode_test PRIVATE MIR_TEST_PNG="${CMAKE_CURRENT_SOURCE_DIR}/native/tests/png")
     mir_test(camera_test c)
     target_compile_features(mir_camera_test PRIVATE c_std_11)
     mir_test(camera_motion_test)
