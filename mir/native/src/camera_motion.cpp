@@ -114,7 +114,9 @@ std::optional<CameraMotion::Sample> CameraMotion::evaluate(Time now) const noexc
     if (mir_camera_unproject(&plane, shift, &frame.center) != MIR_OK) return {};
     if (distance.logScale != 0) {
         const double exponent = std::log2(origin.pixels_per_unit) + offset(distance.logScale, tangent.logScale);
-        frame.pixels_per_unit = std::exp2(exponent);
+        const auto [low, high] = std::minmax(origin.pixels_per_unit, target.pixelsPerUnit);
+        frame.pixels_per_unit = exponent >= std::numeric_limits<double>::max_exponent
+            ? high : std::clamp(std::exp2(exponent), low, high);
     }
     frame.clockwise_degrees = origin.clockwise_degrees + offset(distance.degrees, tangent.degrees);
     if (!valid(frame)) return {};

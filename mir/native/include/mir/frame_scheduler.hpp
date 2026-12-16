@@ -21,6 +21,7 @@ public:
     using Frame = std::uint64_t;
 
     void attach() noexcept {
+        detach();
         attached_ = true;
         requestFrame();
     }

@@ -112,6 +112,21 @@ void sessionLifecycle() {
 }
 
 int main() {
+    FrameScheduler frames;
+    FrameScheduler::Time now{};
+    frames.attach();
+    auto old = frames.beginFrame(now).value();
+    frames.setAnimationDeadline(now + 1s);
+    frames.attach();
+    CHECK(frames.nextWakeup(now) == now);
+    auto current = frames.beginFrame(now).value();
+    frames.finishFrame(old);
+    frames.requestFrame();
+    CHECK(!frames.nextWakeup(now));
+    frames.finishFrame(current);
+    frames.finishFrame(frames.beginFrame(now).value());
+    CHECK(!frames.nextWakeup(now));
+
     wakeups();
     animationDeadlines();
     sessionLifecycle();

@@ -12,6 +12,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 #include <cassert>
 #include <cmath>
 #include <cstdint>
+#include <initializer_list>
 #include <limits>
 
 namespace {
@@ -232,6 +233,23 @@ void rejectAtomically() {
 } // namespace
 
 int main() {
+    for (bool ascending : {false, true}) {
+        auto frame = initial;
+        const double maximumScale = std::numeric_limits<double>::max();
+        if (!ascending) frame.pixels_per_unit = maximumScale;
+        const double target = ascending ? maximumScale : initial.pixels_per_unit;
+        CameraMotion motion(frame);
+        assert(motion.flyTo({frame.center, target, 0}, start, second));
+        double last = frame.pixels_per_unit;
+        for (I time : {start + 1, half, end - 1, end}) {
+            const auto pose = motion.sample(time);
+            assert(pose && std::isfinite(pose->pixels_per_unit));
+            assert(ascending ? pose->pixels_per_unit >= last : pose->pixels_per_unit <= last);
+            last = pose->pixels_per_unit;
+        }
+        assert(last == target);
+    }
+
     flight();
     retarget();
     fitRotatedBounds();
