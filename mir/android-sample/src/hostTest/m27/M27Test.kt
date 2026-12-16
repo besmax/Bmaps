@@ -1,0 +1,164 @@
+/*
+SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+Required Notice: Copyright (c) 2026 Maksim Bespalov.
+Required Notice: Bmaps — https://github.com/besmax/Bmaps
+License: https://polyformproject.org/licenses/noncommercial/1.0.0
+Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
+*/
+
+package bes.max.mir.sample
+
+import android.view.Surface
+import java.nio.file.Files
+import kotlin.math.abs
+import kotlin.math.sqrt
+
+private object Fixture {
+    init { System.loadLibrary("mir") }
+    external fun state(mode: Int = 0, time: Long = -2): DoubleArray
+}
+
+private class Store : RendererStore {
+    var saved = ""
+    var safe = false
+    val host = AndroidRendererHost.open(Files.createTempDirectory("m27").toFile()) {
+        RendererRecovery(this, RendererPlatform.Android29, RendererLaunch("run", 9, "test", 1), it, emptyList())
+    }
+    val policy get() = checkNotNull(host.recovery)
+    val presented get() = saved.lines().last() == "true"
+    val logs = mutableListOf<String>()
+    override fun read(): String? = null
+    override fun write(state: String): Boolean { saved = state; return true }
+    override fun publishAttempt(token: String) = error("API 29")
+    fun run(mode: Int = 0, texture: Boolean = false) =
+        M27Run(host, BackendOptions(mode, false), texture, { safe = true }, logs::add)
+}
+
+private fun motion() = with(Store()) {
+    val run = run()
+    val surface = Surface()
+    check(run.draw(Motion.Pan, 1, 2) == null)
+    run.changed(surface, 721, 511)
+    check(policy.active?.backend == RendererBackend.Vulkan)
+    var start = 1_000_000_000L
+    for (motion in Motion.entries) {
+        for (elapsed in listOf(0L, 125_000_000L, 250_000_000L, 500_000_000L, 1_250_000_000L, 6_999_000_000L)) {
+            val now = start + elapsed
+            val overlay = checkNotNull(run.draw(motion, start, now))
+            val gpu = Fixture.state()
+            check(gpu[0] == now.toDouble()) { "GPU camera timestamp ${gpu[0]} expected $now" }
+            check(overlay == reference(motion, start, now, 721, 511))
+            check(gpu[1].toFloat() == overlay.x && gpu[2].toFloat() == overlay.y && gpu[3] == 10.0)
+            check(abs(gpu[6] + 360.5 - overlay.x) < 0.0001 && abs(gpu[7] + 255.5 - overlay.y) < 0.0001)
+            check(gpu[8] == 721.0 && gpu[9] == 511.0)
+            if (elapsed == 250_000_000L) {
+                val zoom = motion == Motion.Zoom || motion == Motion.Combined
+                val rotate = motion == Motion.Rotation || motion == Motion.Combined
+                check(abs(gpu[4] - if (zoom) sqrt(2.0) else 1.0) < 1e-8)
+                check(gpu[5] == if (rotate) 22.5 else 0.0)
+            }
+        }
+        start += 8_000_000_000L
+    }
+    val before = Fixture.state()
+    check(run.draw(Motion.Pan, 0, 100) == null && Fixture.state()[12] == before[12])
+    run.changed(surface, 120, 87)
+    check(run.draw(Motion.Zoom, start, start) == reference(Motion.Zoom, start, start, 120, 87))
+    check(Fixture.state()[10] > before[10])
+    check(!presented)
+    run.destroyed()
+    check(policy.active == null && run.draw(Motion.Pan, start, start + 1) == null)
+    run.changed(Surface(), 100, 100)
+    check(run.draw(Motion.Pan, start, start + 2) != null)
+    run.close()
+    run.changed(surface, 100, 100)
+    check(policy.active == null)
+}
+
+private fun timing() = with(Store()) {
+    val run = run()
+    Fixture.state(1)
+    val surface = Surface()
+    run.changed(surface, 100, 100)
+    check(policy.active?.backend == RendererBackend.Gles)
+    Fixture.state()
+    check(run.draw(Motion.Pan, 1000, 1200) != null)
+    run.poll()
+    check(!presented)
+    Fixture.state(time = 1300)
+    run.poll()
+    run.poll()
+    check(presented)
+    check(logs.count { "inputNs=1200" in it && "presentNs=1300" in it && "latencyNs=100" in it &&
+        "EGL_DISPLAY_PRESENT_TIME_ANDROID" in it } == 1) { logs }
+    run.close()
+}
+
+private fun missing() {
+    for (case in listOf("invalid", "early", "resize", "loss", "texture", "multiple", "unsupported")) with(Store()) {
+        val run = run(2, case == "texture")
+        Fixture.state(when (case) { "multiple" -> 3; "unsupported" -> 4; else -> 0 })
+        val surface = Surface()
+        run.changed(surface, 100, 100)
+        check(run.draw(Motion.Pan, 1000, 1200) != null)
+        if (case == "resize") run.changed(surface, 75, 90)
+        if (case == "loss") {
+            run.destroyed()
+            run.changed(surface, 100, 100)
+        }
+        Fixture.state(time = when (case) { "invalid" -> -1; "early" -> 900; else -> 1500 })
+        run.poll()
+        check(!presented && logs.none { "latencyNs=" in it }) { case }
+        run.close()
+    }
+}
+
+private fun recovery() = with(Store()) {
+    val run = run()
+    run.changed(Surface(), 100, 100)
+    val starts = Fixture.state(2)[11]
+    check(run.draw(Motion.Combined, 1, 2) == null)
+    check(policy.active == null && Fixture.state()[11] == starts)
+    run.close()
+    check(policy.setManualSafe(true))
+    val blocked = run()
+    blocked.changed(Surface(), 100, 100)
+    check(safe && policy.active == null && Fixture.state()[11] == starts)
+    blocked.close()
+}
+
+private fun driverPresentation() = with(Store()) {
+    val driver = SurfaceDriver(host, { safe = true }, logs::add)
+    Fixture.state()
+    val owner = driver.start(Surface(), 100, 100, BackendOptions(2, false))
+    check(owner > 0 && driver.frame(owner) == 0 && !presented)
+    check(driver.resize(owner, 100, 100) == 0)
+    Fixture.state(time = System.nanoTime())
+    check(driver.frame(owner) == 0 && !presented)
+    Fixture.state(time = System.nanoTime())
+    check(driver.frame(owner) == 0 && presented)
+    val token = checkNotNull(policy.active).token
+    val snapshot = saved
+    val next = object : RendererStore by this {
+        override fun read() = snapshot
+    }
+    val recovered = RendererRecovery(next, RendererPlatform.Android29,
+        RendererLaunch("later", 17, "test", 2), token, emptyList())
+    check(recovered.crash == RendererCrash(RendererBackend.Gles, true, RendererEvidence.Fatal))
+    check(driver.stop(owner) == 0)
+}
+
+fun main() {
+    driverPresentation()
+    motion()
+    check(m27Launch(null, "Pan", true) == null)
+    check(m27Launch("auto", null, false)?.motion == Motion.Pan)
+    check(m27Launch("gles", "Combined", true)?.options?.mode == 2)
+    check(m27Launch("gles", "Rotation", false)?.options?.mode == 0)
+    check(m27Launch("auto", "zoom", true)?.motion == Motion.Zoom)
+    check(m27Launch("auto", "bad", true) == null)
+    timing()
+    missing()
+    recovery()
+    println("M27 Android host checks passed")
+}

@@ -110,6 +110,7 @@ int initialize(int backend, const bgfx::SwapChain& desc) {
     init.capabilities &= ~BGFX_CAPS_RENDERER_MULTITHREADED;
     init.reset = resetFlags;
     init.swapChain = desc;
+    if (backend == MIR_BGFX_VULKAN) init.swapChain.maxFrameLatency = 1;
     if (!bgfx::init(init)) return MIR_BGFX_INIT;
     const auto& caps = *bgfx::getCaps();
     if (bgfx::getRendererType() != init.type || (caps.supported & BGFX_CAPS_RENDERER_MULTITHREADED)) {

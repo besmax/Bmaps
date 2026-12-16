@@ -123,3 +123,15 @@ On Android the process host retains the owner and attempt if startup rollback fa
 If an Android runtime stop fails, the process host retains the owner and attempt until the activity retries teardown on creation or restart. Surface callbacks cannot retry this stop. Successful teardown after ordinary surface loss permits another start. Limit, initialization, resource, unsupported operation and I/O failures during resize or frame submission select the safe sample after teardown, including deferred teardown. Stale generations, contention and invalid requests leave retries available.
 
 On macOS run `sh mir/verification/android_restart/test.sh` with JAVA_HOME set to JDK 21 and `sh mir/verification/metal-restart.sh`. Both exercise host doubles. Run the common policy tests with `./gradlew -p mir -Pmir.mobile=true -Pmir.samples=true :mir-sample:jvmTest --tests '*RendererRecoveryTest*'`.
+
+## Motion and presentation
+
+Use Android extras `--es m27 auto --es motion Combined` or iOS arguments `m27 Combined`. Choose Pan, Zoom, Rotation or Combined. Android debug builds accept vulkan and gles in place of auto. The letter button toggles TextureView (A) and SurfaceView (B) on Android or transaction (A) and ordinary (B) CAMetalLayer presentation on iOS. Add `alternate` to launch iOS in B. Cycle the trajectory, inset the viewport, tap to pause, exit and reopen. Check the rounded corners and both markers while moving.
+
+Both markers project the same world point. Measure the physical distance from the center of the cyan GPU disc to the center of the magenta Compose ring in a single displayed image. Use [the frozen thresholds](verification/budgets-v1.json) and retain missing markers as failures. Collect separate runs per backend and surface.
+
+Android logs MirM27 input at callback time using System.nanoTime(). The Compose frame timestamp can be in the future. Only GLES SurfaceView with supported EGL timestamps can confirm display in this probe. Check the EGL frame ID advances once and join positive display times to input on the current surface. Vulkan and TextureView require external timing. On physical iOS the drawable callback carries its generation and revision. A replay of a paused snapshot has no new latency. Simulator acquisition, GPU submission and swap return cannot establish presentation. The samples measure synthetic callback-to-display latency and exclude hardware input delivery.
+
+[The iOS build adaptation](deps/MetalPresentation.cmake) changes the generated Metal translation unit for the pinned bgfx version. A transaction-backed layer needs direct drawable presentation after command buffer scheduling on the submitting thread. Retain the drawables across commit and wait for scheduling once per batch. Ordinary layers retain command-buffer presentation. Keep the upstream archive and source cache unchanged. Recheck both modes on pin updates.
+
+Run `sh mir/android-sample/src/hostTest/m27/test.sh` and `sh mir/verification/metal-motion.sh` on macOS with JDK 21. These checks cover projections, replay, ownership and simulated timing. Repeat the visible probe after renderer or platform changes.

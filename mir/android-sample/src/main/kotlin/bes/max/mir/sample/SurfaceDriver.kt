@@ -18,6 +18,7 @@ internal object BackendNative {
         path: String, token: String, result: LongArray,
     ): String
     external fun resize(owner: Long, width: Int, height: Int): Int
+    external fun presented(owner: Long): Boolean
     external fun frame(owner: Long): Int
     external fun stop(owner: Long): Int
 }
@@ -36,6 +37,23 @@ internal class SurfaceDriver(
     private val useSafeRenderer: () -> Unit,
     private val report: (String) -> Unit,
 ) : DualDriver<Surface> {
+    private val tracking = host.recovery?.let(::RendererSurface)
+    private var pendingPresentation: RendererWork? = null
+
+    private fun trackSurface() {
+        tracking?.detach()
+        pendingPresentation = if (running?.backend == RendererBackend.Gles) tracking?.attach() else null
+    }
+
+    private fun submitted(owner: Long, code: Int): Int {
+        val work = pendingPresentation ?: return code
+        if (code == 0 && work.isCurrent() && BackendNative.presented(owner)) {
+            pendingPresentation = null
+            if (!work.presented()) blocked(RendererStop.StorageFailure)
+        }
+        return code
+    }
+
     private var running: RendererAttempt? = null
     private var runningOwner = 0L
     private var rendererFailed = false
@@ -77,6 +95,7 @@ internal class SurfaceDriver(
                 }
                 runningOwner = owner
                 running = decision
+                trackSurface()
                 return owner
             }
             decision = when (result[1]) {
@@ -112,15 +131,15 @@ internal class SurfaceDriver(
     override fun resize(owner: Long, secondary: Boolean, width: Int, height: Int): Int =
         render(owner) {
             if (secondary) DualNative.resizeSecondary(owner, width, height)
-            else BackendNative.resize(owner, width, height)
+            else BackendNative.resize(owner, width, height).also { if (it == 0) trackSurface() }
         }
 
     fun resize(owner: Long, width: Int, height: Int) = resize(owner, false, width, height)
 
-    fun frame(owner: Long) = render(owner) { BackendNative.frame(owner) }
+    fun frame(owner: Long) = render(owner) { submitted(owner, BackendNative.frame(owner)) }
 
     override fun frame(owner: Long, primary: LongArray, secondary: LongArray?) =
-        render(owner) { DualNative.frame(owner, primary, secondary) }
+        render(owner) { submitted(owner, DualNative.frame(owner, primary, secondary)) }
 
     private inline fun render(owner: Long, operation: () -> Int): Int {
         if (!owns(owner)) return STALE
@@ -138,6 +157,8 @@ internal class SurfaceDriver(
         val failed = rendererFailed
         val secondary = secondaryFailed
         runningOwner = 0L
+        tracking?.detach()
+        pendingPresentation = null
         running = null
         rendererFailed = false
         secondaryFailed = false

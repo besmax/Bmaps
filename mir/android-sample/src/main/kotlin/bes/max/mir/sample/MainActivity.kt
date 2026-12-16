@@ -58,6 +58,11 @@ class MainActivity : ComponentActivity() {
             finish()
             return
         }
+        val probe = m27Launch(
+            intent.getStringExtra("m27"),
+            intent.getStringExtra("motion"),
+            applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0,
+        )
         val dual = dualRequested(intent.getStringExtra("m25"))
         val backend = BackendOptions.parse(
             intent.getStringExtra("m23"),
@@ -69,6 +74,7 @@ class MainActivity : ComponentActivity() {
             setContent {
                 when {
                     safe -> SampleModes(false)
+                    probe != null -> M27Sample(host, probe) { safe = true }
                     dual -> DualSample(host) { safe = true }
                     backend != null -> BackendSample(host, backend) { safe = true }
                     else -> SampleModes(startInProbe)

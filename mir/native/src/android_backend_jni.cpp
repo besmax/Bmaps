@@ -12,6 +12,10 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 #include <android/native_window_jni.h>
 #include <EGL/egl.h>
 #include <GLES3/gl3.h>
+#ifdef EGL_VERSION_1_0
+#include "android_m27.hpp"
+#endif
+#include <chrono>
 #include <cstdio>
 #include <memory>
 #include <optional>
@@ -102,6 +106,46 @@ struct AndroidSurface {
     Window secondary{nullptr, ANativeWindow_release};
     Backend selected = Backend::none;
     std::optional<MapScene> initial;
+#ifdef EGL_VERSION_1_0
+    DisplayTimes times;
+    int64_t pendingId = -1;
+    int64_t earliest = 0;
+    int polls = 0;
+    bool presented = false;
+#endif
+
+    void retireTiming() {
+#ifdef EGL_VERSION_1_0
+        pendingId = -1;
+        times = {};
+#endif
+    }
+
+    template<class Submit>
+    int submit(Submit draw) {
+#ifdef EGL_VERSION_1_0
+        if (selected == Backend::gles && !presented && !secondary) {
+            using namespace std::chrono;
+            const auto now = duration_cast<nanoseconds>(steady_clock::now().time_since_epoch()).count();
+            if (pendingId >= 0) {
+                const auto shown = times.read(pendingId);
+                if (shown >= earliest && shown <= now) presented = true;
+                if (shown != EGL_TIMESTAMP_PENDING_ANDROID || ++polls >= 32) pendingId = -1;
+            }
+            if (!presented && pendingId < 0) {
+                const auto id = times.next();
+                const int code = draw();
+                if (!code && times.advancedOnce(id)) {
+                    pendingId = id;
+                    earliest = now;
+                    polls = 0;
+                }
+                return code;
+            }
+        }
+#endif
+        return draw();
+    }
 };
 
 // Sample SurfaceHolder callbacks and frame ticks are serialized on the Android UI thread.
@@ -133,6 +177,16 @@ struct Startup {
 };
 
 } // namespace
+
+extern "C" JNIEXPORT jboolean JNICALL
+Java_bes_max_mir_sample_BackendNative_presented(JNIEnv*, jobject, jlong owner) {
+#ifdef EGL_VERSION_1_0
+    return owns(owner) && active->presented;
+#else
+    (void)owner;
+    return false;
+#endif
+}
 
 extern "C" JNIEXPORT jstring JNICALL
 Java_bes_max_mir_sample_BackendNative_start(JNIEnv* env, jobject, jint mode, jboolean inject,
@@ -171,6 +225,7 @@ extern "C" JNIEXPORT jint JNICALL
 Java_bes_max_mir_sample_DualNative_add(JNIEnv* env, jobject, jlong owner, jobject surface, jint w, jint h) {
     if (!owns(owner)) return MIR_BGFX_STALE;
     if (!surface || w <= 0 || h <= 0) return MIR_BGFX_INVALID;
+    active->retireTiming();
     return active->add(Window(ANativeWindow_fromSurface(env, surface), ANativeWindow_release), w, h);
 }
 
@@ -190,17 +245,18 @@ Java_bes_max_mir_sample_DualNative_frame(JNIEnv* env, jobject, jlong owner, jlon
     MapScene primary{}, secondary{};
     if (!readScene(env, first, primary) || (second && !readScene(env, second, secondary)))
         return MIR_BGFX_INVALID;
-    return active->dual.frame(primary, second ? &secondary : nullptr);
+    return active->submit([&] { return active->dual.frame(primary, second ? &secondary : nullptr); });
 }
 
 extern "C" JNIEXPORT jint JNICALL
 Java_bes_max_mir_sample_BackendNative_resize(JNIEnv*, jobject, jlong owner, jint width, jint height) {
+    if (owns(owner)) active->retireTiming();
     return owns(owner) ? active->scene.resize(width, height) : MIR_BGFX_STALE;
 }
 
 extern "C" JNIEXPORT jint JNICALL
 Java_bes_max_mir_sample_BackendNative_frame(JNIEnv*, jobject, jlong owner) {
-    return owns(owner) ? active->scene.frame() : MIR_BGFX_STALE;
+    return owns(owner) ? active->submit([] { return active->scene.frame(); }) : MIR_BGFX_STALE;
 }
 
 extern "C" JNIEXPORT jint JNICALL
@@ -211,3 +267,30 @@ Java_bes_max_mir_sample_BackendNative_stop(JNIEnv*, jobject, jlong owner) {
     active.reset();
     return 0;
 }
+
+#ifdef EGL_VERSION_1_0
+extern "C" JNIEXPORT jint JNICALL
+Java_bes_max_mir_sample_M27Native_frame(JNIEnv* env, jobject, jlong owner, jlong input,
+    jint width, jint height, jfloat x, jfloat y, jdouble scale, jdouble degrees,
+    jboolean measure, jfloatArray marker, jlongArray frameId) {
+    if (!owns(owner) || active->secondary) return MIR_BGFX_STALE;
+    if (input <= 0 || !marker || !frameId || env->GetArrayLength(marker) != 2 ||
+        env->GetArrayLength(frameId) != 1) return MIR_BGFX_INVALID;
+    auto plan = active->scene.primaryPlan({input, 0, 0, 0, 0, 0, 0xffffff});
+    if (width != plan.clip.width || height != plan.clip.height) return MIR_BGFX_STALE;
+    if (!projectProbe(plan, input, x, y, scale, degrees)) return MIR_BGFX_INVALID;
+    const auto id = measure && active->selected == Backend::gles ? active->times.next() : -1;
+    const int code = mir_bgfx_frame(owner, &plan, 1);
+    if (code) return code;
+    const jlong confirmed = active->times.advancedOnce(id) ? id : -1;
+    const jfloat center[] = {plan.marker_x, plan.marker_y};
+    env->SetFloatArrayRegion(marker, 0, 2, center);
+    env->SetLongArrayRegion(frameId, 0, 1, &confirmed);
+    return MIR_BGFX_OK;
+}
+
+extern "C" JNIEXPORT jlong JNICALL
+Java_bes_max_mir_sample_M27Native_present(JNIEnv*, jobject, jlong owner, jlong id) {
+    return owns(owner) ? active->times.read(id) : -1;
+}
+#endif

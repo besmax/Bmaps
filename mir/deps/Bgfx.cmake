@@ -45,6 +45,10 @@ function(mir_add_bgfx)
     # Preserve the local choices even if an upstream cache entry already exists.
     set(CMAKE_POLICY_DEFAULT_CMP0126 NEW)
     add_subdirectory("${sources}/bgfx.cmake" "${CMAKE_CURRENT_BINARY_DIR}/bgfx" EXCLUDE_FROM_ALL)
+    if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+        include("${mir_dir}/deps/MetalPresentation.cmake")
+        mir_metal_presentation()
+    endif()
     if(ANDROID)
         # The optional bx child-process helper calls an API 34 function. Mir targets API 29.
         target_compile_definitions(bx PUBLIC BX_CONFIG_CRT_PROCESS=0)
