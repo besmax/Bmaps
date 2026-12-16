@@ -39,7 +39,38 @@ int mir_bgfx_marker_frame(uint64_t, const mir_bgfx_plan*, const mir_marker_quad*
     return MIR_BGFX_OK;
 }
 
+static void composite() {
+    SymbolLayer layer;
+    const Symbol all[]{{2,1,{}, {}, {}}, {1,0,{}, {}, {}}};
+    assert(layer.apply(all, {}, {}) == 2);
+    const auto pointer = MarkerClip::make({-2,-1,2,10}, MarkerMask::Square, 0, MarkerAspect::Crop, {0,0,1,1,1,1}).value();
+    const auto photo = MarkerClip::make({-10,-20,10,0}, MarkerMask::Circle, 0, MarkerAspect::Crop, {0,0,1,1,1,1}).value();
+    const MarkerPart parts[]{{{7,1}, pointer}, {{8,2}, photo}};
+    mir_camera_snapshot camera{MIR_CAMERA_SNAPSHOT_VERSION,0,1,0,{},1,0};
+    auto frame = layer.sample({1,1}, 100, camera, {100,100}, [&](const auto&) {
+        return std::span<const MarkerPart>(parts);
+    });
+    assert(frame && frame->items.size() == 4 && frame->clips.size() == 4);
+    for (unsigned i=0; i<4; ++i) {
+        assert(frame->items[i].symbol.id == 1 + i/2);
+        assert(frame->items[i].symbol.artwork == parts[i%2].artwork);
+    }
+    SymbolHistory history(3);
+    assert(history.attach(1) && history.submit(frame) && history.confirm(frame->key));
+    assert(!history.pick(1,{41,31}).value().hit);
+    assert(history.pick(1,{50,38}).value().hit == 2);
+    assert(history.pick(1,{50,58}).value().hit == 2);
+    assert(!history.pick(1,{55,58}).value().hit);
+    assert(layer.animateFromInput(2, {{10,0},{}}, {}, 90, 100));
+    auto next = layer.sample({1,2}, 150, camera, {100,100}, [&](const auto&) {
+        return std::span<const MarkerPart>(parts);
+    });
+    assert(next && next->items[2].anchor.x == 55 && next->items[3].anchor.x == 55);
+    assert(!layer.animateFromInput(2, {}, {}, -1, 100));
+}
+
 int main() {
+    composite();
     mir_bgfx_plan plan{};
     plan.generation = 1;
     plan.clip = {0, 0, 900, 600};

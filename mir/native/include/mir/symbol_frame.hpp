@@ -26,6 +26,11 @@ struct SymbolFrameKey {
     bool operator==(const SymbolFrameKey&) const = default;
 };
 
+struct MarkerPart {
+    SymbolArtwork artwork;
+    MarkerClip clip;
+};
+
 struct SymbolFrame {
     SymbolFrameKey key;
     std::int64_t time;
@@ -69,6 +74,12 @@ public:
         return true;
     }
 
+    // Batched host events can predate an already sampled frame. Never rewind that pose.
+    [[nodiscard]] bool animateFromInput(SymbolId id, PlanePoint position, SymbolPose pose,
+                                        std::int64_t input, std::int64_t duration) {
+        return input >= 0 && animate(id, position, pose, std::max(input, clock_), duration);
+    }
+
     [[nodiscard]] bool active(std::int64_t now) const {
         for (const auto& [id, motion] : motions_) if (motion.active(now)) return true;
         return false;
@@ -97,6 +108,14 @@ public:
 
 private:
     static bool finite(LocalPoint p) { return std::isfinite(p.x) && std::isfinite(p.y); }
+
+    static bool place(SymbolFrame& frame, Symbol symbol, std::span<const MarkerPart> parts) {
+        for (const auto& part : parts) {
+            symbol.artwork = part.artwork;
+            if (!place(frame, symbol, part.clip)) return false;
+        }
+        return true;
+    }
 
     static bool place(SymbolFrame& frame, const Symbol& symbol, const MarkerClip& clip) {
         const auto count = frame.items.size();
