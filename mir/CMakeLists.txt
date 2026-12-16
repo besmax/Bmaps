@@ -84,6 +84,11 @@ if(MIR_BGFX_PROBE)
 endif()
 
 include(CTest)
+option(MIR_REQUIRE_RASTER_GATE "Require the M40 host replay with exported fixtures" OFF)
+if(MIR_REQUIRE_RASTER_GATE AND (NOT BUILD_TESTING OR CMAKE_CROSSCOMPILING OR
+   NOT MIR_FIXTURES OR NOT EXISTS "${MIR_FIXTURES}/local.png"))
+    message(FATAL_ERROR "M40 requires a host test build and exported MIR_FIXTURES")
+endif()
 if(MIR_BUILD_PROBE OR (BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING))
     include(native/RasterSample.cmake)
 endif()

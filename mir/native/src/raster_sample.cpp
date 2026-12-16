@@ -99,10 +99,18 @@ void project(Quads& quads, const mir_bgfx_plan& p) {
 int mir_raster_sample(uint64_t owner, const mir_bgfx_plan* plan) {
     if (!plan || !owner || !plan->generation) return MIR_BGFX_INVALID;
     // The coordinator issues unique generations across restarts. GPU slots belong to that generation.
-    static thread_local uint64_t loaded = 0;
+    static thread_local uint64_t loaded = 0, loadedOwner = 0;
     static thread_local Quads quads{};
     try {
-        if (loaded != plan->generation) {
+        if (loadedOwner == owner && loaded && loaded != plan->generation) {
+            project(quads, *plan);
+            const int status = mir_bgfx_raster_frame(owner, plan, quads.data(), count);
+            if (status == MIR_BGFX_OK) loaded = plan->generation;
+            if (status != MIR_BGFX_RESOURCES) return status;
+        }
+        if (loadedOwner != owner || loaded != plan->generation) {
+            loadedOwner = owner;
+            loaded = 0;
             if (int status = load(owner, plan->generation, quads)) return status;
             loaded = plan->generation;
         }

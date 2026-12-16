@@ -17,6 +17,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 static unsigned uploads, frames;
 static bool fail;
+static uint64_t residentGeneration;
 
 int mir_bgfx_raster_upload(uint64_t owner, uint64_t generation, uint32_t slot, uint32_t w, uint32_t h,
                            const uint8_t* pixels, size_t bytes) {
@@ -24,11 +25,13 @@ int mir_bgfx_raster_upload(uint64_t owner, uint64_t generation, uint32_t slot, u
     CHECK(w == (slot == 0 ? 98 : 66) && h == 66 && bytes == w * h * 4);
     for (size_t i = 0; i < bytes; ++i) CHECK(pixels[i] <= pixels[i | 3]);
     if (fail) return MIR_BGFX_RESOURCES;
+    residentGeneration = generation;
     ++uploads;
     return MIR_BGFX_OK;
 }
 
 int mir_bgfx_raster_frame(uint64_t, const mir_bgfx_plan* plan, const mir_raster_quad* quads, size_t count) {
+    if (residentGeneration != plan->generation) return MIR_BGFX_RESOURCES;
     CHECK(count == 14);
     for (size_t i = 0; i < count; ++i) {
         const auto& q = quads[i];
@@ -61,4 +64,8 @@ int main() {
     CHECK(mir_raster_sample(1, &p) == 0 && frames == 2 && uploads == 14);
     ++p.generation;
     CHECK(mir_raster_sample(1, &p) == 0 && frames == 3 && uploads == 28);
+    for (unsigned i = 0; i < 10; ++i) {
+        residentGeneration = ++p.generation;
+        CHECK(mir_raster_sample(1, &p) == 0 && frames == 4 + i && uploads == 28);
+    }
 }

@@ -61,7 +61,8 @@ class Replay {
     std::uint64_t sequence_{};
     std::optional<TileRead> next_;
     std::map<TileKey, TileDimensions> sizes_;
-    std::map<TileKey, TileUpload> resident_;
+    struct Resident { TileUpload image; std::uint64_t generation; };
+    std::map<TileKey, Resident> resident_;
 
     std::vector<std::uint8_t> bytes(const TileKey& key) const {
         auto path = fixtures_ / "local.png";
@@ -82,7 +83,7 @@ class Replay {
     void release(const std::vector<TileRelease>& releases) {
         for (const auto& release : releases) {
             require(std::erase_if(resident_, [&](const auto& entry) {
-                return entry.second.id == release.id;
+                return entry.second.image.id == release.id;
             }) == 1, "cache released unknown image");
         }
     }
@@ -112,6 +113,11 @@ public:
         return keys;
     }
 
+    void changeSource(std::uint64_t revision) {
+        session_.setRevision(revision);
+        demand({});
+    }
+
     void demand(std::initializer_list<TileDemand> demands) {
         require(requests_.update(session_.work(), demands), "demand rejected");
     }
@@ -139,7 +145,9 @@ public:
         }
         auto key = completion.key();
         const auto size = sizes_.at(key);
-        auto admitted = cache_.admit(pending.id, {.decoded = std::uint64_t(size.width) * size.height * 4});
+        std::optional<std::uint64_t> old;
+        if (auto found = resident_.find(key); found != resident_.end()) old = found->second.image.id;
+        auto admitted = cache_.admit(pending.id, {.decoded = std::uint64_t(size.width) * size.height * 4}, old);
         require(admitted.has_value(), "resident byte budget exceeded");
         release(*admitted);
         require(decode_.completeRead(pending.id, pending.encoded) == TileStatus::ok, "completion rejected");
@@ -148,7 +156,7 @@ public:
         auto image = decode_.takeUpload();
         require(image && image->id == pending.id && image->width == size.width &&
                 image->height == size.height, "unexpected decoded image");
-        require(resident_.emplace(key, std::move(*image)).second, "duplicate resident key");
+        require(resident_.emplace(key, Resident{std::move(*image), session_.work().generation}).second, "duplicate resident key");
         require(decode_.finishUpload(pending.id), "upload not finished");
         session_.requestFrame();
         return true;
@@ -182,8 +190,8 @@ public:
         std::vector<TileRegion> coverage;
         std::vector<ReadyTile> ready;
         for (const auto& [key, size] : sizes_) coverage.push_back({key});
-        auto revision = session_.work().revision;
-        for (const auto& [key, image] : resident_) ready.push_back({key, revision});
+        auto revision = session_.work().generation;
+        for (const auto& [key, image] : resident_) ready.push_back({key, image.generation});
         auto fragments = planTileFallback({target}, revision, coverage, ready).value();
         if (fragments.empty()) return {};
         auto size = sizes_.at(target);
@@ -192,7 +200,7 @@ public:
         auto py = samplePosition(target.y, y, size.height, side);
         for (const auto& [key, clip, transparent] : fragments) {
             if (px < clip.left || px >= clip.right || py < clip.top || py >= clip.bottom) continue;
-            const auto& image = resident_.at(key);
+            const auto& image = resident_.at(key).image;
             require(cache_.touch(image.id), "fragment image evicted");
             auto sourceSide = std::int64_t{1} << (52 - key.level);
             auto u = (px - key.x * sourceSide) * image.width / sourceSide;

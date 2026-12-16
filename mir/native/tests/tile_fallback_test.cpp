@@ -144,6 +144,26 @@ void level52AtTheWorldEdge() {
     CHECK(clipped && clipped->size() == 1 && clipped->front().clip == narrow);
 }
 
+void crossingCoverage() {
+    std::vector<TileRegion> strips;
+    for (int i = 0; i < 80; i += 2) strips.push_back({root, {i, 0, i+1, 80}});
+    for (int i = 0; i < 80; i += 2) strips.push_back({root, {0, i, 80, i+1}});
+    const std::array exact{ReadyTile{root, revision, true}};
+    CHECK(!planTileFallback({root}, revision, strips, exact, {.maxFragments = 100}));
+    auto plan = planTileFallback({root}, revision, strips, exact, {.maxFragments = 2000});
+    CHECK(plan && plan->size() <= 2000);
+    int visits[80][80]{};
+    for (const auto& fragment : *plan) {
+        CHECK(fragment.transparent && fragment.key == root);
+        const auto [l,t,r,b] = fragment.clip;
+        CHECK(l >= 0 && t >= 0 && r <= 80 && b <= 80);
+        for (auto y = t; y < b; ++y)
+            for (auto x = l; x < r; ++x) ++visits[y][x];
+    }
+    for (int y = 0; y < 80; ++y)
+        for (int x = 0; x < 80; ++x) CHECK(visits[y][x] == (x % 2 == 0 || y % 2 == 0));
+}
+
 void invalidAddressesAndWorkLimits() {
     const std::vector<TileRegion> coverage{{root}, {child}, {target}};
     const std::vector<ReadyTile> ready{{root, revision}, {child, revision, true}};
@@ -172,5 +192,6 @@ int main() {
     cachedDescendantsThenNearestAncestors();
     sparseClipsKeepSourceHoles();
     level52AtTheWorldEdge();
+    crossingCoverage();
     invalidAddressesAndWorkLimits();
 }

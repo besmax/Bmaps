@@ -87,6 +87,8 @@ public:
         return true;
     }
 
+    const std::vector<FallbackRect>& regions() const { return gaps_; }
+
     bool filled() const { return gaps_.empty(); }
 
     template<class Emit>
@@ -134,7 +136,11 @@ private:
     const auto visible = fallback::extent(target);
     if (!visible || coverage.size() > limits.maxCoverage || ready.size() > limits.maxReady) return {};
 
-    fallback::Gaps gaps(limits.maxGaps);
+    const auto exact = std::find_if(ready.begin(), ready.end(), [&](const ReadyTile& entry) {
+        return entry.revision == revision && entry.key == target.key;
+    });
+    // With an exact hit the disjoint union is the output. No fallback gaps are needed.
+    fallback::Gaps gaps(exact != ready.end() ? limits.maxFragments : limits.maxGaps);
     std::vector<fallback::Candidate> candidates;
     for (const auto& source : coverage) {
         if (source.key.layer != target.key.layer) continue;
@@ -144,6 +150,7 @@ private:
         if (fallback::empty(clip)) continue;
         if (source.key == target.key && !gaps.include(clip)) return {};
 
+        if (exact != ready.end()) continue;
         const auto tile = std::find_if(ready.begin(), ready.end(), [&](const ReadyTile& entry) {
             return entry.revision == revision && entry.key == source.key;
         });
@@ -156,6 +163,10 @@ private:
         return a.priority < b.priority;
     });
     std::vector<TileFragment> plan;
+    if (exact != ready.end()) {
+        for (auto clip : gaps.regions()) plan.push_back({exact->key, clip, exact->transparent});
+        return plan;
+    }
     for (const auto& candidate : candidates) {
         if (gaps.filled()) break;
         if (!gaps.subtract(candidate.clip, [&](FallbackRect clip) {

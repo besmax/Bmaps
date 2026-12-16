@@ -306,7 +306,7 @@ int mir_bgfx_resize(uint64_t owner, uint64_t generation, int width, int height, 
             return status;
         }
     } else {
-        renderer.raster.clear();
+        // A primary swap-chain reset preserves ordinary sampled textures.
         // reset resolves Count to the active format, which can differ from the requested BGRA8.
         auto resize = desc;
         resize.formatColor = bgfx::TextureFormat::Count;

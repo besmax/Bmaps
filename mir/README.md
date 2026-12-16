@@ -197,7 +197,7 @@ The host gate exercises delayed completion and cache pressure. The mobile raster
 After [exporting the fixtures](#raster-comparison-fixtures), run the focused replay from the repository root.
 
 ```sh
-cmake -S mir -B /tmp/mir-raster -G Ninja -DCMAKE_BUILD_TYPE=Debug -DMIR_FIXTURES=/tmp/mir-raster-fixtures
+cmake -S mir -B /tmp/mir-raster -G Ninja -DCMAKE_BUILD_TYPE=Debug -DMIR_REQUIRE_RASTER_GATE=ON -DMIR_FIXTURES=/tmp/mir-raster-fixtures
 cmake --build /tmp/mir-raster --target mir_raster_gate_test mir_raster_sample_test
-ctest --test-dir /tmp/mir-raster --output-on-failure -R '^mir_raster_(gate|sample)_test$'
+ctest --test-dir /tmp/mir-raster --no-tests=error --output-on-failure -R '^mir_raster_(gate|sample)_test$'
 ```

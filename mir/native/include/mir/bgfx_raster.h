@@ -23,7 +23,8 @@ typedef struct mir_raster_quad {
 } mir_raster_quad;
 
 /* Coordinator thread, sole primary window. Copies tightly packed premultiplied
- * RGBA8 in the target color space. Slots 0..63 persist until release, resize or stop.
+ * RGBA8 in the target color space. Slots 0..63 survive swap-chain reset.
+ * Release slots explicitly. Device recreation and stop clear all slots.
  * Up to 256 uploads and 8 MiB between frames, 128 MiB of raster textures
  * including overlap when changing a slot's dimensions. */
 int mir_bgfx_raster_upload(uint64_t owner, uint64_t generation, uint32_t slot,

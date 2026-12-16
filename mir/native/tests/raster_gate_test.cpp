@@ -91,6 +91,16 @@ void sparseGestureAndPressure(Replay& host) {
     CHECK(host.residentBytes() == 64 * 64 * 4);
     CHECK(host.pixel(fine[1], 8, 16) == Pixel{96,72,96,255});
     CHECK(host.peakBytes() == 6 * 64 * 64 * 4);
+    host.demand({{fine[0], Detail}});
+    auto stale = host.start();
+    host.changeSource(2);
+    CHECK(!host.finish(stale));
+    CHECK(host.pixel(fine[1], 8, 16) == Pixel{});
+    host.changeSource(1);
+    CHECK(host.pixel(fine[1], 8, 16) == Pixel{});
+    host.demand({{parent, Uncovered}});
+    host.deliver(parent);
+    CHECK(host.pixel(fine[1], 8, 16) == Pixel{96,72,96,255});
 }
 }
 
