@@ -10,6 +10,10 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 #import <UIKit/UIKit.h>
 #if MIR_BGFX
 #import "MetalProbeView.h"
+#if MIR_M24
+#import "MetalSceneRun.h"
+#import "MetalSceneView.h"
+#endif
 #endif
 
 @interface ProbeAppDelegate : UIResponder <UIApplicationDelegate>
@@ -27,6 +31,12 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
         MetalProbeView *surface = [[MetalProbeView alloc] initWithMode:mode];
         self.window.rootViewController = [MirProbeMetalProbeControllerKt MetalProbeControllerSurface:surface];
     }
+#if MIR_M24
+    else if (MirMetalSceneLaunch(NSProcessInfo.processInfo.arguments)) {
+        MetalSceneView *surface = [[MetalSceneView alloc] initWithFrame:CGRectZero];
+        self.window.rootViewController = [MirProbeMetalSceneControllerKt MetalSceneControllerSurface:surface];
+    }
+#endif
 #endif
     if (!self.window.rootViewController) {
         self.window.rootViewController = [MirProbeProbeControllerKt ProbeController];
