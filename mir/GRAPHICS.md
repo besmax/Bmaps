@@ -150,7 +150,7 @@ In the M27 motion probe, scope each submission to its run, renderer owner, nativ
 | Metal simulator | Submission ticket and drawable acquisition | Neither transaction mode confirms physical display |
 | Physical Metal | Generation-scoped drawable callback in source | Unverified under simulator-only testing |
 
-Android logs `generation` and the selected `backend` on submission, then `confirmedRevision` when a display timestamp arrives. Keep each launch in a separate log. The [trace join](verification/trace_motion.py) still accepts legacy records without generations for historical analysis only. Metal reports `submittedRevision` on the first frame of a generation and periodically thereafter. A submission, swap return, missing confirmation or expired poll cannot prove presentation. Strict selection must report unavailable without an eligible displayed snapshot. Approximate selection would use the latest submission of the same generation and flag the result as approximate.
+Android logs `generation` and the selected `backend` on submission, then `confirmedRevision` when a display timestamp arrives. Keep each launch in a separate log. The [trace join](verification/trace_motion.py) still accepts legacy records without generations for historical analysis only. Metal reports `submittedRevision` on the first frame of a generation and periodically thereafter. A submission, swap return, missing confirmation or expired poll cannot prove presentation. See [animated symbol frames](README.md#animated-symbol-frames) for the selection contract.
 
 ## Graphics acceptance
 

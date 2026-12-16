@@ -146,13 +146,19 @@ python3 -B mir/verification/collect_packaged_sizes.py "$apk" "$sim"
 
 M41a adds [native symbol batches](../mir/README.md#native-symbol-batches). The focused test compares 400 seeded batches to full rebuilds, checks rejected batches and changes one record in a 10,000-symbol store. This tests CPU state only.
 
-M41a.1 recorded [presentation capabilities](../mir/GRAPHICS.md#frame-identity-and-confirmation) using the GPU marker path and Combined motion on 2026-12-16. In one short Honor SurfaceView capture the trace joined 282 of 285 GLES submissions to individual EGL display records. Three were unconfirmed when logging ended. All 284 Vulkan submissions reported unsupported confirmation. Both simulator Metal modes reported unsupported confirmation at revision 120. These counts describe the probe, not display loss rates. Host tests exercised resize, stale tickets, missing EGL timestamps and mismatched joins. The owner decision on approximate selection remains open before M41b.
+M41a.1 recorded [presentation capabilities](../mir/GRAPHICS.md#frame-identity-and-confirmation) using the GPU marker path and Combined motion on 2026-12-16. In one short Honor SurfaceView capture the trace joined 282 of 285 GLES submissions to individual EGL display records. Three were unconfirmed when logging ended. All 284 Vulkan submissions reported unsupported confirmation. Both simulator Metal modes reported unsupported confirmation at revision 120. These counts describe the probe, not display loss rates. Host tests exercised resize, stale tickets, missing EGL timestamps and mismatched joins. The owner approved strict selection by default and explicit approximate selection for ordinary Bmaps interactions.
+
+M41b implements [animated symbol frames](../mir/README.md#animated-symbol-frames) in native C++. Three focused host tests passed in Debug and Release. They exercise interrupted movement, large coordinates, overlapping markers, quarter turns, delayed and missing confirmations, dropped submissions, eviction and surface replacement. The motion and frame tests also passed with undefined behavior checks. Mobile rendering and input routing still use their existing paths. The M41a.1 measurements concern the probe only.
 
 Focused checks passed with the Android SDK CMake tools on PATH and JDK 21.
 
 ```sh
-cmake --build /tmp/mir-raster-Debug --target mir_symbols_test mir_tile_transition_test
-ctest --test-dir /tmp/mir-raster-Debug --no-tests=error --output-on-failure -R '^mir_(symbols|tile_transition)_test$'
+for config in Debug Release; do
+    b="/tmp/mir-symbols-$config"
+    cmake -S mir -B "$b" -G Ninja -DCMAKE_BUILD_TYPE="$config"
+    cmake --build "$b" --target mir_symbols_test mir_symbol_motion_test mir_symbol_frame_test mir_tile_transition_test
+    ctest --test-dir "$b" --no-tests=error --output-on-failure -R '^mir_(symbols|symbol_motion|symbol_frame|tile_transition)_test$'
+done
 python3 -B -m unittest discover -s mir/verification -p 'test_trace_motion.py'
 sh mir/android-sample/src/hostTest/m27/test.sh
 sh mir/verification/metal-motion.sh

@@ -92,6 +92,7 @@ public:
     }
 
 private:
+    friend class SymbolLayer;
     using OrderKey = std::pair<int, SymbolId>;
     std::map<OrderKey, Symbol> ordered;
     std::map<SymbolId, int> zById;

@@ -207,3 +207,20 @@ ctest --test-dir /tmp/mir-raster --no-tests=error --output-on-failure -R '^mir_r
 Use [SymbolStore](native/include/mir/symbols.hpp) on one owner thread. Supply inserts, complete replacements and removals to `apply`. A symbol ID may occur once in the entire call. Inserts require new IDs. Replacements and removals require existing IDs. Invalid batches leave all symbols unchanged. A successful call returns the number of records that changed. An identical update counts as zero.
 
 The split-plane position and pose can change without changing the artwork ID or revision. Scale must be finite and nonnegative, rotation finite and alpha in [0, 1]. Visit in ascending z order with ascending ID as the tie breaker. Keep the store fixed during traversal. Copy the values needed by a frame before removing symbols.
+
+## Animated symbol frames
+
+Use [SymbolLayer](native/include/mir/symbol_frame.hpp) on the owner thread. Supply complete records to `apply`. A successful replacement cancels motion for that ID, even when it repeats the destination. Use `animate` to change position, scale, clockwise rotation or alpha without replacing artwork. [SymbolMotion](native/include/mir/symbol_motion.hpp) samples the current pose before retargeting. Its smoothstep interpolation takes the shortest turn. Zero duration snaps to the target. Commands and samples use one monotonic nanosecond clock.
+
+Call `sample` once for a frame with its surface generation, increasing submission revision, camera, viewport size in physical pixels and a geometry resolver. Keep the resolver read-only. It returns a finite local rectangle relative to the anchor. The top and left edges are inclusive. Positions follow the camera while marker rotation is screen-relative. Draw the returned snapshot in order using each item's `project` transform. Retain the same snapshot for picking. A later update or removal cannot change it.
+
+Use one bounded `SymbolHistory` per renderer owner. Attach a fresh increasing generation after each surface replacement. Submit the snapshot only after the backend accepts it. Deliver [presentation evidence](GRAPHICS.md#frame-identity-and-confirmation) on the owner thread.
+
+| Event | Effect on selection |
+| --- | --- |
+| `confirm(key)` | Advances the last confirmed frame. Late confirmations cannot rewind selection. |
+| `dropped(key)` | The frame was never shown. Remove it and retain the prior display if available. |
+| `lost(key)` | Presentation is unknown. Invalidate older display evidence until a newer confirmation arrives. |
+| Eviction or detach | An evicted snapshot cannot be picked. Detach invalidates the entire generation. |
+
+`pick(generation, point)` defaults to `PickPolicy::Strict`. It tests the most recently confirmed snapshot, even while a newer submission is pending. Pass `PickPolicy::Approximate` explicitly to query the latest submitted snapshot of the current generation. Its result always has `confirmed == false`. An unavailable snapshot returns no result. A miss returns the frame key and an empty hit. Overlaps resolve from front to back by inverse-transforming the point into each local rectangle. A pick refers to the displayed or submitted ID at that time. Check that the ID still exists before editing it.
