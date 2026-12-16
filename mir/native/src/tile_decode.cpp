@@ -45,6 +45,40 @@ TileStatus header(Bytes bytes, const TileDecodeLimits& limits, Png& png) {
     return TileStatus::ok;
 }
 
+constexpr std::size_t inflateWorkspaceBytes = 64 * 1024;
+
+bool fitsDecodePeak(const Png& png, std::size_t encodedBytes, std::size_t budget) {
+    // header() already bounded width * height * 4 by maxDecodedBytes.
+    const auto stride = std::size_t{png.width} * png.channels;
+    if (stride >= std::numeric_limits<uInt>::max() / png.height) return false;
+    const auto rawBytes = (stride + 1) * png.height;
+    const auto rgbaBytes = std::size_t{png.width} * png.height * 4;
+    for (auto bytes : {encodedBytes, encodedBytes, rawBytes, rgbaBytes, inflateWorkspaceBytes}) {
+        if (bytes > budget) return false;
+        budget -= bytes;
+    }
+    return true;
+}
+
+struct InflateBudget {
+    std::size_t remaining{inflateWorkspaceBytes};
+    bool exceeded{};
+};
+
+voidpf allocateInflate(voidpf opaque, uInt count, uInt size) {
+    auto& budget = *static_cast<InflateBudget*>(opaque);
+    if (size && count > budget.remaining / size) {
+        budget.exceeded = true;
+        return nullptr;
+    }
+    budget.remaining -= std::size_t{count} * size;
+    return std::calloc(count, size);
+}
+
+void freeInflate(voidpf, voidpf address) {
+    std::free(address);
+}
+
 bool validTag(std::string_view tag) {
     return (tag[2] >= 'A' && tag[2] <= 'Z') &&
            std::all_of(tag.begin(), tag.end(), [](char c) {
@@ -56,6 +90,7 @@ TileStatus parse(Bytes bytes, const TileDecodeLimits& limits, Png& png) {
     constexpr std::array<std::uint8_t, 8> signature{137, 80, 78, 71, 13, 10, 26, 10};
     if (bytes.size() < signature.size() ||
         !std::equal(signature.begin(), signature.end(), bytes.begin())) return TileStatus::corrupt;
+    const auto encodedBytes = bytes.size();
     bytes = bytes.subspan(signature.size());
     bool palette = false, data = false, endOfData = false;
     while (bytes.size() >= 12) {
@@ -72,6 +107,8 @@ TileStatus parse(Bytes bytes, const TileDecodeLimits& limits, Png& png) {
             if (tag != "IHDR") return TileStatus::corrupt;
             auto status = header(payload, limits, png);
             if (status != TileStatus::ok) return status;
+            if (!fitsDecodePeak(png, encodedBytes, limits.maxDecodePeakBytes)) return TileStatus::tooLarge;
+            png.compressed.reserve(encodedBytes);
         } else if (tag == "IHDR") {
             return TileStatus::corrupt;
         } else if (tag == "PLTE") {
@@ -117,17 +154,24 @@ bool reconstruct(std::span<std::uint8_t> row, Bytes previous, unsigned channels,
 TileStatus pixels(Png& png, TileUpload& tile) {
     const auto stride = std::size_t{png.width} * png.channels;
     constexpr auto maxStream = std::numeric_limits<uInt>::max();
-    if (stride >= maxStream / png.height || png.compressed.size() > maxStream) return TileStatus::tooLarge;
+    if (png.compressed.size() > maxStream) return TileStatus::tooLarge;
     std::vector<std::uint8_t> raw((stride + 1) * png.height);
+    InflateBudget budget;
     z_stream stream{};
+    stream.zalloc = allocateInflate;
+    stream.zfree = freeInflate;
+    stream.opaque = &budget;
     stream.next_in = png.compressed.data();
     stream.avail_in = static_cast<uInt>(png.compressed.size());
     stream.next_out = raw.data();
     stream.avail_out = static_cast<uInt>(raw.size());
-    if (inflateInit(&stream) != Z_OK) return TileStatus::corrupt;
+    if (inflateInit(&stream) != Z_OK) {
+        return budget.exceeded ? TileStatus::tooLarge : TileStatus::corrupt;
+    }
     const int status = inflate(&stream, Z_FINISH);
     const bool complete = status == Z_STREAM_END && !stream.avail_in && !stream.avail_out;
     inflateEnd(&stream);
+    if (budget.exceeded) return TileStatus::tooLarge;
     if (!complete) return TileStatus::corrupt;
 
     tile.width = png.width;
@@ -166,6 +210,12 @@ TileStatus TileDecodeQueue::beginRead(std::uint64_t id) {
 
 bool TileDecodeQueue::cancelRead(std::uint64_t id) {
     return reads_.erase(id) != 0;
+}
+
+bool TileDecodeQueue::discard(std::uint64_t id) {
+    const auto matches = [id](const auto& entry) { return entry.id == id; };
+    return cancelRead(id) || std::erase_if(encoded_, matches) != 0 ||
+           std::erase_if(staged_, matches) != 0;
 }
 
 TileStatus TileDecodeQueue::completeRead(std::uint64_t id, Bytes bytes) {

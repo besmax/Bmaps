@@ -182,6 +182,19 @@ void inertia() {
     assert(!interrupted.active());
 }
 
+void timestampLimits() {
+    auto seed = initial;
+    seed.timestamp_nanos = std::numeric_limits<I>::min();
+    CameraMotion invalid(seed);
+    assert(!invalid.flyTo(destination, seed.timestamp_nanos, 1));
+    assert(!invalid.sample(limit));
+
+    CameraMotion motion(initial);
+    assert(!motion.flyTo(destination, limit, 1));
+    assert(motion.flyTo(destination, limit - second, second));
+    exact(at(motion, limit), destination);
+}
+
 void rejectAtomically() {
     CameraMotion motion(initial);
     assert(motion.flyTo(destination, start, second));
@@ -224,5 +237,6 @@ int main() {
     fitRotatedBounds();
     followAndTakeOver();
     inertia();
+    timestampLimits();
     rejectAtomically();
 }

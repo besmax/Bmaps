@@ -120,6 +120,61 @@ void backpressure() {
     CHECK(q.completeRead(1, png) == TileStatus::tooLarge);
     CHECK(q.beginRead(1) == TileStatus::ok);
 }
+
+void decodePeak() {
+    const auto png = fixture("rgb.png");
+    // Two 111-byte encoded buffers, five 10-byte filtered rows, 60 RGBA
+    // bytes and the 64 KiB inflate workspace allowance.
+    constexpr std::size_t peak = 111 + 111 + 50 + 60 + 65536;
+    CHECK(png.size() == 111);
+    rejected(png, TileStatus::tooLarge, {.maxDecodePeakBytes = peak - 1});
+    TileDecodeQueue q({.maxDecodePeakBytes = peak});
+    CHECK(q.beginRead(1) == TileStatus::ok);
+    CHECK(q.completeRead(1, png) == TileStatus::ok);
+    auto result = q.decodeOne();
+    CHECK(result && result->status == TileStatus::ok);
+    auto upload = q.takeUpload();
+    CHECK(upload && upload->rgba.size() == 60);
+}
+
+void discardStale() {
+    const auto png = fixture("grid.png");
+    TileDecodeQueue q({.ioSlots = 1, .decodeSlots = 3, .stagingSlots = 2, .uploadSlots = 1});
+    CHECK(!q.discard(99));
+    CHECK(q.beginRead(0) == TileStatus::ok);
+    CHECK(q.discard(0));
+    CHECK(q.completeRead(0, png) == TileStatus::unknown);
+
+    for (auto id : {1u, 2u, 3u}) {
+        CHECK(q.beginRead(id) == TileStatus::ok);
+        CHECK(q.completeRead(id, png) == TileStatus::ok);
+    }
+    CHECK(q.beginRead(4) == TileStatus::ok);
+    CHECK(q.completeRead(4, png) == TileStatus::busy);
+    CHECK(q.discard(2));
+    CHECK(!q.discard(2));
+    CHECK(q.completeRead(4, png) == TileStatus::ok);
+    for (auto id : {1u, 3u}) {
+        auto result = q.decodeOne();
+        CHECK(result && result->id == id && result->status == TileStatus::ok);
+    }
+    CHECK(!q.decodeOne());
+    CHECK(q.discard(3));
+    CHECK(!q.discard(3));
+    auto result = q.decodeOne();
+    CHECK(result && result->id == 4 && result->status == TileStatus::ok);
+
+    auto upload = q.takeUpload();
+    CHECK(upload && upload->id == 1);
+    CHECK(!q.discard(1));
+    CHECK(q.beginRead(1) == TileStatus::duplicate);
+    CHECK(!q.takeUpload());
+    CHECK(q.finishUpload(1));
+    CHECK(q.beginRead(1) == TileStatus::ok);
+    upload = q.takeUpload();
+    CHECK(upload && upload->id == 4);
+}
+
 }
 
 int main() {
@@ -128,4 +183,6 @@ int main() {
     checkPixels("rgb.png", 3, 5);
     malformed();
     backpressure();
+    decodePeak();
+    discardStale();
 }

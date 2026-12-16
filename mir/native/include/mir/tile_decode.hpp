@@ -26,6 +26,7 @@ struct TileDecodeLimits {
     std::size_t maxEncodedBytes{1024 * 1024};
     std::uint32_t maxDimension{1024};
     std::size_t maxDecodedBytes{4 * 1024 * 1024};
+    std::size_t maxDecodePeakBytes{16 * 1024 * 1024};
 };
 
 enum class TileStatus { ok, busy, duplicate, unknown, tooLarge, corrupt, unsupported };
@@ -51,6 +52,7 @@ public:
 
     [[nodiscard]] TileStatus beginRead(std::uint64_t id);
     [[nodiscard]] bool cancelRead(std::uint64_t id);
+    [[nodiscard]] bool discard(std::uint64_t id);
     // Busy retains the IO slot for retry. An oversized completion releases it.
     [[nodiscard]] TileStatus completeRead(std::uint64_t id, std::span<const std::uint8_t> bytes);
     [[nodiscard]] std::optional<TileDecodeResult> decodeOne();
