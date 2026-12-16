@@ -25,6 +25,17 @@ struct SymbolBox {
     }
 };
 
+[[nodiscard]] inline uint8_t markerOpacity(const Symbol& symbol) {
+    return uint8_t(std::lround(symbol.pose.alpha * 255));
+}
+
+[[nodiscard]] inline bool markerExtentVisible(float half, float scale) {
+    if (!(scale > 0) || !std::isfinite(scale)) return false;
+    const float pixel = 1.f / scale;
+    const float padded = half + pixel;
+    return std::isfinite(padded) && padded > half && padded > pixel;
+}
+
 struct PlacedSymbol {
     Symbol symbol;
     SymbolBox box;
@@ -37,7 +48,7 @@ struct PlacedSymbol {
     }
 
     [[nodiscard]] bool contains(LocalPoint screen) const {
-        if (symbol.pose.alpha == 0 || symbol.pose.scale == 0) return false;
+        if (markerOpacity(symbol) == 0 || symbol.pose.scale == 0) return false;
         // Compare axis-aligned edges in screen space to keep even adjacent doubles distinct.
         if (cosine == 0 || sine == 0) {
             const auto first = project({box.left, box.top});

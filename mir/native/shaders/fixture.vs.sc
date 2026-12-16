@@ -18,8 +18,9 @@ void main()
     v_localBox = a_texcoord1;
     v_radiusScale = a_texcoord2;
     v_uvBounds = a_texcoord3;
-    v_imageHalf = vec2(0.0);
+    // Keep the original bounds even when one pixel dwarfs the image.
+    v_imageHalf = abs(a_texcoord1.xy);
     if (a_texcoord2.y > 0.0)
-        v_imageHalf = abs(a_texcoord1.xy) - 1.0 / a_texcoord2.y;
+        v_localBox.xy += sign(a_texcoord1.xy) / a_texcoord2.y;
     v_color0 = a_color0;
 }

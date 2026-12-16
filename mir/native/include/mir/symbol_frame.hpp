@@ -119,14 +119,18 @@ private:
 
     static bool place(SymbolFrame& frame, const Symbol& symbol, const MarkerClip& clip) {
         const auto count = frame.items.size();
-        if (!place(frame, symbol, clip.imageBox)) return false;
+        const auto& box = clip.imageBox;
+        const float scale = float(symbol.pose.scale);
+        if (!markerExtentVisible(float((box.right - box.left) / 2), scale) ||
+            !markerExtentVisible(float((box.bottom - box.top) / 2), scale)) return true;
+        if (!place(frame, symbol, box)) return false;
         if (count != frame.items.size()) frame.clips.push_back(clip);
         return true;
     }
 
     static bool place(SymbolFrame& frame, const Symbol& symbol, SymbolBox box) {
         if (!box.valid()) return false;
-        if (symbol.pose.scale == 0 || symbol.pose.alpha == 0) return true;
+        if (symbol.pose.scale == 0 || markerOpacity(symbol) == 0) return true;
         const auto& [x, y] = symbol.position;
         mir_screen_point p{};
         if (mir_camera_project(&frame.camera, {x.tile, y.tile, x.fraction, y.fraction}, &p) != MIR_OK)

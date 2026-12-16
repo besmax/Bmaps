@@ -69,7 +69,24 @@ static void composite() {
     assert(!layer.animateFromInput(2, {}, {}, -1, 100));
 }
 
+void visibleTopmost() {
+    for (double scale : {1e-60, 3e-8, .5, 1e8, 1e200}) {
+        SymbolLayer layer;
+        const Symbol symbols[]{{1,0,{}, {}, {}}, {2,1,{}, {scale, 0, 1}, {}}};
+        assert(layer.apply(symbols, {}, {}) == 2);
+        auto frame = layer.sample({1,1}, 0, {MIR_CAMERA_SNAPSHOT_VERSION, 0, 1, 0, {}, 1, 0},
+            {100,100}, [](const Symbol&) {
+                return MarkerClip::make({-1,-1,1,1}, MarkerMask::Square, 0, MarkerAspect::Fit,
+                                        {0,0,10,7,10,7}).value();
+            });
+        SymbolHistory history(1);
+        assert(history.attach(1) && history.submit(frame) && history.confirm(frame->key));
+        assert(history.pick(1,{50,50}).value().hit == (scale == .5 ? 2 : 1));
+    }
+}
+
 int main() {
+    visibleTopmost();
     composite();
     mir_bgfx_plan plan{};
     plan.generation = 1;

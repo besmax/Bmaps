@@ -6,7 +6,7 @@ License: https://polyformproject.org/licenses/noncommercial/1.0.0
 Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 */
 
-#include <mir/marker_clip.hpp>
+#include <mir/marker_quad.hpp>
 
 #include <cassert>
 #include <cmath>
@@ -91,6 +91,24 @@ void placedReference() {
     }
 }
 
+void roundedCoordinates() {
+    const SymbolBox bounds{0, 0, 4 + 0x1p-22 + 0x1p-49, 4};
+    const auto fit = MarkerClip::make(bounds, MarkerMask::Square, 0, MarkerAspect::Fit,
+                                      {0, 0, 4, 1, 4, 1}).value();
+    PlacedSymbol placed{{}, bounds, {}, 1, 0};
+    const auto quad = markerQuad(placed, fit, 1);
+    assert(quad.local[1] == -quad.local[5]);
+}
+
+void faintMarker() {
+    PlacedSymbol placed{{}, slot, {}, 1, 0};
+    auto clip = MarkerClip::make(slot, MarkerMask::Square, 0, MarkerAspect::Crop, wide).value();
+    placed.symbol.pose.alpha = .49 / 255;
+    assert(!clip.hit(placed, {3, -5}));
+    placed.symbol.pose.alpha = .5 / 255;
+    assert(clip.hit(placed, {3, -5}));
+}
+
 void invalidInputs() {
     auto make = [](SymbolBox box, double radius, AtlasRegion atlas) {
         return MarkerClip::make(box, MarkerMask::Rounded, radius, MarkerAspect::Fit, atlas);
@@ -113,5 +131,7 @@ int main() {
     aspectAndSampling();
     animatedCorner();
     placedReference();
+    roundedCoordinates();
+    faintMarker();
     invalidInputs();
 }

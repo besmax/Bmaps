@@ -17,12 +17,14 @@ namespace mir {
                                                 std::uint32_t slot) {
     mir_marker_quad result{};
     result.quad.slot = slot;
-    result.quad.opacity = uint8_t(std::lround(placed.symbol.pose.alpha * 255));
+    result.quad.opacity = markerOpacity(placed.symbol);
     const auto& m = clip.maskBox;
     const auto& b = clip.imageBox;
     result.half_width = float((m.right - m.left) / 2);
     result.half_height = float((m.bottom - m.top) / 2);
-    result.radius = float(clip.radius);
+    result.radius = std::min({float(clip.radius), result.half_width, result.half_height});
+    const float x = float((b.right - b.left) / 2);
+    const float y = float((b.bottom - b.top) / 2);
     result.scale = float(placed.symbol.pose.scale);
     auto a = clip.atlas();
     result.uv_min[0] = float((a.x + .5) / a.atlasWidth);
@@ -37,8 +39,8 @@ namespace mir {
         result.quad.xy[2*i+1] = float(screen.y);
         result.quad.uv[2*i] = float(uv.x);
         result.quad.uv[2*i+1] = float(uv.y);
-        result.local[2*i] = float(local.x - std::midpoint(m.left, m.right));
-        result.local[2*i+1] = float(local.y - std::midpoint(m.top, m.bottom));
+        result.local[2*i] = i == 1 || i == 2 ? x : -x;
+        result.local[2*i+1] = i >= 2 ? y : -y;
     }
     return result;
 }

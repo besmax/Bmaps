@@ -7,6 +7,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 */
 
 #include <mir/bgfx_raster.h>
+#include <mir/marker_quad.hpp>
 #include "../src/bgfx_raster.hpp"
 
 #include <cassert>
@@ -101,9 +102,9 @@ void markerAntialiasing() {
             // A quarter turn maps local +X to screen +Y and local +Y to screen -X.
             assert((1 + v.x) * 64 == marker.quad.xy[j] - dy);
             assert((1 - v.y) * 32 == marker.quad.xy[j + 1] + dx);
-            assert(v.localX == dx * 8.5f && v.localY == dy * 4.5f);
-            assert(std::abs(v.localX) - 1 / v.scale == 8);
-            assert(std::abs(v.localY) - 1 / v.scale == 4);
+            assert(v.localX == dx * 8.f && v.localY == dy * 4.f);
+            assert(std::abs(v.localX) + 1 / v.scale == 8.5f);
+            assert(std::abs(v.localY) + 1 / v.scale == 4.5f);
             assert(v.halfWidth == 8 && v.halfHeight == marker.half_height && v.radius == marker.radius);
             assert(v.u == marker.quad.uv[j] + dx / 64.f);
             assert(v.v == marker.quad.uv[j + 1] + dy / 64.f);
@@ -111,6 +112,52 @@ void markerAntialiasing() {
             assert(v.maxU == marker.uv_max[0] && v.maxV == marker.uv_max[1]);
             assert(v.a == 103);
         }
+    }
+}
+
+mir_marker_quad scaledMarker(double scale, uint32_t slot) {
+    const auto clip = mir::MarkerClip::make({-1, -1, 1, 1}, mir::MarkerMask::Rounded, .5,
+                                             mir::MarkerAspect::Fit, {0, 0, 10, 7, 10, 7}).value();
+    mir::PlacedSymbol placed{{}, clip.maskBox, {64, 32}, 1, 0};
+    placed.symbol.pose.scale = scale;
+    return mir::markerQuad(placed, clip, slot);
+}
+
+void markerScaleTransitions() {
+    const auto owner = start();
+    auto p = scene(owner);
+    assert(upload(owner, owner, 0) == MIR_BGFX_OK);
+    assert(upload(owner, owner) == MIR_BGFX_OK);
+    const auto early = scaledMarker(3e-8, 0);
+    const auto underflow = scaledMarker(1e-60, 0);
+    assert(early.scale > 0 && underflow.scale == 0);
+    const auto visible = scaledMarker(1, 31);
+    const mir_marker_quad mixed[]{early, visible, underflow, scaledMarker(.5, 31), visible, early};
+    for (int i = 0; i < 4; ++i)
+        assert(mir_bgfx_marker_frame(owner, &p, mixed, std::size(mixed)) == MIR_BGFX_OK);
+    assert(bgfx::getStats()->numDrawCallsPeak == 1);
+    assert(bgfx::getStats()->transientVbUsed == 18 * sizeof(mir::reference::Vertex));
+
+    auto next = p;
+    ++next.scene_revision;
+    const mir_marker_quad hidden[]{early, underflow, scaledMarker(std::numeric_limits<float>::denorm_min(), 0),
+                                   scaledMarker(1e8, 0)};
+    for (int i = 0; i < 4; ++i)
+        assert(mir_bgfx_marker_frame(owner, &next, hidden, std::size(hidden)) == MIR_BGFX_OK);
+    assert(bgfx::getStats()->transientVbUsed == 0);
+    assert(mir_bgfx_marker_frame(owner, &p, &visible, 1) == MIR_BGFX_STALE);
+    assert(mir_bgfx_stop(owner) == MIR_BGFX_OK);
+}
+
+void markerImagePrecision() {
+    const auto marker = scaledMarker(0x1p-23, 31);
+    const float half = marker.local[5];
+    const float padding = 1.f / marker.scale;
+    assert(half == .7f && (half + padding) - padding == 1.f);
+    const auto expanded = mir::raster::submissionQuad(marker);
+    for (const auto& v : mir::raster::vertices(expanded, 128, 64)) {
+        assert(std::abs(v.localY) == half && std::abs(v.localX) == 1);
+        assert(v.halfWidth == 1 && v.halfHeight == 1 && v.radius == .5f);
     }
 }
 
@@ -125,18 +172,17 @@ void markerBatches() {
     assert(upload(owner, owner, 0) == MIR_BGFX_OK);
     auto future = p;
     ++future.scene_revision;
-    for (int field = 0; field < 10; ++field) {
+    for (int field = 0; field < 9; ++field) {
         auto q = photo;
-        if (field == 0) q.scale = 0;
+        if (field == 0) q.scale = -1;
         if (field == 1) q.local[7] = std::numeric_limits<float>::quiet_NaN();
         if (field == 2) q.uv_min[0] = 1;
         if (field == 3) q.radius = -1;
-        if (field == 4) q.scale = std::numeric_limits<float>::denorm_min();
+        if (field == 4) q.scale = std::numeric_limits<float>::infinity();
         if (field == 5) q.local[2] = q.local[4] = q.local[0] = q.local[6] = 0;
         if (field == 6) q.local[5] = 5;
         if (field == 7) q.quad.xy[0] = std::numeric_limits<float>::max() / 2;
         if (field == 8) q.quad.uv[0] = std::numeric_limits<float>::max();
-        if (field == 9) q.scale = std::numeric_limits<float>::max();
         assert(mir_bgfx_marker_frame(owner, &future, &q, 1) == MIR_BGFX_INVALID);
     }
     std::vector<mir_marker_quad> batch(10000, photo);
@@ -298,6 +344,8 @@ void uploadAndResidencyLimits() {
 int main() {
     geometryAndBlend();
     markerVertices();
+    markerScaleTransitions();
+    markerImagePrecision();
     markerAntialiasing();
     markerBatches();
     submissions();

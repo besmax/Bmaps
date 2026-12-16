@@ -494,34 +494,43 @@ int quadFrame(uint64_t owner, const mir_bgfx_plan* plan, const Quad* quads, size
         return MIR_BGFX_LIMIT;
     }
     if (count > UINT32_MAX / 6) return MIR_BGFX_LIMIT;
-    const auto vertices = uint32_t(count * 6);
-    if (vertices && bgfx::getAvailTransientVertexBuffer(vertices, resources.layout) < vertices)
-        return MIR_BGFX_LIMIT;
-    uint32_t draws = 0;
+    uint32_t draws = 0, vertices = 0, previousSlot = UINT32_MAX;
     for (size_t i = 0; i < count; ++i) {
         const auto& quad = mir::raster::rasterQuad(quads[i]);
         if (int status = renderer.raster.validateQuad(quad)) return status;
         if constexpr (std::is_same_v<Quad, mir_marker_quad>) {
             if (!mir::raster::validMask(quads[i])) return MIR_BGFX_INVALID;
+            if (!mir::raster::visible(quads[i])) continue;
+            if (!mir::raster::validExpansion(quads[i])) return MIR_BGFX_INVALID;
         }
-        if (!i || quad.slot != mir::raster::rasterQuad(quads[i - 1]).slot) ++draws;
+        if (quad.slot != previousSlot) ++draws;
+        previousSlot = quad.slot;
+        vertices += 6;
     }
     if (draws > bgfx::getCaps()->limits.maxDrawCalls) return MIR_BGFX_LIMIT;
+    if (vertices && bgfx::getAvailTransientVertexBuffer(vertices, resources.layout) < vertices)
+        return MIR_BGFX_LIMIT;
 
     bgfx::TransientVertexBuffer buffer;
     if (vertices) bgfx::allocTransientVertexBuffer(&buffer, vertices, resources.layout);
     constexpr bgfx::ViewId view = 0;
     configureView(view, window, plan->clip);
-    if (!count) bgfx::touch(view);
-    uint32_t first = 0;
-    for (uint32_t i = 0; i < count; ++i) {
+    if (!vertices) bgfx::touch(view);
+    const auto nextVisible = [&](size_t i) {
+        while (i < count && !mir::raster::visible(quads[i])) ++i;
+        return i;
+    };
+    uint32_t first = 0, written = 0;
+    for (size_t i = nextVisible(0); i < count;) {
         const auto& quad = quads[i];
         const auto data = mir::raster::vertices(mir::raster::submissionQuad(quad), window.width, window.height);
-        std::memcpy(buffer.data + i * sizeof(data), data.data(), sizeof(data));
+        std::memcpy(buffer.data + written * sizeof(mir::reference::Vertex), data.data(), sizeof(data));
+        written += 6;
         const auto slot = mir::raster::rasterQuad(quad).slot;
-        if (i + 1 < count && mir::raster::rasterQuad(quads[i + 1]).slot == slot) continue;
-        bgfx::setVertexBuffer(0, &buffer, first * 6, (i + 1 - first) * 6);
-        first = i + 1;
+        i = nextVisible(i + 1);
+        if (i < count && mir::raster::rasterQuad(quads[i]).slot == slot) continue;
+        bgfx::setVertexBuffer(0, &buffer, first, written - first);
+        first = written;
         bgfx::setTexture(0, resources.sampler, slots[slot].handle);
         bgfx::setState(mir::raster::drawState);
         bgfx::submit(view, resources.program);

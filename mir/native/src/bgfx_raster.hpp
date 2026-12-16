@@ -9,6 +9,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 #pragma once
 
 #include <mir/bgfx_raster.h>
+#include <mir/placed_symbol.hpp>
 #include "bgfx_resources.hpp"
 
 namespace mir::raster {
@@ -34,22 +35,18 @@ inline mir_marker_quad submissionQuad(const mir_marker_quad& marker) {
         };
         expanded.quad.xy[i] = extend(marker.quad.xy);
         expanded.quad.uv[i] = extend(marker.quad.uv);
-        expanded.local[i] += std::copysign(pixel, marker.local[i]);
     }
     return expanded;
 }
 
+inline bool visible(const mir_raster_quad&) { return true; }
+
+inline bool visible(const mir_marker_quad& marker) {
+    return markerExtentVisible(marker.local[2], marker.scale) &&
+           markerExtentVisible(marker.local[5], marker.scale);
+}
+
 inline bool validExpansion(const mir_marker_quad& marker) {
-    const auto& p = marker.local;
-    const float x = p[2], y = p[5];
-    if (!(x > 0 && y > 0 && p[0] == -x && p[1] == -y && p[3] == -y &&
-          p[4] == x && p[6] == -x && p[7] == y)) return false;
-    // Both the padding and the image extent must survive the vertex shader's subtraction.
-    const auto canExpand = [pixel = 1.f / marker.scale](float half) {
-        const float padded = half + pixel;
-        return std::isfinite(padded) && padded > half && padded > pixel;
-    };
-    if (!canExpand(x) || !canExpand(y)) return false;
     const auto expanded = submissionQuad(marker);
     for (float value : expanded.quad.xy) if (!std::isfinite(value * 2)) return false;
     for (float value : expanded.quad.uv) if (!std::isfinite(value)) return false;
@@ -58,15 +55,18 @@ inline bool validExpansion(const mir_marker_quad& marker) {
 
 inline bool validMask(const mir_marker_quad& marker) {
     for (float value : marker.local) if (!std::isfinite(value)) return false;
+    const auto& p = marker.local;
+    const float x = p[2], y = p[5];
+    if (!(x > 0 && y > 0 && p[0] == -x && p[1] == -y && p[3] == -y &&
+          p[4] == x && p[6] == -x && p[7] == y)) return false;
     for (size_t i = 0; i < 2; ++i) {
         if (!(0 <= marker.uv_min[i] && marker.uv_min[i] <= marker.uv_max[i] &&
               marker.uv_max[i] <= 1)) return false;
     }
-    return std::isfinite(marker.scale) && marker.scale > 0 &&
+    return std::isfinite(marker.scale) && marker.scale >= 0 &&
            std::isfinite(marker.half_width) && marker.half_width > 0 &&
            std::isfinite(marker.half_height) && marker.half_height > 0 &&
-           marker.radius >= 0 && marker.radius <= marker.half_width && marker.radius <= marker.half_height &&
-           validExpansion(marker);
+           marker.radius >= 0 && marker.radius <= marker.half_width && marker.radius <= marker.half_height;
 }
 
 inline reference::Vertex vertex(const mir_raster_quad& quad, size_t i, float width, float height) {
