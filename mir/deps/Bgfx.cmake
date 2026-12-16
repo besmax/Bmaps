@@ -29,6 +29,7 @@ function(mir_add_bgfx)
         message(FATAL_ERROR "Prepare bgfx at ${cache} with python3 ${mir_dir}/verification/prepare_bgfx.py")
     endif()
 
+    set(MIR_BGFX_CACHE "${cache}" PARENT_SCOPE)
     set(BGFX_DIR "${sources}/bgfx")
     set(BX_DIR "${sources}/bx")
     set(BIMG_DIR "${sources}/bimg")

@@ -57,8 +57,13 @@ target_include_directories(mir_core
 target_link_libraries(mir_core PUBLIC mir_graphics PRIVATE Threads::Threads)
 
 if(MIR_BGFX_PROBE)
+    set(MIR_SHADERC "${MIR_BGFX_CACHE}/host/shaderc" CACHE FILEPATH "Pinned shader compiler")
+    set(MIR_SHADERC_SHA256 "4c83bf485e849ea824309cbc11e48cea449fb5f04e859f7a9f734eede6583a18"
+        CACHE STRING "Pinned shader compiler digest")
+    set(MIR_BGFX_SHADER_INCLUDE "${MIR_BGFX_CACHE}/bgfx-src/bgfx/src")
+    add_subdirectory(native/shaders)
     target_sources(mir_core PRIVATE native/src/probe.cpp)
-    target_link_libraries(mir_core PRIVATE bgfx)
+    target_link_libraries(mir_core PRIVATE bgfx mir_bgfx_shaders)
     if(ANDROID)
         target_sources(mir_core PRIVATE native/src/probe_android.cpp)
         target_link_libraries(mir_core PRIVATE android log EGL GLESv3)

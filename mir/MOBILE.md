@@ -45,7 +45,7 @@ On arm64 iOS, createMirSession() calls the embedded archive through cinterop. A 
 
 ## Surface probes
 
-Prepare the [pinned graphics inputs](GRAPHICS.md#pinned-inputs) for sample builds. Set both `-Pmir.mobile=true -Pmir.samples=true` to include the sample modules. Run the following from the repository root with the tool paths above.
+Prepare the [pinned graphics inputs](GRAPHICS.md#pinned-inputs) and [host shader compiler](GRAPHICS.md#offline-shaders) for sample builds. Set both `-Pmir.mobile=true -Pmir.samples=true` to include the sample modules. Run the following from the repository root with the tool paths above.
 
 ```sh
 ./gradlew -p mir -Pmir.mobile=true -Pmir.samples=true :mir-sample:jvmTest :android-sample:assembleDebug

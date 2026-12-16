@@ -11,6 +11,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 #endif
 
 #include <mir/probe.h>
+#include <mir/bgfx_shaders.hpp>
 #include <bgfx/bgfx.h>
 
 #include <cerrno>
@@ -152,6 +153,10 @@ void configureView(bgfx::ViewId view, const bgfx::SwapChain& target, uint32_t co
 
 int mir_probe_start(const char* files_dir, int backend, void* window, int width, int height) {
     if (probe.directory >= 0) return MIR_PROBE_STATE;
+    if (backend >= 1 && backend <= 3) {
+        const auto shaders = mir::bgfx_shaders::fixture(static_cast<mir::bgfx_shaders::Backend>(backend - 1));
+        if (shaders.vertex.empty() || shaders.fragment.empty()) return MIR_PROBE_UNSUPPORTED;
+    }
     const auto type = rendererType(backend);
     if (!files_dir || !*files_dir || !valid(type, window, width, height)) return MIR_PROBE_INVALID;
     probe.directory = open(files_dir, O_RDONLY | O_DIRECTORY | O_CLOEXEC);

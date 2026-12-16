@@ -19,7 +19,12 @@ extensions.configure<KotlinMultiplatformExtension> {
         val buildArchive = tasks.register<MirIosArchive>("buildMirArchiveFor${target.name.replaceFirstChar(Char::uppercaseChar)}") {
             sourceDirectory.set(mirRoot)
             withSamples.set(samplesEnabled)
-            if (samplesEnabled) sources.from(mirRoot.dir("deps"))
+            if (samplesEnabled) {
+                val cache = providers.environmentVariable("MIR_DEPS_DIR")
+                    .orElse(mirRoot.dir("build/deps").asFile.absolutePath)
+                sources.from(mirRoot.dir("deps"), mirRoot.dir("native/shaders"))
+                sources.from(cache.map { "$it/host/shaderc" }, cache.map { "$it/bgfx-src/.lock-sha256" })
+            }
             sources.from(mirRoot.file("CMakeLists.txt"), mirRoot.dir("native/include"), mirRoot.dir("native/src"))
             sdkPath.set(providers.exec {
                 commandLine("xcrun", "--sdk", sdk, "--show-sdk-path")
@@ -28,7 +33,7 @@ extensions.configure<KotlinMultiplatformExtension> {
             cmakeDirectory.set(layout.buildDirectory.dir("native/${target.name}/cmake"))
             this.archiveDirectory.set(archiveDirectory)
         }
-        val libraries = if (samplesEnabled) listOf("mir_core", "bgfx", "bimg", "bx") else listOf("mir_core")
+        val libraries = if (samplesEnabled) listOf("mir_core", "bgfx", "bimg", "bx", "mir_bgfx_shaders") else listOf("mir_core")
         val archives = libraries.map { name -> buildArchive.flatMap { it.archiveDirectory.file("lib$name.a") } }
         target.compilerOptions.freeCompilerArgs.add("-Xoverride-konan-properties=minVersion.ios=$iosMinimum")
         target.compilations.named("main") {

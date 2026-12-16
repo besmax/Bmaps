@@ -54,3 +54,36 @@ for mode in Debug Release; do
     ctest --test-dir "$out" -R '^mir_(metal_)?probe_test$' --output-on-failure
 done
 ```
+
+## Offline shaders
+
+Build the host compiler once from the same prepared sources. The recorded macOS arm64 compiler is shaderc 1.19.176. CMake pins the executable digest, checks its version and tracks changes to the compiler, the stage and varying sources, and the shared bgfx include. A new host toolchain may produce a different binary. Verify its provenance and review a new digest before configuring the target. Run these commands from Mir.
+
+```sh
+cache="${MIR_DEPS_DIR:-$PWD/build/deps}"
+src="$cache/bgfx-src"
+cmake -S "$src/bgfx.cmake" -B "$cache/tools" -G Ninja -DCMAKE_BUILD_TYPE=Release \
+    '-DCMAKE_C_FLAGS_RELEASE=-O1 -g0 -DNDEBUG' '-DCMAKE_CXX_FLAGS_RELEASE=-O1 -g0 -DNDEBUG' \
+    -DBGFX_DIR="$src/bgfx" -DBIMG_DIR="$src/bimg" -DBX_DIR="$src/bx" \
+    -DBGFX_BUILD_EXAMPLES=OFF -DBGFX_BUILD_TESTS=OFF -DBGFX_INSTALL=OFF \
+    -DBGFX_CUSTOM_TARGETS=OFF -DBGFX_BUILD_TOOLS_BIN2C=OFF -DBGFX_BUILD_TOOLS_GEOMETRY=OFF \
+    -DBGFX_BUILD_TOOLS_TEXTURE=OFF -DBGFX_CONFIG_VIDEO=OFF -DFETCHCONTENT_FULLY_DISCONNECTED=ON
+cmake --build "$cache/tools" --target shaderc --parallel 3
+mkdir -p "$cache/host"
+cp "$cache/tools/cmake/bgfx/shaderc" "$cache/host/shaderc"
+shasum -a 256 "$cache/host/shaderc"
+MIR_M20_SHADERC="$cache/host/shaderc" MIR_M20_BGFX_INCLUDE="$src/bgfx/src" \
+    python3 -B -m unittest discover -s verification -p 'test_bgfx_shader*.py' -v
+```
+
+The [fixture program](native/shaders) shares vertex, varying and fragment definitions. The Android profiles are spirv10-10 and 300_es. Metal uses ios metal20-11. The generated library embeds all six v14 containers as immutable byte spans. Metal payloads contain MSL source. Offline generation alone cannot establish that the device accepts the pipeline.
+
+After building the [samples](MOBILE.md#surface-probes), compare each packaged binary with the host-generated variants.
+
+```sh
+cmake -S . -B build/shader-check -G Ninja -DMIR_BGFX_PROBE=ON
+cmake --build build/shader-check --target mir_bgfx_shaders
+variants=build/shader-check/native/shaders/variants
+python3 -B verification/check_packaged_shaders.py "$variants" android-sample/build/outputs/apk/debug/android-sample-debug.apk
+python3 -B verification/check_packaged_shaders.py "$variants" build/iosSimulatorArm64/MirProbe.app/MirProbe
+```
