@@ -26,12 +26,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
@@ -63,7 +62,8 @@ fun MarkerLab() {
         val side = with(LocalDensity.current) { 68.dp.roundToPx() }
         val gallery = remember(side) { LabGallery<ImageBitmap>(side) }
         val anchor = Offset(width * .5f, maxOf(side.toFloat(), height * .32f))
-        AnimatePin(pin)
+        val driver = remember { LabDriver() }
+        AnimatePin(pin, driver)
         Box(Modifier.fillMaxWidth().weight(1f).clipToBounds().onSizeChanged { viewport = it }) {
             LabMap(Modifier.matchParentSize().pointerInput(pin, gallery, anchor) {
                 detectTapGestures {
@@ -72,10 +72,11 @@ fun MarkerLab() {
                 }
             })
             LabPhotos(gallery, anchor, Modifier.matchParentSize())
-            PinLayer(pin.pose) { pin.show(false) }
+            PinLayer(pin.pose, driver) { pin.show(false) }
         }
         LabControls {
             LabButton(if (pin.visible) "Hide pin" else "Show pin") { pin.show(!pin.visible) }
+            LabButton(if (driver.compose) "Compose" else "Deterministic") { driver.switch(pin) }
             LabButton(if (gallery.expanded) "Collapse" else "Fan out", gallery::toggle)
             LabButton(when (gallery.clip) {
                 PhotoClip.Circle -> "Circle"
@@ -84,25 +85,14 @@ fun MarkerLab() {
             }, gallery::nextClip)
             LabButton("Center") { pin.move(width / 2, height / 2) }
         }
+        LabCounters(driver, gallery)
         LabText("Photo   /   " + (gallery.selected ?: "Tap the stack to select"))
     }
 }
 
 @Composable
-private fun AnimatePin(pin: LabPin) {
-    LaunchedEffect(pin, pin.flight) {
-        val flight = pin.flight
-        val start = withFrameNanos { it }
-        do {
-            val elapsed = withFrameNanos { ((it - start) / 1_000_000).toInt() }
-            if (flight != pin.flight) break
-            pin.sample(elapsed)
-        } while (elapsed < FlightMs)
-    }
-}
-
-@Composable
-private fun PinLayer(pose: MarkerPose, activate: () -> Unit) {
+private fun PinLayer(pose: MarkerPose, driver: LabDriver, activate: () -> Unit) {
+    SideEffect { driver.committed(pose) }
     Canvas(
         Modifier.size(48.dp, 56.dp).graphicsLayer {
             translationX = pose.x - size.width / 2

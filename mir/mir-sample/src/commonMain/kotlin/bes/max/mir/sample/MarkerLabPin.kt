@@ -22,6 +22,8 @@ internal class LabPin(x: Float, y: Float) {
     var visible by mutableStateOf(false)
         private set
 
+    private var start = pose
+    private var destination = pose
     private var motion = MarkerMotion(pose)
     private var tilt = 8f
 
@@ -37,12 +39,24 @@ internal class LabPin(x: Float, y: Float) {
         fly(MarkerPose(x, y, 1f, 1f, tilt))
     }
 
+    fun resume() = fly(destination)
+
     private fun fly(target: MarkerPose) {
+        start = pose
+        destination = target
         motion = MarkerMotion(pose).apply { retarget(target, 0, FlightMs * 1_000_000L) }
         flight++
     }
 
-    fun sample(ms: Int) {
-        pose = motion.pose(ms * 1_000_000L)
+    fun sample(ms: Int, composeProgress: Float? = null) {
+        val frame = motion.pose(ms * 1_000_000L)
+        pose = when (composeProgress) {
+            null -> frame
+            1f -> frame.copy(scale = destination.scale, opacity = destination.opacity)
+            else -> frame.copy(
+                scale = start.scale + (destination.scale - start.scale) * composeProgress,
+                opacity = start.opacity + (destination.opacity - start.opacity) * composeProgress,
+            )
+        }
     }
 }
