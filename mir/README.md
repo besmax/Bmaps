@@ -147,3 +147,5 @@ Keep layer IDs stable. Provide a suspending byte source that cooperates with can
 See [mobile builds and linkage](MOBILE.md) for opt-in Android and iOS targets.
 
 The [local plane](native/include/mir/plane.hpp) stores each coordinate as a signed floor tile plus a fraction in [0, 1). Subtract tile indices before converting to floating point. Pixels per tile describe display scale independently of the source texture resolution. Level 63 supports the full nonnegative signed range for tile addresses. This does not extend geographic precision.
+
+Use one immutable C camera snapshot per frame for projection and hit testing. Submit a batch to advance its revision once. Pan is in screen pixels and rotation and pinch preserve the world point under the supplied screen anchor. A rejected command leaves the previous snapshot unchanged.

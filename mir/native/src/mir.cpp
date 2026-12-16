@@ -6,10 +6,11 @@ License: https://polyformproject.org/licenses/noncommercial/1.0.0
 Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 */
 
-#include <mir/mir.h>
+#include "camera.hpp"
 #include <mir/session.hpp>
 
 #include <cstring>
+#include <limits>
 #include <map>
 #include <memory>
 #include <new>
@@ -64,6 +65,7 @@ struct mir_session {
     const std::thread::id owner = std::this_thread::get_id();
     Layers* layers; // Owned by native until close drains the readers.
     mir::Session native;
+    mir_camera_snapshot camera{MIR_CAMERA_SNAPSHOT_VERSION, 0, 0, 0, {}, 1, 0};
 };
 
 struct mir_buffer {
@@ -156,6 +158,32 @@ mir_status mir_session_layer_revision(mir_session* session, const char* id, uint
         const auto found = revisions.find(std::string_view(id, size));
         if (found == revisions.end()) return MIR_MISSING;
         *out = found->second;
+        return MIR_OK;
+    });
+}
+
+mir_status mir_session_camera_snapshot(mir_session* session, mir_camera_snapshot* out) {
+    return withSession(session, [&] {
+        if (!out) return MIR_INVALID_ARGUMENT;
+        *out = session->camera;
+        return MIR_OK;
+    });
+}
+
+mir_status mir_session_camera_submit(mir_session* session, const mir_camera_command* commands, size_t count,
+                                     int64_t timestamp_nanos, mir_camera_snapshot* out) {
+    return withSession(session, [&] {
+        if (!commands || !out || !count || count > PTRDIFF_MAX / sizeof(*commands) || timestamp_nanos < 0)
+            return MIR_INVALID_ARGUMENT;
+        auto next = session->camera;
+        if (next.revision == std::numeric_limits<int64_t>::max()) return MIR_INVALID_ARGUMENT;
+        for (size_t i = 0; i < count; ++i) {
+            if (!mir::applyCameraCommand(next, commands[i])) return MIR_INVALID_ARGUMENT;
+        }
+        ++next.revision;
+        next.timestamp_nanos = timestamp_nanos;
+        session->camera = next;
+        *out = next;
         return MIR_OK;
     });
 }
