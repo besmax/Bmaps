@@ -32,3 +32,14 @@ if (providers.gradleProperty("mir.mobile").orNull == "true") {
     pluginManager.apply("mir.android-kmp")
     pluginManager.apply("mir.ios-library")
 }
+
+val jniHostDir = providers.gradleProperty("mir.jniHostDir")
+if (jniHostDir.isPresent) {
+    kotlin.sourceSets.named("jvmTest") {
+        kotlin.srcDirs("src/androidMain/kotlin", "src/androidJniHostTest/kotlin")
+    }
+    tasks.named<Test>("jvmTest") {
+        jvmArgs("-Xcheck:jni", "-Djava.library.path=" + jniHostDir.get())
+        inputs.dir(jniHostDir)
+    }
+}

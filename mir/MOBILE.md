@@ -7,7 +7,7 @@ Enable mobile targets with `-Pmir.mobile=true`. The default standalone or compos
 | Android | API 29 | AGP 9.1, compile SDK 37.0, NDK r28.2.13676358 and SDK CMake 3.22.1 |
 | iOS device and simulator | iOS 16.0 | Xcode iPhoneOS and iPhoneSimulator SDKs, CMake 3.22 or later, and Ninja |
 
-The Android `:mir-core` Android runtime variant depends on the `:mir-android-native` AAR. CMake builds `libmir.so` for `arm64-v8a`, `armeabi-v7a`, `x86` and `x86_64`. It links the C++ runtime statically and sets 16 KB ELF load-segment alignment for each ABI. AGP keeps its CMake staging directory under the native module. The library currently exports the C ABI. JNI loading and calls belong to M13. Any future page-size-dependent native code must query the operating system for the runtime page size.
+The Android `:mir-core` Android runtime variant depends on the `:mir-android-native` AAR. CMake builds `libmir.so` for `arm64-v8a`, `armeabi-v7a`, `x86` and `x86_64`. It links the C++ runtime statically and sets 16 KB ELF load-segment alignment for each ABI. AGP keeps its CMake staging directory under the native module. On Android, createMirSession() loads libmir.so through JNI. The native driver retains a global reference to the surface token until detach or close. Any future page-size-dependent native code must query the operating system for the runtime page size.
 
 On iOS, Mir builds separate arm64 archives for devices and simulators. Each target's cinterop klib embeds its archive, exposes `mir/mir.h` as `bes.max.mir.cinterop` and carries the `-lc++` linker option.
 
@@ -32,3 +32,11 @@ python3 "$MIR_DIR/verification/check_mobile_linkage.py" ios \
 ```
 
 These checks inspect Android ELF segments and link a C consumer for each ABI. The iOS checks link test executables and inspect their Mach-O platform, deployment floor and C ABI symbols. Both checks run on the host without executing the target binaries.
+
+For the JNI ownership tests on a host with JDK 21, set JAVA_HOME and run these commands from the repository root.
+
+```sh
+cmake -S mir -B mir/build/jni -G Ninja -DMIR_HOST_JNI=ON -DBUILD_TESTING=OFF
+cmake --build mir/build/jni --target mir_core
+./gradlew -p mir -Pmir.jniHostDir="$PWD/mir/build/jni" :mir-core:jvmTest --tests '*AndroidMirDriverTest'
+```
