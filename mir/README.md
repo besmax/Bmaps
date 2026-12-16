@@ -151,3 +151,7 @@ The [local plane](native/include/mir/plane.hpp) stores each coordinate as a sign
 Use one immutable C camera snapshot per frame for projection and hit testing. Submit a batch to advance its revision once. Pan is in screen pixels and rotation and pinch preserve the world point under the supplied screen anchor. A rejected command leaves the previous snapshot unchanged.
 
 See [graphics dependencies and checks](GRAPHICS.md) for the pinned bgfx sources and their notices.
+
+## Raster cartography
+
+[TileMatrix](native/include/mir/cartography.hpp) describes one source level. Image inputs use pixels from the top left. Web Mercator uses longitude and latitude in degrees at levels 0 through 52. Forward projection clamps valid polar latitudes. Geographic lookup rejects positions beyond the Mercator cutoff. In a bounded world the eastern and southern endpoints select the last tile. Horizontal wrapping maps the eastern seam to the first column. Plane queries use half-open extents. Check coverage after wrapping and use the actual dimensions of partial image tiles.
