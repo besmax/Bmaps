@@ -82,8 +82,10 @@ void project(Quads& quads, const mir_bgfx_plan& p) {
     const double scale = std::min(p.clip.width / 144., p.clip.height / 360.) *
                          std::sqrt(p.camera.pixels_per_unit);
     const double c = std::cos(angle) * scale, s = std::sin(angle) * scale;
-    const double cx = p.clip.width * .45 + p.marker_x * .1;
-    const double cy = p.clip.height * .45 + p.marker_y * .1;
+    const double centerX = p.clip.x + p.clip.width * .5;
+    const double centerY = p.clip.y + p.clip.height * .5;
+    const double cx = centerX + (p.marker_x - centerX) * .1;
+    const double cy = centerY + (p.marker_y - centerY) * .1;
     for (auto& q : quads) {
         const auto& tile = layout[q.slot];
         for (int i = 0; i < 4; ++i) {
@@ -109,9 +111,10 @@ int mir_raster_sample(uint64_t owner, const mir_bgfx_plan* plan) {
             if (status != MIR_BGFX_RESOURCES) return status;
         }
         if (loadedOwner != owner || loaded != plan->generation) {
+            Quads replacement{};
+            if (int status = load(owner, plan->generation, replacement)) return status;
+            quads = replacement;
             loadedOwner = owner;
-            loaded = 0;
-            if (int status = load(owner, plan->generation, quads)) return status;
             loaded = plan->generation;
         }
         project(quads, *plan);

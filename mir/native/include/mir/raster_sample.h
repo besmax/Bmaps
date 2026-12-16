@@ -14,7 +14,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 extern "C" {
 #endif
 
-/* Dedicated single-window sample. Owns raster slots 0 through 13 until resize or stop. */
+/* Dedicated single-window sample. Owns raster slots 0 through 13 until stop or device recreation. */
 int mir_raster_sample(uint64_t owner, const mir_bgfx_plan* plan);
 
 #ifdef __cplusplus

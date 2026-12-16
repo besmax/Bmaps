@@ -21,6 +21,7 @@ static uint64_t residentGeneration;
 
 int mir_bgfx_raster_upload(uint64_t owner, uint64_t generation, uint32_t slot, uint32_t w, uint32_t h,
                            const uint8_t* pixels, size_t bytes) {
+    if (owner == 2) return MIR_BGFX_STALE;
     CHECK(owner == 1 && generation > 0 && slot < 14);
     CHECK(w == (slot == 0 ? 98 : 66) && h == 66 && bytes == w * h * 4);
     for (size_t i = 0; i < bytes; ++i) CHECK(pixels[i] <= pixels[i | 3]);
@@ -44,6 +45,10 @@ int mir_bgfx_raster_frame(uint64_t, const mir_bgfx_plan* plan, const mir_raster_
     CHECK(quads[1].xy[4] == quads[4].xy[0] && quads[1].xy[5] == quads[4].xy[1]);
     CHECK(quads[12].xy[2] == quads[13].xy[0] && quads[12].xy[3] == quads[13].xy[1]);
     if (plan->camera.clockwise_degrees) CHECK(quads[1].xy[1] != quads[1].xy[3]);
+    if (plan->clip.x) {
+        CHECK(std::abs(quads[4].xy[0] - 380.f) < 0.001f);
+        CHECK(std::abs(quads[4].xy[1] - (425.f - 36.f * 800.f / 360.f)) < 0.001f);
+    }
     ++frames;
     return MIR_BGFX_OK;
 }
@@ -59,6 +64,7 @@ int main() {
     CHECK(mir_raster_sample(1, &p) == MIR_BGFX_RESOURCES && frames == 0);
     fail = false;
     CHECK(mir_raster_sample(1, &p) == 0 && frames == 1 && uploads == 14);
+    CHECK(mir_raster_sample(2, &p) == MIR_BGFX_STALE);
     p.camera.pixels_per_unit = 1.125;
     p.camera.clockwise_degrees = 32;
     CHECK(mir_raster_sample(1, &p) == 0 && frames == 2 && uploads == 14);
@@ -68,4 +74,10 @@ int main() {
         residentGeneration = ++p.generation;
         CHECK(mir_raster_sample(1, &p) == 0 && frames == 4 + i && uploads == 28);
     }
+    p.clip = {80, 25, 600, 800};
+    p.marker_x = 380;
+    p.marker_y = 425;
+    p.camera.pixels_per_unit = 1;
+    p.camera.clockwise_degrees = 0;
+    CHECK(mir_raster_sample(1, &p) == 0);
 }

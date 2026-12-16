@@ -148,7 +148,21 @@ Mir Stage 4, M29–M40, 2026-12-16. The [raster pipeline](../mir/README.md#raste
 
 The sample rendered 14 fixed textures on Honor ROD2-W09 and the iPhone 17 Pro simulator. Retained Pan frames cover [Vulkan](../benchmarks/mir/graphics/raster-vulkan.png), [GLES](../benchmarks/mir/graphics/raster-gles.png) and [simulated Metal](../benchmarks/mir/graphics/raster-metal.png). Twelve interior samples per Pan capture across six Android and two simulator frames differed from the reference by at most one channel unit using approximate Display P3 conversion on Honor. Combined motion also produced images on all three paths. These spot checks leave rotated seam counts and full-frame tolerances open.
 
-Short GLES SurfaceView runs measured synthetic callback to EGL display time. Pan had 312 observations with p95 32.01 ms and p99 32.04 ms. Combined had 331 with p95 31.98 ms and p99 32.06 ms. The runs used prepared tiles. The owner limited iOS verification to simulators. Device latency and driver behavior on iOS remain unknown. Streaming under load, matched M05 runs, Vulkan presentation timing, and owner acceptance remain pending. The [simulator comparison](../mir/GRAPHICS.md#raster-transition-comparison) shows a double glyph at 24 ms with adaptive label replacement. Instant labels and adaptive imagery are proposed. Bmaps still uses MapComposeMP.
+Short GLES SurfaceView runs measured synthetic callback to EGL display time. Pan had 312 observations with p95 32.01 ms and p99 32.04 ms. Combined had 331 with p95 31.98 ms and p99 32.06 ms. After the resize and fallback fixes the repeated GLES run measured p95/p99 of 31.80/32.04 ms for Pan (308) and 32.02/32.07 ms for Combined (309). Consecutive EGL IDs had p99 display intervals of 16.63 ms in both runs. Two intervals per run exceeded 16.67 ms, with maxima of 33.26 and 24.95 ms respectively. The 96 color checks repeated within one channel unit. These captures precede the final stale-owner and inset fixes. The runs used prepared tiles. The owner limited iOS verification to simulators. Device latency and driver behavior on iOS remain unknown. Streaming under load, matched M05 runs, Vulkan presentation timing, and owner acceptance remain pending. The [simulator comparison](../mir/GRAPHICS.md#raster-transition-comparison) shows a double glyph at 24 ms with adaptive label replacement. Instant labels and adaptive imagery are proposed. Bmaps still uses MapComposeMP.
+
+Claude Opus and Gemini Neon High reviewed M35 and M40 in sequence. The CLI selected Opus by alias. The supplemental transition board was added after the M40 diff was sent. The final focused native runs passed 16 tests in each of Debug and Release. Four coordinator and graphics tests passed in both configurations. Use the [exported fixtures](../mir/README.md#raster-comparison-fixtures) and run from the repository root.
+
+```sh
+set -- raster_sample raster_gate tile_transition tile_border raster tile_fallback tile_cache tile_decode tile_plan tile_requests tile_prefetch camera_motion frame_scheduler transition_board cartography geographic_lookup
+for config in Debug Release; do
+    b="/tmp/mir-raster-$config"
+    cmake -S mir -B "$b" -G Ninja -DCMAKE_BUILD_TYPE="$config" -DMIR_REQUIRE_RASTER_GATE=ON -DMIR_FIXTURES=/tmp/mir-raster-fixtures
+    cmake --build "$b" --parallel 4 --target $(for t in "$@"; do echo "mir_${t}_test"; done)
+    ctest --test-dir "$b" --no-tests=error --output-on-failure -R "^mir_($(echo "$*" | tr ' ' '|'))_test$"
+done
+sh mir/android-sample/src/hostTest/m27/test.sh
+sh mir/verification/metal-motion.sh
+```
 
 ### Earlier Mir evidence
 
