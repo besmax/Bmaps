@@ -34,11 +34,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -57,17 +60,31 @@ fun MarkerLab() {
         val width = viewport.width.toFloat()
         val height = viewport.height.toFloat()
         val pin = remember(width, height) { LabPin(width * 0.39f, height * 0.6f).apply { show(true) } }
+        val side = with(LocalDensity.current) { 68.dp.roundToPx() }
+        val gallery = remember(side) { LabGallery<ImageBitmap>(side) }
+        val anchor = Offset(width * .5f, maxOf(side.toFloat(), height * .32f))
         AnimatePin(pin)
         Box(Modifier.fillMaxWidth().weight(1f).clipToBounds().onSizeChanged { viewport = it }) {
-            LabMap(Modifier.matchParentSize().pointerInput(pin) {
-                detectTapGestures { pin.move(it.x, it.y) }
+            LabMap(Modifier.matchParentSize().pointerInput(pin, gallery, anchor) {
+                detectTapGestures {
+                    val local = it - anchor
+                    if (!gallery.tap(local.x.toDouble(), local.y.toDouble())) pin.move(it.x, it.y)
+                }
             })
+            LabPhotos(gallery, anchor, Modifier.matchParentSize())
             PinLayer(pin.pose) { pin.show(false) }
         }
         LabControls {
             LabButton(if (pin.visible) "Hide pin" else "Show pin") { pin.show(!pin.visible) }
+            LabButton(if (gallery.expanded) "Collapse" else "Fan out", gallery::toggle)
+            LabButton(when (gallery.clip) {
+                PhotoClip.Circle -> "Circle"
+                PhotoClip.Square -> "Square"
+                is PhotoClip.Rounded -> "Rounded"
+            }, gallery::nextClip)
             LabButton("Center") { pin.move(width / 2, height / 2) }
         }
+        LabText("Photo   /   " + (gallery.selected ?: "Tap the stack to select"))
     }
 }
 
