@@ -51,6 +51,7 @@ target_sources(mir_core PRIVATE
     native/src/camera_motion.cpp
     native/src/viewport.cpp
     native/src/session.cpp
+    native/src/raster.cpp
     native/src/tile_decode.cpp
 )
 find_package(Threads REQUIRED)
@@ -117,6 +118,7 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     mir_test(tile_decode_test)
     target_compile_definitions(mir_tile_decode_test PRIVATE MIR_TEST_PNG="${CMAKE_CURRENT_SOURCE_DIR}/native/tests/png")
     mir_test(tile_cache_test)
+    mir_test(raster_test)
     mir_test(camera_test c)
     target_compile_features(mir_camera_test PRIVATE c_std_11)
     mir_test(camera_motion_test)
@@ -128,10 +130,14 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
         target_link_libraries(mir_test_start PRIVATE mir_graphics)
         mir_test(bgfx_exclusion_test)
         mir_test(bgfx_coordinator_test)
+        mir_test(bgfx_raster_test)
         mir_test(bgfx_revision_patch_test)
-        target_link_libraries(mir_bgfx_revision_patch_test PRIVATE bgfx mir_bgfx_shaders)
-        target_compile_options(mir_bgfx_revision_patch_test PRIVATE -Wall -Wextra -Werror -UNDEBUG)
-        foreach(test IN ITEMS mir_bgfx_exclusion_test mir_bgfx_coordinator_test mir_bgfx_revision_patch_test)
+        foreach(test IN ITEMS mir_bgfx_raster_test mir_bgfx_revision_patch_test)
+            target_link_libraries(${test} PRIVATE bgfx mir_bgfx_shaders)
+            target_compile_options(${test} PRIVATE -Wall -Wextra -Werror -UNDEBUG)
+        endforeach()
+        foreach(test IN ITEMS mir_bgfx_exclusion_test mir_bgfx_coordinator_test
+                              mir_bgfx_raster_test mir_bgfx_revision_patch_test)
             target_compile_definitions(${test} PRIVATE mir_bgfx_start=mir_test_start)
             target_link_libraries(${test} PRIVATE mir_test_start)
         endforeach()

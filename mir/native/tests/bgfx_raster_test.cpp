@@ -1,0 +1,201 @@
+/*
+SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+Required Notice: Copyright (c) 2026 Maksim Bespalov.
+Required Notice: Bmaps — https://github.com/besmax/Bmaps
+License: https://polyformproject.org/licenses/noncommercial/1.0.0
+Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
+*/
+
+#include <mir/bgfx_raster.h>
+#include "../src/bgfx_raster.hpp"
+
+#include <cassert>
+#include <limits>
+#include <thread>
+#include <vector>
+
+namespace {
+
+constexpr uint8_t pixel[]{96, 48, 0, 128};
+constexpr mir_raster_quad tile{31, {0, 8, 96, 0, 128, 48, 32, 64},
+                               {0, .25f, .75f, .25f, .75f, 1, 0, 1}, 103};
+
+void geometryAndBlend() {
+    const auto vertices = mir::raster::vertices(tile, 128, 64);
+    constexpr float expected[][4] = {
+        {-1, .75f, 0, .25f}, {.5f, 1, .75f, .25f}, {1, -.5f, .75f, 1},
+        {-1, .75f, 0, .25f}, {1, -.5f, .75f, 1}, {-.5f, -1, 0, 1}
+    };
+    assert(vertices.size() == 6);
+    for (size_t i = 0; i < 6; ++i) {
+        const auto& v = vertices[i];
+        assert(v.x == expected[i][0] && v.y == expected[i][1] && v.z == 0);
+        assert(v.u == expected[i][2] && v.v == expected[i][3]);
+        assert(v.r == 103 && v.g == 103 && v.b == 103 && v.a == 103);
+    }
+    assert(mir::raster::samplerFlags == (BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP));
+    assert(mir::raster::drawState == (BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A |
+           BGFX_STATE_BLEND_FUNC(BGFX_STATE_BLEND_ONE, BGFX_STATE_BLEND_INV_SRC_ALPHA)));
+}
+
+uint64_t start() {
+    uint64_t owner = 0;
+    assert(mir_bgfx_start(MIR_BGFX_NOOP, nullptr, 128, 64, &owner) == MIR_BGFX_OK);
+    return owner;
+}
+
+mir_bgfx_plan scene(uint64_t generation) {
+    mir_bgfx_plan p{};
+    p.generation = generation;
+    p.scene_revision = 5;
+    p.camera.version = MIR_CAMERA_SNAPSHOT_VERSION;
+    p.camera.pixels_per_unit = 1;
+    p.camera.revision = 8;
+    p.camera.timestamp_nanos = 100;
+    p.clip = {4, 8, 100, 54};
+    return p;
+}
+
+int upload(uint64_t owner, uint64_t generation, uint32_t slot = 31) {
+    return mir_bgfx_raster_upload(owner, generation, slot, 1, 1, pixel, sizeof pixel);
+}
+
+void submissions() {
+    const auto owner = start();
+    auto p = scene(owner);
+    assert(mir_bgfx_raster_frame(owner, &p, nullptr, 0) == MIR_BGFX_OK);
+    const auto initialTextures = bgfx::getStats()->numTextures;
+    assert(upload(owner, owner, 0) == MIR_BGFX_OK);
+    assert(upload(owner, owner) == MIR_BGFX_OK);
+    assert(upload(owner, owner) == MIR_BGFX_OK);
+    mir_raster_quad batch[]{tile, tile, tile};
+    batch[0].slot = 0;
+    batch[0].opacity = 255;
+    batch[2].slot = 1;
+    auto future = p;
+    ++future.scene_revision;
+    assert(mir_bgfx_raster_frame(owner, &future, batch, 3) == MIR_BGFX_RESOURCES);
+    for (int i = 0; i < 2; ++i)
+        assert(mir_bgfx_raster_frame(owner, &p, batch, 2) == MIR_BGFX_OK);
+    assert(bgfx::getStats()->numDrawCallsPeak == 2);
+    assert(bgfx::getStats()->numTextures == initialTextures + 2);
+
+    constexpr uint8_t pair[]{0, 0, 0, 0, 0, 0, 255, 255};
+    assert(mir_bgfx_raster_upload(owner, owner, 31, 2, 1, pair, sizeof pair) == MIR_BGFX_OK);
+    assert(mir_bgfx_raster_frame(owner, &p, &tile, 1) == MIR_BGFX_OK);
+    assert(mir_bgfx_raster_frame(owner, &p, &tile, 1) == MIR_BGFX_OK);
+    assert(bgfx::getStats()->numTextures == initialTextures + 2);
+
+    auto older = p;
+    --older.scene_revision;
+    assert(mir_bgfx_raster_frame(owner, &older, &tile, 1) == MIR_BGFX_STALE);
+    older = p;
+    --older.camera.revision;
+    assert(mir_bgfx_raster_frame(owner, &older, &tile, 1) == MIR_BGFX_STALE);
+    older = p;
+    --older.camera.timestamp_nanos;
+    assert(mir_bgfx_raster_frame(owner, &older, &tile, 1) == MIR_BGFX_STALE);
+    assert(mir_bgfx_frame(owner, &older, 1) == MIR_BGFX_STALE);
+    assert(mir_bgfx_frame(owner, &future, 1) == MIR_BGFX_OK);
+    assert(mir_bgfx_raster_frame(owner, &p, &tile, 1) == MIR_BGFX_STALE);
+    assert(mir_bgfx_stop(owner) == MIR_BGFX_OK);
+}
+
+void invalidInputs() {
+    const auto owner = start();
+    auto p = scene(owner);
+    assert(mir_bgfx_raster_upload(owner, owner, 31, 1, 1, nullptr, 4) == MIR_BGFX_INVALID);
+    assert(mir_bgfx_raster_upload(owner, owner, 31, 1, 0, pixel, 0) == MIR_BGFX_INVALID);
+    assert(mir_bgfx_raster_upload(owner, owner, 31, 1, 1, pixel, 3) == MIR_BGFX_INVALID);
+    assert(mir_bgfx_raster_upload(owner, owner, 31, 1, 1, pixel, SIZE_MAX) == MIR_BGFX_INVALID);
+    assert(mir_bgfx_raster_upload(owner, owner, 31, UINT32_MAX, UINT32_MAX, pixel, 4) == MIR_BGFX_LIMIT);
+    assert(upload(owner, owner, 64) == MIR_BGFX_LIMIT);
+    assert(upload(owner, owner) == MIR_BGFX_OK);
+    assert(mir_bgfx_raster_frame(owner, nullptr, &tile, 1) == MIR_BGFX_INVALID);
+    assert(mir_bgfx_raster_frame(owner, &p, nullptr, 1) == MIR_BGFX_INVALID);
+    assert(mir_bgfx_raster_frame(owner, &p, &tile, SIZE_MAX) == MIR_BGFX_LIMIT);
+    auto q = tile;
+    q.slot = UINT32_MAX;
+    assert(mir_bgfx_raster_frame(owner, &p, &q, 1) == MIR_BGFX_LIMIT);
+    q = tile;
+    q.xy[7] = std::numeric_limits<float>::quiet_NaN();
+    assert(mir_bgfx_raster_frame(owner, &p, &q, 1) == MIR_BGFX_INVALID);
+    q = tile;
+    q.uv[5] = std::numeric_limits<float>::infinity();
+    assert(mir_bgfx_raster_frame(owner, &p, &q, 1) == MIR_BGFX_INVALID);
+    p.clip.height = 57;
+    assert(mir_bgfx_raster_frame(owner, &p, &tile, 1) == MIR_BGFX_INVALID);
+    p = scene(owner);
+    p.camera.pixels_per_unit = 0;
+    assert(mir_bgfx_raster_frame(owner, &p, &tile, 1) == MIR_BGFX_INVALID);
+    assert(mir_bgfx_stop(owner) == MIR_BGFX_OK);
+}
+
+void ownershipAndLoss() {
+    const auto owner = start();
+    auto p = scene(owner);
+    std::thread worker([&] {
+        assert(upload(owner, owner) == MIR_BGFX_THREAD);
+        assert(mir_bgfx_raster_frame(owner, &p, &tile, 1) == MIR_BGFX_THREAD);
+    });
+    worker.join();
+    int window;
+    uint64_t other;
+    assert(mir_bgfx_add(owner, &window, 64, 64, &other) == MIR_BGFX_OK);
+    assert(upload(owner, owner) != MIR_BGFX_OK);
+    assert(upload(owner, other) != MIR_BGFX_OK);
+    assert(mir_bgfx_raster_frame(owner, &p, nullptr, 0) != MIR_BGFX_OK);
+    assert(mir_bgfx_remove(owner, other) == MIR_BGFX_OK);
+    assert(upload(owner, owner) == MIR_BGFX_OK);
+    uint64_t next;
+    assert(mir_bgfx_resize(owner, owner, 129, 64, &next) == MIR_BGFX_OK);
+    assert(upload(owner, owner) == MIR_BGFX_STALE);
+    assert(mir_bgfx_raster_frame(owner, &p, &tile, 1) == MIR_BGFX_STALE);
+    p.generation = next;
+    assert(mir_bgfx_raster_frame(owner, &p, &tile, 1) == MIR_BGFX_RESOURCES);
+    assert(upload(owner, next) == MIR_BGFX_OK);
+    assert(mir_bgfx_raster_frame(owner, &p, &tile, 1) == MIR_BGFX_OK);
+    assert(upload(owner, next) == MIR_BGFX_OK);
+    assert(mir_bgfx_stop(owner) == MIR_BGFX_OK);
+    const auto fresh = start();
+    assert(upload(owner, next) == MIR_BGFX_STALE);
+    assert(mir_bgfx_raster_frame(owner, &p, &tile, 1) == MIR_BGFX_STALE);
+    p.generation = fresh;
+    assert(mir_bgfx_raster_frame(fresh, &p, &tile, 1) == MIR_BGFX_RESOURCES);
+    assert(mir_bgfx_stop(fresh) == MIR_BGFX_OK);
+}
+
+void uploadAndResidencyLimits() {
+    const auto owner = start();
+    auto p = scene(owner);
+    const std::vector<uint8_t> pixels(8 * 1024 * 1024, 127);
+    for (uint32_t slot = 0; slot < 16; ++slot) {
+        assert(mir_bgfx_raster_upload(owner, owner, slot, 2048, 1024, pixels.data(), pixels.size()) == MIR_BGFX_OK);
+        assert(upload(owner, owner) == MIR_BGFX_LIMIT);
+        assert(mir_bgfx_raster_frame(owner, &p, &tile, 1) == MIR_BGFX_RESOURCES);
+        assert(upload(owner, owner) == MIR_BGFX_LIMIT);
+        assert(mir_bgfx_raster_frame(owner, &p, nullptr, 0) == MIR_BGFX_OK);
+    }
+    assert(upload(owner, owner) == MIR_BGFX_LIMIT);
+    // Replacing a different size requires room for both textures until the frame drains.
+    assert(upload(owner, owner, 0) == MIR_BGFX_LIMIT);
+    assert(mir_bgfx_raster_upload(owner, owner, 0, 2048, 1024, pixels.data(), pixels.size()) == MIR_BGFX_OK);
+    auto resident = tile;
+    resident.slot = 0;
+    assert(mir_bgfx_raster_frame(owner, &p, &resident, 1) == MIR_BGFX_OK);
+    assert(mir_bgfx_stop(owner) == MIR_BGFX_OK);
+
+    const auto fresh = start();
+    for (uint32_t slot = 0; slot < 64; ++slot) assert(upload(fresh, fresh, slot) == MIR_BGFX_OK);
+    assert(mir_bgfx_stop(fresh) == MIR_BGFX_OK);
+}
+
+} // namespace
+
+int main() {
+    geometryAndBlend();
+    submissions();
+    invalidInputs();
+    ownershipAndLoss();
+    uploadAndResidencyLimits();
+}

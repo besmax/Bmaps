@@ -7,9 +7,11 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 */
 
 #include "bgfx_revision_patch.hpp"
+#include "bgfx_raster.hpp"
 #include "bgfx_fatal.hpp"
 #include "bgfx_owner.hpp"
 
+#include <cstring>
 #include <mutex>
 #include <thread>
 
@@ -28,6 +30,74 @@ struct Window {
     int64_t revision = 0, timestamp = 0;
 };
 
+struct RasterTexture {
+    bgfx::TextureHandle handle = BGFX_INVALID_HANDLE;
+    uint16_t width = 0, height = 0;
+
+    size_t bytes() const { return size_t(width) * height * 4; }
+};
+
+struct RasterTextures {
+    static constexpr size_t uploadLimit = 8 * 1024 * 1024;
+    static constexpr size_t textureLimit = 128 * 1024 * 1024;
+    // Tiny uploads can exhaust the command queue long before the byte limit.
+    static constexpr unsigned maxUploads = 256;
+
+    std::array<RasterTexture, 64> slots{};
+    size_t resident = 0, retired = 0, uploaded = 0;
+    unsigned uploads = 0;
+
+    void retire(RasterTexture& texture) {
+        if (!bgfx::isValid(texture.handle)) return;
+        bgfx::destroy(texture.handle);
+        // Destruction is queued after draws. Charge both allocations until frame().
+        resident -= texture.bytes();
+        retired += texture.bytes();
+        texture = {};
+    }
+
+    void clear() {
+        for (auto& texture : slots) retire(texture);
+    }
+
+    void frameComplete() {
+        retired = uploaded = uploads = 0;
+    }
+
+    int validateQuad(const mir_raster_quad& quad) const {
+        if (quad.slot >= slots.size()) return MIR_BGFX_LIMIT;
+        if (!bgfx::isValid(slots[quad.slot].handle)) return MIR_BGFX_RESOURCES;
+        for (float value : quad.xy) if (!std::isfinite(value * 2)) return MIR_BGFX_INVALID;
+        for (float value : quad.uv) if (!std::isfinite(value)) return MIR_BGFX_INVALID;
+        return MIR_BGFX_OK;
+    }
+
+    int upload(uint32_t slot, uint32_t width, uint32_t height, const uint8_t* pixels, size_t bytes) {
+        if (!pixels || !width || !height) return MIR_BGFX_INVALID;
+        const auto limit = bgfx::getCaps()->limits.maxTextureSize;
+        if (slot >= slots.size() || width > limit || height > limit ||
+            width > UINT16_MAX || height > UINT16_MAX) return MIR_BGFX_LIMIT;
+        if (uint64_t(width) * height * 4 != bytes) return MIR_BGFX_INVALID;
+        if (bytes > uploadLimit - uploaded || uploads >= maxUploads) return MIR_BGFX_LIMIT;
+
+        auto& texture = slots[slot];
+        if (texture.width != width || texture.height != height) {
+            if (resident + retired + bytes > textureLimit) return MIR_BGFX_LIMIT;
+            const auto handle = bgfx::createTexture2D(uint16_t(width), uint16_t(height), false, 1,
+                                                       bgfx::TextureFormat::RGBA8, mir::raster::samplerFlags);
+            if (!bgfx::isValid(handle)) return MIR_BGFX_RESOURCES;
+            retire(texture);
+            texture = {handle, uint16_t(width), uint16_t(height)};
+            resident += bytes;
+        }
+        bgfx::updateTexture2D(texture.handle, 0, 0, 0, 0, texture.width, texture.height,
+                              bgfx::copy(pixels, uint32_t(bytes)));
+        uploaded += bytes;
+        ++uploads;
+        return MIR_BGFX_OK;
+    }
+};
+
 struct Coordinator {
     std::mutex mutex;
     mir::BgfxLease lease;
@@ -37,6 +107,20 @@ struct Coordinator {
     uint64_t owner = 0;
     std::array<Window, MIR_BGFX_MAX_WINDOWS> windows{};
     mir::reference::Resources resources;
+    RasterTextures raster;
+
+    int checkPrimary(uint64_t generation) const {
+        if (windows.front().generation != generation) return MIR_BGFX_STALE;
+        for (size_t i = 1; i < windows.size(); ++i) {
+            if (windows[i].generation) return MIR_BGFX_UNSUPPORTED;
+        }
+        return MIR_BGFX_OK;
+    }
+
+    void finishFrame() {
+        bgfx::frame();
+        raster.frameComplete();
+    }
 
     int check(uint64_t token) const {
         if (!owner || owner != token) return MIR_BGFX_STALE;
@@ -58,8 +142,10 @@ struct Coordinator {
             if (bgfx::isValid(window.target)) bgfx::destroy(window.target);
             window = {};
         }
+        raster.clear();
         resources.release();
         bgfx::shutdown();
+        raster.frameComplete();
         owner = 0;
     }
 
@@ -220,6 +306,7 @@ int mir_bgfx_resize(uint64_t owner, uint64_t generation, int width, int height, 
             return status;
         }
     } else {
+        renderer.raster.clear();
         // reset resolves Count to the active format, which can differ from the requested BGRA8.
         auto resize = desc;
         resize.formatColor = bgfx::TextureFormat::Count;
@@ -240,7 +327,7 @@ int mir_bgfx_remove(uint64_t owner, uint64_t generation) {
     bgfx::resetView(renderer.view(*slot));
     bgfx::destroy(slot->target);
     // Drain the destruction command before returning the native window to its owner.
-    bgfx::frame();
+    renderer.finishFrame();
     *slot = {};
     return MIR_BGFX_OK;
 }
@@ -255,7 +342,7 @@ int mir_bgfx_stop(uint64_t owner) {
 
 namespace {
 
-int prepare(const Window& window, const mir_bgfx_plan& p, Frame& frame) {
+int validate(const Window& window, const mir_bgfx_plan& p) {
     const auto& clip = p.clip;
     if (p.gpu_marker > 1 || p.revision_patch > 1 || p.base_marker > 1 ||
         (p.gpu_marker && p.base_marker)) return MIR_BGFX_INVALID;
@@ -269,6 +356,17 @@ int prepare(const Window& window, const mir_bgfx_plan& p, Frame& frame) {
         !std::isfinite(p.marker_radius) || p.marker_radius < 0) return MIR_BGFX_INVALID;
     if (p.scene_revision < window.scene || camera.revision < window.revision ||
         camera.timestamp_nanos < window.timestamp) return MIR_BGFX_STALE;
+    return MIR_BGFX_OK;
+}
+
+void record(Window& window, const mir_bgfx_plan& p) {
+    window.scene = p.scene_revision;
+    window.revision = p.camera.revision;
+    window.timestamp = p.camera.timestamp_nanos;
+}
+
+int prepare(const Window& window, const mir_bgfx_plan& p, Frame& frame) {
+    if (int status = validate(window, p)) return status;
     frame = mir::reference::plan(p, window.width, window.height);
     for (const auto& uv : frame.draws[0].uv) {
         if (!std::isfinite(uv.u) || !std::isfinite(uv.v)) return MIR_BGFX_LIMIT;
@@ -351,10 +449,54 @@ int mir_bgfx_frame(uint64_t owner, const mir_bgfx_plan* plans, size_t count) {
             bgfx::submit(view, resources.program);
             first += mir::reference::revisionPatchVertices;
         }
-        slot.scene = p.scene_revision;
-        slot.revision = p.camera.revision;
-        slot.timestamp = p.camera.timestamp_nanos;
+        record(slot, p);
     }
-    bgfx::frame();
+    renderer.finishFrame();
+    return MIR_BGFX_OK;
+}
+
+int mir_bgfx_raster_upload(uint64_t owner, uint64_t generation, uint32_t slot,
+                           uint32_t width, uint32_t height, const uint8_t* pixels, size_t bytes) {
+    std::lock_guard lock(renderer.mutex);
+    if (int status = renderer.check(owner)) return status;
+    if (int status = renderer.checkPrimary(generation)) return status;
+    return renderer.raster.upload(slot, width, height, pixels, bytes);
+}
+
+int mir_bgfx_raster_frame(uint64_t owner, const mir_bgfx_plan* plan,
+                          const mir_raster_quad* quads, size_t count) {
+    std::lock_guard lock(renderer.mutex);
+    if (int status = renderer.check(owner)) return status;
+    if (!plan || (count && !quads)) return MIR_BGFX_INVALID;
+    if (int status = renderer.checkPrimary(plan->generation)) return status;
+    auto& window = renderer.windows.front();
+    if (int status = validate(window, *plan)) return status;
+
+    const auto& resources = renderer.resources;
+    const auto& slots = renderer.raster.slots;
+    if (count > bgfx::getCaps()->limits.maxDrawCalls || count > UINT32_MAX / 6) return MIR_BGFX_LIMIT;
+    const auto vertices = uint32_t(count * 6);
+    if (vertices && bgfx::getAvailTransientVertexBuffer(vertices, resources.layout) < vertices)
+        return MIR_BGFX_LIMIT;
+    for (size_t i = 0; i < count; ++i) {
+        if (int status = renderer.raster.validateQuad(quads[i])) return status;
+    }
+
+    bgfx::TransientVertexBuffer buffer;
+    if (vertices) bgfx::allocTransientVertexBuffer(&buffer, vertices, resources.layout);
+    constexpr bgfx::ViewId view = 0;
+    configureView(view, window, plan->clip);
+    if (!count) bgfx::touch(view);
+    for (uint32_t i = 0; i < count; ++i) {
+        const auto& quad = quads[i];
+        const auto data = mir::raster::vertices(quad, window.width, window.height);
+        std::memcpy(buffer.data + i * sizeof(data), data.data(), sizeof(data));
+        bgfx::setVertexBuffer(0, &buffer, i * 6, 6);
+        bgfx::setTexture(0, resources.sampler, slots[quad.slot].handle);
+        bgfx::setState(mir::raster::drawState);
+        bgfx::submit(view, resources.program);
+    }
+    record(window, *plan);
+    renderer.finishFrame();
     return MIR_BGFX_OK;
 }
