@@ -196,7 +196,13 @@ int mir_bgfx_resize(uint64_t owner, uint64_t generation, int width, int height, 
             renderer.lease.release();
             return status;
         }
-    } else bgfx::reset(resetFlags, &desc);
+    } else {
+        // reset resolves Count to the active format, which can differ from the requested BGRA8.
+        auto resize = desc;
+        resize.formatColor = bgfx::TextureFormat::Count;
+        resize.formatDepthStencil = bgfx::TextureFormat::Count;
+        bgfx::reset(resetFlags, &resize);
+    }
     *slot = {++renderer.serial, slot->handle, uint16_t(width), uint16_t(height), slot->target};
     *next = slot->generation;
     return MIR_BGFX_OK;

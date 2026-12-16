@@ -6,13 +6,14 @@ License: https://polyformproject.org/licenses/noncommercial/1.0.0
 Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 */
 
-#include "android_coordinator.hpp"
+#include "android_dual.hpp"
 #include "android_vulkan_preflight.hpp"
 
 #include <android/native_window_jni.h>
 #include <EGL/egl.h>
 #include <GLES3/gl3.h>
 #include <cstdio>
+#include <memory>
 #include <optional>
 
 namespace {
@@ -43,6 +44,18 @@ const char* checkGles(int width, int height) {
     return nullptr;
 }
 
+using Window = std::unique_ptr<ANativeWindow, decltype(&ANativeWindow_release)>;
+constexpr int retryGles = -1;
+
+bool readScene(JNIEnv* env, jlongArray source, MapScene& scene) {
+    jlong values[7];
+    if (!source || env->GetArrayLength(source) != 7) return false;
+    env->GetLongArrayRegion(source, 0, 7, values);
+    if (env->ExceptionCheck()) return false;
+    scene = {values[0], values[1], values[2], values[3], values[4], values[5], values[6]};
+    return scene.revision > 0 && scene.inset >= 0 && scene.inset <= 16384;
+}
+
 struct AndroidSurface {
     AndroidSurface(ANativeWindow* nativeWindow, int width, int height)
         : window(nativeWindow), initialWidth(width), initialHeight(height), scene(window, width, height) {}
@@ -53,7 +66,7 @@ struct AndroidSurface {
     const char* probe() const { return probeVulkan(window, initialWidth, initialHeight); }
 
     Attempt start(Backend backend) {
-        const Attempt started = scene.start(backend);
+        const Attempt started = scene.start(backend, initial ? &*initial : nullptr);
         if (started.outcome != Outcome::ready || backend != Backend::gles) return started;
         if (const char* issue = checkGles(initialWidth, initialHeight)) {
             const Attempt teardown = stop();
@@ -64,9 +77,31 @@ struct AndroidSurface {
 
     Attempt stop() { return scene.stop(); }
 
+    int add(Window next, int width, int height) {
+        if (secondary) return MIR_BGFX_BUSY;
+        if (!next || next.get() == window) return MIR_BGFX_INVALID;
+        if (selected == Backend::vulkan && probeVulkan(next.get(), width, height)) return retryGles;
+        const int code = dual.add(next.get(), width, height);
+        if (!code) secondary = std::move(next);
+        if (selected == Backend::vulkan &&
+            (code == MIR_BGFX_UNSUPPORTED || code == MIR_BGFX_INIT || code == MIR_BGFX_RESOURCES))
+            return retryGles;
+        return code;
+    }
+
+    int remove() {
+        const int code = dual.remove();
+        if (!code) secondary.reset();
+        return code;
+    }
+
     ANativeWindow* window;
     int initialWidth, initialHeight;
     AndroidCoordinator scene;
+    AndroidDual dual{scene};
+    Window secondary{nullptr, ANativeWindow_release};
+    Backend selected = Backend::none;
+    std::optional<MapScene> initial;
 };
 
 // Sample SurfaceHolder callbacks and frame ticks are serialized on the Android UI thread.
@@ -75,11 +110,9 @@ std::optional<AndroidSurface> active;
 bool owns(jlong owner) {
     return owner && active && static_cast<uint64_t>(owner) == active->scene.owner();
 }
-} // namespace
 
-extern "C" JNIEXPORT jstring JNICALL
-Java_bes_max_mir_sample_BackendNative_start(JNIEnv* env, jobject, jint mode, jboolean inject,
-    jobject surface, jint width, jint height, jlongArray ownerOut) {
+jstring start(JNIEnv* env, jint mode, jboolean inject, jobject surface, jint width, jint height,
+              jlongArray ownerOut, std::optional<MapScene> initial) {
     if (active) return env->NewStringUTF("selected=none reason=coordinator busy");
     if (mode < 0 || mode > 2 || !surface || width <= 0 || height <= 0 ||
         !ownerOut || env->GetArrayLength(ownerOut) != 1)
@@ -88,7 +121,9 @@ Java_bes_max_mir_sample_BackendNative_start(JNIEnv* env, jobject, jint mode, jbo
     if (!window) return env->NewStringUTF("selected=none reason=invalid Android surface");
 
     active.emplace(window, width, height);
+    active->initial = initial;
     const auto result = selectBackend(static_cast<Mode>(mode), inject, *active);
+    active->selected = result.selected;
     const jlong owner = static_cast<jlong>(active->scene.owner());
     const char* names[] = {"none", "Vulkan", "GLES"};
     char diagnostic[512];
@@ -99,6 +134,49 @@ Java_bes_max_mir_sample_BackendNative_start(JNIEnv* env, jobject, jint mode, jbo
     if (env->ExceptionCheck() && owner) active->stop();
     if (!active->scene.owner()) active.reset();
     return message;
+}
+
+} // namespace
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_bes_max_mir_sample_BackendNative_start(JNIEnv* env, jobject, jint mode, jboolean inject,
+    jobject surface, jint width, jint height, jlongArray ownerOut) {
+    return start(env, mode, inject, surface, width, height, ownerOut, std::nullopt);
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_bes_max_mir_sample_DualNative_start(JNIEnv* env, jobject, jobject surface, jint width, jint height,
+    jlongArray scene, jboolean gles, jlongArray ownerOut) {
+    MapScene initial{};
+    if (!readScene(env, scene, initial)) return nullptr;
+    const Mode mode = gles ? Mode::gles : Mode::automatic;
+    return start(env, static_cast<int>(mode), false, surface, width, height, ownerOut, initial);
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_bes_max_mir_sample_DualNative_add(JNIEnv* env, jobject, jlong owner, jobject surface, jint w, jint h) {
+    if (!owns(owner)) return MIR_BGFX_STALE;
+    if (!surface || w <= 0 || h <= 0) return MIR_BGFX_INVALID;
+    return active->add(Window(ANativeWindow_fromSurface(env, surface), ANativeWindow_release), w, h);
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_bes_max_mir_sample_DualNative_remove(JNIEnv*, jobject, jlong owner) {
+    return owns(owner) ? active->remove() : MIR_BGFX_STALE;
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_bes_max_mir_sample_DualNative_resizeSecondary(JNIEnv*, jobject, jlong owner, jint w, jint h) {
+    return owns(owner) ? active->dual.resizeSecondary(w, h) : MIR_BGFX_STALE;
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_bes_max_mir_sample_DualNative_frame(JNIEnv* env, jobject, jlong owner, jlongArray first, jlongArray second) {
+    if (!owns(owner)) return MIR_BGFX_STALE;
+    MapScene primary{}, secondary{};
+    if (!readScene(env, first, primary) || (second && !readScene(env, second, secondary)))
+        return MIR_BGFX_INVALID;
+    return active->dual.frame(primary, second ? &secondary : nullptr);
 }
 
 extern "C" JNIEXPORT jint JNICALL

@@ -11,7 +11,15 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 #import <mir/bgfx_coordinator.h>
 
 BOOL MirMetalSceneLaunch(NSArray<NSString *> *arguments) {
+#if MIR_M24 && !MIR_M25
     return [arguments containsObject:@"m24"];
+#else
+    return [arguments containsObject:@"m24"] || MirMetalDualLaunch(arguments);
+#endif
+}
+
+BOOL MirMetalDualLaunch(NSArray<NSString *> *arguments) {
+    return [arguments containsObject:@"m25"];
 }
 
 CGSize MirMetalPixelSize(CGSize points, CGFloat scale) {
@@ -60,9 +68,7 @@ CGSize MirMetalPixelSize(CGSize points, CGFloat scale) {
 @end
 
 @implementation MetalSceneRun {
-    CAMetalLayer *_layer;
     CGSize _size;
-    uint64_t _owner;
 }
 
 - (BOOL)update:(CAMetalLayer *)layer pixels:(CGSize)pixels {

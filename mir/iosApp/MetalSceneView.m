@@ -11,10 +11,6 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 #import <Metal/Metal.h>
 #import <QuartzCore/CAMetalLayer.h>
 
-@interface MirSceneLayer : CAMetalLayer
-@property(nonatomic, strong) MirMetalEvidence *evidence;
-@end
-
 @implementation MirSceneLayer
 
 - (id<CAMetalDrawable>)nextDrawable {
@@ -40,7 +36,34 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 @end
 
-@implementation MetalSceneView {
+#if MIR_M25
+#import "MetalDualSceneView.h"
+
+@interface MetalSingleSceneView : UIView
+@end
+
+@implementation MetalSceneView
+
+- (instancetype)initWithFrame:(CGRect)frame {
+    self = [super initWithFrame:frame];
+    if (self) {
+        BOOL dual = MirMetalDualLaunch(NSProcessInfo.processInfo.arguments);
+        self.userInteractionEnabled = dual;
+        UIView *content = dual ? [[MetalDualSceneView alloc] initWithFrame:self.bounds]
+                               : [[MetalSingleSceneView alloc] initWithFrame:self.bounds];
+        content.autoresizingMask = UIViewAutoresizingFlexibleWidth | UIViewAutoresizingFlexibleHeight;
+        [self addSubview:content];
+    }
+    return self;
+}
+
+@end
+
+@implementation MetalSingleSceneView
+#else
+@implementation MetalSceneView
+#endif
+{
     MetalSceneRun *_run;
     CADisplayLink *_link;
     uint64_t _linkedGeneration;

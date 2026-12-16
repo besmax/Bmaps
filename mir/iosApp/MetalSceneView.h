@@ -7,6 +7,13 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 */
 
 #import <UIKit/UIKit.h>
+#import <QuartzCore/CAMetalLayer.h>
+
+@class MirMetalEvidence;
+
+@interface MirSceneLayer : CAMetalLayer
+@property(nonatomic, strong) MirMetalEvidence *evidence;
+@end
 
 @interface MetalSceneView : UIView
 @end

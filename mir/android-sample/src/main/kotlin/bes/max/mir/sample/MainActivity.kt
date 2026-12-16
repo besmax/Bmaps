@@ -45,6 +45,7 @@ class MainActivity : ComponentActivity() {
             finish()
             return
         }
+        val dual = dualRequested(intent.getStringExtra("m25"))
         val backend = BackendOptions.parse(
             intent.getStringExtra("m23"),
             applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0,
@@ -52,7 +53,13 @@ class MainActivity : ComponentActivity() {
         )
         val startInProbe = intent.getBooleanExtra("probe", false)
         setContentView(ComposeView(this).apply {
-            setContent { if (backend == null) SampleModes(startInProbe) else BackendSample(backend) }
+            setContent {
+                when {
+                    dual -> DualSample()
+                    backend != null -> BackendSample(backend)
+                    else -> SampleModes(startInProbe)
+                }
+            }
         })
     }
 }

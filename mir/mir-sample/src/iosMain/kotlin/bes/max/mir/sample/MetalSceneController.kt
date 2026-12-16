@@ -56,7 +56,11 @@ internal fun MetalScenePane(surface: UIView, modifier: Modifier) {
     UIKitView(
         factory = { surface },
         modifier = modifier,
-        properties = UIKitInteropProperties(interactionMode = null),
+        properties = if (surface.userInteractionEnabled) {
+            UIKitInteropProperties()
+        } else {
+            UIKitInteropProperties(interactionMode = null)
+        },
     )
 }
 

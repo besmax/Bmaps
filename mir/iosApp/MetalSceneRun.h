@@ -12,6 +12,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 @class CAMetalLayer;
 
 BOOL MirMetalSceneLaunch(NSArray<NSString *> *arguments);
+BOOL MirMetalDualLaunch(NSArray<NSString *> *arguments);
 CGSize MirMetalPixelSize(CGSize points, CGFloat scale);
 
 // Each attachment or resize gets fresh counters. A late presented callback retains
@@ -27,7 +28,8 @@ CGSize MirMetalPixelSize(CGSize points, CGFloat scale);
 @end
 
 @interface MetalSceneRun : NSObject
-@property(nonatomic, readonly) uint64_t generation;
+@property(nonatomic, readonly) CAMetalLayer *layer;
+@property(nonatomic, readonly) uint64_t owner, generation;
 @property(nonatomic, readonly) MirMetalEvidence *evidence;
 - (BOOL)update:(CAMetalLayer *)layer pixels:(CGSize)pixels;
 - (BOOL)frame:(uint64_t)generation;
