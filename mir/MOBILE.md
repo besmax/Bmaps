@@ -40,3 +40,5 @@ cmake -S mir -B mir/build/jni -G Ninja -DMIR_HOST_JNI=ON -DBUILD_TESTING=OFF
 cmake --build mir/build/jni --target mir_core
 ./gradlew -p mir -Pmir.jniHostDir="$PWD/mir/build/jni" :mir-core:jvmTest --tests '*AndroidMirDriverTest'
 ```
+
+On arm64 iOS, createMirSession() calls the embedded archive through cinterop. A StableRef owns the surface token for each successful attachment. Detach or close releases it on the creating thread. Both mobile drivers transfer copied byte buffers independently of session ownership.

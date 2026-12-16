@@ -1,0 +1,102 @@
+/*
+SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+Required Notice: Copyright (c) 2026 Maksim Bespalov.
+Required Notice: Bmaps — https://github.com/besmax/Bmaps
+License: https://polyformproject.org/licenses/noncommercial/1.0.0
+Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
+*/
+
+package bes.max.mir
+
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+
+class IosMirDriverTest {
+    private fun <T> MirResult<T>.value(): T = assertIs<MirResult.Ok<T>>(this).value
+
+    @Test
+    fun factoryOwnerAndSurfaceLifecycle() = runBlocking {
+        val session = createMirSession().value()
+        val token = object : SurfaceToken {}
+        try {
+            assertEquals(MirResult.Err(MirError.WrongThread), withContext(Dispatchers.Default) { session.close() })
+            session.attach(token, 320, 240).value()
+            assertEquals(MirResult.Err(MirError.AlreadyAttached), session.attach(token, 1, 1))
+            session.detach().value()
+            session.attach(token, 640, 480).value()
+        } finally {
+            session.close().value()
+        }
+        session.close().value()
+        assertEquals(MirResult.Err(MirError.Closed), session.snapshot())
+    }
+
+    @Test
+    fun orderedCameraBatchPublishesOnceAndRejectsOverflowAtomically() = runBlocking {
+        val session = createMirSession().value()
+        try {
+            assertEquals(CameraSnapshot(1, 0, Camera(0.0, 0.0, 1.0, 0.0), 0), session.snapshot().value())
+            val commands = listOf(
+                CameraCommand.Set(Camera(-2.25, 4.5, 2.0, 0.0)),
+                CameraCommand.Pan(2.0, -4.0),
+                CameraCommand.Pinch(4.0, 0.0, 2.0),
+                CameraCommand.Rotate(0.0, 4.0, 90.0),
+            )
+            val expected = CameraSnapshot(1, 1, Camera(-3.25, 7.5, 4.0, 90.0), 91)
+            assertEquals(expected, session.submit(commands, 91).value())
+            for (bad in listOf(CameraCommand.Set(Camera(Long.MAX_VALUE.toDouble(), 0.0, 1.0, 0.0)),
+                               CameraCommand.Pinch(0.0, 0.0, Double.MAX_VALUE))) {
+                assertEquals(MirResult.Err(MirError.InvalidArgument),
+                    session.submit(listOf(CameraCommand.Pan(1.0, 0.0), bad), 92))
+                assertEquals(expected, session.snapshot().value())
+            }
+        } finally {
+            session.close().value()
+        }
+    }
+
+    @Test
+    fun layerReadsCopyOwnedBytesAndRespectReplacementRemovalAndClose() = runBlocking {
+        val driver = IosMirDriver.create().value()
+        val session = MirSession(driver)
+        val id = LayerId("石\u0000one")
+        val prefix = LayerId("石")
+        val bytes = byteArrayOf(-1, 0, 64)
+        val first = MirByteSource { MirResult.Ok(bytes) }
+        try {
+            session.setLayer(id, first).value()
+            session.setLayer(prefix, MirByteSource { MirResult.Ok(byteArrayOf(7)) }).value()
+            val buffer = driver.readBuffer(id, "tile").value()
+            try {
+                bytes.fill(1)
+                session.setLayer(id, MirByteSource { MirResult.Ok(byteArrayOf()) }).value()
+                val empty = driver.readBuffer(id, "tile").value()
+                try {
+                    assertContentEquals(byteArrayOf(), empty.bytes())
+                } finally {
+                    empty.close()
+                }
+                session.setLayer(id, null).value()
+                assertEquals(MirResult.Err(MirError.Missing), driver.readBuffer(id, "tile"))
+                val remaining = driver.readBuffer(prefix, "tile").value()
+                try {
+                    assertContentEquals(byteArrayOf(7), remaining.bytes())
+                } finally {
+                    remaining.close()
+                }
+                session.close().value()
+                assertContentEquals(byteArrayOf(-1, 0, 64), buffer.bytes())
+            } finally {
+                buffer.close()
+                buffer.close()
+            }
+        } finally {
+            session.close().value()
+        }
+    }
+}

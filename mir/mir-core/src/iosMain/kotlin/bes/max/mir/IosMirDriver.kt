@@ -1,0 +1,116 @@
+/*
+SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+Required Notice: Copyright (c) 2026 Maksim Bespalov.
+Required Notice: Bmaps — https://github.com/besmax/Bmaps
+License: https://polyformproject.org/licenses/noncommercial/1.0.0
+Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
+*/
+
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+
+package bes.max.mir
+
+import bes.max.mir.cinterop.*
+import cnames.structs.mir_session
+import kotlinx.cinterop.*
+import platform.Foundation.NSThread
+
+/** The calling thread owns the returned session, including teardown. */
+fun createMirSession(): MirResult<MirSession> = when (val driver = IosMirDriver.create()) {
+    is MirResult.Ok -> MirResult.Ok(MirSession(driver.value))
+    is MirResult.Err -> driver
+}
+
+internal inline fun <T> Int.abiResult(success: () -> T): MirResult<T> = when (toUInt()) {
+    MIR_OK -> MirResult.Ok(success())
+    MIR_INVALID_ARGUMENT -> MirResult.Err(MirError.InvalidArgument)
+    MIR_WRONG_THREAD -> MirResult.Err(MirError.WrongThread)
+    MIR_CLOSED -> MirResult.Err(MirError.Closed)
+    MIR_ALREADY_ATTACHED -> MirResult.Err(MirError.AlreadyAttached)
+    MIR_DETACHED -> MirResult.Err(MirError.Detached)
+    MIR_MISSING -> MirResult.Err(MirError.Missing)
+    else -> MirResult.Err(MirError.DriverFailure)
+}
+
+internal class IosMirDriver private constructor(private var handle: CPointer<mir_session>?) : MirDriver {
+    private val owner = NSThread.currentThread
+    private var surface: StableRef<SurfaceToken>? = null
+    private var sources = emptyMap<LayerId, MirByteSource>()
+    private var revision = 0L
+
+    override fun isOwnerThread(): Boolean = NSThread.currentThread == owner
+
+    override fun attach(token: SurfaceToken, width: Int, height: Int): MirResult<Unit> {
+        val retained = StableRef.create(token)
+        val status = mir_session_attach(handle, retained.asCPointer().toLong().toULong(), width, height)
+        if (status.toUInt() != MIR_OK) retained.dispose()
+        return status.abiResult { surface = retained }
+    }
+
+    override fun detach() = mir_session_detach(handle).abiResult { releaseSurface() }
+
+    override fun submit(commands: List<CameraCommand>, timestampNanos: Long) =
+        submitCamera(handle, commands, timestampNanos)
+
+    override fun snapshot() = memScoped {
+        val out = alloc<mir_camera_snapshot>()
+        mir_session_camera_snapshot(handle, out.ptr).abiResult { out.snapshot() }
+    }
+
+    override fun setLayer(id: LayerId, source: MirByteSource?): MirResult<Unit> = memScoped {
+        val bytes = try {
+            id.value.encodeToByteArray(throwOnInvalidSequence = true)
+        } catch (_: CharacterCodingException) {
+            return MirResult.Err(MirError.InvalidArgument)
+        }
+        if (bytes.isEmpty()) return MirResult.Err(MirError.InvalidArgument)
+        val next = if (source == null) sources - id else sources + (id to source)
+        val command = alloc<mir_command>()
+        command.kind = if (source == null) MIR_REMOVE_LAYER else MIR_SET_LAYER
+        command.revision = if (source == null) 0 else revision + 1
+        command.layer_id_size = bytes.size.toUInt()
+        bytes.usePinned { pinned ->
+            command.layer_id = pinned.addressOf(0)
+            mir_session_submit(handle, command.ptr, 1u).abiResult {
+                sources = next
+                if (source != null) revision = command.revision
+            }
+        }
+    }
+
+    internal suspend fun readBuffer(id: LayerId, key: String): MirResult<IosMirBuffer> {
+        if (!isOwnerThread()) return MirResult.Err(MirError.WrongThread)
+        if (handle == null) return MirResult.Err(MirError.Closed)
+        val source = sources[id] ?: return MirResult.Err(MirError.Missing)
+        val bytes = source.read(key)
+        if (sources[id] !== source) return MirResult.Err(MirError.StaleSource)
+        return when (bytes) {
+            is MirResult.Ok -> IosMirBuffer.copy(bytes.value)
+            is MirResult.Err -> bytes
+        }
+    }
+
+    override fun close() = memScoped {
+        check(isOwnerThread())
+        val owned = alloc<CPointerVar<mir_session>>()
+        owned.value = handle
+        check(mir_session_destroy(owned.ptr).toUInt() == MIR_OK)
+        handle = owned.value
+        releaseSurface()
+        sources = emptyMap()
+    }
+
+    private fun releaseSurface() {
+        surface?.dispose()
+        surface = null
+    }
+
+    companion object {
+        fun create(): MirResult<IosMirDriver> = memScoped {
+            if (mir_abi_version() != MIR_ABI_VERSION) return MirResult.Err(MirError.DriverFailure)
+            val out = alloc<CPointerVar<mir_session>>()
+            out.value = null
+            mir_session_create(MIR_ABI_VERSION, out.ptr).abiResult { IosMirDriver(checkNotNull(out.value)) }
+        }
+    }
+}
