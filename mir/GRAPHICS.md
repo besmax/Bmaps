@@ -135,3 +135,11 @@ Android logs MirM27 input at callback time using System.nanoTime(). The Compose 
 [The iOS build adaptation](deps/MetalPresentation.cmake) changes the generated Metal translation unit for the pinned bgfx version. A transaction-backed layer needs direct drawable presentation after command buffer scheduling on the submitting thread. Retain the drawables across commit and wait for scheduling once per batch. Ordinary layers retain command-buffer presentation. Keep the upstream archive and source cache unchanged. Recheck both modes on pin updates.
 
 Run `sh mir/android-sample/src/hostTest/m27/test.sh` and `sh mir/verification/metal-motion.sh` on macOS with JDK 21. These checks cover projections, replay, ownership and simulated timing. Repeat the visible probe after renderer or platform changes.
+
+## Graphics acceptance
+
+Stage 4 remains blocked pending owner acceptance of [the graphics evidence](../docs/5_IMPLEMENTATION_PLAN.md#mir-graphics-evidence) and any exceptions carried to M56. Keep SurfaceView and transaction-backed Metal provisional. Reproduce the moving-marker failures with the [motion sample](#motion-and-presentation). Capture the cyan disc and ring during fast pans and combined motion. Visible separation breaks overlay tracking. Verify p95 at most 2 px and maximum at most 5 px on each selected physical surface. Repeat the M05 duration, cache, refresh and run matrix with actual presentation correlation and the physical M04 baseline before drawing performance conclusions.
+
+For every backend, record frame buffering and input-to-display latency, then repeat dual-surface resize, touch, clipping, detach and reattach. Exercise reported fatal callbacks, late native crashes, deduplication, ordinary process death and safe restart independently. Confirm automatic Vulkan failure can select GLES once. A storage failure or terminal failure must leave the safe sample accessible. Keep unsupported timing, simulator results and injected markers separate from hardware acceptance.
+
+Use `python3 -B mir/verification/collect_packaged_sizes.py "$APK" "$SIMULATOR_EXECUTABLE"` at the repository root. Supply the actual simulator executable. The collector reports archive payloads and file lengths. These do not estimate installed size, release size or memory consumption.
