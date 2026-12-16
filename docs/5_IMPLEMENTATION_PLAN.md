@@ -14,6 +14,7 @@
 | 10 · Transfer | [Native sharing, package export and import, standalone MBTiles import](19_PACKAGE_TRANSFER.md) | Version 1 archives, up to 32 GB of payload |
 | Location and activities | [Location](20_CURRENT_LOCATION.md), phone recording, route guidance, activity review and export | [Interface limits](22_TRACK_MODE_AND_TELEMETRY.md#interface-limits), [Apple Watch prototypes only](22_TRACK_MODE_AND_TELEMETRY.md#9-current-state-and-evidence) |
 | 11 · Distribution | Release shrinking, packaged notices and [PR test workflow](23_CI_CD.md) | Production signing and dependency notice inventory |
+| Mir · Stage 1 | [Independent host fixtures and replay](../mir/README.md), [MapComposeMP diagnostic](../benchmarks/mir/README.md) | Physical baseline pending. MapComposeMP remains the production renderer. |
 
 This table describes the source tree. The [roadmap](ROADMAP.md) lists planned features. The [issue register](KNOWN_ISSUES.md) distinguishes reports, observed test failures and risks identified in code. The [raster layer size policy](6_CONTRACTS_AND_PACKAGE_FORMAT.md#raster-layer-size-policy) is disabled across the application. Device storage and transfer limits still apply.
 
