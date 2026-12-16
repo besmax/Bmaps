@@ -9,7 +9,7 @@ This proposal describes future work. [Map engine contracts](../9_MAP_ENGINE.md) 
 - Target Android 10 ([API 29](https://developer.android.com/guide/topics/manifest/uses-sdk-element)) for the library. Ship Vulkan and a working alternative in the same Android distribution. Target Metal on iOS.
 - Prioritize visual fidelity, responsive gestures, smooth camera motion, bounded memory and idle power. Keep the public Kotlin API independent of graphics backends.
 
-Set the Android API 29 library and sample floor and record the selected iOS library and sample floor during native build setup in M10. Derive numerical acceptance budgets from the existing Bmaps baseline and freeze them before comparing Mir implementations. Bmaps currently targets Android API 30 as its minimum. Use a minimal standalone host to exercise API 29 until Bmaps itself supports it. Changing application compatibility requires a separate review.
+Set the Android API 29 library and sample floor and record the selected iOS library and sample floor during native build setup in M10. Use the [frozen M05 budgets](../../mir/README.md#m05-frozen-budgets) and obtain the [missing physical baseline](../../benchmarks/mir/README.md) before comparing Mir implementations. Bmaps currently targets Android API 30 as its minimum. Use a minimal standalone host to exercise API 29 until Bmaps itself supports it. Changing application compatibility requires a separate review.
 
 ## Ownership and dependencies
 

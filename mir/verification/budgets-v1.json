@@ -1,0 +1,72 @@
+{
+  "version": 1,
+  "thresholds_approved_on": "2026-12-16",
+  "replay": {
+    "refresh_hz": [60, 120],
+    "cache_states": ["cold", "warm"],
+    "runs_per_backend_rate_and_cache": 3,
+    "seconds_per_run": 60
+  },
+  "pacing": {
+    "source": "actual_presentation",
+    "max_p95_intervals": 1,
+    "max_p99_intervals": 2,
+    "max_missed_percent": 2,
+    "max_stall_ms": 100
+  },
+  "input_to_first_presentation": {
+    "max_p95_ms": 50,
+    "max_p99_ms": 83
+  },
+  "api_29_sample_overrides": {
+    "refresh_hz": [60],
+    "max_cold_launch_to_presentation_ms": 2000,
+    "max_input_p95_ms": 67
+  },
+  "presented_marker_drift": {
+    "pan_px_per_second": 1000,
+    "zoom_levels_per_second": 2,
+    "rotation_degrees_per_second": 90,
+    "motions": ["pan", "zoom", "rotation", "combined"],
+    "max_p95_px": 2,
+    "max_px": 5
+  },
+  "reference_image": {
+    "min_matching_percent": 99.5,
+    "max_channel_error_8bit": 3,
+    "max_visible_seams": 0,
+    "max_discontinuities": 0
+  },
+  "memory": {
+    "max_cpu_peak_mib": 192,
+    "max_gpu_peak_mib": 128,
+    "cycles": 100,
+    "max_retained_growth_mib": 5
+  },
+  "uploads": {
+    "max_mib_per_frame": 8,
+    "max_sustained_mib_per_second": 128
+  },
+  "package": {
+    "max_compressed_release_growth_mib_per_abi": 5
+  },
+  "idle": {
+    "settle_ms": 500,
+    "max_submissions_after_settle": 0,
+    "physical_measurement_minutes": 10,
+    "max_incremental_mw": 50
+  },
+  "loss_during_upload": {
+    "max_recovery_ms": 2000,
+    "max_retries": 2,
+    "max_stale_frames": 0,
+    "max_logical_state_losses": 0
+  },
+  "geometry": {
+    "symbols": 10000,
+    "track_points": 1000000,
+    "polygon_vertices": 100000,
+    "actions": ["navigation", "picking", "incremental_updates"],
+    "pacing": "same"
+  }
+}

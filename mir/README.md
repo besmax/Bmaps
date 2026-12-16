@@ -96,3 +96,24 @@ From the Bmaps root, run the focused replay and capture tests.
 ```sh
 JAVA_HOME=/opt/homebrew/opt/openjdk@21 ./gradlew -p mir :mir-test-support:test --tests '*Replay*' --offline --console=plain
 ```
+
+## M05 frozen budgets
+
+The owner approved the [v1 thresholds](verification/budgets-v1.json) on 2026-12-16. Approval covers thresholds only. Physical M04 evidence is pending and measured renderer comparisons remain blocked. Emulator results are diagnostic only.
+
+From the Bmaps root, verify the complete selection and run its independent contract tests.
+
+```sh
+python3 -B mir/verification/check_budgets.py
+python3 -B -m unittest discover -s scripts -p 'test_mir_budgets.py'
+```
+
+Pass a JSON path to the checker to verify a copy. It checks the frozen digest after normalizing whitespace and object key order. Missing, duplicate, extra or changed fields fail. A successful check establishes only that the selection matches v1. Record the version with each future capture.
+
+Use matched physical MapComposeMP baselines where Bmaps supports the scenario. Use standalone fixtures for Android API 29, rotation and Mir-only scenes. Record unsupported cases with a reason and unavailable measurements as null. Keep missing evidence pending.
+
+- Replay three 60-second runs **each** for cold and warm caches per backend and supported refresh rate. Match inputs, viewport, density, build mode and thermal conditions. Report each backend and rate separately.
+- Record timestamp sources and clock alignment. Measure nearest-rank frame intervals, missed deadlines and longest stall from actual presentations. Pair each input with its first corresponding presentation. For the API 29 sample, use 60 Hz, measure cold launch to first presentation and override only p95 input latency. Keep the standard p99 and pacing limits.
+- Measure marker displacement in presented pixels for each motion separately and all three together. Compare deterministic captures channel by channel and inspect seams and discontinuities. Apply the same pacing limits during scripted geometry navigation, picking and updates.
+- Record CPU and GPU allocation peaks, retained growth across open/close cycles and backend upload counters. Compare compressed sizes of matched release artifacts per ABI. Count idle submissions and measure incremental physical power against matched idle conditions.
+- Inject recoverable loss during uploads. Time recovery to the first correct presentation, count retries and check for stale frames and lost logical state.
