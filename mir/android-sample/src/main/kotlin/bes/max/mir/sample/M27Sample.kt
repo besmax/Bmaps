@@ -142,7 +142,7 @@ private data class DisplayMarker(val revision: Long, val marker: ProbeFrame)
 private class ProbeViewport(private val run: M27Run) :
     SurfaceHolder.Callback, TextureView.SurfaceTextureListener {
     private var textureSurface: Surface? = null
-    val gpu get() = run.path == MotionPath.Gpu
+    val gpu get() = run.path == MotionPath.Gpu || run.path == MotionPath.Base
     private var elapsed = 0L
     var generation by mutableStateOf(0L)
         private set

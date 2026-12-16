@@ -68,6 +68,15 @@ inline Frame plan(const mir_bgfx_plan& p, float width, float height) {
         frame.gpuMarker = Draw{Texture::GpuMarker, true, 255, 255, 255, 255,
                                left, top, left + textureEdge, top + textureEdge};
     }
+    if (p.base_marker && r > 0) {
+        // Crop the white pin out of the calibration texture, ending just below its last opaque row.
+        constexpr float bottom = 21;
+        constexpr float v = bottom / textureEdge;
+        frame.gpuMarker = Draw{Texture::GpuMarker, true, 255, 255, 255, 255,
+                               p.marker_x - markerAnchorX, p.marker_y - bottom,
+                               p.marker_x + markerAnchorX, p.marker_y,
+                               {{{0, 0}, {1, 0}, {1, v}, {0, v}}}};
+    }
     return frame;
 }
 

@@ -77,6 +77,7 @@ private fun MotionViewport(surface: UIView, sink: MetalMotionSink) {
     val path = remember {
         val args = NSProcessInfo.processInfo.arguments
         when {
+            "base" in args -> MotionPath.Base
             "gpu" in args -> MotionPath.Gpu
             "late" in args -> MotionPath.Late
             else -> MotionPath.Live
@@ -125,7 +126,7 @@ private fun MotionViewport(surface: UIView, sink: MetalMotionSink) {
         Canvas(Modifier.fillMaxSize().clickable(onClick = togglePause)) {
             frame?.let { drawn ->
                 drawComposeRevision(drawn.revision)
-                if (path != MotionPath.Gpu) drawCircle(Color.Magenta, 16f, Offset(drawn.marker.x, drawn.marker.y), style = Stroke(4f))
+                if (path != MotionPath.Gpu && path != MotionPath.Base) drawCircle(Color.Magenta, 16f, Offset(drawn.marker.x, drawn.marker.y), style = Stroke(4f))
             }
         }
     }

@@ -255,6 +255,7 @@ private fun paths() {
         check(probe.draw(Motion.Pan, start, start) == reference(Motion.Pan, start, start, 400, 400))
         check(probe.draw(Motion.Pan, start, now) == reference(Motion.Pan, start, now, 400, 400))
         val gpu = Fixture.state()
+        check(gpu[16] == if (mode == MotionPath.Base) 1.0 else 0.0)
         check(gpu[15] == if (mode == MotionPath.Gpu) 1.0 else 0.0)
         check(gpu[13].toLong() == probe.revision - if (mode == MotionPath.Late) 1 else 0)
         check(gpu[0].toLong() == if (mode == MotionPath.Late) start else now)
@@ -274,6 +275,7 @@ private fun paths() {
 }
 
 fun main() {
+    check(m27Launch("gles", "Pan", true, "base")?.path == MotionPath.Base)
     delayedPause()
     paths()
     motionFailures()

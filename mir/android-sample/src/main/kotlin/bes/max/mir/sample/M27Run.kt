@@ -23,7 +23,7 @@ internal fun m27Launch(choice: String?, motion: String?, debug: Boolean, path: S
 private object M27Native {
     external fun frame(
         owner: Long, revision: Long, input: Long, width: Int, height: Int, x: Float, y: Float, scale: Double, degrees: Double,
-        measure: Boolean, gpu: Boolean, marker: FloatArray, frameId: LongArray,
+        measure: Boolean, gpu: Boolean, base: Boolean, marker: FloatArray, frameId: LongArray,
     ): Int
     external fun present(owner: Long, id: Long): Long
 }
@@ -103,7 +103,7 @@ internal class M27Run(
         val status = driver.render(owner) {
             M27Native.frame(
                 owner, tick.revision, now, width, height, target.x, target.y, scale, degrees,
-                !texture, path == MotionPath.Gpu, marker, frameId,
+                !texture, path == MotionPath.Gpu, path == MotionPath.Base, marker, frameId,
             )
         }
         val submitted = System.nanoTime()

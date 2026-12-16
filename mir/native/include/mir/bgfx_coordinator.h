@@ -38,9 +38,11 @@ typedef struct mir_bgfx_plan {
 #ifdef __cplusplus
     uint32_t revision_patch = 0;
     uint32_t gpu_marker = 0;
+    uint32_t base_marker = 0;
 #else
     uint32_t revision_patch;
     uint32_t gpu_marker;
+    uint32_t base_marker;
 #endif
 } mir_bgfx_plan;
 

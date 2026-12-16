@@ -33,6 +33,7 @@ for test in Timing Run; do
         "$build/test" safe
         "$build/test" < "$build/Replay"
         "$build/test" gpu < "$build/Replay"
+        "$build/test" base < "$build/Replay"
     else
         compile "$@"
         "$build/test"

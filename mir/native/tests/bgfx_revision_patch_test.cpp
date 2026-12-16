@@ -98,7 +98,28 @@ void checkGpuMarker() {
     assert(gpuMarkerPixel(32, 19).a == 255 && gpuMarkerPixel(37, 19).a == 0);
 }
 
+void checkPinBase() {
+    mir_bgfx_plan p{};
+    p.camera.pixels_per_unit = 1;
+    p.marker_radius = 10;
+    p.base_marker = 1;
+    for (float x : {92.25f, 130.75f}) {
+        p.marker_x = x;
+        p.marker_y = x - 12.5f;
+        const auto frame = plan(p, 321, 160);
+        assert(frame.gpuMarker);
+        const auto& pin = *frame.gpuMarker;
+        assert((pin.left + pin.right) / 2 == x && pin.bottom == p.marker_y);
+        assert(pin.texture == Texture::GpuMarker);
+        const int edge = int(pin.uv[2].v * textureEdge);
+        assert(edge == 21 && pin.bottom - pin.top == edge);
+        assert(gpuMarkerPixel(32, edge - 1).a == 255);
+        assert(gpuMarkerPixel(32, edge).a == 0);
+    }
+}
+
 int main() {
+    checkPinBase();
     checkGpuMarker();
     checkBatch(240, 100, true, 4);
     checkBatch(239, 100, true, 3);

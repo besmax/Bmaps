@@ -33,10 +33,10 @@ Java_bes_max_mir_sample_Fixture_state(JNIEnv* env, jobject, jint mode, jlong tim
         double(last.camera.timestamp_nanos), last.marker_x, last.marker_y, last.marker_radius,
         last.camera.pixels_per_unit, last.camera.clockwise_degrees, fixed.x, fixed.y,
         double(last.clip.width), double(last.clip.height), double(last.generation),
-        double(starts), double(submissions), double(last.camera.revision), double(last.revision_patch), double(last.gpu_marker),
+        double(starts), double(submissions), double(last.camera.revision), double(last.revision_patch), double(last.gpu_marker), double(last.base_marker),
     };
-    auto result = env->NewDoubleArray(16);
-    env->SetDoubleArrayRegion(result, 0, 16, values);
+    auto result = env->NewDoubleArray(17);
+    env->SetDoubleArrayRegion(result, 0, 17, values);
     return result;
 }
 
