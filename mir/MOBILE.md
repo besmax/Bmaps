@@ -89,3 +89,9 @@ On a physical Honor ROD2-W09 (Android 16, arm64, 1920 × 3000, 4 KB pages), the 
 | SurfaceView | 0.12 | 0.10 | 1.32 | 0.08 |
 
 These are short diagnostic runs on one device. The owner still needs comparable longer traces for acceptance.
+
+## Interactive Android sample
+
+Install `mir/android-sample/build/outputs/apk/debug/android-sample-debug.apk` on API 29 or later. Launch `bes.max.mir.sample/.MainActivity`. The default SurfaceView stays behind Compose inside a rectangular viewport. Compose handles pan, pinch and rotation. Each gesture batch updates the camera through the public session API. The disk and ring use one projected snapshot. The sample attaches a surface only at a positive physical size, detaches on loss or resize and closes the session on exit. Reopen creates a fresh session. Use **Compare surfaces** or launch with `--ez probe true` for the diagnostic.
+
+On Honor ROD2-W09, the interactive sample launched, moved the marker by approximately 279 px horizontally on a swipe, and returned to the starting position after exit and reopen. Both markers were within 0.1 px at all three settled checks.
