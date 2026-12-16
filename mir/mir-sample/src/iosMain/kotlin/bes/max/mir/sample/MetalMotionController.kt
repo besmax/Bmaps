@@ -105,8 +105,9 @@ private fun MotionViewport(surface: UIView, sink: MetalMotionSink) {
             update = { if (current != null) sink.submit(current) },
         )
         Canvas(Modifier.fillMaxSize().clickable(onClick = togglePause)) {
-            frame?.marker?.let {
-                drawCircle(Color.Magenta, 16f, Offset(it.x, it.y), style = Stroke(4f))
+            frame?.let { drawn ->
+                drawComposeRevision(drawn.revision)
+                drawCircle(Color.Magenta, 16f, Offset(drawn.marker.x, drawn.marker.y), style = Stroke(4f))
             }
         }
     }

@@ -125,7 +125,8 @@ private fun ProbeContent(
     }
     Canvas(Modifier.fillMaxSize().clickable(onClick = toggle)) {
         viewport.frame?.let {
-            drawCircle(Color.Magenta, 16f, Offset(it.x, it.y), style = Stroke(4f))
+            drawComposeRevision(it.revision)
+            drawCircle(Color.Magenta, 16f, Offset(it.marker.x, it.marker.y), style = Stroke(4f))
         }
     }
 }
@@ -136,13 +137,15 @@ private object ProbeOutline : ViewOutlineProvider() {
     }
 }
 
+private data class DisplayMarker(val revision: Long, val marker: ProbeFrame)
+
 private class ProbeViewport(private val run: M27Run) :
     SurfaceHolder.Callback, TextureView.SurfaceTextureListener {
     private var textureSurface: Surface? = null
     private var elapsed = 0L
     var generation by mutableStateOf(0L)
         private set
-    var frame by mutableStateOf<ProbeFrame?>(null)
+    var frame by mutableStateOf<DisplayMarker?>(null)
         private set
     var attached = false
         private set
@@ -152,11 +155,11 @@ private class ProbeViewport(private val run: M27Run) :
     fun draw(motion: Motion, start: Long, now: Long) {
         poll()
         elapsed = now - start
-        frame = run.draw(motion, start, now)
+        frame = run.draw(motion, start, now)?.let { DisplayMarker(run.revision, it) }
     }
 
     fun freeze(motion: Motion, now: Long) {
-        if (frame == null) frame = run.draw(motion, now - elapsed, now)
+        if (frame == null) draw(motion, now - elapsed, now)
     }
 
     private fun changed(surface: Surface, width: Int, height: Int) {

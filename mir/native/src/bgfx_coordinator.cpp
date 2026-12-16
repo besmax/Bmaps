@@ -6,7 +6,7 @@ License: https://polyformproject.org/licenses/noncommercial/1.0.0
 Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 */
 
-#include "bgfx_resources.hpp"
+#include "bgfx_revision_patch.hpp"
 #include "bgfx_fatal.hpp"
 #include "bgfx_owner.hpp"
 
@@ -296,6 +296,7 @@ int mir_bgfx_frame(uint64_t owner, const mir_bgfx_plan* plans, size_t count) {
     std::array<Frame, MIR_BGFX_MAX_WINDOWS> frames;
     std::array<const mir_bgfx_plan*, MIR_BGFX_MAX_WINDOWS> byView{};
     uint32_t draws = 0;
+    uint32_t vertices = 0;
     for (size_t i = 0; i < count; ++i) {
         const auto& p = plans[i];
         const auto* slot = renderer.find(p.generation);
@@ -304,7 +305,13 @@ int mir_bgfx_frame(uint64_t owner, const mir_bgfx_plan* plans, size_t count) {
         if (byView[view]) return MIR_BGFX_INVALID;
         if (int status = prepare(*slot, p, frames[view])) return status;
         byView[view] = &p;
-        draws += p.marker_radius > 0 ? 3 : 2;
+        const uint32_t sceneDraws = p.marker_radius > 0 ? 3 : 2;
+        draws += sceneDraws;
+        vertices += sceneDraws * 6;
+        if (mir::reference::showRevisionPatch(p, slot->width, slot->height)) {
+            ++draws;
+            vertices += mir::reference::revisionPatchVertices;
+        }
     }
     for (const auto& slot : renderer.windows) {
         if (slot.generation && !byView[renderer.view(slot)]) return MIR_BGFX_INVALID;
@@ -312,7 +319,6 @@ int mir_bgfx_frame(uint64_t owner, const mir_bgfx_plan* plans, size_t count) {
 
     // Reserve the entire batch before recording any view or advancing any revision.
     const auto& resources = renderer.resources;
-    const auto vertices = draws * 6;
     if (draws > bgfx::getCaps()->limits.maxDrawCalls ||
         bgfx::getAvailTransientVertexBuffer(vertices, resources.layout) < vertices)
         return MIR_BGFX_LIMIT;
@@ -329,6 +335,15 @@ int mir_bgfx_frame(uint64_t owner, const mir_bgfx_plan* plans, size_t count) {
             if (draw.texture == mir::reference::Texture::Disc && !p.marker_radius) continue;
             resources.submit(view, draw, buffer, first, slot.width, slot.height);
             first += 6;
+        }
+        if (mir::reference::showRevisionPatch(p, slot.width, slot.height)) {
+            mir::reference::writeRevisionPatch(buffer.data + first * sizeof(mir::reference::Vertex),
+                                               slot.width, slot.height, p.camera.revision);
+            bgfx::setVertexBuffer(0, &buffer, first, mir::reference::revisionPatchVertices);
+            bgfx::setTexture(0, resources.sampler, resources.textures[size_t(mir::reference::Texture::White)]);
+            bgfx::setState(BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A);
+            bgfx::submit(view, resources.program);
+            first += mir::reference::revisionPatchVertices;
         }
         slot.scene = p.scene_revision;
         slot.revision = p.camera.revision;

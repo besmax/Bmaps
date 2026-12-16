@@ -84,6 +84,7 @@ static BOOL makePlan(MirMotionSample sample, uint64_t generation, mir_bgfx_plan 
     double x = floor(sample.centerX), y = floor(sample.centerY);
     plan->generation = generation;
     plan->scene_revision = 1;
+    plan->revision_patch = 1;
     plan->grid_rgb = 0xffffff;
     plan->clip = (mir_bgfx_clip){0, 0, sample.width, sample.height};
     plan->camera = (mir_camera_snapshot){

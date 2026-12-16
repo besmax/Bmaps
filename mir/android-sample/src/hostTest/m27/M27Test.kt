@@ -56,6 +56,7 @@ private fun motion() = with(Store()) {
             val now = start + elapsed
             val overlay = checkNotNull(run.draw(motion, start, now))
             val gpu = Fixture.state()
+            check(gpu[13].toLong() == run.revision && gpu[14] == 1.0 && run.revision > 0)
             check(gpu[0] == now.toDouble()) { "GPU camera timestamp ${gpu[0]} expected $now" }
             check(overlay == reference(motion, start, now, 721, 511))
             check(gpu[1].toFloat() == overlay.x && gpu[2].toFloat() == overlay.y && gpu[3] == 10.0)

@@ -59,6 +59,7 @@ int mir_bgfx_frame(uint64_t session, const mir_bgfx_plan *plan, size_t count) {
     assert(plan->clip.width == input.width && plan->clip.height == input.height);
     assert(plan->camera.version == MIR_CAMERA_SNAPSHOT_VERSION);
     assert(plan->camera.timestamp_nanos == input.inputNanos && plan->camera.revision == input.revision);
+    assert(plan->revision_patch == 1);
     assert(plan->camera.pixels_per_unit == input.scale && plan->camera.clockwise_degrees == input.degrees);
     mir_screen_point point;
     assert(mir_camera_project(&plan->camera, (mir_plane_point){0}, &point) == MIR_OK);

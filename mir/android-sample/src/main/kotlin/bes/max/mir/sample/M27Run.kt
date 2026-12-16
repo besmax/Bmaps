@@ -22,7 +22,7 @@ internal fun m27Launch(choice: String?, motion: String?, debug: Boolean): M27Lau
 
 private object M27Native {
     external fun frame(
-        owner: Long, input: Long, width: Int, height: Int, x: Float, y: Float, scale: Double, degrees: Double,
+        owner: Long, revision: Long, input: Long, width: Int, height: Int, x: Float, y: Float, scale: Double, degrees: Double,
         measure: Boolean, marker: FloatArray, frameId: LongArray,
     ): Int
     external fun present(owner: Long, id: Long): Long
@@ -44,6 +44,8 @@ internal class M27Run(
     private var width = 0
     private var height = 0
     private var closed = false
+    var revision = 0L
+        private set
     private var lastInput = 0L
     private var work: RendererWork? = null
     private val pending = ArrayDeque<Pending>()
@@ -83,7 +85,7 @@ internal class M27Run(
         val degrees = if (motion == Motion.Rotation || motion == Motion.Combined) seconds * 90 else 0.0
         val status = driver.render(owner) {
             M27Native.frame(
-                owner, now, width, height, target.x, target.y, scale, degrees, !texture, marker, frameId,
+                owner, revision + 1, now, width, height, target.x, target.y, scale, degrees, !texture, marker, frameId,
             )
         }
         val submitted = System.nanoTime()
@@ -91,13 +93,14 @@ internal class M27Run(
             fail("frame", status)
             return null
         }
+        revision++
         lastInput = now
         val id = frameId[0]
         if (id >= 0) {
             if (pending.size == 32) pending.removeFirst()
             pending.addLast(Pending(id, now, current))
         }
-        log("owner=$owner motion=$motion inputNs=$now submitReturnNs=$submitted x=${marker[0]} y=${marker[1]} " +
+        log("owner=$owner motion=$motion revision=$revision inputNs=$now submitReturnNs=$submitted x=${marker[0]} y=${marker[1]} " +
             if (id >= 0) "eglId=$id" else "presentation=external")
         return ProbeFrame(now, marker[0], marker[1])
     }

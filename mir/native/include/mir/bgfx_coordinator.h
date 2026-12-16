@@ -34,6 +34,11 @@ typedef struct mir_bgfx_plan {
     mir_camera_snapshot camera;
     mir_bgfx_clip clip; /* nonempty, fully inside the window, top-left physical pixels */
     float marker_x, marker_y, marker_radius; /* physical pixels, zero radius hides the disc */
+#ifdef __cplusplus
+    uint32_t revision_patch = 0;
+#else
+    uint32_t revision_patch;
+#endif
 } mir_bgfx_plan;
 
 /* Arm immediately before every start on the same thread. Use a private absolute

@@ -143,3 +143,7 @@ Stage 4 remains blocked pending owner acceptance of [the graphics evidence](../d
 For every backend, record frame buffering and input-to-display latency, then repeat dual-surface resize, touch, clipping, detach and reattach. Exercise reported fatal callbacks, late native crashes, deduplication, ordinary process death and safe restart independently. Confirm automatic Vulkan failure can select GLES once. A storage failure or terminal failure must leave the safe sample accessible. Keep unsupported timing, simulator results and injected markers separate from hardware acceptance.
 
 Use `python3 -B mir/verification/collect_packaged_sizes.py "$APK" "$SIMULATOR_EXECUTABLE"` at the repository root. Supply the actual simulator executable. The collector reports archive payloads and file lengths. These do not estimate installed size, release size or memory consumption.
+
+## Motion revision probes
+
+In the M27 sample the upper strip records the camera revision used for the GPU scene. The lower strip is drawn by the Compose canvas from the same immutable value as its ring. Each row starts with red and green (reversed for Compose), then 24 low revision bits and their bytewise XOR in most significant bit order, then white and black. Each cell covers 6 × 12 physical pixels. Viewports smaller than 240 × 100 omit both strips. Compare within a single run and surface lifetime. Revisions identify submissions, not elapsed display intervals.
