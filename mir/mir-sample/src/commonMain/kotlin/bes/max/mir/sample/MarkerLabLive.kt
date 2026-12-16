@@ -21,11 +21,11 @@ internal class LabLive {
     private val origin = TimeSource.Monotonic.markNow()
     private var requested = 0L
     private var pending: ThumbnailKey? = null
-    var latencyNanos by mutableStateOf<Long?>(null)
+    var latencyNanos: Long? = null
         private set
-    var rasterNanos by mutableStateOf(0L)
+    var rasterNanos = 0L
         private set
-    var superseded by mutableStateOf(0L)
+    var superseded = 0L
         private set
 
     fun now() = origin.elapsedNow().inWholeNanoseconds
@@ -75,6 +75,17 @@ internal fun LabLiveControls(gallery: LabGallery<*>, live: LabLive) {
 
 @Composable
 internal fun LabTiming(live: LabLive) {
-    val latency = live.latencyNanos?.let { "${it / 1000} µs" } ?: "—"
-    LabText("Raster ${live.rasterNanos / 1000} µs   ·   Request → draw $latency   ·   Skipped ${live.superseded}")
+    var timing by remember(live) { mutableStateOf(live.summary()) }
+    LaunchedEffect(live) {
+        while (true) {
+            delay(200)
+            timing = live.summary()
+        }
+    }
+    LabText(timing)
+}
+
+private fun LabLive.summary(): String {
+    val latency = latencyNanos?.let { "${it / 1000} µs" } ?: "—"
+    return "Raster ${rasterNanos / 1000} µs   ·   Request → draw $latency   ·   Skipped $superseded"
 }

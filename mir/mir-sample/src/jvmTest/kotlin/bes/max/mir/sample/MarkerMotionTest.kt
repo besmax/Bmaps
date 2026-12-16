@@ -98,4 +98,15 @@ class MarkerMotionTest {
         assertFailsWith<IllegalArgumentException> { motion.retarget(hidden, start + 2, -1L) }
         assertEquals(replacement, motion.pose(start + duration))
     }
+
+    @Test
+    fun rejectsNonFiniteHitInputs() {
+        val pose = MarkerPose(1f, 1f, 1f, 1f, 0f)
+        for (invalid in listOf(Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY)) {
+            assertFalse(pose.copy(opacity = invalid).hitTest(1f, 1f, 4f, 4f))
+            assertFalse(pose.copy(scale = invalid).hitTest(1f, 1f, 4f, 4f))
+            assertFalse(pose.hitTest(1f, 1f, invalid, 4f))
+            assertFalse(pose.hitTest(1f, 1f, 4f, invalid))
+        }
+    }
 }

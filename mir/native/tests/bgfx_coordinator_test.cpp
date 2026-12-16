@@ -90,6 +90,12 @@ void gpuMarkerBatch(bool strip, float radius, unsigned draws) {
     p.clip = {0, 0, 321, 160};
     p.marker_y = 82.75f;
     p.marker_radius = radius;
+    p.base_marker = 2;
+    CHECK(mir_bgfx_frame(owner, &p, 1) == MIR_BGFX_INVALID);
+    p.base_marker = 1;
+    p.gpu_marker = 1;
+    CHECK(mir_bgfx_frame(owner, &p, 1) == MIR_BGFX_INVALID);
+    p.base_marker = 0;
     p.gpu_marker = 2;
     CHECK(mir_bgfx_frame(owner, &p, 1) == MIR_BGFX_INVALID);
     p.gpu_marker = 0;

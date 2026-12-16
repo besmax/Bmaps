@@ -34,6 +34,7 @@ for test in Timing Run; do
         "$build/test" < "$build/Replay"
         "$build/test" gpu < "$build/Replay"
         "$build/test" base < "$build/Replay"
+        "$build/test" base gpu < "$build/Replay"
     else
         compile "$@"
         "$build/test"

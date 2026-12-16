@@ -21,9 +21,13 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.TransformOrigin
@@ -79,6 +83,8 @@ internal fun PinLayer(pin: LabPin, place: LabPlace, driver: LabDriver) {
     if (pose.opacity <= 0f) return
     // The clickable and its focus target outlive all three content branches.
     key(display.focusId) {
+        val marker = remember { FocusRequester() }
+        var childFocused by remember { mutableStateOf(false) }
         Column(
             Modifier.graphicsLayer {
                 translationX = pose.x - size.width / 2
@@ -91,11 +97,16 @@ internal fun PinLayer(pin: LabPin, place: LabPlace, driver: LabDriver) {
             }.semantics {
                 contentDescription = display.description
                 stateDescription = if (display.saved) "Saved" else "Unsaved"
+            }.focusRequester(marker).onFocusChanged {
+                childFocused = it.hasFocus && !it.isFocused
             }.clickable(
                 enabled = pose.opacity > 0f,
                 role = Role.Button,
                 onClickLabel = display.form.action,
-                onClick = place::next,
+                onClick = {
+                    if (childFocused) marker.requestFocus()
+                    place.next()
+                },
             ),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {

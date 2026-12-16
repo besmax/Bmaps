@@ -24,6 +24,9 @@ data class MarkerPose(
 ) {
     /** Tests the rectangle drawn with this pose. Width and height are unscaled pixels. */
     fun hitTest(screenX: Float, screenY: Float, width: Float, height: Float): Boolean {
+        if (!x.isFinite() || !y.isFinite() || !degrees.isFinite() || !scale.isFinite() ||
+            !opacity.isFinite() || !screenX.isFinite() || !screenY.isFinite() ||
+            !width.isFinite() || !height.isFinite()) return false
         if (opacity <= 0f || scale <= 0f || width <= 0f || height <= 0f) return false
 
         val dx = (screenX - x) / scale
