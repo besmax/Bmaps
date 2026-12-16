@@ -8,7 +8,6 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.mir.sample
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -21,12 +20,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -36,8 +33,6 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -54,7 +49,7 @@ internal val Lagoon = Color(0xff0a726c)
 @Composable
 fun MarkerLab() {
     Column(Modifier.fillMaxSize().background(Ink).safeDrawingPadding()) {
-        LabText("MIR    /    Marker lab      ·      Tap the map to move")
+        LabText("MIR   /   Tap map to move   ·   Tap pin for details")
         var viewport by remember { mutableStateOf(IntSize.Zero) }
         val width = viewport.width.toFloat()
         val height = viewport.height.toFloat()
@@ -63,6 +58,7 @@ fun MarkerLab() {
         val gallery = remember(side) { LabGallery<ImageBitmap>(side) }
         val anchor = Offset(width * .5f, maxOf(side.toFloat(), height * .32f))
         val driver = remember { LabDriver() }
+        val place = remember { LabPlace("North Beacon") }
         val live = remember(gallery) { LabLive() }
         AnimatePin(pin, driver)
         Box(Modifier.fillMaxWidth().weight(1f).clipToBounds().onSizeChanged { viewport = it }) {
@@ -73,7 +69,7 @@ fun MarkerLab() {
                 }
             })
             LabPhotos(gallery, anchor, live, Modifier.matchParentSize())
-            PinLayer(pin.pose, driver) { pin.show(false) }
+            PinLayer(place.display(pin.pose), driver, place::next, place::toggleSaved)
         }
         LabControls {
             LabButton(if (pin.visible) "Hide pin" else "Show pin") { pin.show(!pin.visible) }
@@ -89,24 +85,6 @@ fun MarkerLab() {
         LabLiveControls(gallery, live)
         LabCounters(driver, gallery)
         LabTiming(live)
-    }
-}
-
-@Composable
-private fun PinLayer(pose: MarkerPose, driver: LabDriver, activate: () -> Unit) {
-    SideEffect { driver.committed(pose) }
-    Canvas(
-        Modifier.size(48.dp, 56.dp).graphicsLayer {
-            translationX = pose.x - size.width / 2
-            translationY = pose.y - size.height
-            transformOrigin = TransformOrigin(0.5f, 1f)
-            scaleX = pose.scale
-            scaleY = pose.scale
-            alpha = pose.opacity
-            rotationZ = pose.degrees
-        }.clickable(enabled = pose.opacity > 0, role = Role.Button, onClickLabel = "Hide beacon", onClick = activate),
-    ) {
-        drawBeacon()
     }
 }
 
