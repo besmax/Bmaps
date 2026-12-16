@@ -137,6 +137,13 @@ private fun driverPresentation() = with(Store()) {
     check(driver.frame(owner) == 0 && !presented)
     Fixture.state(time = System.nanoTime())
     check(driver.frame(owner) == 0 && presented)
+    check(BackendNative.presented(owner))
+    check(driver.resize(owner, 96, 96) == 0)
+    check(!BackendNative.presented(owner) && presented)
+    Fixture.state()
+    check(driver.frame(owner) == 0 && !BackendNative.presented(owner))
+    Fixture.state(time = System.nanoTime())
+    check(driver.frame(owner) == 0 && BackendNative.presented(owner))
     val token = checkNotNull(policy.active).token
     val snapshot = saved
     val next = object : RendererStore by this {

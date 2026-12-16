@@ -117,6 +117,9 @@ struct AndroidSurface {
     void retireTiming() {
 #ifdef EGL_VERSION_1_0
         pendingId = -1;
+        earliest = 0;
+        polls = 0;
+        presented = false;
         times = {};
 #endif
     }

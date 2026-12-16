@@ -74,14 +74,14 @@ Vulkan now requests one frame in flight. Its previous SurfaceView combined maxim
 | Rotation | 354 | 26.35 | 27.32 | 28.91 | 3 |
 | Combined | 341 | 42.94 | 43.86 | 44.09 | 3 |
 
-**Packaging.** All six shader payloads matched in every Android ABI and the iOS simulator executable. Debug APK libmir.so entries were uncompressed. The simulator executable measured 102,020,592 bytes. The linker warned that the ICU data object targets simulator 18.5 above the 16.0 floor. The opt-in Bmaps SharedMirLinkSmoke release framework linked at M22 with a default bundle ID warning. That smoke check predates the M27 Metal adaptation.
+**Packaging.** All six shader payloads matched in every Android ABI and the iOS simulator executable. Debug APK libmir.so entries were uncompressed. The simulator executable measured 102,020,592 bytes. The linker warned that the ICU data object targets simulator 18.5 above the 16.0 floor. The opt-in Bmaps SharedMirLinkSmoke release framework linked at M22 with a default bundle ID warning. The repeat after the M27 Metal adaptation also linked successfully and passed the Mir and bgfx symbol checks.
 
 | ABI | libmir.so bytes | All native library bytes |
 | --- | ---: | ---: |
-| arm64-v8a | 4,774,096 | 4,784,192 |
-| armeabi-v7a | 3,560,196 | 3,567,448 |
-| x86 | 5,397,476 | 5,406,760 |
-| x86_64 | 4,955,104 | 4,965,864 |
+| arm64-v8a | 4,774,112 | 4,784,208 |
+| armeabi-v7a | 3,560,212 | 3,567,464 |
+| x86 | 5,397,524 | 5,406,808 |
+| x86_64 | 4,955,136 | 4,965,896 |
 
 From the repository root with the mobile tools on PATH and JAVA_HOME set to JDK 21, run the [clear-only scenarios](../mir/GRAPHICS.md#clear-only-lifecycle-probe) after these checks.
 
