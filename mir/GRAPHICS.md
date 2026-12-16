@@ -43,3 +43,14 @@ xcrun simctl launch --console --terminate-running-process "$SIMULATOR_UDID" bes.
 The Metal probe starts, replaces the primary layer, adds a secondary layer and restarts. On either platform replacement shuts down the old renderer before initialization on the new window. This probe cannot preserve a second view across replacement. Successful frame calls alone do not prove presentation.
 
 Only on disposable instances, use Android `gles-loss` or append `m19-loss` to the simulator command. The device-loss callback deliberately aborts. A subsequent probe must return status 4 before graphics initialization. Inspect `mir-probe.init` and `mir-probe.fatal` in the sample's files directory on Android or Library on iOS. Only the latter should remain nonempty after this fault. Discard the disposable instance after verification.
+
+For host lifecycle checks, run both native configurations from the repository root. Android keeps the diagnostic activity debug-only. The sample iOS framework links a Release native archive.
+
+```sh
+for mode in Debug Release; do
+    out="mir/build/probe-$mode"
+    cmake -S mir -B "$out" -G Ninja -DCMAKE_BUILD_TYPE="$mode" -DMIR_BGFX_PROBE=ON -DBUILD_TESTING=ON
+    cmake --build "$out" --target mir_probe_test --parallel 3
+    ctest --test-dir "$out" -R '^mir_probe_test$' --output-on-failure
+done
+```

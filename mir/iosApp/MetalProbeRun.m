@@ -56,6 +56,11 @@ typedef NS_ENUM(NSInteger, Phase) { Attach, Replace, Add, Restart, Done };
     [self shutdown];
 }
 
+- (unsigned long long)markerSize:(NSString *)name {
+    NSString *path = [_directory stringByAppendingPathComponent:name];
+    return [[NSFileManager.defaultManager attributesOfItemAtPath:path error:NULL] fileSize];
+}
+
 - (BOOL)beginPhase:(id (^)(MirMetalSurface))show {
     if (_phase == Restart) [self shutdown];
     id layer = show(_phase == Add ? MirMetalSecondary : MirMetalPrimary);
@@ -66,6 +71,8 @@ typedef NS_ENUM(NSInteger, Phase) { Attach, Replace, Add, Restart, Done };
     switch (_phase) {
         case Attach:
         case Restart:
+            NSLog(@"M19 Metal previous initBytes=%llu fatalBytes=%llu",
+                  [self markerSize:@"mir-probe.init"], [self markerSize:@"mir-probe.fatal"]);
             status = mir_probe_start(_directory.fileSystemRepresentation, 3, window, _width, _height);
             _running = status == 0;
             break;

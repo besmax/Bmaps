@@ -101,6 +101,7 @@ static int child(std::string_view mode, const fs::path& dir) {
         return 0;
     }
     CHECK(start(dir) == 0);
+    if (mode == "unreported") std::abort();
     if (mode == "early") mir_probe_loss();
     checkFrames(320, 240, 0);
     if (mode == "late") mir_probe_loss();
@@ -128,6 +129,11 @@ int main(int argc, char** argv) {
     CHECK(mkdtemp(pattern.data()));
     const fs::path dir(pattern);
     lifecycle(dir);
+    runChild(argv[0], "unreported", dir, true);
+    CHECK(marked(dir / "mir-probe.init"));
+    CHECK(!marked(dir / "mir-probe.fatal"));
+    runChild(argv[0], "reset", dir, false);
+    CHECK(!marked(dir / "mir-probe.init"));
     for (auto mode : { "late", "early" }) {
         const auto init = dir / "mir-probe.init";
         const auto fatal = dir / "mir-probe.fatal";

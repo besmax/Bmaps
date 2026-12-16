@@ -6,6 +6,10 @@ License: https://polyformproject.org/licenses/noncommercial/1.0.0
 Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 */
 
+#if !defined(BGFX_CONFIG_MULTITHREADED) || BGFX_CONFIG_MULTITHREADED != 0
+#error "Mir requires a single-threaded bgfx build"
+#endif
+
 #include <mir/probe.h>
 #include <bgfx/bgfx.h>
 
