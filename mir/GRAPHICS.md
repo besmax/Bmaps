@@ -216,3 +216,7 @@ Run `sh mir/verification/dense/run.sh` to print a fresh CPU replay. Alternate th
 After building the simulator framework, run `sh mir/iosApp/link.sh iphonesimulator transitions`. Install `mir/build/iosSimulatorArm64/TransitionBoard.app` on the simulator and launch with `m27 Pan raster`. The comparison build uses the same sample bundle ID. Reinstall MirProbe.app for normal motion runs.
 
 The [Metal comparison](../benchmarks/mir/graphics/raster-transitions.png) shows instant replacement on the left and adaptive replacement on the right. From top to bottom the samples use 0, 24, 60 and 120 ms after arrival. A block-sampled local image gains detail while the label moves four texels. Both columns use the same source PNGs. The board displays fixed time samples and cannot measure animation cadence.
+
+## Native dense replay
+
+Use the [clip probe](#marker-image-clipping) launch commands with `shared` or `unique` instead of `clips`. The native replay animates a 100 × 100 grid, with its first circle offset for centroid measurement. The images use generated 8 × 8 pixels. The unique path admits two atlas pages per frame. Slots stay assigned until teardown, so this workload does not test GPU fence reuse. Capture `M41h` from MirM27 on Android or simulator console output. Filter to zero missing and zero uploads for warm frame statistics. Measure paused alignment in surface pixels after subtracting the surface origin.

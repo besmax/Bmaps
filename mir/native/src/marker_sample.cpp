@@ -11,6 +11,13 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 #include <mir/tile_decode.hpp>
 
 #include <array>
+#if defined(MIR_RASTER_SAMPLE)
+#include <mir/dense_sample.h>
+#include <cstdio>
+#ifdef __ANDROID__
+#include <android/log.h>
+#endif
+#endif
 
 namespace {
 using namespace mir;
@@ -57,9 +64,35 @@ int clips(uint64_t owner, const mir_bgfx_plan& plan) {
 }
 } // namespace
 
+#if defined(MIR_RASTER_SAMPLE)
+static int dense(uint64_t owner, const mir_bgfx_plan* plan, int mode) {
+    mir_dense_stats stats{};
+    const int status = mir_dense_sample(owner, plan, mode, &stats);
+    if (status != MIR_BGFX_OK) return status;
+    char line[384];
+    std::snprintf(line, sizeof(line),
+        "M41h mode=%d frame=%lld visible=%u animated=%u missing=%u batches=%u uploads=%u "
+        "textures=%u uploadBytes=%llu residentBytes=%llu decodedBytes=%llu frameNs=%llu anchorX=%.3f anchorY=%.3f",
+        mode, static_cast<long long>(plan->camera.revision), stats.visible, stats.animated,
+        stats.placeholders, stats.batches, stats.uploads, stats.resident_textures,
+        static_cast<unsigned long long>(stats.upload_bytes), static_cast<unsigned long long>(stats.resident_bytes),
+        static_cast<unsigned long long>(stats.decoded_bytes), static_cast<unsigned long long>(stats.frame_ns), stats.anchor_x_px, stats.anchor_y_px);
+#ifdef __ANDROID__
+    __android_log_write(ANDROID_LOG_INFO, "MirM27", line);
+#else
+    std::fprintf(stderr, "%s\n", line);
+#endif
+    return status;
+}
+#endif
+
 int mir_marker_sample(uint64_t owner, const mir_bgfx_plan* plan, int mode) {
-    if (!owner || !plan || !plan->generation || mode != 2) return MIR_BGFX_INVALID;
+    if (!owner || !plan || !plan->generation) return MIR_BGFX_INVALID;
     try {
+#if defined(MIR_RASTER_SAMPLE)
+        if (mode == 3 || mode == 4) return dense(owner, plan, mode);
+#endif
+        if (mode != 2) return MIR_BGFX_INVALID;
         return clips(owner, *plan);
     } catch (...) {
         return MIR_BGFX_RESOURCES;

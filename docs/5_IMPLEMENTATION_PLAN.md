@@ -160,14 +160,26 @@ M41f [declarative artwork](../mir/README.md#declarative-artwork) passed five rec
 
 M41g [interaction handoff](../mir/README.md#interaction-handoff) passed eight JVM ownership, input and scene tests plus the Marker Lab handoff test. Honor displayed a fixed panel, toggled Save and retained the change after movement. This Compose fixture simulates the preview. Native GPU to Compose synchronization, accessibility services and every intermediate mobile frame remain unverified.
 
+M41h [dense replay](../mir/GRAPHICS.md#native-dense-replay) submitted 10,000 animated markers in both scenes. These short Pan runs measure elapsed native time through submission, including any blocking, after uploads and placeholders stopped. Values are median / p95 milliseconds with sample count. The Android comparison used the same debug app with a temporary CMake C++ flag `-O2` for arm64. Measurements precede final scale and opacity guards.
+
+| Backend | Shared | Unique |
+| --- | --- | --- |
+| Honor GLES debug | 26.94 / 49.65 (112) | 63.62 / 84.78 (34) |
+| Honor Vulkan debug | 36.08 / 67.63 (89) | 69.99 / 102.04 (23) |
+| Honor GLES optimized | 8.06 / 11.01 (418) | 18.44 / 23.34 (242) |
+| Honor Vulkan optimized | 10.22 / 16.02 (364) | 22.47 / 25.93 (202) |
+| Simulator Metal | 3.45 / 4.29 (189) | 5.92 / 6.66 (160) |
+
+Shared and unique runs uploaded 2 and 51 textures including the placeholder, retaining 260 and 2,560,004 bytes of texture payload. Peak reported decoded payloads were 256 and 102,400 bytes. Warm frames used 1 and 50 ordered batches without reuploads. On four optimized Honor paused captures the isolated circle centroid differed from the final logged anchor by under 0.05 px. Physical drift during motion, presentation latency and total memory remain open. Unique images exceeded 16.67 ms even with optimization.
+
 Focused checks passed with the Android SDK CMake tools on PATH and JDK 21.
 
 ```sh
 for config in Debug Release; do
     b="/tmp/mir-symbols-$config"
     cmake -S mir -B "$b" -G Ninja -DCMAKE_BUILD_TYPE="$config"
-    cmake --build "$b" --target mir_symbols_test mir_symbol_motion_test mir_symbol_frame_test mir_marker_images_test mir_marker_clip_test mir_photo_stack_test mir_marker_sample_test mir_tile_transition_test
-    ctest --test-dir "$b" --no-tests=error --output-on-failure -R '^mir_(symbols|symbol_motion|symbol_frame|marker_images|marker_clip|photo_stack|marker_sample|tile_transition)_test$'
+    cmake --build "$b" --target mir_symbols_test mir_symbol_motion_test mir_symbol_frame_test mir_marker_images_test mir_marker_clip_test mir_photo_stack_test mir_dense_sample_test mir_marker_sample_test mir_tile_transition_test
+    ctest --test-dir "$b" --no-tests=error --output-on-failure -R '^mir_(symbols|symbol_motion|symbol_frame|marker_images|marker_clip|photo_stack|dense_sample|marker_sample|tile_transition)_test$'
 done
 python3 -B -m unittest discover -s mir/verification -p 'test_trace_motion.py'
 sh mir/android-sample/src/hostTest/m27/test.sh

@@ -77,6 +77,8 @@ private fun MotionViewport(surface: UIView, sink: MetalMotionSink) {
     val path = remember {
         val args = NSProcessInfo.processInfo.arguments
         when {
+            "shared" in args -> MotionPath.Shared
+            "unique" in args -> MotionPath.Unique
             "clips" in args -> MotionPath.Clips
             "raster" in args -> MotionPath.Raster
             "base" in args -> MotionPath.Base

@@ -60,6 +60,8 @@ static int recordFrame(uint64_t session, const mir_bgfx_plan *plan, size_t count
     assert(plan->camera.version == MIR_CAMERA_SNAPSHOT_VERSION);
     assert(plan->camera.timestamp_nanos == input.inputNanos && plan->camera.revision == input.revision);
     assert(raster == ([NSProcessInfo.processInfo.arguments containsObject:@"raster"] ||
+                      [NSProcessInfo.processInfo.arguments containsObject:@"shared"] ||
+                      [NSProcessInfo.processInfo.arguments containsObject:@"unique"] ||
                       [NSProcessInfo.processInfo.arguments containsObject:@"clips"]));
     assert(plan->revision_patch == !raster);
     assert(plan->base_marker == [NSProcessInfo.processInfo.arguments containsObject:@"base"]);
@@ -90,7 +92,9 @@ int mir_raster_sample(uint64_t owner, const mir_bgfx_plan *plan) {
 }
 
 int mir_marker_sample(uint64_t owner, const mir_bgfx_plan *plan, int mode) {
-    assert(mode == 2 && [NSProcessInfo.processInfo.arguments containsObject:@"clips"]);
+    if (mode == 3) assert([NSProcessInfo.processInfo.arguments containsObject:@"shared"]);
+    else if (mode == 4) assert([NSProcessInfo.processInfo.arguments containsObject:@"unique"]);
+    else assert(mode == 2 && [NSProcessInfo.processInfo.arguments containsObject:@"clips"]);
     return recordFrame(owner, plan, 1, YES);
 }
 
