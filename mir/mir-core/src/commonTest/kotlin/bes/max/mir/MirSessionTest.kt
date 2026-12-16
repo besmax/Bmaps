@@ -35,6 +35,27 @@ class MirSessionTest {
     private val token = object : SurfaceToken {}
 
     @Test
+    fun alreadyCancelledOwnerStillDrainsBeforeDriverClose() = runTest {
+        val release = CompletableDeferred<Unit>()
+        val layer = LayerId("pending")
+        session.setLayer(layer, gatedSource(release))
+        val read = async(start = UNDISPATCHED) { driver.layers.getValue(layer).read("tile") }
+        val close = async(start = UNDISPATCHED) {
+            cancel()
+            session.close()
+        }
+        try {
+            assertFalse(close.isCompleted)
+            assertTrue(driver.lifecycle.isEmpty())
+        } finally {
+            release.complete(Unit)
+        }
+        close.join()
+        assertTrue(read.isCancelled)
+        assertEquals(listOf("close"), driver.lifecycle)
+    }
+
+    @Test
     fun forwardsOneOrderedBatchAndReturnsTheDriverSnapshot() = runTest {
         val batch = listOf(
             CameraCommand.Set(Camera(10.25, -5.125, 3.5, 28.0)),

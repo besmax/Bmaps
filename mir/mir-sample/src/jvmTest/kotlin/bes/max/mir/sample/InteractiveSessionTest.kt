@@ -23,6 +23,48 @@ import kotlin.test.assertNull
 
 class InteractiveSessionTest {
     @Test
+    fun invalidComponentsDoNotDiscardIndependentGestures() {
+        val rig = Rig()
+        rig.session.available(rig.first, 400, 300)
+        rig.session.transform(Offset(200f, 150f), Offset(5f, 0f), 0f, 20f, 1)
+        rig.session.transform(Offset.Unspecified, Offset(0f, 4f), 2f, 10f, 2)
+        rig.session.transform(Offset(200f, 150f), Offset.Unspecified, 2f, Float.NaN, 3)
+        rig.session.transform(Offset.Zero, Offset(Float.POSITIVE_INFINITY, 0f), Float.NaN, Float.NaN, 4)
+        assertEquals(
+            listOf(
+                listOf(CameraCommand.Rotate(0.0, 0.0, 20.0), CameraCommand.Pan(5.0, 0.0)) to 1L,
+                listOf(CameraCommand.Pan(0.0, 4.0)) to 2L,
+                listOf(CameraCommand.Pinch(0.0, 0.0, 2.0)) to 3L,
+            ),
+            rig.commands,
+        )
+    }
+
+    @Test
+    fun metalLayoutPublishesAndWithdrawsTheInteractiveAttachment() {
+        val rig = Rig()
+        val drawn = mutableListOf<ProbeFrame>()
+        val probe = MetalProbe(
+            onDrawableSizeChanged = { width, height ->
+                if (width == 0) rig.session.unavailable(rig.first)
+                else rig.session.available(rig.first, width, height)
+            },
+            currentFrame = { rig.session.currentFrame(rig.first) },
+            draw = { drawn.add(it.marker) },
+        )
+        probe.layout(200.0, 150.0, 2.0, true)
+        probe.update(false, rig.session.frame)
+        probe.layout(100.0, 250.0, 2.0, true)
+        probe.layout(100.0, 250.0, 2.0, false)
+        assertNull(rig.session.frame)
+        probe.layout(200.0, 150.0, 2.0, true)
+        probe.dispose()
+        assertNull(rig.session.frame)
+        val start = ProbeFrame(0, 248f, 150f)
+        assertEquals(listOf(start, ProbeFrame(0, 148f, 250f), start), drawn)
+    }
+
+    @Test
     fun producersUseTheCurrentAttachmentBeforeComposeUpdates() {
         val rig = Rig()
         val session = rig.session

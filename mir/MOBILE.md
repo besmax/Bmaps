@@ -103,3 +103,5 @@ The default entry point opens a transaction-backed Metal layer under the Compose
 On the iOS 26 simulator the first static frame initially lacked the Metal disk. Skipping placeholder submissions until attachment fixed this. Three subsequent independent launches showed coincident disk and ring centers in the captured static frame. Motion acceptance and a launch on iOS 16 remain pending.
 
 Interactive producers query the current attachment before drawing after resize or reattachment. Gesture stamps are elapsed nanoseconds since viewport creation. No correlation to compositor clocks is recorded, so these captures cannot establish input latency. The JNI host tests check camera anchor math independently of the overlay alignment samples.
+
+The final gesture filter preserves valid parts of a mixed input. A zero or nonfinite zoom no longer discards a valid pan or rotation. The core still validates submitted batches atomically. Two simulator launches after the final review produced zero center distance in the static marker check.

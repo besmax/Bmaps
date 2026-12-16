@@ -54,7 +54,7 @@ Use OpenGL ES 3.0 through EGL as the Android fallback in both implementations. K
 
 Each ID represents one future atomic commit. Use the English imperative subject as its commit subject. Within a stage, apply rows in order. Each stage requires the preceding gate and each row includes its own proof or artifact. The final extraction row also requires separate owner authorization. Host evidence comes from focused device-free tests run by agents. Owner evidence comes from user-run builds and mobile acceptance. Record missing evidence as pending and keep dependent gates open until it is supplied.
 
-The owner approved starting Stage 2 with M04 physical measurements outstanding. Collect them before measured renderer comparisons. This exception leaves the M15 surface decision and device acceptance requirements in place.
+The owner approved starting Stage 2 with M04 physical measurements outstanding. Collect them before measured renderer comparisons. The owner also approved provisional surface choices for M16 and M17 while physical checks remain open. Require physical acceptance and M27 reconfirmation before treating synchronization as proven.
 
 Model and effort recommendations follow delivery risk. GPT-6.2 Sol Medium suits routine work, GPT-6.2 Sol High and GPT-6.2 Astra High suit work requiring more analysis, and GPT-6.3 Astra High suits the highest-risk work, decisions and escalations. These are recommendations only. Owner evidence and approval requirements still apply.
 

@@ -12,6 +12,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.isFinite
 import bes.max.mir.CameraCommand
 import bes.max.mir.CameraSnapshot
 import bes.max.mir.MirResult
@@ -64,9 +65,13 @@ internal class InteractiveSession(
         val anchorY = centroid.y.toDouble() - surface.height / 2.0
         // detectTransformGestures supplies the previous centroid. Move that anchor after transforming it.
         val commands = buildList {
-            if (zoom != 1f) add(CameraCommand.Pinch(anchorX, anchorY, zoom.toDouble()))
-            if (rotation != 0f) add(CameraCommand.Rotate(anchorX, anchorY, rotation.toDouble()))
-            if (pan != Offset.Zero) add(CameraCommand.Pan(pan.x.toDouble(), pan.y.toDouble()))
+            if (centroid.isFinite && zoom.isFinite() && zoom > 0f && zoom != 1f) {
+                add(CameraCommand.Pinch(anchorX, anchorY, zoom.toDouble()))
+            }
+            if (centroid.isFinite && rotation.isFinite() && rotation != 0f) {
+                add(CameraCommand.Rotate(anchorX, anchorY, rotation.toDouble()))
+            }
+            if (pan.isFinite && pan != Offset.Zero) add(CameraCommand.Pan(pan.x.toDouble(), pan.y.toDouble()))
         }
         if (commands.isNotEmpty()) updateFrame(submit(commands, timestamp), surface)
     }
