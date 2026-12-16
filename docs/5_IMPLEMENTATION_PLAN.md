@@ -16,7 +16,7 @@
 | 11 · Distribution | Release shrinking, packaged notices and [PR test workflow](23_CI_CD.md) | Production signing and dependency notice inventory |
 | Mir · Stage 1 | [Independent host fixtures and replay](../mir/README.md), [MapComposeMP diagnostic](../benchmarks/mir/README.md) | Physical baseline pending. MapComposeMP remains the production renderer. |
 | Mir · Stage 2 | [Native session and camera](../mir/README.md#headless-native-tests), [mobile bindings and samples](../mir/MOBILE.md) | Source implemented. Surface selection is provisional. The iOS simulator exceeded the moving-marker limit. Physical synchronization acceptance remains open. |
-| Mir · Stage 3 and 3.1 | [Graphics gate](#mir-graphics-evidence) | M18–M28 and S1–S11 experiments implemented. Live overlay drift exceeds the limit. Physical evidence and owner acceptance remain open. |
+| Mir · Stage 3 and 3.1 | [Graphics gate](#mir-graphics-evidence) | M18–M28 and S1–S11 probes implemented. Live overlay drift exceeds the limit. GPU upload counts, dense device rendering and frame-by-frame handoff remain open. Physical evidence and owner acceptance remain open. |
 
 This table describes the source tree. The [roadmap](ROADMAP.md) lists planned features. The [issue register](KNOWN_ISSUES.md) distinguishes reports, observed test failures and risks identified in code. The [raster layer size policy](6_CONTRACTS_AND_PACKAGE_FORMAT.md#raster-layer-size-policy) is disabled across the application. Device storage and transfer limits still apply.
 
@@ -80,21 +80,21 @@ Vulkan now requests one frame in flight. Its previous SurfaceView combined maxim
 | --- | ---: | ---: | ---: | ---: |
 | Live Compose | 21.153 · 4 | 32.718 · 7 | 18.825 · 0 | 43.04 / 43.88 |
 | GPU marker | 0.348 · 3 | 0.406 · 8 | 0.287 · 0 | 42.67 / 43.92 |
-| GPU delayed one sample | 1.334 · 14 | 19.936 · 7 | 0.384 · 16 | 59.97 / 60.34 |
+| Current Compose ring, map delayed one sample | 1.334 · 14 | 19.936 · 7 | 0.384 · 16 | 59.97 / 60.34 |
 
-Latency uses the 16 matched synthetic input and EGL display timestamps per row, with nearest-rank p95. No corresponding Vulkan or simulator display latency was available. Delaying submission gave Compose a lead in four GLES captures and left it behind in five. The sample size and scheduler variability preclude ranking GPU speed from these runs. The GPU marker supports same-frame placement. Live UI still exceeds 5 px. API 29 runtime, physical Metal, broader device coverage and owner acceptance remain open for these controls.
+Latency uses the 16 matched synthetic input and EGL display timestamps per row, with nearest-rank p95. No corresponding Vulkan or simulator display latency was available. With delayed map submission the ring remained in Compose. Compose led in four GLES captures and lagged in five. It lagged twice on Vulkan and matched every simulator capture. The sample size and scheduler variability preclude ranking GPU speed from these runs. The GPU marker supports same-frame placement. Live UI still exceeds 5 px. API 29 runtime, physical Metal, broader device coverage and owner acceptance remain open for these controls.
 
 **Anchor control.** The independent base control sampled four additional Pan captures per backend. The tip matched the cyan disc bounds within 0.5 px horizontally and 0 px vertically across 12 frames. With unscaled RGB captures, use the outer bounding box center of the cyan pixels from the motion detector. In the 16 × 24 px window starting 8 px left and 21 px above that center (integer part), take the bottom midpoint of the last row with all channels above 220. This tests static pin artwork during pan. Zoom, rotation, stacks and live cards require separate evidence.
 
 **Marker Lab.** The [sample](../mir/GRAPHICS.md#marker-lab) ran on Honor and the simulator. On Honor, hide and show produced 49 pin recompositions and 98 scale or alpha changes under the deterministic driver, then 50 and 100 under Compose. The screen counter stayed at one and thumbnail fills at three. A single repaint increased fills to four. Raster took 714 µs and request to draw took 16,093 µs for that sample. These are local observations. GPU traffic and time to display remain unknown. Tapping the stack expanded three images. Circle clipping, promotion from symbol to detail to card and the nested Save action worked in the sampled states. On Honor, one Tab followed by three Enter presses cycled through detail, card and symbol with the same visible anchor. These settled captures cannot establish continuity on every intermediate frame or screen reader focus. The host replay matched 14 scale and opacity samples with four C++ commands versus 14 Kotlin property pairs. It exercises no UI.
 
-**Density.** The [host replay](../mir/verification/dense/results.csv) used arm64 OpenJDK 21, 32 warm-up frames and 32 measured frames with a fresh 1 MiB cache per run. It scans, culls, animates, resolves 8 × 8 RGBA payloads and measures integer rounding against the analytical anchor (maximum 0.5 px). Heap samples include the whole JVM. Cache bytes exclude keys, containers and transient allocations. No GPU work, presentation or inter-layer drift enters these CPU frame times.
+**Density.** The [host replay](../mir/verification/dense/results.csv) used arm64 OpenJDK 21 with a fresh 1 MiB cache for each 32-frame replay. Six independent JVMs alternated forward and reverse order. Each warmed every workload three times before measuring each once. The table shows the range of [six per-run medians](../mir/verification/dense/medians.csv). The frame log is the first run. It scans, culls, animates, resolves 8 × 8 RGBA payloads and measures integer rounding against the analytical anchor (maximum 0.5 px). Heap samples include the whole JVM. Cache bytes exclude keys, containers and transient allocations. No GPU work, presentation or inter-layer drift enters these CPU frame times.
 
 | Objects | Visible / animated | Shared / unique fills | Shared / unique peak bytes | Shared / unique median ms |
 | ---: | ---: | ---: | ---: | ---: |
-| 1,000 | 200 / 50 | 8 / 275 | 2,048 / 70,400 | 0.072 / 0.027 |
-| 10,000 | 2,000 / 500 | 8 / 2,750 | 2,048 / 704,000 | 0.180 / 0.073 |
-| 100,000 | 20,000 / 5,000 | 8 / 640,000 | 2,048 / 1,048,576 | 0.472 / 2.570 |
+| 1,000 | 200 / 50 | 8 / 275 | 2,048 / 70,400 | 0.0038–0.0042 / 0.0046–0.0054 |
+| 10,000 | 2,000 / 500 | 8 / 2,750 | 2,048 / 704,000 | 0.040–0.042 / 0.053–0.059 |
+| 100,000 | 20,000 / 5,000 | 8 / 640,000 | 2,048 / 1,048,576 | 0.372–0.410 / 2.527–2.674 |
 
 The largest unique scan replaced each entry before its next use. Treat these counts as inputs for the next resident-set and upload tests. They establish no device capacity.
 

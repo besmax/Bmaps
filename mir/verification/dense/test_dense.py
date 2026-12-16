@@ -61,6 +61,14 @@ class DenseReplayTest(TestCase):
         csv_text = subprocess.check_output([HERE / "run.sh"], text=True)
         self.verify_csv(io.StringIO(csv_text))
 
+    def test_reverse_schedule_preserves_each_workload(self):
+        text = subprocess.check_output([HERE / "run.sh", "reverse"], text=True)
+        lines = text.splitlines()
+        blocks = [lines[i:i + 32] for i in range(1, len(lines), 32)]
+        self.assertEqual(len(blocks), 6)
+        canonical = [lines[0]] + [line for block in reversed(blocks) for line in block]
+        self.verify_csv(io.StringIO("\n".join(canonical)))
+
     def test_recorded_run(self):
         with (HERE / "results.csv").open() as stream:
             self.verify_csv(stream)

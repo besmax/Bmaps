@@ -176,4 +176,4 @@ python3 -B mir/verification/dense/test_dense.py
 python3 -B -m unittest discover -s mir/verification -p 'test_*motion.py'
 ```
 
-Run `sh mir/verification/dense/run.sh` to print a fresh CPU replay. Compare counters with the [recorded run](../docs/5_IMPLEMENTATION_PLAN.md#mir-graphics-evidence). Timings vary with JVM warm-up, collection and host load.
+Run `sh mir/verification/dense/run.sh` to print a fresh CPU replay. Alternate this with `sh mir/verification/dense/run.sh reverse` for three pairs of independent processes. Group each run by object count and image mode and take the median of frame_ns divided by one million. Compare counters with the [recorded run](../docs/5_IMPLEMENTATION_PLAN.md#mir-graphics-evidence). Timings vary with JVM warm-up, collection and host load.

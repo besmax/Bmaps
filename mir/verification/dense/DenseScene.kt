@@ -83,19 +83,24 @@ private fun replay(scene: Scene): List<Frame> {
     return List(frames) { render(scene, cache, it) }
 }
 
-fun main() {
+fun main(args: Array<String>) {
     println("objects,images,frame,visible,animated,cache_bytes,uploads,reuses," +
         "heap_used_bytes,frame_ns,max_anchor_error_px")
-    for (size in listOf(1_000, 10_000, 100_000)) {
-        for (shared in listOf(true, false)) {
-            val scene = Scene(size, shared)
-            replay(scene)
-            val images = if (shared) "shared" else "unique"
-            replay(scene).forEachIndexed { index, frame ->
-                println(listOf(size, images, index, frame.visible, frame.animated, frame.cacheBytes,
-                    frame.uploads, frame.reuses, frame.heapBytes, frame.durationNs,
-                    frame.maxError).joinToString(","))
-            }
+    val scenes = listOf(1_000, 10_000, 100_000).flatMap { size ->
+        listOf(Scene(size, true), Scene(size, false))
+    }
+    val order = when (args.toList()) {
+        emptyList<String>() -> scenes
+        listOf("reverse") -> scenes.reversed()
+        else -> error("Expected no arguments or reverse")
+    }
+    repeat(3) { order.forEach { replay(it) } }
+    for (scene in order) {
+        val images = if (scene.shared) "shared" else "unique"
+        replay(scene).forEachIndexed { index, frame ->
+            println(listOf(scene.size, images, index, frame.visible, frame.animated, frame.cacheBytes,
+                frame.uploads, frame.reuses, frame.heapBytes, frame.durationNs,
+                frame.maxError).joinToString(","))
         }
     }
 }

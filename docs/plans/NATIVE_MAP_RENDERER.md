@@ -50,7 +50,7 @@ Use a stable map object ID across three representations. Keep dense symbols in b
 interface MarkerLayer {
     fun apply(changes: MarkerChanges)
     fun animate(id: MarkerId, target: MarkerPose, transition: Transition)
-    fun pick(point: ScreenPoint, displayedFrame: FrameId): MarkerHit?
+    fun pick(point: ScreenPoint, policy: PickPolicy): PickResult
 }
 
 // Proposed optional Compose adapter
@@ -62,6 +62,8 @@ fun MarkerLayer.SelectedMarker(
     card: @Composable (MarkerHit) -> Unit,
 )
 ```
+
+Bind snapshots to one surface generation. Retain a bounded history until completion or eviction. A pick result identifies its snapshot and whether presentation was confirmed. Strict picking returns unavailable when the frame is unknown, stale or evicted. With explicit opt-in, approximate picking uses the latest submitted snapshot of the same generation. Never label that result as displayed. The S4 Vulkan and simulator paths lack confirmation. The owner must decide whether approximate selection is acceptable for moving targets before M41b. Test delayed presentation, dropped frames, surface replacement and eviction.
 
 A batch carries inserted, changed and removed IDs. One frame snapshot owns camera, local poses, z order and hit geometry. Retarget from the sampled pose. A Compose animation may coalesce scale and alpha updates per frame. Native transitions consume start and target commands. Rerecord artwork only after an explicit content or resolution change. A selected card keeps one focus owner. Keep its GPU preview until the replacement is ready, then exchange visibility and hit ownership together. If live registration fails the motion limit, keep the same-frame marker and show details in a fixed panel during movement, subject to owner approval.
 
@@ -179,7 +181,7 @@ Proposed follow-up to the [M28 findings](../5_IMPLEMENTATION_PLAN.md#mir-graphic
 | M39 | Tune raster transitions with fixture replays | Compare instant replacement and short adaptive transitions for photos and labels within the same layer and budget. | Host checks verify interruption behavior and owner records comparison captures and chosen transition. | GPT-6.2 Sol High |
 | M40 | Verify the standalone raster gate | Run local image, dense and sparse scenes with delayed completions and memory pressure. Check coverage, seams, opacity and gesture responsiveness. | Host replays confirm bounded work. Owner accepts device captures and timings against M05, with any approved bgfx exceptions recorded for M56. | GPT-6.2 Astra High |
 | M41a | Apply stable symbol deltas | Batch insert, update and remove by ID. | Compare incremental state with full rebuilds. | GPT-6.2 Astra High |
-| M41b | Animate and pick displayed poses | Sample transitions and inverse hits from the same frame. | Interrupt movement and replay overlapping hits on moving cameras. | GPT-6.3 Astra High |
+| M41b | Animate and pick displayed poses | Sample transitions and inverse hits from the same frame. | Interrupt movement and replay overlapping hits with delayed, lost and evicted presentation records. | GPT-6.3 Astra High |
 | M41c | Bound marker image residency | Implement [marker images](#marker-images) with revision checks, eviction and upload quotas. | Reject stale callbacks and recycle after GPU completion. | GPT-6.3 Astra High |
 | M41d | Clip local marker images | Apply crop, fit and animated masks. | Verify atlas edges and hit parity across backends. | GPT-6.2 Astra High |
 | M41e | Animate bounded photo stacks | Implement [photo stacks](#photo-stacks) over shared images. | Reverse, reorder and remove during loading. | GPT-6.2 Astra High |
