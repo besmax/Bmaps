@@ -58,6 +58,8 @@ class MainActivity : ComponentActivity() {
             finish()
             return
         }
+        val lab = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0 &&
+            intent.getStringExtra("path") == "lab"
         val probe = m27Launch(
             intent.getStringExtra("m27"),
             intent.getStringExtra("motion"),
@@ -75,6 +77,7 @@ class MainActivity : ComponentActivity() {
             setContent {
                 when {
                     safe -> SampleModes(false)
+                    lab -> MarkerLab()
                     probe != null -> M27Sample(host, probe) { safe = true }
                     dual -> DualSample(host) { safe = true }
                     backend != null -> BackendSample(host, backend) { safe = true }

@@ -54,6 +54,10 @@ interface MetalMotionSink {
 }
 
 fun MetalMotionController(surface: UIView, sink: MetalMotionSink): UIViewController = ComposeUIViewController {
+    if ("lab" in NSProcessInfo.processInfo.arguments) {
+        MarkerLab()
+        return@ComposeUIViewController
+    }
     var open by remember { mutableStateOf(true) }
     Column(Modifier.fillMaxSize().background(Color(0xff263949)).safeDrawingPadding()) {
         val label = if (open) "exit_sample" else "reopen_sample"

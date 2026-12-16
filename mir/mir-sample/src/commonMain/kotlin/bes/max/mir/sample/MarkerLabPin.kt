@@ -1,0 +1,48 @@
+/*
+SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+Required Notice: Copyright (c) 2026 Maksim Bespalov.
+Required Notice: Bmaps — https://github.com/besmax/Bmaps
+License: https://polyformproject.org/licenses/noncommercial/1.0.0
+Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
+*/
+
+package bes.max.mir.sample
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+
+internal const val FlightMs = 400
+
+internal class LabPin(x: Float, y: Float) {
+    var pose by mutableStateOf(MarkerPose(x, y, 0f, 0f, -24f))
+        private set
+    var flight by mutableStateOf(0)
+        private set
+    var visible by mutableStateOf(false)
+        private set
+
+    private var motion = MarkerMotion(pose)
+    private var tilt = 8f
+
+    fun show(visible: Boolean) {
+        this.visible = visible
+        val amount = if (visible) 1f else 0f
+        fly(pose.copy(scale = amount, opacity = amount, degrees = if (visible) 0f else -24f))
+    }
+
+    fun move(x: Float, y: Float) {
+        visible = true
+        tilt = -tilt
+        fly(MarkerPose(x, y, 1f, 1f, tilt))
+    }
+
+    private fun fly(target: MarkerPose) {
+        motion = MarkerMotion(pose).apply { retarget(target, 0, FlightMs * 1_000_000L) }
+        flight++
+    }
+
+    fun sample(ms: Int) {
+        pose = motion.pose(ms * 1_000_000L)
+    }
+}
