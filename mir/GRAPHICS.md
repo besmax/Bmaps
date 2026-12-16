@@ -109,3 +109,5 @@ Pass `m24` to the iOS sample. The Compose pane hosts a transaction-backed CAMeta
 ## Concurrent reference scenes
 
 Launch Android with `--es m25 auto` or iOS with `m25`. Two independently clipped scenes share one coordinator. Drag or tap either pane and confirm that the peer stays unchanged. Touching a clipped border must leave both scenes unchanged. Exercise resize and reattachment. Android keeps both SurfaceViews in the layout, toggling visibility to destroy and recreate the native windows. The secondary detaches in place. Losing the primary restarts the coordinator on its peer. Metal uses two layers with per-layer generation and acquisition counters.
+
+Run `sh mir/verification/mobile-graphics.sh` from the repository root with JDK 21. The runner uses the Android NDK headers, Kotlin compiler and a C++17 host compiler. Set ANDROID_NDK_HOME and KOTLIN_HOME when these are outside the default macOS Android Studio installation. It exercises backend selection, Vulkan surface requirements, coordinator adapters, dual-map controls and teardown. On macOS it also builds the single and dual Metal host tests against test doubles with assertions enabled.
