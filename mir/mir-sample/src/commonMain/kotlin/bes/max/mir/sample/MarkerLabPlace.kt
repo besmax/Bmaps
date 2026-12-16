@@ -30,7 +30,6 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.TextStyle
@@ -73,14 +72,11 @@ internal class LabPlace(private val name: String) {
 }
 
 @Composable
-internal fun PinLayer(
-    display: LabDisplay,
-    driver: LabDriver,
-    activate: () -> Unit,
-    toggleSaved: () -> Unit,
-) {
+internal fun PinLayer(pin: LabPin, place: LabPlace, driver: LabDriver) {
+    val display = place.display(pin.pose)
     val pose = display.pose
     SideEffect { driver.committed(pose) }
+    if (pose.opacity <= 0f) return
     // The clickable and its focus target outlive all three content branches.
     key(display.focusId) {
         Column(
@@ -93,21 +89,20 @@ internal fun PinLayer(
                 alpha = pose.opacity
                 rotationZ = pose.degrees
             }.semantics {
-                if (pose.opacity <= 0f) hideFromAccessibility()
                 contentDescription = display.description
                 stateDescription = if (display.saved) "Saved" else "Unsaved"
             }.clickable(
                 enabled = pose.opacity > 0f,
                 role = Role.Button,
                 onClickLabel = display.form.action,
-                onClick = activate,
+                onClick = place::next,
             ),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             if (display.form == LabForm.Symbol) {
                 Canvas(Modifier.size(48.dp, 56.dp)) { drawBeacon() }
             } else {
-                PlaceBubble(display, toggleSaved)
+                PlaceBubble(display, place::toggleSaved)
             }
         }
     }

@@ -24,6 +24,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -53,15 +54,20 @@ fun MarkerLab() {
         var viewport by remember { mutableStateOf(IntSize.Zero) }
         val width = viewport.width.toFloat()
         val height = viewport.height.toFloat()
-        val pin = remember(width, height) { LabPin(width * 0.39f, height * 0.6f).apply { show(true) } }
+        val scene = remember { LabViewport() }
+        val pin = scene.pin
         val side = with(LocalDensity.current) { 68.dp.roundToPx() }
         val gallery = remember(side) { LabGallery<ImageBitmap>(side) }
         val anchor = Offset(width * .5f, maxOf(side.toFloat(), height * .32f))
         val driver = remember { LabDriver() }
         val place = remember { LabPlace("North Beacon") }
         val live = remember(gallery) { LabLive() }
+        SideEffect { driver.screenCommitted() }
         AnimatePin(pin, driver)
-        Box(Modifier.fillMaxWidth().weight(1f).clipToBounds().onSizeChanged { viewport = it }) {
+        Box(Modifier.fillMaxWidth().weight(1f).clipToBounds().onSizeChanged {
+            scene.resize(it.width, it.height)
+            viewport = it
+        }) {
             LabMap(Modifier.matchParentSize().pointerInput(pin, gallery, anchor) {
                 detectTapGestures {
                     val local = it - anchor
@@ -69,7 +75,7 @@ fun MarkerLab() {
                 }
             })
             LabPhotos(gallery, anchor, live, Modifier.matchParentSize())
-            PinLayer(place.display(pin.pose), driver, place::next, place::toggleSaved)
+            PinLayer(pin, place, driver)
         }
         LabControls {
             LabButton(if (pin.visible) "Hide pin" else "Show pin") { pin.show(!pin.visible) }

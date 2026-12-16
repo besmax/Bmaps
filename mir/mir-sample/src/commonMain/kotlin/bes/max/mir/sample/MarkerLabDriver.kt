@@ -22,7 +22,7 @@ import androidx.compose.runtime.withFrameNanos
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
 
-internal data class LabStats(val recompositions: Long, val propertyUpdates: Long, val fills: Long)
+internal data class LabStats(val recompositions: Long, val propertyUpdates: Long, val fills: Long, val screenRecompositions: Long)
 
 internal class LabDriver {
     var compose by mutableStateOf(false)
@@ -32,6 +32,12 @@ internal class LabDriver {
     var propertyUpdates = 0L
         private set
     private var last: MarkerPose? = null
+
+    private var screens = 0L
+
+    fun screenCommitted() {
+        screens++
+    }
 
     fun switch(pin: LabPin) {
         compose = !compose
@@ -51,7 +57,7 @@ internal class LabDriver {
         last = pose
     }
 
-    fun stats(fills: Long) = LabStats(recompositions, propertyUpdates, fills)
+    fun stats(fills: Long) = LabStats(recompositions, propertyUpdates, fills, (screens - 1).coerceAtLeast(0))
 }
 
 @Composable
@@ -84,5 +90,5 @@ internal fun LabCounters(driver: LabDriver, gallery: LabGallery<*>) {
             stats = driver.stats(gallery.fills)
         }
     }
-    LabText("Pin recompositions ${stats.recompositions}   ·   Scale/α updates ${stats.propertyUpdates}   ·   Fills ${stats.fills}")
+    LabText("Screen ${stats.screenRecompositions}   ·   Pin ${stats.recompositions}   ·   Scale/α updates ${stats.propertyUpdates}   ·   Fills ${stats.fills}")
 }

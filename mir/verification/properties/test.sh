@@ -50,10 +50,11 @@ echo 'native transition commands 4' >> "$out/native.expected"
 echo 'kotlin property updates 14' >> "$out/kotlin.expected"
 
 c++ -std=c++17 -Wall -Wextra -Werror replay.cpp -o "$out/native"
-"$kotlin_home/bin/kotlinc" "$motion" Replay.kt -d "$out/checks.jar"
+compiler=${KOTLINC:-kotlinc}
+if ! command -v "$compiler" >/dev/null 2>&1; then compiler="$kotlin_home/bin/kotlinc"; fi
+"$compiler" "$motion" Replay.kt -include-runtime -d "$out/checks.jar"
 "$out/native" < "$out/events" > "$out/native.actual"
-"$JAVA_HOME/bin/java" -cp "$out/checks.jar:$kotlin_home/lib/kotlin-stdlib.jar" \
-    bes.max.mir.sample.ReplayKt < "$out/events" > "$out/kotlin.actual"
+"${JAVA_HOME:+$JAVA_HOME/bin/}java" -jar "$out/checks.jar" < "$out/events" > "$out/kotlin.actual"
 
 status=0
 for path in native kotlin; do

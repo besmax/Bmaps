@@ -14,6 +14,24 @@ import androidx.compose.runtime.setValue
 
 internal const val FlightMs = 400
 
+internal class LabViewport {
+    var pin by mutableStateOf(LabPin(0f, 0f))
+        private set
+    private var width = 0
+    private var height = 0
+
+    fun resize(w: Int, h: Int) {
+        if (w <= 0 || h <= 0) return
+        if (width == 0) {
+            pin = LabPin(w * .39f, h * .6f).apply { show(true) }
+        } else {
+            pin.resize(w.toFloat() / width, h.toFloat() / height)
+        }
+        width = w
+        height = h
+    }
+}
+
 internal class LabPin(x: Float, y: Float) {
     var pose by mutableStateOf(MarkerPose(x, y, 0f, 0f, -24f))
         private set
@@ -37,6 +55,14 @@ internal class LabPin(x: Float, y: Float) {
         visible = true
         tilt = -tilt
         fly(MarkerPose(x, y, 1f, 1f, tilt))
+    }
+
+    fun resize(horizontal: Float, vertical: Float) {
+        fun MarkerPose.resized() = copy(x = x * horizontal, y = y * vertical)
+        start = start.resized()
+        destination = destination.resized()
+        pose = pose.resized()
+        motion = MarkerMotion(start).apply { retarget(destination, 0, FlightMs * 1_000_000L) }
     }
 
     fun resume() = fly(destination)
