@@ -7,6 +7,10 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 */
 
 pluginManagement {
+    repositories {
+        mavenCentral()
+        gradlePluginPortal()
+    }
     includeBuild("build-logic") {
         name = "mir-build-logic"
     }
@@ -19,4 +23,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "mir"
-include(":mir-test-support")
+include(":mir-core", ":mir-test-support")

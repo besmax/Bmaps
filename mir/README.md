@@ -137,3 +137,9 @@ A read token represents one outstanding source access. Complete it on a worker a
 ### C ABI
 
 Include [mir/mir.h](native/include/mir/mir.h) and link `mir_core` with the platform C++ runtime. Create a null-initialized session handle with `MIR_ABI_VERSION`. Submit layer revision changes in ordered batches. A rejected batch leaves the previous layer state intact. The caller owns surface tokens and input buffers. Use `mir_buffer_copy` for independent storage and release the returned handle once the final reader finishes. Use `mir_session_destroy(&session)` on the owner thread to close and clear a handle.
+
+## Kotlin session API
+
+The `:mir-core` module defines the [session API](mir-core/src/commonMain/kotlin/bes/max/mir/MirSession.kt). Call it on the creating thread with a confined coroutine dispatcher. Camera commands use viewport-center pixel offsets, positive clockwise rotation in degrees and nanoseconds on one monotonic clock. The driver applies one batch atomically. Use snapshots to recover current camera state if the single-consumer event channel drops older events.
+
+Keep layer IDs stable. Provide a suspending byte source that cooperates with cancellation and moves blocking IO off the owner dispatcher. Replacement and close drain earlier reads. From the repository root run `./gradlew -p mir :mir-core:jvmTest --tests '*MirSessionTest'` to exercise this contract without a GPU.

@@ -9,3 +9,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 plugins {
     `kotlin-dsl`
 }
+
+dependencies {
+    implementation(libs.kotlin.gradle.plugin)
+}
