@@ -46,6 +46,28 @@ struct Backend : MarkerImageBackend {
     }
 };
 
+void unchangedResidents() {
+    Backend backend;
+    MarkerImages images(limits, backend);
+    assert(images.attach(7));
+    const MarkerImageRequest visible[]{a, b, a};
+    const auto first = images.frame(7, 1, visible).value();
+    for (auto job : first.jobs) assert(images.decoded(job, Pixels(8)));
+    const auto uploaded = images.frame(7, 2, visible).value();
+    const auto warm = images.frame(7, 3, visible).value();
+    assert(warm.reusedBindings && warm.slots == uploaded.slots && !warm.uploads && warm.jobs.empty());
+    const MarkerImageRequest conflict[]{a, revised, a};
+    assert(!images.frame(7, 4, conflict));
+    const MarkerImageRequest reordered[]{b, a, b};
+    const auto swapped = images.frame(7, 4, reordered).value();
+    assert(!swapped.reusedBindings && swapped.slots[0] == uploaded.slots[1]);
+    assert(images.frame(7, 5, reordered)->reusedBindings);
+    assert(images.complete(7, 4) && images.detach(7) && backend.live.size() == 2);
+    assert(images.attach(8) && images.complete(7, 5) && backend.live.empty());
+    assert(images.frame(8, 1, reordered)->jobs.size() == 2);
+    assert(images.detach(8));
+}
+
 void sharedArtwork() {
     Backend backend;
     MarkerImages images(limits, backend);
@@ -303,6 +325,7 @@ void priorityUploadNeedsBothResidents() {
 } // namespace
 
 int main() {
+    unchangedResidents();
     sharedArtwork();
     priorityAndQuotas();
     resolutionsAndBytes();

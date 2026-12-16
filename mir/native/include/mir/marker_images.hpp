@@ -56,6 +56,7 @@ struct MarkerImageFrame {
     std::vector<std::optional<MarkerImageSlot>> slots;
     std::vector<MarkerImageJob> jobs;
     std::size_t uploads{}, uploadBytes{};
+    bool reusedBindings{};
 };
 
 struct MarkerImageBackend {
@@ -138,6 +139,21 @@ public:
         auto& timeline = timelines_.at(generation);
         if (serial <= timeline.submitted) return std::nullopt;
 
+        if (!bindings_.empty() && std::equal(bindings_.begin(), bindings_.end(),
+                requests.begin(), requests.end(), [](const auto& binding, const auto& request) {
+                    return binding->second.key == request.key;
+                })) {
+            MarkerImageFrame frame;
+            frame.slots.reserve(bindings_.size());
+            for (auto texture : bindings_) {
+                texture->second.lastUse = serial;
+                frame.slots.push_back(texture->first);
+            }
+            timeline.submitted = serial;
+            frame.reusedBindings = true;
+            return frame;
+        }
+        bindings_.clear();
         Visible visible;
         std::map<Serial, Serial> revisions;
         for (const auto& request : requests) {
@@ -164,12 +180,19 @@ public:
         upload(ranked, visible, serial, result);
         schedule(ranked, result);
         result.slots.reserve(requests.size());
+        const bool cacheable = requests.size() <= limits_.gpuSlots && work_.empty();
+        if (cacheable) bindings_.reserve(requests.size());
         for (const auto& request : requests) {
             auto it = visible.find(request.key);
             auto slot = it == visible.end() ? std::nullopt : it->second.slot;
-            if (slot) textures_.at(*slot).lastUse = serial;
+            if (slot) {
+                auto texture = textures_.find(*slot);
+                texture->second.lastUse = serial;
+                if (cacheable) bindings_.push_back(texture);
+            }
             result.slots.push_back(slot);
         }
+        if (bindings_.size() != requests.size()) bindings_.clear();
         return result;
     }
 
@@ -206,6 +229,7 @@ private:
     }
 
     void retireGeneration() {
+        bindings_.clear();
         for (auto& [slot, texture] : textures_) texture.retired = true;
         for (auto it = work_.begin(); it != work_.end();) cancel(it++);
         collect(generation_);
@@ -399,6 +423,8 @@ private:
     bool attached_{};
     std::map<Serial, Timeline> timelines_;
     Textures textures_;
+    // Current, fully resident draw list only. Clear before retiring or replacing any of its slots.
+    std::vector<Textures::iterator> bindings_;
     Queue work_;
 };
 
