@@ -264,7 +264,7 @@ private fun paths() {
         check(probe.draw(Motion.Pan, start, start) == reference(Motion.Pan, start, start, 400, 400))
         check(probe.draw(Motion.Pan, start, now) == reference(Motion.Pan, start, now, 400, 400))
         val gpu = Fixture.state()
-        check(gpu[17] == when (mode.name) { "Raster" -> 1.0; "Clips" -> 2.0; "Unique" -> 4.0; "Shared" -> 3.0; else -> 0.0 })
+        check(gpu[17] == when (mode.name) { "Raster" -> 1.0; "Clips" -> 2.0; "Track" -> 5.0; "Unique" -> 4.0; "Shared" -> 3.0; else -> 0.0 })
         check(gpu[16] == if (mode == MotionPath.Base) 1.0 else 0.0)
         check(gpu[15] == if (mode == MotionPath.Gpu) 1.0 else 0.0)
         check(gpu[13].toLong() == probe.revision - if (mode == MotionPath.Late) 1 else 0)
@@ -285,6 +285,8 @@ private fun paths() {
 }
 
 fun main() {
+    check(m27Launch(null, null, true, "track")?.path?.name == "Track")
+    check(m27Launch(null, null, false, "track") == null)
     check(m27Launch(null, null, true, "unique")?.path?.name == "Unique")
     check(m27Launch(null, null, false, "unique") == null)
     check(m27Launch(null, null, true, "shared")?.path?.name == "Shared")

@@ -34,6 +34,7 @@ for test in Timing Run; do
         "$build/test" < "$build/Replay"
         "$build/test" m27 Pan shared < "$build/Replay"
         "$build/test" m27 Pan unique < "$build/Replay"
+        "$build/test" m27 Pan track < "$build/Replay"
         "$build/test" m27 Pan clips < "$build/Replay"
         "$build/test" m27 Pan raster < "$build/Replay"
         "$build/test" gpu < "$build/Replay"

@@ -13,6 +13,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 #include <array>
 #if defined(MIR_RASTER_SAMPLE)
 #include <mir/dense_sample.h>
+#include <mir/track_sample.h>
 #include <cstdio>
 #ifdef __ANDROID__
 #include <android/log.h>
@@ -90,6 +91,7 @@ int mir_marker_sample(uint64_t owner, const mir_bgfx_plan* plan, int mode) {
     if (!owner || !plan || !plan->generation) return MIR_BGFX_INVALID;
     try {
 #if defined(MIR_RASTER_SAMPLE)
+        if (mode == 5) return mir_track_sample(owner, plan);
         if (mode == 3 || mode == 4) return dense(owner, plan, mode);
 #endif
         if (mode != 2) return MIR_BGFX_INVALID;

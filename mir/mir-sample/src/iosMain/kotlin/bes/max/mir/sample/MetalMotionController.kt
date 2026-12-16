@@ -79,6 +79,7 @@ private fun MotionViewport(surface: UIView, sink: MetalMotionSink) {
         when {
             "shared" in args -> MotionPath.Shared
             "unique" in args -> MotionPath.Unique
+            "track" in args -> MotionPath.Track
             "clips" in args -> MotionPath.Clips
             "raster" in args -> MotionPath.Raster
             "base" in args -> MotionPath.Base

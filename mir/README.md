@@ -244,3 +244,9 @@ The optional `mir-sample` Compose adapter records drawn content once per `Marker
 ## Interaction handoff
 
 Use one `MarkerHandoffState` per surface generation. Select a current hit and feed same-policy motion samples. Strict mode requires confirmation. Approximation requires explicit opt-in. Render moving artwork with the map while `showGpuPreview` is true. `MarkerHandoffHost` promotes one settled target on the next frame after successful panel placement and keeps one focusable action across the switch. Invalidate stale selections on removal and detach on surface loss. In [Marker Lab](GRAPHICS.md#marker-lab) choose Handoff and tap the fixed panel to save. The lab uses a Compose beacon to exercise the ownership protocol.
+
+## Track blocks
+
+Append split-plane points to [TrackBlocks](native/include/mir/track_blocks.hpp). Mark the first point after a break with `startsSegment`. Snapshots share sealed 512-point blocks and preserve the open tail. `strokeTrack` culls blocks, follows incoming edges across block boundaries and emits clipped bevel geometry. The sample accepts at most 10,922 triangles per frame.
+
+Use the [motion sample](GRAPHICS.md#marker-image-clipping) with `track` in place of `clips`.

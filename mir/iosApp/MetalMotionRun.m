@@ -135,6 +135,7 @@ static BOOL makePlan(MirMotionSample sample, uint64_t generation, BOOL raster, m
         NSArray *args = NSProcessInfo.processInfo.arguments;
         if ([args containsObject:@"shared"]) _scene = 3;
         else if ([args containsObject:@"unique"]) _scene = 4;
+        else if ([args containsObject:@"track"]) _scene = 5;
         else if ([args containsObject:@"clips"]) _scene = 2;
         else if ([args containsObject:@"raster"]) _scene = 1;
     }
