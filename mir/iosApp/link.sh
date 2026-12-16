@@ -22,6 +22,8 @@ cp -R sample-assets/third-party "$app/"
 xcrun --sdk "$sdk" clang -target "arm64-apple-ios$floor$suffix" -fobjc-arc -fmodules \
     -F "$framework" -framework MirProbe -framework UIKit -framework Foundation \
     -framework Metal -framework QuartzCore -ObjC -lc++ -lsqlite3 -lz \
+    -DMIR_BGFX=1 -Inative/include iosApp/MetalProbeRun.m iosApp/MetalProbeView.m \
+    -L "mir-core/build/native/$target/archive" -lmir_core -lbgfx -lbimg -lbx \
     iosApp/main.m -o "$app/MirProbe"
 cat > "$app/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>

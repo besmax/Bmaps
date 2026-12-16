@@ -8,6 +8,8 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.mir.sample
 
+import android.content.Intent
+import android.content.pm.ApplicationInfo
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
@@ -34,12 +36,28 @@ import androidx.compose.ui.unit.dp
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val action = clearProbeAction(savedInstanceState)
+        if (action != null) {
+            startActivity(
+                Intent().setClassName(this, "bes.max.mir.sample.ProbeActivity")
+                    .putExtra("m19", action.extra),
+            )
+            finish()
+            return
+        }
         val startInProbe = intent.getBooleanExtra("probe", false)
         setContentView(ComposeView(this).apply {
             setContent { SampleModes(startInProbe) }
         })
     }
 }
+
+internal fun ComponentActivity.clearProbeAction(savedState: Bundle?): ClearProbeAction? =
+    ClearProbeAction.parse(
+        extra = intent.getStringExtra("m19"),
+        debuggable = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0,
+        fresh = savedState == null && intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY == 0,
+    )
 
 @Composable
 private fun SampleModes(startInProbe: Boolean) {

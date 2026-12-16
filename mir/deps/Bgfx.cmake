@@ -47,5 +47,9 @@ function(mir_add_bgfx)
     if(ANDROID)
         # The optional bx child-process helper calls an API 34 function. Mir targets API 29.
         target_compile_definitions(bx PUBLIC BX_CONFIG_CRT_PROCESS=0)
+        if(ANDROID_ABI STREQUAL "x86")
+            # The bundled ASTC encoder assumes a 64-bit POPCNT intrinsic on x86.
+            target_compile_definitions(bimg PRIVATE ASTCENC_POPCNT=0 ASTCENC_SSE=0)
+        endif()
     endif()
 endfunction()

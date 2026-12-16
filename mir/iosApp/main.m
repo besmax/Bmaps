@@ -8,6 +8,9 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 #import <MirProbe/MirProbe.h>
 #import <UIKit/UIKit.h>
+#if MIR_BGFX
+#import "MetalProbeView.h"
+#endif
 
 @interface ProbeAppDelegate : UIResponder <UIApplicationDelegate>
 @property(nonatomic, strong) UIWindow *window;
@@ -18,7 +21,16 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 - (BOOL)application:(UIApplication *)application
         didFinishLaunchingWithOptions:(NSDictionary *)launchOptions {
     self.window = [[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
-    self.window.rootViewController = [MirProbeProbeControllerKt ProbeController];
+#if MIR_BGFX
+    MirMetalMode mode = MirMetalLaunch(NSProcessInfo.processInfo.arguments, TARGET_OS_SIMULATOR);
+    if (mode != MirMetalDisabled) {
+        MetalProbeView *surface = [[MetalProbeView alloc] initWithMode:mode];
+        self.window.rootViewController = [MirProbeMetalProbeControllerKt MetalProbeControllerSurface:surface];
+    }
+#endif
+    if (!self.window.rootViewController) {
+        self.window.rootViewController = [MirProbeProbeControllerKt ProbeController];
+    }
     [self.window makeKeyAndVisible];
     return YES;
 }

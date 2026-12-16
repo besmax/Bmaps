@@ -37,6 +37,9 @@ abstract class MirIosArchive @Inject constructor(
     @get:Input
     abstract val deploymentTarget: Property<String>
 
+    @get:Input
+    abstract val withSamples: Property<Boolean>
+
     @get:LocalState
     abstract val cmakeDirectory: DirectoryProperty
 
@@ -56,10 +59,11 @@ abstract class MirIosArchive @Inject constructor(
                 "-DCMAKE_OSX_DEPLOYMENT_TARGET=${deploymentTarget.get()}",
                 "-DCMAKE_ARCHIVE_OUTPUT_DIRECTORY=${archiveDirectory.get().asFile}",
                 "-DBUILD_TESTING=OFF",
+                "-DMIR_BGFX_PROBE=" + if (withSamples.get()) "ON" else "OFF",
             )
         }
         execOperations.exec {
-            commandLine("cmake", "--build", build, "--target", "mir_core")
+            commandLine("cmake", "--build", build, "--target", "mir_core", "--parallel", "3")
         }
     }
 }

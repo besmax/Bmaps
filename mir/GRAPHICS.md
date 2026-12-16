@@ -27,3 +27,19 @@ Preparation verifies the archived sources, revision agreement and [bundled notic
 The Android build disables the optional bx child-process implementation. It calls a function introduced in API 34, outside Mir's API 29 floor. Mir uses no child process creation through bx.
 
 The initial host checks used Android SDK CMake 3.22.1-g37088a8, Ninja 1.10.2 and AppleClang 21.0.0.21000401. The Android sample assets and iOS sample bundle include `third-party/bgfx/`. In addition to the upstream projects, the notice inventory includes ASTC Encoder, miniz, Metal-cpp, RenderDoc, Khronos DirectX headers, Dawn and WebGPU headers.
+
+## Clear-only lifecycle probe
+
+Prepare the cache first. Use the [mobile sample builds](MOBILE.md) with both mobile and sample flags enabled. Android x86 uses the scalar ASTC encoder path because the pinned SSE path references a 64-bit POPCNT intrinsic. The mobile sample links a single-threaded bgfx build. The probe preserves the default bgfx initialization formats on every swapchain. A plain swapchain descriptor carries an unspecified color format that Metal can reject.
+
+Run each Android debug probe from a fresh launch. Inspect the MirProbe log for the backend, each operation's status and the frame counts. The probe runs in its own application process. Repeat with gles in place of vulkan and with replace or reinit in place of surfaces.
+
+```sh
+adb shell am start -S -W -n bes.max.mir.sample/.MainActivity --es m19 vulkan-surfaces
+adb logcat -d -s MirProbe:I
+xcrun simctl launch --console --terminate-running-process "$SIMULATOR_UDID" bes.max.mir.sample m19
+```
+
+The Metal probe starts, replaces the primary layer, adds a secondary layer and restarts. On either platform replacement shuts down the old renderer before initialization on the new window. This probe cannot preserve a second view across replacement. Successful frame calls alone do not prove presentation.
+
+Only on disposable instances, use Android `gles-loss` or append `m19-loss` to the simulator command. The device-loss callback deliberately aborts. A subsequent probe must return status 4 before graphics initialization. Inspect `mir-probe.init` and `mir-probe.fatal` in the sample's files directory on Android or Library on iOS. Only the latter should remain nonempty after this fault. Discard the disposable instance after verification.

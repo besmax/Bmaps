@@ -12,6 +12,8 @@ plugins {
 
 val catalog = extensions.getByType<VersionCatalogsExtension>().named("libs")
 
+val withSamples = providers.gradleProperty("mir.samples").orNull == "true"
+
 android {
     namespace = "bes.max.mir.nativecore"
     compileSdk {
@@ -25,6 +27,7 @@ android {
         ndk.abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
         externalNativeBuild.cmake {
             arguments += listOf("-DANDROID_STL=c++_static", "-DBUILD_TESTING=OFF")
+            arguments += "-DMIR_BGFX_PROBE=" + if (withSamples) "ON" else "OFF"
             targets += "mir_core"
         }
     }
