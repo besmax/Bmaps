@@ -97,6 +97,8 @@ Use OpenGL ES 3.0 through EGL as the Android fallback in both implementations. K
 
 Each ID represents one future atomic commit. Use the English imperative subject as its commit subject. Within a stage, apply rows in order. Each stage requires the preceding gate and each row includes its own proof or artifact. The final extraction row also requires separate owner authorization. Host evidence comes from focused device-free tests run by agents. Owner evidence comes from user-run builds and mobile acceptance. Record missing evidence as pending and keep dependent gates open until it is supplied.
 
+The owner limits iOS verification to the simulator because no physical iOS device is available. Apply this across all stages. Mark physical iOS timing, driver, thermal and memory evidence unavailable. Simulator results cover functionality and visual checks only.
+
 The owner approved starting Stage 2 with M04 physical measurements outstanding. Collect them before measured renderer comparisons. The owner also approved provisional surface choices for M16 and M17 while physical checks remain open. Require physical acceptance and M27 reconfirmation before treating synchronization as proven.
 
 Model and effort recommendations follow delivery risk. GPT-6.2 Sol Medium suits routine work, GPT-6.2 Sol High and GPT-6.2 Astra High suit work requiring more analysis, and GPT-6.3 Astra High suits the highest-risk work, decisions and escalations. These are recommendations only. Owner evidence and approval requirements still apply.
@@ -321,3 +323,4 @@ Record a defect here only when its resolution affects later design choices or pr
 | S4 | A fixed one-sample delay could make Compose lead or lag and added about 17 ms to median GLES latency. | Keep map-attached artwork in the map submission. Measure live UI independently. Verify the actual pin tip separately from the calibration ring. |
 | S10 | Sequential access to 20,000 distinct visible images evicted every entry before reuse in a 4,096-image cache. | Bound per-frame work as well as total memory. Prioritize visible residents and use placeholders under pressure. |
 | M35 | The nearest sparse level could miss the viewport, and stale decode jobs could retain slots. | Descend through available coverage under one work limit, discard retired jobs and bound peak decode scratch before allocating. |
+| M40 | Filling the GPU budget prevented replacement with different texture dimensions. | Retire individual slots and keep their bytes charged until the frame drains before retrying. |

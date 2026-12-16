@@ -23,12 +23,16 @@ typedef struct mir_raster_quad {
 } mir_raster_quad;
 
 /* Coordinator thread, sole primary window. Copies tightly packed premultiplied
- * RGBA8 in the target color space. Slots 0..63 persist until resize or stop.
+ * RGBA8 in the target color space. Slots 0..63 persist until release, resize or stop.
  * Up to 256 uploads and 8 MiB between frames, 128 MiB of raster textures
  * including overlap when changing a slot's dimensions. */
 int mir_bgfx_raster_upload(uint64_t owner, uint64_t generation, uint32_t slot,
                            uint32_t width, uint32_t height,
                            const uint8_t* premultiplied_rgba, size_t bytes);
+
+/* Idempotent. The slot becomes unavailable immediately. Its bytes remain
+ * charged until the next successful frame drains the destruction queue. */
+int mir_bgfx_raster_release(uint64_t owner, uint64_t generation, uint32_t slot);
 
 /* Uses the plan's generation, revisions, camera and clip. Clears to #112233
  * and composites preblended layers in array order with premultiplied source-over.

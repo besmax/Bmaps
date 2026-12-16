@@ -144,7 +144,7 @@ The owner accepted [the M28 evidence](../docs/5_IMPLEMENTATION_PLAN.md#mir-graph
 
 | Due | Outstanding verification |
 | --- | --- |
-| M40 | Repeat raster and motion checks on physical iOS hardware. |
+| M40 | Use the iOS simulator for raster and motion checks per owner direction. Physical iOS hardware is unavailable. Leave device-only metrics unverified. |
 | M41a.1 | Establish actual presentation identity and timing for Vulkan and Metal. Keep unsupported results explicit. |
 | M41g | Verify live Compose handoff, focus and hit ownership. Keep moving markers in the GPU frame and use settled cards or a fixed panel. |
 | M55–M56 | Run sustained bgfx lifecycle and crash recovery checks. Record residual limitations and direct-backend acceptance tests. |

@@ -148,7 +148,7 @@ Mir Stage 4, M29–M40, 2026-12-16. The [raster pipeline](../mir/README.md#raste
 
 The sample rendered 14 fixed textures on Honor ROD2-W09 and the iPhone 17 Pro simulator. Retained Pan frames cover [Vulkan](../benchmarks/mir/graphics/raster-vulkan.png), [GLES](../benchmarks/mir/graphics/raster-gles.png) and [simulated Metal](../benchmarks/mir/graphics/raster-metal.png). Twelve interior samples per Pan capture across six Android and two simulator frames differed from the reference by at most one channel unit using approximate Display P3 conversion on Honor. Combined motion also produced images on all three paths. These spot checks leave rotated seam counts and full-frame tolerances open.
 
-Short GLES SurfaceView runs measured synthetic callback to EGL display time. Pan had 312 observations with p95 32.01 ms and p99 32.04 ms. Combined had 331 with p95 31.98 ms and p99 32.06 ms. The runs used prepared tiles. Streaming under load, matched M05 runs, physical iOS, Vulkan presentation timing, transition comparison and owner acceptance remain pending at M40. Bmaps still uses MapComposeMP.
+Short GLES SurfaceView runs measured synthetic callback to EGL display time. Pan had 312 observations with p95 32.01 ms and p99 32.04 ms. Combined had 331 with p95 31.98 ms and p99 32.06 ms. The runs used prepared tiles. The owner limited iOS verification to simulators. Device latency and driver behavior on iOS remain unknown. Streaming under load, matched M05 runs, Vulkan presentation timing, transition comparison and owner acceptance remain pending. Bmaps still uses MapComposeMP.
 
 ### Earlier Mir evidence
 

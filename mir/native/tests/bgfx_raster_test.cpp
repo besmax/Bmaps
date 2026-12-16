@@ -183,6 +183,18 @@ void uploadAndResidencyLimits() {
     auto resident = tile;
     resident.slot = 0;
     assert(mir_bgfx_raster_frame(owner, &p, &resident, 1) == MIR_BGFX_OK);
+    assert(mir_bgfx_raster_release(owner, owner + 1, 0) == MIR_BGFX_STALE);
+    assert(mir_bgfx_raster_release(owner, owner, 64) == MIR_BGFX_LIMIT);
+    assert(mir_bgfx_raster_frame(owner, &p, &resident, 1) == MIR_BGFX_OK);
+    assert(mir_bgfx_raster_release(owner, owner, 0) == MIR_BGFX_OK);
+    assert(mir_bgfx_raster_release(owner, owner, 0) == MIR_BGFX_OK);
+    assert(mir_bgfx_raster_frame(owner, &p, &resident, 1) == MIR_BGFX_RESOURCES);
+    assert(upload(owner, owner, 0) == MIR_BGFX_LIMIT);
+    resident.slot = 1;
+    assert(mir_bgfx_raster_frame(owner, &p, &resident, 1) == MIR_BGFX_OK);
+    assert(upload(owner, owner, 0) == MIR_BGFX_OK);
+    resident.slot = 0;
+    assert(mir_bgfx_raster_frame(owner, &p, &resident, 1) == MIR_BGFX_OK);
     assert(mir_bgfx_stop(owner) == MIR_BGFX_OK);
 
     const auto fresh = start();

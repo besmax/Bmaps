@@ -463,6 +463,16 @@ int mir_bgfx_raster_upload(uint64_t owner, uint64_t generation, uint32_t slot,
     return renderer.raster.upload(slot, width, height, pixels, bytes);
 }
 
+int mir_bgfx_raster_release(uint64_t owner, uint64_t generation, uint32_t slot) {
+    std::lock_guard lock(renderer.mutex);
+    if (int status = renderer.check(owner)) return status;
+    if (int status = renderer.checkPrimary(generation)) return status;
+    auto& raster = renderer.raster;
+    if (slot >= raster.slots.size()) return MIR_BGFX_LIMIT;
+    raster.retire(raster.slots[slot]);
+    return MIR_BGFX_OK;
+}
+
 int mir_bgfx_raster_frame(uint64_t owner, const mir_bgfx_plan* plan,
                           const mir_raster_quad* quads, size_t count) {
     std::lock_guard lock(renderer.mutex);
