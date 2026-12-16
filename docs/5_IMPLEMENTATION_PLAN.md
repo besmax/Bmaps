@@ -156,6 +156,8 @@ M41d [clip probe](../mir/GRAPHICS.md#marker-image-clipping) captured [Honor Vulk
 
 M41e [photo stacks](../mir/README.md#photo-stacks) passed Debug and Release checks for reversal, selection, placeholder replacement and bounded layout with 100,000 source photos.
 
+M41f [declarative artwork](../mir/README.md#declarative-artwork) passed five recorder tests and a Skiko Compose scene. Across 120 pose-only frames the upload callback received no extra pixels. Mobile GPU upload from this callback remains unverified.
+
 Focused checks passed with the Android SDK CMake tools on PATH and JDK 21.
 
 ```sh
