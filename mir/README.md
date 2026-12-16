@@ -127,3 +127,9 @@ cmake -S . -B build/host -G Ninja -DCMAKE_BUILD_TYPE=Debug
 cmake --build build/host
 ctest --test-dir build/host --output-on-failure
 ```
+
+### Native session lifetime
+
+Create, attach, detach, revise and destroy a session on its owner thread. A detached session keeps its source. Carry the original work stamp into every async result and recheck it on the owner thread before use. Source changes invalidate reads even when an earlier revision number returns.
+
+A read token represents one outstanding source access. Complete it on a worker after the last access or release its last copy. Cancellation requests must be nonthrowing and safe to acknowledge inline. Closing waits for workers and in-flight cancellation callbacks before freeing the source. Never strand an unfinished token or a completion task on the thread waiting in close.

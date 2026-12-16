@@ -11,17 +11,26 @@ add_library(mir_graphics INTERFACE)
 target_compile_features(mir_graphics INTERFACE cxx_std_20)
 target_include_directories(mir_graphics INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/native/include")
 
-add_library(mir_core STATIC native/src/viewport.cpp)
+add_library(mir_core STATIC
+    native/src/viewport.cpp
+    native/src/session.cpp
+)
+find_package(Threads REQUIRED)
 target_compile_features(mir_core PUBLIC cxx_std_20)
 target_include_directories(mir_core
     PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/native/include"
     PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/native/src"
 )
-target_link_libraries(mir_core PUBLIC mir_graphics)
+target_link_libraries(mir_core PUBLIC mir_graphics PRIVATE Threads::Threads)
 
 include(CTest)
 if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
-    add_executable(mir_viewport_smoke_test native/tests/viewport_smoke_test.cpp)
-    target_link_libraries(mir_viewport_smoke_test PRIVATE mir_core)
-    add_test(NAME mir_viewport_smoke_test COMMAND mir_viewport_smoke_test)
+    function(mir_test name)
+        add_executable(mir_${name} native/tests/${name}.cpp)
+        target_link_libraries(mir_${name} PRIVATE mir_core)
+        add_test(NAME mir_${name} COMMAND mir_${name})
+        set_tests_properties(mir_${name} PROPERTIES TIMEOUT 20)
+    endfunction()
+    mir_test(viewport_smoke_test)
+    mir_test(session_test)
 endif()
