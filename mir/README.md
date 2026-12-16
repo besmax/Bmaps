@@ -140,6 +140,12 @@ Create, attach, detach, revise and destroy a session on its owner thread. A deta
 
 A read token represents one outstanding source access. Complete it on a worker after the last access or release its last copy. Cancellation requests must be nonthrowing and safe to acknowledge inline. Closing waits for workers and in-flight cancellation callbacks before freeing the source. Never strand an unfinished token or a completion task on the thread waiting in close.
 
+### Tile requests
+
+Keep one [TileRequests](native/include/mir/tile_requests.hpp) per session on its owner thread. Call `update` with the original work stamp and the current frame's missing tiles. Use a stable layer ID, level and canonical source coordinates for each key. Supply wrapped display offsets and camera motion in the same coordinate system. Positive dot products qualify for prefetch. Uncovered tiles precede visible detail, then prefetch, with input order breaking ties. Submit deferred misses again on the next update.
+
+Move each `next()` read to a worker. Poll `cancelled()` and call `complete()` after the last source access, before posting the completion with the bytes. On the owner, call `accept` once per completion, including cancellations. Use the bytes only when it returns true. Dropping a worker or its completion abandons delivery. The queue limit covers waiting keys. Cancelled reads retain their concurrency and prefetch slots until acknowledged or abandoned.
+
 ### C ABI
 
 Include [mir/mir.h](native/include/mir/mir.h) and link `mir_core` with the platform C++ runtime. Create a null-initialized session handle with `MIR_ABI_VERSION`. Submit layer revision changes in ordered batches. A rejected batch leaves the previous layer state intact. The caller owns surface tokens and input buffers. Use `mir_buffer_copy` for independent storage and release the returned handle once the final reader finishes. Use `mir_session_destroy(&session)` on the owner thread to close and clear a handle.
