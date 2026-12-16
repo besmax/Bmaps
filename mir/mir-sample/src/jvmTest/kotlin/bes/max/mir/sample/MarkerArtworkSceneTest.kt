@@ -24,6 +24,31 @@ import kotlin.test.assertEquals
 @OptIn(ExperimentalComposeUiApi::class)
 class MarkerArtworkSceneTest {
     @Test
+    fun rendererMissReopensAnEvictedRequestOnlyOnce() {
+        org.junit.Assume.assumeTrue("Requires native Skiko", System.getProperty("skiko.library.path") != null)
+        val key = MarkerArtworkKey(1, 0, 1, 1)
+        val request = mutableStateOf(0L)
+        val ids = mutableListOf<Long>()
+        val recorder = MarkerArtworkRecorder(4) { ids += it.key.id }
+        val scene = ImageComposeScene(16, 16, layoutDirection = LayoutDirection.Ltr) {
+            MarkerArtwork(recorder, key, request.value) {
+                Canvas(Modifier.fillMaxSize()) { drawRect(Color.Red) }
+            }
+        }
+        try {
+            scene.render(0L).close()
+            recorder.record(key.copy(id = 2)) { it[0] = 0 }
+            repeat(3) { scene.render(1L + it).close() }
+            assertEquals(listOf(1L, 2L), ids)
+            request.value++
+            repeat(5) { scene.render(4L + it).close() }
+            assertEquals(listOf(1L, 2L, 1L), ids)
+        } finally {
+            scene.close()
+        }
+    }
+
+    @Test
     fun capturesOnlyTheRequestedPixelsFromRealComposeContent() {
         org.junit.Assume.assumeTrue("Requires native Skiko", System.getProperty("skiko.library.path") != null)
         val uploads = mutableListOf<MarkerArtworkPixels>()

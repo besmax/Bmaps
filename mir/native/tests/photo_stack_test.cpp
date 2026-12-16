@@ -16,7 +16,7 @@ using namespace mir;
 
 PlacedSymbol parent{{}, {}, {150, 100}, 1, 0};
 constexpr AtlasRegion atlas{4, 8, 40, 20, 64, 32};
-const auto ready = [](SymbolArtwork, int) { return std::optional{atlas}; };
+const auto ready = [](SymbolArtwork, int) { return std::optional{PhotoTexture{{7, 42}, atlas}}; };
 std::vector<StackPhoto> photos{{11, {42, 1}}, {22, {42, 1}}, {33, {52, 1}}};
 
 void near(LocalPoint a, LocalPoint b) {
@@ -29,7 +29,7 @@ void boundedLoading() {
     for (unsigned i = 3; i < 100000; ++i) collection.push_back({100 + i, {42, 1}});
     assert(stack.update(collection, false, 0, 0));
     int requests = 0;
-    auto pending = [&](SymbolArtwork key, int pixels) -> std::optional<AtlasRegion> {
+    auto pending = [&](SymbolArtwork key, int pixels) -> std::optional<PhotoTexture> {
         assert(key.revision == 1 && pixels == 80);
         ++requests;
         return {};
@@ -44,14 +44,21 @@ void boundedLoading() {
     assert(stack.update(collection, true, 5, 100));
     assert(stack.selected() == 22);
     // Only the removed photo and the old revision completed in the shared cache.
-    auto late = [](SymbolArtwork key, int) -> std::optional<AtlasRegion> {
-        if (key == SymbolArtwork{42, 1} || key.id == 52) return atlas;
+    auto late = [](SymbolArtwork key, int) -> std::optional<PhotoTexture> {
+        if (key == SymbolArtwork{42, 1} || key.id == 52) return PhotoTexture{{7, 42}, atlas};
         return {};
     };
     auto current = stack.sample(parent, 55, 80, late).value();
     for (const auto& item : current.items) {
         assert(item.id != 33 && item.placeholder == (item.id == 11));
     }
+    assert(!initial.items[1].texture && initial.items[1].clip.atlas().width == 1);
+    assert((current.items[1].texture == MarkerImageSlot{7, 42}));
+    assert(current.items[1].clip.atlas().width == 40);
+    std::swap(collection[1], collection.back());
+    assert(stack.update(collection, true, 56, 100));
+    assert(stack.selected() == 22 && stack.sample(parent, 56, 80, late)->items[1].id == 22);
+    std::swap(collection[1], collection.back());
     collection.pop_back();
     assert(stack.update(collection, true, 60, 10));
     assert(!stack.selected());

@@ -235,11 +235,11 @@ Advance `complete` only with evidence that the GPU has finished all work through
 
 ## Photo stacks
 
-[PhotoStack](native/include/mir/photo_stack.hpp) retains up to eight visible entries in back-to-front order. Supply stable photo IDs and shared artwork revisions to `update`. Retargeting starts from the current local pose. A selected ID survives reordering outside the visible prefix until removed. `sample` resolves each visible artwork once, preserves the silhouette while loading and returns bounds and a back-to-front draw list. Pick the same frame in reverse order. Hidden parents issue no image requests.
+[PhotoStack](native/include/mir/photo_stack.hpp) retains up to eight visible entries in back-to-front order. Supply stable photo IDs and shared artwork revisions to `update`. Retargeting starts from the current local pose. A selected ID survives reordering outside the visible prefix until removed. `sample` resolves each visible artwork once, preserves the silhouette while loading and returns bounds and a back-to-front draw list. Pick the same frame in reverse order. Hidden parents issue no image requests. Resolve each PhotoTexture from one MarkerImages frame. Bind the retained slot with its matching region or use the placeholder for a missing slot. Keep that serial pinned until GPU completion. The native stack is host-tested only.
 
 ## Declarative artwork
 
-The optional `mir-sample` Compose adapter records drawn content once per `MarkerArtworkKey` into premultiplied sRGB RGBA8. Include size in the key and bump the revision on visual changes. Keep pose outside the composition. Confine `MarkerArtworkRecorder` to the UI thread, copy the pixels in its upload callback and schedule a new request after eviction. Its byte and entry limits cover retained pixels. Allow temporary space for readback. The callback is an integration point for a renderer.
+The optional `mir-sample` Compose adapter records drawn content once per `MarkerArtworkKey` into premultiplied sRGB RGBA8. Include size in the key and bump the revision on visual changes. Keep pose outside the composition. Confine `MarkerArtworkRecorder` to the UI thread, copy the pixels in its upload callback and advance requestGeneration on a renderer miss after pixel eviction. Do not retry on every eviction, which can thrash under pressure. Its byte and entry limits cover retained pixels. Allow temporary space for readback. The callback is an integration point for a renderer.
 
 ## Interaction handoff
 

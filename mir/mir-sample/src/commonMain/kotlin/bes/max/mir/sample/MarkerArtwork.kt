@@ -27,16 +27,18 @@ import androidx.compose.ui.unit.Constraints
 
 /**
  * Request a single offscreen draw of static, noninteractive, software-canvas compatible artwork.
+ * Advance requestGeneration on a renderer miss after pixel eviction.
  * Place in a drawn overlay. The renderer owns pose, visibility and hit testing.
  */
 @Composable
 fun MarkerArtwork(
     recorder: MarkerArtworkRecorder,
     key: MarkerArtworkKey,
+    requestGeneration: Long = 0,
     artwork: @Composable () -> Unit,
 ) {
     if (!recorder.accepts(key)) return
-    var complete by remember(recorder, key) { mutableStateOf(false) }
+    var complete by remember(recorder, key, requestGeneration) { mutableStateOf(false) }
     if (complete) return
     if (key in recorder) {
         SideEffect {

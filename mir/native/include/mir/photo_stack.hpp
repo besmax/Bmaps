@@ -9,6 +9,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 #pragma once
 
 #include <mir/marker_clip.hpp>
+#include <mir/marker_images.hpp>
 
 #include <array>
 #include <numbers>
@@ -21,9 +22,15 @@ struct StackPhoto {
     SymbolArtwork artwork;
 };
 
+struct PhotoTexture {
+    MarkerImageSlot slot;
+    AtlasRegion region;
+};
+
 struct PlacedPhoto {
     SymbolId id;
     bool placeholder;
+    std::optional<MarkerImageSlot> texture;
     PlacedSymbol placed;
     MarkerClip clip;
 };
@@ -98,7 +105,7 @@ public:
         if (!markerExtentVisible(half, float(parent.symbol.pose.scale)) || !markerOpacity(parent.symbol))
             return frame;
         frame.items.reserve(entries_.size());
-        using Lookup = std::pair<SymbolArtwork, std::optional<AtlasRegion>>;
+        using Lookup = std::pair<SymbolArtwork, std::optional<PhotoTexture>>;
         std::array<Lookup, maxVisible> images{};
         auto end = images.begin();
         for (const auto& entry : entries_) {
@@ -109,13 +116,14 @@ public:
                 *image = {entry.photo.artwork, resolve(entry.photo.artwork, pixels)};
                 ++end;
             }
-            const auto& region = image->second;
+            const auto& binding = image->second;
             auto clip = MarkerClip::make(slot, MarkerMask::Circle, 0, MarkerAspect::Crop,
-                                         region.value_or(AtlasRegion{0, 0, 1, 1, 1, 1}));
+                                         binding ? binding->region : AtlasRegion{0, 0, 1, 1, 1, 1});
             if (!clip) return {};
             auto placed = place(parent, entry.photo, entry.pose(now));
             if (!extend(frame.bounds, placed)) return {};
-            frame.items.push_back({entry.photo.id, !region, placed, *clip});
+            const auto texture = binding ? std::optional{binding->slot} : std::nullopt;
+            frame.items.push_back({entry.photo.id, !texture, texture, placed, *clip});
         }
         return frame;
     }
