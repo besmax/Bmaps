@@ -12,9 +12,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart.UNDISPATCHED
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.test.runTest
@@ -275,6 +277,131 @@ class MirSessionTest {
         assertEquals(MirResult.Ok(Unit), session.close())
     }
 
+    @Test
+    fun negativeTimestampRejectsValidBatchBeforeDispatch() {
+        val batch = listOf(CameraCommand.Pan(1.0, 0.0))
+        assertEquals(MirResult.Err(MirError.InvalidArgument), session.submit(batch, -1L))
+        assertTrue(driver.batches.isEmpty())
+    }
+
+    @Test
+    fun alreadyCancelledReadSkipsSource() = runTest {
+        val key = LayerId("base")
+        var calls = 0
+        session.setLayer(key, MirByteSource {
+            calls++
+            MirResult.Err(MirError.Missing)
+        })
+        val source = driver.layers.getValue(key)
+        val read = async {
+            cancel()
+            assertFailsWith<CancellationException> { source.read("tile") }
+        }
+        read.join()
+        assertEquals(0, calls)
+        assertEquals(MirResult.Ok(Unit), session.close())
+    }
+
+    @Test
+    fun failedAttachLeavesSessionDetachedWithoutEvent() = runTest {
+        driver.attachError = MirError.DriverFailure
+        assertEquals(MirResult.Err(MirError.DriverFailure), session.attach(token, 8, 8))
+        assertEquals(MirResult.Err(MirError.Detached), session.detach())
+        driver.attachError = null
+        assertEquals(MirResult.Ok(Unit), session.attach(token, 8, 8))
+        session.close()
+        assertEquals(listOf(MirEvent.SurfaceAttached), session.events.toList())
+    }
+
+    @Test
+    fun failedDetachKeepsSurfaceAttachedWithoutEvent() = runTest {
+        session.attach(token, 8, 8)
+        driver.detachError = MirError.DriverFailure
+        assertEquals(MirResult.Err(MirError.DriverFailure), session.detach())
+        assertEquals(MirResult.Err(MirError.AlreadyAttached), session.attach(token, 8, 8))
+        driver.detachError = null
+        assertEquals(MirResult.Ok(Unit), session.detach())
+        session.close()
+        assertEquals(listOf(MirEvent.SurfaceAttached, MirEvent.SurfaceDetached), session.events.toList())
+    }
+
+    @Test
+    fun failedLayerReplacementPreservesOriginalSourceUntilClose() = runTest {
+        val key = LayerId("base")
+        session.setLayer(key, MirByteSource { MirResult.Err(MirError.Missing) })
+        val original = driver.layers.getValue(key)
+        driver.layerError = MirError.DriverFailure
+        val result = session.setLayer(key, MirByteSource { MirResult.Ok(byteArrayOf(1)) })
+        assertEquals(MirResult.Err(MirError.DriverFailure), result)
+        assertSame(original, driver.layers.getValue(key))
+        assertEquals(MirResult.Err(MirError.Missing), original.read("tile"))
+        session.close()
+        assertEquals(MirResult.Err(MirError.StaleSource), original.read("tile"))
+    }
+
+    @Test
+    fun cancelledReplacementStillDrainsBeforeAllowingAnotherMutation() = runTest {
+        val key = LayerId("base")
+        val release = CompletableDeferred<Unit>()
+        session.setLayer(key, gatedSource(release))
+        val old = driver.layers.getValue(key)
+        val read = async(start = UNDISPATCHED) { old.read("tile") }
+        val replacement = async(start = UNDISPATCHED) {
+            session.setLayer(key, MirByteSource { MirResult.Err(MirError.Missing) })
+        }
+        try {
+            testScheduler.runCurrent()
+            replacement.cancel()
+            testScheduler.runCurrent()
+            assertFalse(replacement.isCompleted)
+            assertEquals(MirResult.Err(MirError.Busy), session.setLayer(key, null))
+        } finally {
+            release.complete(Unit)
+        }
+        assertFailsWith<CancellationException> { replacement.await() }
+        assertFailsWith<CancellationException> { read.await() }
+        assertEquals(MirResult.Err(MirError.Missing), driver.layers.getValue(key).read("tile"))
+        assertEquals(MirResult.Ok(Unit), session.setLayer(key, null))
+        session.close()
+    }
+
+    @Test
+    fun closeWaitsForCleanupOnSourceDispatcher() = runTest {
+        val key = LayerId("base")
+        val entered = CompletableDeferred<Unit>()
+        val cleaning = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val finished = CompletableDeferred<Unit>()
+        session.setLayer(key, MirByteSource {
+            withContext(Dispatchers.Default) {
+                entered.complete(Unit)
+                try {
+                    awaitCancellation()
+                } finally {
+                    withContext(NonCancellable) {
+                        cleaning.complete(Unit)
+                        release.await()
+                        finished.complete(Unit)
+                    }
+                }
+            }
+        })
+        val source = driver.layers.getValue(key)
+        val read = async { source.read("tile") }
+        entered.await()
+        driver.onClose = { assertTrue(finished.isCompleted) }
+        val close = async(start = UNDISPATCHED) { session.close() }
+        try {
+            cleaning.await()
+            assertFalse(close.isCompleted)
+            assertTrue(driver.lifecycle.isEmpty())
+        } finally {
+            release.complete(Unit)
+        }
+        assertEquals(MirResult.Ok(Unit), close.await())
+        assertFailsWith<CancellationException> { read.await() }
+    }
+
     private fun gatedSource(release: CompletableDeferred<Unit>) = MirByteSource {
         try {
             awaitCancellation()
@@ -291,15 +418,20 @@ class MirSessionTest {
         val lifecycle = mutableListOf<String>()
         val layers = mutableMapOf<LayerId, MirByteSource>()
         var submitError: MirError? = null
+        var attachError: MirError? = null
+        var detachError: MirError? = null
+        var layerError: MirError? = null
         var onClose = {}
         override fun isOwnerThread() = owner
         override fun snapshot() = MirResult.Ok(camera)
         override fun attach(token: SurfaceToken, width: Int, height: Int): MirResult<Unit> {
+            attachError?.let { return MirResult.Err(it) }
             lifecycle += "attach"
             surfaces += Triple(token, width, height)
             return MirResult.Ok(Unit)
         }
         override fun detach(): MirResult<Unit> {
+            detachError?.let { return MirResult.Err(it) }
             lifecycle += "detach"
             return MirResult.Ok(Unit)
         }
@@ -308,6 +440,7 @@ class MirSessionTest {
             return submitError?.let { MirResult.Err(it) } ?: MirResult.Ok(camera)
         }
         override fun setLayer(id: LayerId, source: MirByteSource?): MirResult<Unit> {
+            layerError?.let { return MirResult.Err(it) }
             if (source == null) layers.remove(id) else layers[id] = source
             return MirResult.Ok(Unit)
         }

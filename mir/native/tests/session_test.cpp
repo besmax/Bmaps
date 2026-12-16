@@ -9,7 +9,9 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 #include <mir/session.hpp>
 
 #include <atomic>
+#include <chrono>
 #include <cstdlib>
+#include <future>
 #include <iostream>
 #include <memory>
 #include <stdexcept>
@@ -159,6 +161,53 @@ void lifecycleIsOwnerOnly() {
     CHECK(log == "SA-A-S-B");
 }
 
+void attachAndValidationRequireOwner() {
+    std::string log;
+    Session session(resource(log, 'S'), 1);
+    std::thread attach([&] {
+        try {
+            session.attach(resource(log, 'A'));
+            CHECK(false);
+        } catch (const std::logic_error&) {}
+    });
+    attach.join();
+    CHECK(log == "S-A");
+    session.attach(resource(log, 'B'));
+    const auto work = session.work();
+    std::thread validate([&] {
+        try {
+            session.accepts(work);
+            CHECK(false);
+        } catch (const std::logic_error&) {}
+    });
+    validate.join();
+    CHECK(session.accepts(work));
+}
+
+void closeDrainsReadsRetiredByDetach() {
+    std::string log;
+    Session session(resource(log, 'S'), 1);
+    session.attach(resource(log, 'A'));
+    int cancellations = 0;
+    auto read = session.beginRead(session.work(), [&] { ++cancellations; });
+    CHECK(session.detach(session.work()));
+    CHECK(cancellations == 1);
+    CHECK(log == "SA-A");
+
+    std::promise<void> closing, closed;
+    std::thread reader([&, start = closing.get_future(), done = closed.get_future()] {
+        start.wait();
+        CHECK(done.wait_for(std::chrono::milliseconds(50)) == std::future_status::timeout);
+        CHECK(!read.complete());
+    });
+    closing.set_value();
+    session.close();
+    closed.set_value();
+    reader.join();
+    CHECK(cancellations == 1);
+    CHECK(log == "SA-A-S");
+}
+
 void cancellationMayCompleteInline() {
     std::string log;
     ReadToken late;
@@ -257,6 +306,8 @@ int main() {
     partialInitializationRollsBack();
     onlyCurrentWorkIsAccepted();
     lifecycleIsOwnerOnly();
+    attachAndValidationRequireOwner();
+    closeDrainsReadsRetiredByDetach();
     cancellationMayCompleteInline();
     closeDrainsAllReaders();
     closeDrainsConcurrentCancellation();

@@ -24,6 +24,7 @@ internal class LayerSource(
     override suspend fun read(key: String): MirResult<ByteArray> {
         if (!isOwnerThread()) return MirResult.Err(MirError.WrongThread)
         val active = source ?: return MirResult.Err(MirError.StaleSource)
+        currentCoroutineContext().ensureActive()
         return coroutineScope {
             val read = currentCoroutineContext().job
             reads.add(read)
