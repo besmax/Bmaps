@@ -16,6 +16,10 @@ This document serves as the single source of truth for the project's module topo
 
 `iosApp` is the native Xcode host, not a registered Gradle module. The module entries below enumerate Gradle projects declared by settings.gradle.kts.
 
+## Mir composite build
+
+The root settings include the [independent Mir build](../mir/README.md) for local dependency substitution. Mir owns its convention plugins, version catalog and JVM test support module. Bmaps product modules have no Mir dependency. MapComposeMP remains the renderer.
+
 ## 1. Umbrella Layer
 * **`:shared`**
     * **Responsibility:** The root aggregator. Assembles the Metro DI graph, connects interfaces to implementations, and exposes the root UI targets.

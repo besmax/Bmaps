@@ -1,0 +1,6 @@
+[versions]
+mir = "0.1.0-SNAPSHOT"
+junit = "4.13.2"
+
+[libraries]
+junit = { module = "junit:junit", version.ref = "junit" }

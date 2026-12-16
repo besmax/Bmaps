@@ -58,6 +58,8 @@ dependencyResolutionManagement {
     }
 }
 
+includeBuild("mir")
+
 include(":androidApp")
 include(":shared")
 include(":domain:providers", ":domain:map-builder", ":domain:activity")
