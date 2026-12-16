@@ -14,6 +14,7 @@ import kotlin.math.roundToLong
 
 internal class MetalProbe(
     private var onDrawableSizeChanged: ((Int, Int) -> Unit)? = null,
+    private val currentFrame: (() -> ProbeFrame?)? = null,
     private var draw: ((MetalFrame) -> Boolean)?,
 ) {
     private var width = 0
@@ -58,7 +59,8 @@ internal class MetalProbe(
 
     private fun submitIfNeeded() {
         if (width == 0) return
-        val frame = MetalFrame(width, height, marker ?: return, transaction)
+        val projected = (if (currentFrame == null) marker else currentFrame.invoke()) ?: return
+        val frame = MetalFrame(width, height, projected, transaction)
         if (frame != submitted && draw?.invoke(frame) == true) submitted = frame
     }
 }

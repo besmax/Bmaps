@@ -40,7 +40,7 @@ private class InteractiveSurfaceView(context: Context, private val callbacks: Sa
     SurfaceView(context), SurfaceHolder.Callback {
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val producer = ProbeProducer { frame, background, fill, radius ->
+    private val producer = ProbeProducer(currentFrame = { token?.let(callbacks::currentFrame) }) { frame, background, fill, radius ->
         val canvas = holder.lockCanvas() ?: return@ProbeProducer false
         try {
             canvas.drawColor(background)
@@ -64,8 +64,8 @@ private class InteractiveSurfaceView(context: Context, private val callbacks: Sa
     override fun onVisibilityAggregated(isVisible: Boolean) {
         super.onVisibilityAggregated(isVisible)
         visible = isVisible
-        producer.setVisible(isVisible)
         reportAvailability()
+        producer.setVisible(isVisible)
     }
 
     override fun surfaceCreated(holder: SurfaceHolder) {
@@ -75,8 +75,8 @@ private class InteractiveSurfaceView(context: Context, private val callbacks: Sa
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
         widthPixels = width
         heightPixels = height
-        producer.surfaceAvailable(width, height)
         reportAvailability()
+        producer.surfaceAvailable(width, height)
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
@@ -91,7 +91,7 @@ private class InteractiveSurfaceView(context: Context, private val callbacks: Sa
     }
 
     fun render(frame: ProbeFrame) {
-        producer.submit(frame)
+        if (frame !== DetachedFrame) producer.submit(frame)
     }
 
     fun dispose() {

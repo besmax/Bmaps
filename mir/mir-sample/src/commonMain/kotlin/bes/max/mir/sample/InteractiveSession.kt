@@ -50,6 +50,9 @@ internal class InteractiveSession(
         updateFrame(snapshot(), next)
     }
 
+    override fun currentFrame(token: SurfaceToken): ProbeFrame? =
+        if (attachment?.token === token && !closed) frame else null
+
     override fun unavailable(token: SurfaceToken) {
         if (!closed && attachment?.token === token) detachSurface()
     }

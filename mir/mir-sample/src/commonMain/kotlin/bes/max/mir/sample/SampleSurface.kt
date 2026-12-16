@@ -15,6 +15,9 @@ interface SampleSurface {
     /** Report a new surface or update the dimensions of its existing token. */
     fun available(token: SurfaceToken, width: Int, height: Int)
 
+    /** Return the projection for this attachment, including synchronous size changes. */
+    fun currentFrame(token: SurfaceToken): ProbeFrame?
+
     /** Pause rendering and input for this token until the surface is available again. */
     fun unavailable(token: SurfaceToken)
 }

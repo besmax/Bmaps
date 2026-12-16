@@ -12,7 +12,10 @@ internal fun interface ProbeTarget {
     fun post(frame: ProbeFrame, background: Int, fill: Int, radius: Float): Boolean
 }
 
-internal class ProbeProducer(private val target: ProbeTarget) {
+internal class ProbeProducer(
+    private val currentFrame: (() -> ProbeFrame?)? = null,
+    private val target: ProbeTarget,
+) {
     private var latest: ProbeFrame? = null
     private var visible = false
     private var available = false
@@ -63,8 +66,9 @@ internal class ProbeProducer(private val target: ProbeTarget) {
     }
 
     private fun drawIfReady() {
-        val frame = latest ?: return
+        val frame = (if (currentFrame == null) latest else currentFrame.invoke()) ?: return
         if (!dirty || !visible || !available || width <= 0 || height <= 0) return
         dirty = !target.post(frame, 0xFF112233.toInt(), 0xFF00FFFF.toInt(), 10f)
+        if (!dirty) latest = frame
     }
 }

@@ -23,6 +23,36 @@ import kotlin.test.assertNull
 
 class InteractiveSessionTest {
     @Test
+    fun producersUseTheCurrentAttachmentBeforeComposeUpdates() {
+        val rig = Rig()
+        val session = rig.session
+        val token = rig.first
+        val old = ProbeFrame(0, 248f, 150f)
+        val resized = ProbeFrame(0, 148f, 250f)
+        val android = mutableListOf<ProbeFrame>()
+        val metal = mutableListOf<ProbeFrame>()
+        val current = { session.currentFrame(token) }
+        val producer = ProbeProducer(currentFrame = current) { frame, _, _, _ -> android.add(frame) }
+        val probe = MetalProbe(currentFrame = current) { metal.add(it.marker) }
+        producer.setVisible(true)
+        session.available(token, 400, 300)
+        producer.surfaceAvailable(400, 300)
+        producer.submit(old)
+        probe.update(false, old)
+        probe.layout(400.0, 300.0, 1.0, true)
+        session.available(token, 200, 500)
+        producer.surfaceAvailable(200, 500)
+        probe.layout(200.0, 500.0, 1.0, true)
+        session.unavailable(token)
+        producer.surfaceDestroyed()
+        probe.layout(0.0, 0.0, 1.0, false)
+        producer.surfaceAvailable(400, 300)
+        probe.layout(400.0, 300.0, 1.0, true)
+        assertEquals(listOf(old, resized), android)
+        assertEquals(listOf(old, resized), metal)
+    }
+
+    @Test
     fun forwardsOneAnchoredBatchAndProjectsTheReturnedSnapshot() {
         val rig = Rig()
         rig.session.available(rig.first, 401, 301)

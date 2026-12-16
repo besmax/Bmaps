@@ -60,6 +60,7 @@ private class ProbeView(surface: SampleSurface?) : UIView(frame = CGRectMake(0.0
                 surface?.available(token, width, height)
             }
         },
+        currentFrame = surface?.let { active -> { active.currentFrame(token) } },
         draw = { producer?.draw(it) == true },
     )
     private var active = UIApplication.sharedApplication.applicationState ==

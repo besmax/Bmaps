@@ -23,6 +23,22 @@ class AndroidMirDriverTest {
     private fun <T> onWorker(action: () -> T): T = FutureTask(action).also { Thread(it).start() }.get()
 
     @Test
+    fun realSessionKeepsTheWorldMarkerAtTheGestureCentroid() = runBlocking {
+        val session = createMirSession().value()
+        try {
+            val gesture = listOf(CameraCommand.Pinch(48.0, 0.0, 2.0), CameraCommand.Rotate(48.0, 0.0, 90.0))
+            val anchored = session.submit(gesture, 10).value().camera
+            assertEquals(48.0, anchored.centerX, 1e-10)
+            assertEquals(24.0, anchored.centerY, 1e-10)
+            val moved = session.submit(listOf(CameraCommand.Pan(6.0, -8.0)), 20).value().camera
+            assertEquals(54.0, moved.centerY * moved.pixelsPerUnit, 1e-10)
+            assertEquals(-8.0, (48.0 - moved.centerX) * moved.pixelsPerUnit, 1e-10)
+        } finally {
+            session.close().value()
+        }
+    }
+
+    @Test
     fun tinyNegativeCenterRoundsToCanonicalOrigin() = runBlocking {
         val session = createMirSession().value()
         try {
