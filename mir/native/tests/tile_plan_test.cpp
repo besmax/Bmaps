@@ -146,6 +146,89 @@ void rejectAmbiguousOrInvalidInputs() {
     CHECK(!planVisibleTiles(levels, 1, {}, limits));
 }
 
+void missedLevelsShareTheSearchBudget() {
+    constexpr TileBounds miss[]{{1, 0, 1, 0}};
+    constexpr TileBounds hit[]{{0, 0, 0, 0}};
+    const TileLevelView levels[]{
+        {0, *TileMatrix::webMercator(0, 64, 64, false), hit[0], hit},
+        {5, *TileMatrix::webMercator(5, 64, 64, false), hit[0], hit},
+        {2, *TileMatrix::webMercator(2, 128, 128, false), hit[0], hit},
+        {4, *TileMatrix::webMercator(4, 256, 256, false), hit[0], miss},
+        {3, *TileMatrix::webMercator(3, 256, 256, false), hit[0], miss},
+    };
+    const auto plan = planVisibleTiles(levels, 4, {}, {1, 4});
+    CHECK(plan && plan->level == 2 && plan->tiles.size() == 1);
+    CHECK(plan->work == 4 && !plan->truncated && plan->tiles[0].dimensions.width == 128);
+    const auto shortPlan = planVisibleTiles(levels, 4, {}, {1, 3});
+    CHECK(shortPlan && shortPlan->truncated && shortPlan->work == 3 && shortPlan->tiles.empty());
+    const auto forced = planVisibleTiles(levels, 4, 4, limits);
+    CHECK(forced && forced->level == 4 && forced->tiles.empty());
+    CHECK(forced->work == 1 && !forced->truncated);
+}
+
+void emptyAndWrappedLevelsUseTheirOwnView() {
+    constexpr TileBounds east[]{{3, 0, 3, 0}};
+    const TileLevelView levels[]{
+        {6, *TileMatrix::webMercator(6, 256, 256, true), {-1, 0, -1, 0}, {}},
+        {2, *TileMatrix::webMercator(2, 128, 64, true), {-1, 0, -1, 0}, east},
+    };
+    const auto plan = planVisibleTiles(levels, 6, {}, {1, 2});
+    CHECK(plan && plan->level == 2 && plan->tiles.size() == 1 && !plan->truncated);
+    CHECK(plan->work == 2 && plan->tiles[0].raw.x == -1 && plan->tiles[0].canonical.x == 3);
+}
+
+void partialCoverageKeepsDemandSeparateAndBounded() {
+    constexpr TileBounds fine[]{{7, 0, 7, 0}, {7, 0, 7, 0}};
+    constexpr TileBounds coarse[]{{3, 0, 3, 0}, {0, 0, 0, 0}};
+    constexpr TileBounds root[]{{0, 0, 0, 0}};
+    const TileLevelView levels[]{
+        {0, *TileMatrix::webMercator(0, 32, 32, true), {-1, 0, 0, 0}, root},
+        {2, *TileMatrix::webMercator(2, 128, 64, true), {-1, 0, 0, 0}, coarse},
+        {3, *TileMatrix::webMercator(3, 256, 256, true), {-2, 0, 1, 0}, fine},
+    };
+    const auto plan = planVisibleTiles(levels, 3, {}, {3, 8});
+    CHECK(plan && plan->level == 3 && plan->tiles.size() == 1 && plan->tiles[0].raw.x == -1);
+    CHECK(plan->work == 8 && !plan->truncated && plan->fallbacks.size() == 2);
+    const auto& west = plan->fallbacks[0];
+    CHECK(west.level == 2 && west.tile.raw.x == -1 && west.tile.canonical.x == 3);
+    CHECK(west.tile.dimensions.width == 128 && west.tile.dimensions.height == 64);
+    CHECK(plan->fallbacks[1].level == 2 && plan->fallbacks[1].tile.raw.x == 0);
+
+    const auto forced = planVisibleTiles(levels, 3, 3, limits);
+    CHECK(forced && forced->work == 4 && !forced->truncated && forced->fallbacks.empty());
+    const auto byWork = planVisibleTiles(levels, 3, {}, {3, 7});
+    CHECK(byWork && byWork->work == 7 && byWork->truncated && byWork->tiles.size() == 1);
+    CHECK(byWork->fallbacks.size() == 1 && byWork->fallbacks[0].tile.raw.x == -1);
+    const auto byCount = planVisibleTiles(levels, 3, {}, {2, 8});
+    CHECK(byCount && byCount->work == 8 && byCount->truncated && byCount->tiles.size() == 1);
+    CHECK(byCount->fallbacks.size() == 1 && byCount->fallbacks[0].tile.raw.x == -1);
+}
+
+void hugeViewsAndRepeatedWorldsKeepFallbacksBounded() {
+    constexpr auto side = std::int64_t{1} << 52;
+    constexpr TileBounds one[]{{0, 0, 0, 0}};
+    constexpr TileBounds east[]{{1, 0, 1, 0}};
+    const TileLevelView levels[]{
+        {52, *TileMatrix::webMercator(52, 256, 256, false), {0, 0, side - 1, side - 1}, one},
+        {1, *TileMatrix::webMercator(1, 64, 64, true), {first, 0, last, 0}, east},
+    };
+    const auto plan = planVisibleTiles(levels, 52, {}, {8, 5});
+    CHECK(plan && plan->work == 5 && plan->truncated && plan->tiles.size() == 1);
+    CHECK(plan->fallbacks.size() == 2 && plan->fallbacks[0].tile.raw.x == first + 1);
+    CHECK(plan->fallbacks[1].tile.raw.x == first + 3 && plan->fallbacks[1].tile.canonical.x == 1);
+}
+
+void fullClippedViewSkipsCoarserLevels() {
+    constexpr TileBounds fine[]{{0, 0, 0, 0}, {1, 0, 1, 0}};
+    const TileLevelView levels[]{
+        {63, *TileMatrix::localImage(257, 128, 256, 128), {first, first, last, last}, fine},
+        {0, *TileMatrix::localImage(1, 1, 1, 1), fine[0], fine},
+    };
+    const auto plan = planVisibleTiles(levels, 63, {}, {2, 4});
+    CHECK(plan && !plan->truncated && plan->work == 4 && plan->tiles.size() == 2);
+    CHECK(plan->fallbacks.empty());
+}
+
 } // namespace
 
 int main() {
@@ -155,4 +238,9 @@ int main() {
     boundsApplyEvenWhenNoTilesAreEmitted();
     repeatedWorldsAndDenseRowsStopAtTheBudget();
     rejectAmbiguousOrInvalidInputs();
+    partialCoverageKeepsDemandSeparateAndBounded();
+    hugeViewsAndRepeatedWorldsKeepFallbacksBounded();
+    fullClippedViewSkipsCoarserLevels();
+    missedLevelsShareTheSearchBudget();
+    emptyAndWrappedLevelsUseTheirOwnView();
 }

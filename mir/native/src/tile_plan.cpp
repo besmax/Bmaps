@@ -9,7 +9,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 #include <mir/tile_plan.hpp>
 
 #include <algorithm>
-#include <bitset>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <limits>
@@ -25,18 +25,19 @@ bool ordered(TileBounds bounds) {
     return bounds.minX <= bounds.maxX && bounds.minY <= bounds.maxY;
 }
 
-const TileLevelView* selectLevel(std::span<const TileLevelView> levels, double desiredLod,
-                                 std::optional<int> forcedLevel) {
-    std::bitset<64> seen;
-    if (levels.size() > seen.size() || !std::isfinite(desiredLod)) return nullptr;
+using LevelIndex = std::array<const TileLevelView*, 64>;
+
+const TileLevelView* indexLevels(std::span<const TileLevelView> levels, double desiredLod,
+                                 std::optional<int> forcedLevel, LevelIndex& byLevel) {
+    if (levels.size() > byLevel.size() || !std::isfinite(desiredLod)) return nullptr;
     const auto target = std::clamp(desiredLod, 0., 63.);
     const TileLevelView* best = nullptr;
     double bestDistance = std::numeric_limits<double>::infinity();
     for (const auto& view : levels) {
         const int level = view.level;
         const auto index = static_cast<std::size_t>(level);
-        if (index >= seen.size() || seen[index] || !ordered(view.visible)) return nullptr;
-        seen.set(index);
+        if (index >= byLevel.size() || byLevel[index] || !ordered(view.visible)) return nullptr;
+        byLevel[index] = &view;
         if (forcedLevel && level != *forcedLevel) continue;
         const double distance = std::abs(target - level);
         if (!best || distance < bestDistance || (distance == bestDistance && level > best->level)) {
@@ -66,21 +67,40 @@ std::optional<Index> coveredColumn(const TileMatrix& matrix, TileBounds area, In
     return x + step;
 }
 
-class Planner {
+class LevelPlanner {
 public:
-    Planner(const TileLevelView& view, TilePlanLimits limits)
-        : view_(view), limits_(limits), plan_{view.level, {}} {}
+    LevelPlanner(const TileLevelView& view, TilePlanLimits limits, TilePlan& plan)
+        : view_(view), limits_(limits), plan_(plan) {}
 
-    std::optional<TilePlan> run() {
+    bool append() {
         for (const auto& area : view_.coverage) {
             if (!charge()) break;
             const auto bounds = view_.matrix.bounds();
             if (!ordered(area) || area.minX < bounds.minX || area.minY < bounds.minY ||
-                area.maxX > bounds.maxX || area.maxY > bounds.maxY) return {};
+                area.maxX > bounds.maxX || area.maxY > bounds.maxY) return false;
             visit(area);
             if (plan_.truncated) break;
         }
-        return std::move(plan_);
+        return true;
+    }
+
+    bool coversView() const {
+        if (seen_.empty()) return false;
+        const auto bounds = view_.matrix.bounds();
+        auto visible = view_.visible;
+        if (!view_.matrix.address(-1, bounds.minY)) {
+            visible.minX = std::max(visible.minX, bounds.minX);
+            visible.maxX = std::min(visible.maxX, bounds.maxX);
+        }
+        const auto top = std::max(visible.minY, bounds.minY);
+        const auto bottom = std::min(visible.maxY, bounds.maxY);
+        const auto rows = static_cast<std::uint64_t>(bottom - top) + 1;
+        // Every distinct placement lies in this grid. Compare column spans
+        // without forming a possibly 2^64-wide viewport or multiplying extents.
+        const auto span = static_cast<std::uint64_t>(visible.maxX) -
+                          static_cast<std::uint64_t>(visible.minX);
+        const auto count = seen_.size();
+        return count >= rows && count % rows == 0 && count / rows - 1 == span;
     }
 
 private:
@@ -96,13 +116,16 @@ private:
     bool emit(Index x, Index y) {
         if (!charge()) return false;
         if (seen_.contains({x, y})) return true;
-        if (plan_.tiles.size() == limits_.maxTiles) {
+        if (plan_.tiles.size() == limits_.maxTiles - plan_.fallbacks.size()) {
             plan_.truncated = true;
             return false;
         }
         seen_.emplace(x, y);
         const auto& matrix = view_.matrix;
-        plan_.tiles.push_back({{x, y}, *matrix.address(x, y), *matrix.dimensions(x, y)});
+        const PlannedTile tile{{x, y}, *matrix.address(x, y), *matrix.dimensions(x, y)};
+        if (plan_.tiles.empty()) plan_.level = view_.level;
+        if (view_.level == plan_.level) plan_.tiles.push_back(tile);
+        else plan_.fallbacks.push_back({view_.level, tile});
         return true;
     }
 
@@ -124,7 +147,7 @@ private:
 
     const TileLevelView& view_;
     TilePlanLimits limits_;
-    TilePlan plan_;
+    TilePlan& plan_;
     std::set<std::pair<Index, Index>> seen_;
 };
 
@@ -132,9 +155,18 @@ private:
 
 std::optional<TilePlan> planVisibleTiles(std::span<const TileLevelView> levels, double desiredLod,
                                          std::optional<int> forcedLevel, TilePlanLimits limits) {
-    const auto* view = selectLevel(levels, desiredLod, forcedLevel);
-    if (!view) return {};
-    return Planner(*view, limits).run();
+    LevelIndex byLevel{};
+    const auto* start = indexLevels(levels, desiredLod, forcedLevel, byLevel);
+    if (!start) return {};
+    TilePlan plan{start->level, {}};
+    for (int level = start->level; level >= 0; --level) {
+        const auto* view = byLevel[static_cast<std::size_t>(level)];
+        if (!view) continue;
+        LevelPlanner planner(*view, limits, plan);
+        if (!planner.append()) return {};
+        if (forcedLevel || plan.truncated || planner.coversView()) break;
+    }
+    return plan;
 }
 
 } // namespace mir

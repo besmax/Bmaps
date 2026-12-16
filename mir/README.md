@@ -136,7 +136,7 @@ ctest --test-dir build/host --output-on-failure
 
 ### Visible tile planning
 
-Pass [`planVisibleTiles`](native/include/mir/tile_plan.hpp) one view per available source level, with its matrix, inclusive viewport in that level's tile grid and explicit canonical coverage rectangles. Empty coverage contributes no tiles. The nearest available level wins, with ties going to the finer level. A forced level must exist. Use the raw address for placement and the canonical address for source reads. Dimensions include partial edge tiles.
+Pass [`planVisibleTiles`](native/include/mir/tile_plan.hpp) one view per available source level, with its matrix, inclusive viewport in that level's tile grid and explicit canonical coverage rectangles. Empty coverage contributes no tiles. Start at the nearest available level, preferring the finer level on a tie. Descend until coverage fills the visible grid or the shared budget is exhausted. The first intersecting level supplies the main placements. Coarser fallback requests remain separate for clipping against ready tiles. A forced level must exist and disables descent. Use the raw address for placement and the canonical address for source reads. Dimensions include partial edge tiles.
 
 Level selection inspects at most 64 entries. Set `maxWork` to bound the number of rectangles and tile candidates examined, including misses, repeated worlds and overlaps. Set `maxTiles` to bound distinct placements. A truncated plan covers only a prefix in rectangle order, visiting each column from top to bottom. Put the most important rectangles first.
 

@@ -37,18 +37,28 @@ struct TilePlanLimits {
     std::size_t maxWork;
 };
 
+struct FallbackTile {
+    int level;
+    PlannedTile tile;
+};
+
 struct TilePlan {
     int level;
     std::vector<PlannedTile> tiles;
     std::size_t work{};
     bool truncated{};
+    // Coarser demand in descending level order. Placements can overlap finer
+    // imagery. Draw only fragments left uncovered by higher-priority tiles.
+    std::vector<FallbackTile> fallbacks{};
 };
 
-// Select the nearest available LOD (ties prefer finer) or require an exact
-// forced level. Invalid input or an unavailable forced level returns nullopt.
-// Each visited rectangle and each candidate, even an overlap or wrapped copy,
-// costs one unit. Only visited coverage is validated. A truncated plan is a
-// prefix in coverage order, then column-major order within each rectangle.
+// Start at the nearest LOD (ties prefer finer) and descend until one level
+// covers its visible grid. The first level with placements supplies tiles.
+// If none intersect, retain the starting level. A forced level is exclusive.
+// Invalid input or an unavailable forced level returns nullopt.
+// Both limits span all levels. Each rectangle and candidate visited costs one
+// unit, including misses, overlaps and wrapped copies. Only visited coverage
+// is validated. Within a level, visit rectangles in order, columns first.
 [[nodiscard]] std::optional<TilePlan> planVisibleTiles(
     std::span<const TileLevelView> levels, double desiredLod,
     std::optional<int> forcedLevel, TilePlanLimits limits);
