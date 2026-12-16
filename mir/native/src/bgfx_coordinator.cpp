@@ -257,6 +257,7 @@ namespace {
 
 int prepare(const Window& window, const mir_bgfx_plan& p, Frame& frame) {
     const auto& clip = p.clip;
+    if (p.gpu_marker > 1 || p.revision_patch > 1) return MIR_BGFX_INVALID;
     if (clip.x < 0 || clip.y < 0 || clip.width <= 0 || clip.height <= 0 ||
         clip.x > window.width - clip.width || clip.y > window.height - clip.height)
         return MIR_BGFX_INVALID;

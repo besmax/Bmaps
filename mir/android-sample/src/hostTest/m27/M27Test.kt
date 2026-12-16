@@ -234,6 +234,14 @@ private fun paths() {
         check(gpu[15] == if (mode == MotionPath.Gpu) 1.0 else 0.0)
         check(gpu[13].toLong() == probe.revision - if (mode == MotionPath.Late) 1 else 0)
         check(gpu[0].toLong() == if (mode == MotionPath.Late) start else now)
+        if (mode == MotionPath.Late) {
+            val next = now + 20_000_000L
+            check(probe.draw(Motion.Pan, start, next) == reference(Motion.Pan, start, next, 400, 400))
+            val delayed = Fixture.state()
+            check(delayed[12] == gpu[12] + 1)
+            check(delayed[13].toLong() == probe.revision - 1)
+            check(delayed[0].toLong() == now)
+        }
         probe.changed(surface, 410, 410)
         check(probe.draw(Motion.Pan, start, now + 1) != null)
         check(Fixture.state()[0].toLong() == now + 1)
