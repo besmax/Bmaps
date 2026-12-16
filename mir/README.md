@@ -250,3 +250,9 @@ Use one `MarkerHandoffState` per surface generation. Select a current hit and fe
 Append split-plane points to [TrackBlocks](native/include/mir/track_blocks.hpp). Mark the first point after a break with `startsSegment`. Snapshots share sealed 512-point blocks and preserve the open tail. `strokeTrack` culls blocks, follows incoming edges across block boundaries and emits clipped bevel geometry. The sample accepts at most 10,922 triangles per frame.
 
 Use the [motion sample](GRAPHICS.md#marker-image-clipping) with `track` in place of `clips`.
+
+## Clipped polygons
+
+Build a [PolygonMesh](native/include/mir/polygon.hpp) from back-to-front local pixel rings with unique feature IDs. Simple disjoint contours can nest with either winding. Each even-odd fill precedes its centered bevel stroke. Keep the same `forRaster()` result for drawing and picking to exclude collapsed triangles and zero RGBA8 opacity. Invalid input or budget overflow rejects the batch. Limits include 512 input points per polygon, 1,024 per batch, 8,192 rows and 32,768 triangles.
+
+Use the [motion sample](GRAPHICS.md#marker-image-clipping) with `polygon` in place of `clips`.

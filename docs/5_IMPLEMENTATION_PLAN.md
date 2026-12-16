@@ -174,14 +174,16 @@ Shared and unique runs uploaded 2 and 51 textures including the placeholder, ret
 
 M42 Track blocks captures on [Honor Vulkan](../mir/verification/geometry/track-vulkan.png), [Honor GLES](../mir/verification/geometry/track-gles.png) and [simulated Metal](../mir/verification/geometry/track-metal.png). Debug and Release host tests verified sealed block identity and emitted 1,999,998 triangles for a fully visible straight million-point track. The mobile sample renders a moving window over a segmented million-point path. Full-track mobile throughput and frame pacing are unmeasured.
 
+M43 Clipped polygons captures on [Honor Vulkan](../mir/verification/geometry/polygon-vulkan.png), [Honor GLES](../mir/verification/geometry/polygon-gles.png) and [simulated Metal](../mir/verification/geometry/polygon-metal.png). Debug and Release host tests checked nested holes, clip edges, translucent overlap, stroke order and reverse picking. The sample validates seven landmarks before submission. Captures are visual references. Pixel-level boundary tolerances remain open.
+
 Focused checks passed with the Android SDK CMake tools on PATH and JDK 21.
 
 ```sh
 for config in Debug Release; do
     b="/tmp/mir-symbols-$config"
     cmake -S mir -B "$b" -G Ninja -DCMAKE_BUILD_TYPE="$config"
-    cmake --build "$b" --target mir_symbols_test mir_symbol_motion_test mir_symbol_frame_test mir_marker_images_test mir_marker_clip_test mir_photo_stack_test mir_dense_sample_test mir_track_blocks_test mir_track_sample_test mir_marker_sample_test mir_tile_transition_test
-    ctest --test-dir "$b" --no-tests=error --output-on-failure -R '^mir_(symbols|symbol_motion|symbol_frame|marker_images|marker_clip|photo_stack|dense_sample|track_blocks|track_sample|marker_sample|tile_transition)_test$'
+    cmake --build "$b" --target mir_symbols_test mir_symbol_motion_test mir_symbol_frame_test mir_marker_images_test mir_marker_clip_test mir_photo_stack_test mir_dense_sample_test mir_track_blocks_test mir_track_sample_test mir_polygon_test mir_polygon_sample_test mir_marker_sample_test mir_tile_transition_test
+    ctest --test-dir "$b" --no-tests=error --output-on-failure -R '^mir_(symbols|symbol_motion|symbol_frame|marker_images|marker_clip|photo_stack|dense_sample|track_blocks|track_sample|polygon|polygon_sample|marker_sample|tile_transition)_test$'
 done
 python3 -B -m unittest discover -s mir/verification -p 'test_trace_motion.py'
 sh mir/android-sample/src/hostTest/m27/test.sh

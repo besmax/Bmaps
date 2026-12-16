@@ -82,7 +82,7 @@ int mir_raster_sample(uint64_t owner, const mir_bgfx_plan* plan) {
     return recordFrame(plan, 1);
 }
 extern "C" int mir_marker_sample(uint64_t owner, const mir_bgfx_plan* plan, int mode) {
-    assert(owner && !plan->revision_patch && mode >= 2 && mode <= 5);
+    assert(owner && !plan->revision_patch && mode >= 2 && mode <= 6);
     raster = mode;
     return recordFrame(plan, 1);
 }
