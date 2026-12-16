@@ -18,6 +18,7 @@ framework="mir-sample/build/bin/$target/debugFramework"
 app="build/$target/MirProbe.app"
 mkdir -p "$app"
 cp -R iosApp/en.lproj "$app/"
+cp -R sample-assets/third-party "$app/"
 xcrun --sdk "$sdk" clang -target "arm64-apple-ios$floor$suffix" -fobjc-arc -fmodules \
     -F "$framework" -framework MirProbe -framework UIKit -framework Foundation \
     -framework Metal -framework QuartzCore -ObjC -lc++ -lsqlite3 -lz \

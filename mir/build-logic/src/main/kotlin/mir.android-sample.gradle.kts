@@ -20,6 +20,7 @@ android {
         targetSdk = catalog.findVersion("android-compileSdk").get().requiredVersion.toInt()
     }
     buildFeatures { compose = true }
+    sourceSets.named("main") { assets.srcDir(rootProject.file("sample-assets")) }
 }
 dependencies {
     implementation(project(":mir-sample"))

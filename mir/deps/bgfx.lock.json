@@ -1,0 +1,42 @@
+{
+  "archives": [
+    {
+      "repository": "bkaradzic/bgfx.cmake",
+      "filename": "bgfx.cmake.tar.gz",
+      "revision": "a70ed301fbe8be84e34f9f19b8cc3750ccaf70f6",
+      "sha256": "41529b0111ccace9233e139acc2aa9a4462326aea63741d95d763d41c1b44b63"
+    },
+    {
+      "repository": "bkaradzic/bgfx",
+      "filename": "bgfx.tar.gz",
+      "revision": "d9600d6b14925d99119b20cbdece948405895318",
+      "sha256": "86dc7f818de68da79e86267ba705bc6345adcb01fc932ce349a37ac7daa0f94a"
+    },
+    {
+      "repository": "bkaradzic/bx",
+      "filename": "bx.tar.gz",
+      "revision": "e5f362d7b0f3b2290aca95e29b5c2757d143488b",
+      "sha256": "40dfae54433643ba35e020c76f26bc72156b37db0adf09450cbab4c099984a6a"
+    },
+    {
+      "repository": "bkaradzic/bimg",
+      "filename": "bimg.tar.gz",
+      "revision": "8ac8ecf85671fb4923bf8e4ca53c1af38563298a",
+      "sha256": "9b294fc76ca5adef5cadb72bc3a8a1b58d333735a2dfd79ef8ff3ec29978e8d6"
+    }
+  ],
+  "notices": {
+    "bgfx.cmake.txt": "bgfx.cmake/LICENSE",
+    "bgfx.txt": "bgfx/LICENSE",
+    "bx.txt": "bx/LICENSE",
+    "bimg.txt": "bimg/LICENSE",
+    "astc-encoder.txt": "bimg/3rdparty/astc-encoder/LICENSE.txt",
+    "miniz.txt": "bimg/3rdparty/tinyexr/deps/miniz/LICENSE",
+    "directx-headers.txt": "bgfx/3rdparty/directx-headers/LICENSE",
+    "metal-cpp.txt": "bgfx/3rdparty/metal-cpp/LICENSE.txt",
+    "renderdoc.txt": "bgfx/3rdparty/renderdoc/renderdoc_app.h",
+    "khronos.txt": "bgfx/3rdparty/khronos",
+    "dawn.txt": "bgfx/3rdparty/dawn/LICENSE",
+    "webgpu-headers.txt": "bgfx/3rdparty/dawn/include/webgpu/webgpu.h"
+  }
+}

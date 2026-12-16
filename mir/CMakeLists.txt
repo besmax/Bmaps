@@ -7,6 +7,12 @@
 cmake_minimum_required(VERSION 3.22)
 project(Mir LANGUAGES C CXX)
 
+option(MIR_BGFX "Make the pinned bgfx target available" OFF)
+if(MIR_BGFX)
+    include(deps/Bgfx.cmake)
+    mir_add_bgfx()
+endif()
+
 add_library(mir_graphics INTERFACE)
 target_compile_features(mir_graphics INTERFACE cxx_std_20)
 target_include_directories(mir_graphics INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/native/include")
