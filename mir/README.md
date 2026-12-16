@@ -148,6 +148,8 @@ See [mobile builds and linkage](MOBILE.md) for opt-in Android and iOS targets.
 
 The [local plane](native/include/mir/plane.hpp) stores each coordinate as a signed floor tile plus a fraction in [0, 1). Subtract tile indices before converting to floating point. Pixels per tile describe display scale independently of the source texture resolution. Level 63 supports the full nonnegative signed range for tile addresses. This does not extend geographic precision.
 
+The C++ Session schedules frames on its owner thread. Recheck `nextWakeup(now)` after input, content or surface events and after `finishFrame`. An empty result lets the host sleep until another event. Pass monotonic time explicitly to `beginFrame` and finish the returned token when rendering completes. An animator can set its next sample with `setAnimationDeadline` or cancel it with `std::nullopt`. Detaching retires the outstanding token and clears pending work. Reattaching requests a fresh frame.
+
 Use one immutable C camera snapshot per frame for projection and hit testing. Submit a batch to advance its revision once. Pan is in screen pixels and rotation and pinch preserve the world point under the supplied screen anchor. A rejected command leaves the previous snapshot unchanged.
 
 See [graphics dependencies and checks](GRAPHICS.md) for the pinned bgfx sources and their notices.

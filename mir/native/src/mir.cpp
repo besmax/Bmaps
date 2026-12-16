@@ -183,6 +183,7 @@ mir_status mir_session_camera_submit(mir_session* session, const mir_camera_comm
         ++next.revision;
         next.timestamp_nanos = timestamp_nanos;
         session->camera = next;
+        session->native.requestFrame();
         *out = next;
         return MIR_OK;
     });

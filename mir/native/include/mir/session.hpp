@@ -8,6 +8,8 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 #pragma once
 
+#include <mir/frame_scheduler.hpp>
+
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -57,6 +59,12 @@ public:
     Work work() const;
     bool accepts(Work target) const;
 
+    void requestFrame();
+    void setAnimationDeadline(std::optional<FrameScheduler::Time> deadline);
+    std::optional<FrameScheduler::Time> nextWakeup(FrameScheduler::Time now) const;
+    std::optional<FrameScheduler::Frame> beginFrame(FrameScheduler::Time now);
+    void finishFrame(FrameScheduler::Frame frame);
+
     // Cancellation may complete inline. Throwing from a callback terminates the process.
     // Callbacks must not mutate the session.
     // They must own their targets because cancellation can race the final source access.
@@ -77,6 +85,7 @@ private:
     std::unique_ptr<Resource> surface_;
     std::shared_ptr<ReadToken::Group> reads_;
     Work work_{};
+    FrameScheduler frames_;
 };
 
 } // namespace mir

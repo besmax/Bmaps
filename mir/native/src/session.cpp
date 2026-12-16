@@ -105,6 +105,7 @@ void Session::attach(std::unique_ptr<Resource> surface) {
     surface->initialize();
     surface_ = std::move(surface);
     ++work_.surface;
+    frames_.attach();
 }
 
 bool Session::detach(Work target) {
@@ -119,6 +120,7 @@ void Session::setRevision(std::uint64_t revision) {
     if (revision == work_.revision) return;
     work_.revision = revision;
     ++work_.generation;
+    frames_.requestFrame();
     invalidate(false);
 }
 
@@ -130,6 +132,31 @@ Session::Work Session::work() const {
 bool Session::accepts(Work target) const {
     checkOwner();
     return surface_ && target == work_;
+}
+
+void Session::requestFrame() {
+    checkOwner();
+    frames_.requestFrame();
+}
+
+void Session::setAnimationDeadline(std::optional<FrameScheduler::Time> deadline) {
+    checkOwner();
+    frames_.setAnimationDeadline(deadline);
+}
+
+std::optional<FrameScheduler::Time> Session::nextWakeup(FrameScheduler::Time now) const {
+    checkOwner();
+    return frames_.nextWakeup(now);
+}
+
+std::optional<FrameScheduler::Frame> Session::beginFrame(FrameScheduler::Time now) {
+    checkOwner();
+    return frames_.beginFrame(now);
+}
+
+void Session::finishFrame(FrameScheduler::Frame frame) {
+    checkOwner();
+    frames_.finishFrame(frame);
 }
 
 ReadToken Session::beginRead(Work target, std::function<void()> cancel) {
@@ -147,7 +174,10 @@ void Session::invalidate(bool detachSurface) noexcept {
         std::lock_guard lock(reads_->mutex);
         retired.swap(reads_->pending);
     }
-    if (detachSurface) surface_.reset();
+    if (detachSurface) {
+        frames_.detach();
+        surface_.reset();
+    }
     for (auto& [state, cancel] : retired) {
         requestCancellation(cancel);
     }
