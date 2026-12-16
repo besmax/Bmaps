@@ -35,8 +35,20 @@ def join_motion(frame, lines):
     start, returned = number(row, "inputNs"), number(row, "submitReturnNs")
     if not start or returned < start or not number(row, "owner"):
         return unknown
+
+    def same_submission(confirmation):
+        if "generation" not in row:
+            return "generation" not in confirmation and "backend" not in row
+        return (row.get("backend") == "Gles" and number(row, "generation") > 0
+                and row["generation"] == confirmation.get("generation")
+                and row["revision"] == confirmation.get("confirmedRevision")
+                and confirmation.get("latencyNs", "").isascii()
+                and confirmation.get("latencyNs", "").isdigit()
+                and number(confirmation, "presentNs") - start == number(confirmation, "latencyNs"))
+
     times = [number(r, "presentNs") for r in rows
              if r.get("source") == "EGL_DISPLAY_PRESENT_TIME_ANDROID"
+             and same_submission(r)
              and row.get("eglId", "").isdigit()
              and all(r.get(k) == row[k] for k in ("owner", "eglId", "inputNs"))]
     return start, returned, times[0] if len(times) == 1 and times[0] >= start else None

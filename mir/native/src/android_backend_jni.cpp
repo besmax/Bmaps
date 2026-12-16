@@ -281,7 +281,7 @@ Java_bes_max_mir_sample_M27Native_frame(JNIEnv* env, jobject, jlong owner, jlong
     jboolean measure, jboolean gpu, jboolean base, jboolean raster, jfloatArray marker, jlongArray frameId) {
     if (!owns(owner) || active->secondary) return MIR_BGFX_STALE;
     if (revision <= 0 || input <= 0 || !marker || !frameId || env->GetArrayLength(marker) != 2 ||
-        env->GetArrayLength(frameId) != 1) return MIR_BGFX_INVALID;
+        env->GetArrayLength(frameId) != 2) return MIR_BGFX_INVALID;
     auto plan = active->scene.primaryPlan({revision, 0, 0, 0, 0, 0, 0xffffff});
     plan.revision_patch = raster ? 0u : 1u;
     plan.gpu_marker = gpu ? 1u : 0u;
@@ -303,7 +303,8 @@ Java_bes_max_mir_sample_M27Native_frame(JNIEnv* env, jobject, jlong owner, jlong
     const jlong confirmed = active->times.advancedOnce(id) ? id : -1;
     const jfloat center[] = {plan.marker_x, plan.marker_y};
     env->SetFloatArrayRegion(marker, 0, 2, center);
-    env->SetLongArrayRegion(frameId, 0, 1, &confirmed);
+    const jlong identity[]{confirmed, static_cast<jlong>(plan.generation)};
+    env->SetLongArrayRegion(frameId, 0, 2, identity);
     return MIR_BGFX_OK;
 }
 

@@ -21,6 +21,7 @@ typedef struct {
 
 @interface MetalMotionTicket : NSObject
 @property(nonatomic, readonly) MirMetalEvidence *evidence;
+@property(nonatomic, readonly) NSString *identityLog;
 - (NSString *)presentationLog:(double)time;
 @end
 

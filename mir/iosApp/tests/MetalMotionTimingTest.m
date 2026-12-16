@@ -49,9 +49,15 @@ int main(void) {
         assert([run update:layer pixels:size]);
         assert([run submit:paused generation:run.generation]);
         assert([[ticket presentationLog:1.012] containsString:@"latencyNanos=12000000"]);
+        MetalMotionTicket *retired = ticket;
         [run stop];
         assert([run update:layer pixels:size]);
         assert([run submit:paused generation:run.generation]);
+        assert(![retired presentationLog:6.25]);
+        assert([ticket.identityLog containsString:@"backend=Metal"]);
+        assert(([ticket.identityLog containsString:[NSString stringWithFormat:@"generation=%llu ", run.generation]]));
+        assert([ticket.identityLog containsString:@"submittedRevision=11 "]);
+        assert([ticket.identityLog containsString:@"presentation=unsupported"]);
         NSString *resume = [ticket presentationLog:6.25];
         assert([resume containsString:@"presentedTimeNanos=6250000000"] && ticket.evidence.presented == 1);
         assert([resume containsString:@"replay=1"] && ![resume containsString:@"latencyNanos="]);

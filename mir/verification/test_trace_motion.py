@@ -34,3 +34,19 @@ class MotionTraceTest(unittest.TestCase):
         self.assertEqual((105, None, 131), join_motion(self.frame, [line]))
         self.assertEqual((None, None, None), join_motion(self.frame, ["M27 Metal revision=3 acquired=3"]))
         self.assertEqual((None, None, None), join_motion(self.frame, [line.replace("latencyNanos=26", "replay=1")]))
+
+    def test_native_generation_and_revision_must_match(self):
+        submitted = self.line + " generation=9 backend=Gles"
+        confirmation = self.present + " generation=9 confirmedRevision=3"
+        self.assertEqual((100, 105, 130), join_motion(self.frame, [submitted, confirmation]))
+        for wrong in (self.present, confirmation.replace("generation=9", "generation=8"),
+                      confirmation.replace("Revision=3", "Revision=2"), confirmation.replace("latencyNs=30", "latencyNs=31")):
+            self.assertEqual((100, 105, None), join_motion(self.frame, [submitted, wrong]))
+        for backend in ("Vulkan", "Metal"):
+            self.assertEqual((100, 105, None), join_motion(self.frame, [submitted.replace("Gles", backend), confirmation]))
+
+    def test_bad_latency_cannot_confirm_zero_delay(self):
+        submitted = self.line + " generation=9 backend=Gles"
+        malformed = self.present.replace("presentNs=130", "presentNs=100").replace("latencyNs=30", "latencyNs=unknown")
+        confirmation = malformed + " generation=9 confirmedRevision=3"
+        self.assertEqual((100, 105, None), join_motion(self.frame, [submitted, confirmation]))

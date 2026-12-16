@@ -146,6 +146,18 @@ python3 -B mir/verification/collect_packaged_sizes.py "$apk" "$sim"
 
 M41a adds [native symbol batches](../mir/README.md#native-symbol-batches). The focused test compares 400 seeded batches to full rebuilds, checks rejected batches and changes one record in a 10,000-symbol store. This tests CPU state only.
 
+M41a.1 recorded [presentation capabilities](../mir/GRAPHICS.md#frame-identity-and-confirmation) using the GPU marker path and Combined motion on 2026-12-16. In one short Honor SurfaceView capture the trace joined 282 of 285 GLES submissions to individual EGL display records. Three were unconfirmed when logging ended. All 284 Vulkan submissions reported unsupported confirmation. Both simulator Metal modes reported unsupported confirmation at revision 120. These counts describe the probe, not display loss rates. Host tests exercised resize, stale tickets, missing EGL timestamps and mismatched joins. The owner decision on approximate selection remains open before M41b.
+
+Focused checks passed with the Android SDK CMake tools on PATH and JDK 21.
+
+```sh
+cmake --build /tmp/mir-raster-Debug --target mir_symbols_test mir_tile_transition_test
+ctest --test-dir /tmp/mir-raster-Debug --no-tests=error --output-on-failure -R '^mir_(symbols|tile_transition)_test$'
+python3 -B -m unittest discover -s mir/verification -p 'test_trace_motion.py'
+sh mir/android-sample/src/hostTest/m27/test.sh
+sh mir/verification/metal-motion.sh
+```
+
 ### Mir raster evidence
 
 Mir Stage 4, M29–M40, 2026-12-16. The [raster pipeline](../mir/README.md#raster-pipeline) has focused host coverage. The exported fixture replay verified delayed completion, cancellation during a gesture, sparse fallback under pressure, ordering and opacity. Separate tests exercised interrupted replacement, fractional sampling and camera limits. The Android and Metal motion host checks passed. The standalone Android debug sample and simulator framework linked. The simulator linker warned about an ICU object targeting 18.5 with a minimum target of 16.0.

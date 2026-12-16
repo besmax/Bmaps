@@ -138,6 +138,20 @@ Android logs MirM27 input at callback time using System.nanoTime(). The Compose 
 
 Run `sh mir/android-sample/src/hostTest/m27/test.sh` and `sh mir/verification/metal-motion.sh` on macOS with JDK 21. These checks cover projections, replay, ownership and simulated timing. Repeat the visible probe after renderer or platform changes.
 
+### Frame identity and confirmation
+
+In the M27 motion probe, scope each submission to its run, renderer owner, native surface generation and revision. Resize or replacement retires the old generation even if the native surface address or EGL ID is reused. Keep input time separate from display time.
+
+| Path | Identity | Confirmation |
+| --- | --- | --- |
+| Android GLES SurfaceView | Submission revision and EGL frame ID when the counter advances exactly once | Accept one matching display timestamp with the same owner, generation, revision, EGL ID and input. Recheck the live surface before polling. |
+| Android GLES TextureView or missing timestamps | Submission only | Unsupported for that submission |
+| Android Vulkan via bgfx | Submission only | No displayed frame ID exposed by this path |
+| Metal simulator | Submission ticket and drawable acquisition | Neither transaction mode confirms physical display |
+| Physical Metal | Generation-scoped drawable callback in source | Unverified under simulator-only testing |
+
+Android logs `generation` and the selected `backend` on submission, then `confirmedRevision` when a display timestamp arrives. Keep each launch in a separate log. The [trace join](verification/trace_motion.py) still accepts legacy records without generations for historical analysis only. Metal reports `submittedRevision` on the first frame of a generation and periodically thereafter. A submission, swap return, missing confirmation or expired poll cannot prove presentation. Strict selection must report unavailable without an eligible displayed snapshot. Approximate selection would use the latest submission of the same generation and flag the result as approximate.
+
 ## Graphics acceptance
 
 The owner accepted [the M28 evidence](../docs/5_IMPLEMENTATION_PLAN.md#mir-graphics-evidence) for entry to Stage 4 with the following exceptions. M05 limits remain unchanged. Approval to proceed does not establish hardware acceptance.

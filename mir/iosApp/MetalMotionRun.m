@@ -32,6 +32,16 @@ BOOL MirMetalMotionLaunch(NSArray<NSString *> *arguments) {
     return self;
 }
 
+- (NSString *)identityLog {
+#if TARGET_OS_IOS && !TARGET_OS_SIMULATOR
+    NSString *capability = @"drawableCallback";
+#else
+    NSString *capability = @"unsupported";
+#endif
+    return [NSString stringWithFormat:@"backend=Metal generation=%llu submittedRevision=%lld presentation=%@",
+        _plan.generation, _plan.camera.revision, capability];
+}
+
 - (NSString *)presentationLog:(double)time {
     MetalMotionRun *run = _run;
     if (!isfinite(time) || time <= 0 || time >= (double)INT64_MAX / 1e9 ||
@@ -137,7 +147,8 @@ static BOOL makePlan(MirMotionSample sample, uint64_t generation, BOOL raster, m
     if (layer.presentsWithTransaction == sample.alternate) layer.presentsWithTransaction = !sample.alternate;
     // The single-threaded coordinator acquires this plan's drawable during submission.
     BOOL replay = _submittedGeneration && _revision == sample.revision && _inputNanos == sample.inputNanos;
-    layer.submission = [[MetalMotionTicket alloc] initWithRun:self plan:plan replay:replay];
+    MetalMotionTicket *ticket = [[MetalMotionTicket alloc] initWithRun:self plan:plan replay:replay];
+    layer.submission = ticket;
     int status = _raster ? mir_raster_sample(self.owner, &plan) : mir_bgfx_frame(self.owner, &plan, 1);
     layer.submission = nil;
     if (status || self.evidence.mismatched) {
@@ -146,8 +157,8 @@ static BOOL makePlan(MirMotionSample sample, uint64_t generation, BOOL raster, m
         [self stopAfterFailure];
         return NO;
     }
-    if (sample.revision % 120 == 0) {
-        NSLog(@"M27 Metal revision=%lld transaction=%d acquired=%lu unavailable=%lu", sample.revision,
+    if (generation != _submittedGeneration || sample.revision % 120 == 0) {
+        NSLog(@"M27 Metal %@ transaction=%d acquired=%lu unavailable=%lu", ticket.identityLog,
               layer.presentsWithTransaction, (unsigned long)self.evidence.acquired, (unsigned long)self.evidence.unavailable);
     }
     _submittedGeneration = generation;

@@ -76,6 +76,9 @@ private fun motion() = with(Store()) {
     run.changed(surface, 120, 87)
     check(run.draw(Motion.Zoom, start, start) == reference(Motion.Zoom, start, start, 120, 87))
     check(Fixture.state()[10] > before[10])
+    val unsupported = logs.filter { "backend=Vulkan" in it && "presentation=unsupported" in it }
+    check(unsupported.any { "generation=${before[10].toLong()} " in it })
+    check(unsupported.last().contains("generation=${Fixture.state()[10].toLong()} "))
     check(!presented)
     run.destroyed()
     check(policy.active == null && run.draw(Motion.Pan, start, start + 1) == null)
@@ -100,6 +103,9 @@ private fun timing() = with(Store()) {
     run.poll()
     run.poll()
     check(presented)
+    val generation = Fixture.state()[10].toLong()
+    check(logs.single { "revision=1 " in it }.contains("generation=$generation backend=Gles "))
+    check(logs.single { "presentNs=" in it }.contains("generation=$generation confirmedRevision=1 "))
     check(logs.count { "inputNs=1200" in it && "presentNs=1300" in it && "latencyNs=100" in it &&
         "EGL_DISPLAY_PRESENT_TIME_ANDROID" in it } == 1) { logs }
     run.close()
@@ -112,6 +118,9 @@ private fun missing() {
         val surface = Surface()
         run.changed(surface, 100, 100)
         check(run.draw(Motion.Pan, 1000, 1200) != null)
+        if (case in listOf("texture", "multiple", "unsupported")) {
+            check(logs.any { "backend=Gles" in it && "presentation=unsupported" in it })
+        }
         if (case == "resize") run.changed(surface, 75, 90)
         if (case == "loss") {
             run.destroyed()

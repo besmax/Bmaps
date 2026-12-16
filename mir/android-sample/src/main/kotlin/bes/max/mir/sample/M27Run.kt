@@ -49,9 +49,10 @@ internal class M27Run(
     private var previousMotion: Motion? = null
     val hasDelayedFrame get() = work != null && lastInput != 0L && sent != revision
     private val driver = SurfaceDriver(host, safe, log)
-    private val recovery = host.recovery?.let(::RendererSurface)
+    private val policy = host.recovery
+    private val recovery = policy?.let(::RendererSurface)
     private val marker = FloatArray(2)
-    private val frameId = LongArray(1)
+    private val frameId = LongArray(2)
     private var surface: Surface? = null
     private var owner = 0L
     private var width = 0
@@ -63,7 +64,10 @@ internal class M27Run(
     private var work: RendererWork? = null
     private val pending = ArrayDeque<Pending>()
 
-    private data class Pending(val id: Long, val input: Long, val work: RendererWork, var polls: Int = 0)
+    private data class Pending(
+        val id: Long, val input: Long, val generation: Long, val revision: Long,
+        val work: RendererWork, var polls: Int = 0,
+    )
 
     fun changed(next: Surface, w: Int, h: Int) {
         if (closed) return
@@ -116,12 +120,14 @@ internal class M27Run(
         }
         sent = tick.revision
         val id = frameId[0]
+        val generation = frameId[1]
+        val backend = policy?.active?.backend
         if (id >= 0) {
             if (pending.size == 32) pending.removeFirst()
-            pending.addLast(Pending(id, now, current))
+            pending.addLast(Pending(id, now, generation, tick.revision, current))
         }
-        log("owner=$owner motion=$motion revision=${tick.revision} inputNs=$now submitReturnNs=$submitted x=${marker[0]} y=${marker[1]} " +
-            if (id >= 0) "eglId=$id" else "presentation=external")
+        log("owner=$owner generation=$generation backend=$backend motion=$motion revision=${tick.revision} inputNs=$now submitReturnNs=$submitted x=${marker[0]} y=${marker[1]} " +
+            if (id >= 0) "eglId=$id" else "presentation=unsupported")
         if (tick.time != input) return reference(motion, start, input, width, height)
         return ProbeFrame(now, marker[0], marker[1])
     }
@@ -138,7 +144,7 @@ internal class M27Run(
                     close()
                     return
                 }
-                log("owner=$owner eglId=${sample.id} inputNs=${sample.input} presentNs=$time " +
+                log("owner=$owner generation=${sample.generation} confirmedRevision=${sample.revision} eglId=${sample.id} inputNs=${sample.input} presentNs=$time " +
                     "latencyNs=${time - sample.input} source=EGL_DISPLAY_PRESENT_TIME_ANDROID")
             }
         }
