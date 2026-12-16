@@ -42,3 +42,41 @@ cmake --build mir/build/jni --target mir_core
 ```
 
 On arm64 iOS, createMirSession() calls the embedded archive through cinterop. A StableRef owns the surface token for each successful attachment. Detach or close releases it on the creating thread. Both mobile drivers transfer copied byte buffers independently of session ownership.
+
+## Surface probes
+
+Set both `-Pmir.mobile=true -Pmir.samples=true` to include the sample modules. Run the following from the repository root with the tool paths above.
+
+```sh
+./gradlew -p mir -Pmir.mobile=true -Pmir.samples=true :mir-sample:jvmTest :android-sample:assembleDebug
+./gradlew -p mir -Pmir.mobile=true -Pmir.samples=true :mir-sample:linkDebugFrameworkIosSimulatorArm64
+sh mir/iosApp/link.sh
+```
+
+The simulator bundle is at `mir/build/iosSimulatorArm64/MirProbe.app`. For a device, substitute `linkDebugFrameworkIosArm64` and run `sh mir/iosApp/link.sh iphoneos`. The resulting device bundle requires provisioning and signing. The static MirProbe framework belongs only to the sample composition root.
+
+A and B select TextureView and SurfaceView on Android. On iOS they select CAMetalLayer with and without transaction presentation. Cycle the motion control through pan, zoom, rotation and combined motion. The resize control changes the inset. Tap the overlay or the pause control to freeze the marker. Check clipping at the rounded corners, return from the background and switch candidates repeatedly. The cyan disk comes from the platform producer. Compose draws the magenta ring. Both use the same physical pixel coordinates and frame time. The trajectory reverses at the viewport margin and at zoom limits of ±1 level.
+
+For Android 10, capture uncompressed frames with `adb exec-out screencap`. Skip the 16-byte header for this API 29 RGBA8888 capture and measure the distance between mean pixel coordinates of exact cyan and magenta. Use `adb shell dumpsys SurfaceFlinger --list` to find the activity and SurfaceView layers, then `adb shell dumpsys SurfaceFlinger --latency LAYER`. Quote the layer name in the device shell. Use column two of complete rows, discarding zero and pending timestamps. The ring buffer covers only recent presentations. TextureView shares the window trace. Keep screenshots separate from timing samples.
+
+On iOS, launch arguments `alternate` and one of `Pan`, `Zoom`, `Rotation`, `Combined` select the initial state. Device logs pair marker coordinates and input stamps with positive Metal drawable presentation times. The simulator SDK lacks the presented handler. Its screenshots only check visual behavior.
+
+### Provisional observations
+
+On the API 29 arm64 emulator (720 × 1280, SwiftShader, 60 Hz, 4096-byte pages), six captures per motion gave these distances in physical pixels. The two 24-frame samples are diagnostics. They cannot establish physical acceptance.
+
+| Android candidate | Pan max | Zoom max | Rotation max | Combined max | Overall nearest-rank p95 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| TextureView | 17.44 | 2.31 | 1.14 | 17.50 | 17.44 |
+| SurfaceView | 0.14 | 0.25 | 0.19 | 0.22 | 0.22 |
+
+SurfaceView is the provisional Android choice. Its separate SurfaceFlinger layer and window each returned 127 presentation times with 17.60 ms p95 interval. The window-only capture returned 23.23 ms p95 and included the switch between candidates. These short captures cannot establish pacing. Both variants displayed the overlay after resize. SurfaceView also retained the paused overlay after background and resume. Repeat with physical devices and the M27 bgfx producer before approving synchronization.
+
+The iPhone 17 Pro simulator on iOS 26 produced three 1206 × 2622 screenshots per motion and mode. The table shows the largest center distance per motion. PNG colors were classified by dominant cyan and magenta channels. The drawable presentation API is unavailable on this simulator.
+
+| iOS candidate | Pan | Zoom | Rotation | Combined |
+| --- | ---: | ---: | ---: | ---: |
+| Transaction | 17.43 | 2.20 | 1.59 | 18.02 |
+| Independent | 33.31 | 2.06 | 2.50 | 32.03 |
+
+Both exceeded the 5 px maximum. Use transaction presentation provisionally for the sample. Synchronization remains open. Avoid fixed frame offsets inferred from simulator timing. The simulator linker warned that the Skiko ICU data object targets 18.5. The iOS 16 deployment setting alone does not establish launch compatibility there.

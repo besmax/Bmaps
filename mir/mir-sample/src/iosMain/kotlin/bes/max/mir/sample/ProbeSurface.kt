@@ -1,0 +1,102 @@
+/*
+SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+Required Notice: Copyright (c) 2026 Maksim Bespalov.
+Required Notice: Bmaps — https://github.com/besmax/Bmaps
+License: https://polyformproject.org/licenses/noncommercial/1.0.0
+Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
+*/
+
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+
+package bes.max.mir.sample
+
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.viewinterop.UIKitInteropProperties
+import androidx.compose.ui.viewinterop.UIKitView
+import kotlinx.cinterop.useContents
+import platform.Foundation.NSNotificationCenter
+import platform.Foundation.NSOperationQueue
+import platform.QuartzCore.CATransaction
+import platform.UIKit.UIApplication
+import platform.UIKit.UIApplicationDidBecomeActiveNotification
+import platform.UIKit.UIApplicationState
+import platform.UIKit.UIApplicationWillResignActiveNotification
+import platform.UIKit.UIView
+
+@Composable
+fun ProbeSurface(alternate: Boolean, frame: ProbeFrame, modifier: Modifier) {
+    UIKitView(
+        factory = { ProbeView() },
+        modifier = modifier,
+        properties = UIKitInteropProperties(interactionMode = null),
+        update = { it.update(alternate, frame) },
+        onRelease = { it.dispose() },
+    )
+}
+
+private class ProbeView : UIView(frame = platform.CoreGraphics.CGRectMake(0.0, 0.0, 0.0, 0.0)) {
+    private var producer: MetalProducer? = MetalProducer()
+    private val probe = MetalProbe { producer?.draw(it) == true }
+    private var active = UIApplication.sharedApplication.applicationState ==
+        UIApplicationState.UIApplicationStateActive
+    private val notifications = NSNotificationCenter.defaultCenter
+    private val pause = notifications.addObserverForName(
+        UIApplicationWillResignActiveNotification, null, NSOperationQueue.mainQueue,
+    ) {
+        active = false
+        resize()
+    }
+    private val resume = notifications.addObserverForName(
+        UIApplicationDidBecomeActiveNotification, null, NSOperationQueue.mainQueue,
+    ) {
+        active = true
+        resize()
+    }
+
+    init {
+        userInteractionEnabled = false
+        clipsToBounds = true
+        layer.addSublayer(requireNotNull(producer).layer)
+    }
+
+    fun update(alternate: Boolean, frame: ProbeFrame) {
+        probe.update(alternate, frame)
+    }
+
+    override fun didMoveToWindow() {
+        super.didMoveToWindow()
+        resize()
+    }
+
+    override fun layoutSubviews() {
+        super.layoutSubviews()
+        resize()
+    }
+
+    private fun resize() {
+        val metal = producer?.layer ?: return
+        val scale = window?.screen?.scale
+        if (!active || scale == null) {
+            probe.layout(0.0, 0.0, 1.0, active = false)
+            return
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        try {
+            metal.contentsScale = scale
+            metal.frame = bounds
+            bounds.useContents { probe.layout(size.width, size.height, scale, active = true) }
+        } finally {
+            CATransaction.commit()
+        }
+    }
+
+    fun dispose() {
+        notifications.removeObserver(pause)
+        notifications.removeObserver(resume)
+        probe.dispose()
+        producer?.layer?.removeFromSuperlayer()
+        producer = null
+    }
+}

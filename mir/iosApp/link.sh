@@ -1,0 +1,40 @@
+#!/bin/sh
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# Required Notice: Copyright (c) 2026 Maksim Bespalov.
+# Required Notice: Bmaps — https://github.com/besmax/Bmaps
+# License: https://polyformproject.org/licenses/noncommercial/1.0.0
+# Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
+
+set -eu
+cd "$(dirname "$0")/.."
+sdk=${1:-iphonesimulator}
+floor=$(awk -F '"' '/^ios-minVersion =/ {print $2}' gradle/libs.versions.toml)
+case "$sdk" in
+    iphonesimulator) target=iosSimulatorArm64; suffix=-simulator ;;
+    iphoneos) target=iosArm64; suffix= ;;
+    *) exit 2 ;;
+esac
+framework="mir-sample/build/bin/$target/debugFramework"
+app="build/$target/MirProbe.app"
+mkdir -p "$app"
+xcrun --sdk "$sdk" clang -target "arm64-apple-ios$floor$suffix" -fobjc-arc -fmodules \
+    -F "$framework" -framework MirProbe -framework UIKit -framework Foundation \
+    -framework Metal -framework QuartzCore -ObjC -lc++ -lsqlite3 -lz \
+    iosApp/main.m -o "$app/MirProbe"
+cat > "$app/Info.plist" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+<key>CFBundleExecutable</key><string>MirProbe</string>
+<key>CFBundleIdentifier</key><string>bes.max.mir.sample</string>
+<key>CFBundleName</key><string>MirProbe</string>
+<key>CFBundleVersion</key><string>1</string>
+<key>CFBundleShortVersionString</key><string>1.0</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>MinimumOSVersion</key><string>$floor</string>
+<key>CADisableMinimumFrameDurationOnPhone</key><true/>
+<key>UILaunchScreen</key><dict/>
+</dict></plist>
+PLIST
+if [ "$sdk" = iphonesimulator ]; then
+    codesign --force --sign - "$app"
+fi

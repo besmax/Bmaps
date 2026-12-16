@@ -44,3 +44,8 @@ include(":mir-core", ":mir-test-support")
 if (providers.gradleProperty("mir.mobile").orNull == "true") {
     include(":mir-android-native")
 }
+
+if (providers.gradleProperty("mir.samples").orNull == "true") {
+    require(providers.gradleProperty("mir.mobile").orNull == "true")
+    include(":mir-sample", ":android-sample")
+}

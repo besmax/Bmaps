@@ -18,7 +18,7 @@ This document serves as the single source of truth for the project's module topo
 
 ## Mir composite build
 
-The root settings include the [independent Mir build](../mir/README.md) for local dependency substitution. Mir owns its convention plugins, version catalog, JVM test support, KMP core and opt-in Android native library. See [mobile targets and linkage](../mir/MOBILE.md) for the iOS archives and Android ABI configuration. Bmaps product modules have no Mir dependency. MapComposeMP remains the renderer.
+The root settings include the [independent Mir build](../mir/README.md) for local dependency substitution. Mir owns its convention plugins, version catalog, JVM test support, KMP core and opt-in Android native library and sample hosts. See [mobile targets and linkage](../mir/MOBILE.md) for the iOS archives and Android ABI configuration. Bmaps product modules have no Mir dependency. MapComposeMP remains the renderer.
 
 ## 1. Umbrella Layer
 * **`:shared`**
