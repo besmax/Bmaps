@@ -216,5 +216,25 @@ class MeasureMotionTest(unittest.TestCase):
         self.assertEqual(1, last["gpu"]["unseen_revisions"])
 
 
+class BaseControlTest(unittest.TestCase):
+    def test_detects_misaligned_tip_and_refuses_missing_shapes(self):
+        from measure_base_motion import offset
+        capture = Capture()
+        def measure():
+            return offset(b"".join(capture.rows), capture.width, capture.height)
+
+        self.assertIsNone(measure())
+        for y in range(90, 110):
+            for x in range(90, 110):
+                capture.pixel(x, y, RGB["C"])
+        self.assertIsNone(measure())
+        for y in range(84, 99):
+            for x in range(98, 106):
+                capture.pixel(x, y, RGB["1"])
+        self.assertEqual((2.0, -1.0), measure())
+        capture.pixel(300, 240, RGB["C"])
+        self.assertIsNone(measure())
+
+
 if __name__ == "__main__":
     unittest.main()

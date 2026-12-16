@@ -158,6 +158,8 @@ GPU mode draws a reusable marker texture in the same submission as the cyan refe
 
 Use path `base` to test the bottom anchor independently. The renderer crops the white pin from the same texture through its last opaque row and places the bottom midpoint on the projected coordinate. The cyan disc remains visible around it. The magenta calibration ring is absent, so the two-marker decoder should report an incomplete pair in this mode.
 
+For this control only, run `python3 -B mir/verification/measure_base_motion.py captures/*.png` on unscaled, single-pin M27 screenshots. It reports the bottom midpoint of the white pin minus the cyan bounding box center, with positive y down. Inspect the capture if the pin is clipped or another white shape overlaps the search window. This detector tests small local displacement only. Missing geometry or GPU revisions fail the command. The sample plan struct is internal to the experiment. Rebuild all native consumers together when its fields change.
+
 ## Marker Lab
 
 Launch the standalone Android debug sample with `adb shell am start -S -n bes.max.mir.sample/.MainActivity --es path lab` or the iOS probe with arguments `m27 Pan lab`. The schematic map and three generated landscape thumbnails are local Compose fixtures. This isolates gesture handling and drawing from the M27 scheduler tests.
