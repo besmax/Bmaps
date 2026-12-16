@@ -40,6 +40,14 @@ These are results from individual development runs. Counts overlap across runs. 
 
 On 2026-12-13 Gradle listed 18 `testAndroidHostTest` and three `testDebugUnitTest` tasks. All 21 ran or reported `NO-SOURCE`. Thirteen modules produced XML reports. The Android app exposes only Debug unit tests. The [native DEM suite](17_ELEVATION_READER.md#reader-tests-and-measurements) and its 512 MiB random-access case passed in Debug and with AddressSanitizer and UndefinedBehaviorSanitizer. All 17 documentation checker tests passed.
 
+Mir Stage 1, 2026-12-16. The standalone and composite [smoke checks](../mir/README.md) passed, including an isolated Mir export without Android SDK environment variables. Eleven JVM fixture and replay tests and 23 Python baseline and budget tests passed. The [frozen thresholds](../mir/README.md#m05-frozen-budgets) are owner-approved. The [API 36 diagnostic](../benchmarks/mir/README.md) records the failed Espresso instrumentation and the separate ADB capture. Physical acceptance remains pending.
+
+```sh
+JAVA_HOME=/opt/homebrew/opt/openjdk@21 ./gradlew -p mir :mir-test-support:test --tests '*RasterFixture*' --tests '*Replay*' --offline --console=plain
+python3 -B -m unittest discover -s scripts -p 'test_mir*.py'
+python3 -B mir/verification/check_budgets.py
+```
+
 The focused map-builder run used the following command.
 
 ```sh

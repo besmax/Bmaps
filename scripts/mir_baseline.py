@@ -54,6 +54,7 @@ def _read_presentations(latency_text, window_start, window_end):
         raise ValueError("expected a positive SurfaceFlinger refresh period in nanoseconds")
 
     sample_count = 0
+    occupied_slot_count = 0
     valid_raw_count = 0
     presentations = []
     for row in remaining.splitlines():
@@ -64,14 +65,17 @@ def _read_presentations(latency_text, window_start, window_end):
         if len(fields) != 3:
             continue
         desired, actual, ready = map(_timestamp, fields)
-        if None in (desired, actual, ready) or actual in (0, LONG_MAX):
+        if None in (desired, actual, ready) or (desired, actual, ready) == (0, 0, 0):
+            continue
+        occupied_slot_count += 1
+        if actual in (0, LONG_MAX):
             continue
         valid_raw_count += 1
         if not window_start <= actual <= window_end:
             continue
         if not presentations or actual > presentations[-1]:
             presentations.append(actual)
-    return refresh_period, sample_count, valid_raw_count, presentations
+    return refresh_period, sample_count, valid_raw_count, occupied_slot_count, presentations
 
 
 def _frame_timing(refresh_period, sample_count, presentations):
@@ -155,9 +159,8 @@ def summarize_android_baseline(*, scenario, metadata, latency_text, meminfo_text
                       capture_tsv=f"{CAPTURE_HEADER}unsupported\t{scenario}\t{reason}\n")
         return report
 
-    refresh_period, sample_count, valid_raw_count, presentations = _read_presentations(
-        latency_text, window_start, window_end,
-    )
+    (refresh_period, sample_count, valid_raw_count, occupied_slot_count,
+     presentations) = _read_presentations(latency_text, window_start, window_end)
     total_pss = _total_pss(meminfo_text)
     apk_size, apk_hash = _fingerprint(apk_path)
     _verify_installed_apk_hash(metadata, apk_hash)
@@ -169,6 +172,10 @@ def summarize_android_baseline(*, scenario, metadata, latency_text, meminfo_text
         if valid_raw_count >= RING_SATURATION_THRESHOLD:
             warn(f"possible SurfaceFlinger ring saturation ({valid_raw_count} valid raw "
                  "presentation timestamps before window filtering). Earlier frames may be missing.")
+        elif occupied_slot_count >= RING_SATURATION_THRESHOLD:
+            warn(f"possible truncation of SurfaceFlinger history ({occupied_slot_count} occupied "
+                 f"ring slots and {valid_raw_count} valid raw presentation timestamps before "
+                 "window filtering). Earlier frames may be missing.")
     report.update(
         frame_timing=_frame_timing(refresh_period, sample_count, presentations),
         total_pss_kib=total_pss,

@@ -308,5 +308,46 @@ class TestMirBaseline(unittest.TestCase):
         self.assertIs(report["acceptance_eligible"], False)
 
 
+    def test_cli_warns_of_possible_truncation_with_126_valid_and_one_pending_slot(self):
+        rows = [f"{actual - 2} {actual} {actual - 1}\n" for actual in range(1000, 1126)]
+        rows.append("1126 9223372036854775807 1127\n")
+        result, output = self.run_diagnostic_cli(rows, window_start_ns=1124, window_end_ns=1125)
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn("possible truncation", result.stderr.lower())
+        self.assertNotIn("ring saturation", result.stderr.lower())
+        report = json.loads((output / "report.json").read_text(encoding="utf-8"))
+        self.assertEqual("diagnostic_only", report["status"])
+        self.assertIs(report["acceptance_eligible"], False)
+        self.assertEqual(127, report["frame_timing"]["sample_count"])
+        self.assertEqual(2, report["frame_timing"]["presentation_count"])
+        self.assertEqual(1, report["frame_timing"]["p99_ns"])
+        frames = (output / "capture.tsv").read_text(encoding="utf-8").splitlines()[2:]
+        self.assertEqual(["1124", "1125"], [frame.split("\t")[8] for frame in frames])
+
+    def test_cli_warns_of_possible_truncation_for_pending_only_occupancy(self):
+        result, output = self.run_diagnostic_cli(["0 9223372036854775807 0\n"] * 127)
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn("possible truncation", result.stderr.lower())
+        self.assertIn("fewer than two", result.stderr.lower())
+        self.assertNotIn("ring saturation", result.stderr.lower())
+        report = json.loads((output / "report.json").read_text(encoding="utf-8"))
+        self.assertEqual(127, report["frame_timing"]["discarded_count"])
+        self.assertEqual(0, report["frame_timing"]["presentation_count"])
+        self.assertIsNone(report["frame_timing"]["p99_ns"])
+        self.assertEqual("MIR-CAPTURE\t1\nscenario\toffline-pan\n",
+                         (output / "capture.tsv").read_text(encoding="utf-8"))
+
+    def test_cli_excludes_zero_padding_and_malformed_rows_from_occupancy(self):
+        rows = ["0 9223372036854775807 0\n"] * 126
+        rows += ["0 0 0\n", "bad 9223372036854775807 0\n", "1000 9223372036854775807\n"]
+        result, output = self.run_diagnostic_cli(rows)
+        self.assertEqual(0, result.returncode, result.stderr)
+        self.assertIn("fewer than two", result.stderr.lower())
+        self.assertNotIn("possible truncation", result.stderr.lower())
+        self.assertNotIn("ring saturation", result.stderr.lower())
+        report = json.loads((output / "report.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(rows), report["frame_timing"]["discarded_count"])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -85,7 +85,7 @@ public class RasterFixtureTest {
         Set<String> actual = new HashSet<>();
         try (var files = Files.walk(output)) {
             files.filter(Files::isRegularFile)
-                    .forEach(file -> actual.add(output.relativize(file).toString()));
+                    .forEach(file -> actual.add(output.relativize(file).toString().replace(java.io.File.separatorChar, '/')));
         }
         assertEquals(expected, actual);
         assertFalse(Files.exists(output.resolve("sparse/base/9/256/256.png")));
