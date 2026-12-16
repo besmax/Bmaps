@@ -133,3 +133,7 @@ ctest --test-dir build/host --output-on-failure
 Create, attach, detach, revise and destroy a session on its owner thread. A detached session keeps its source. Carry the original work stamp into every async result and recheck it on the owner thread before use. Source changes invalidate reads even when an earlier revision number returns.
 
 A read token represents one outstanding source access. Complete it on a worker after the last access or release its last copy. Cancellation requests must be nonthrowing and safe to acknowledge inline. Closing waits for workers and in-flight cancellation callbacks before freeing the source. Never strand an unfinished token or a completion task on the thread waiting in close.
+
+### C ABI
+
+Include [mir/mir.h](native/include/mir/mir.h) and link `mir_core` with the platform C++ runtime. Create a null-initialized session handle with `MIR_ABI_VERSION`. Submit layer revision changes in ordered batches. A rejected batch leaves the previous layer state intact. The caller owns surface tokens and input buffers. Use `mir_buffer_copy` for independent storage and release the returned handle once the final reader finishes. Use `mir_session_destroy(&session)` on the owner thread to close and clear a handle.

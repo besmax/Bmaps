@@ -5,13 +5,14 @@
 # Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 cmake_minimum_required(VERSION 3.22)
-project(Mir LANGUAGES CXX)
+project(Mir LANGUAGES C CXX)
 
 add_library(mir_graphics INTERFACE)
 target_compile_features(mir_graphics INTERFACE cxx_std_20)
 target_include_directories(mir_graphics INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/native/include")
 
 add_library(mir_core STATIC
+    native/src/mir.cpp
     native/src/viewport.cpp
     native/src/session.cpp
 )
@@ -26,11 +27,19 @@ target_link_libraries(mir_core PUBLIC mir_graphics PRIVATE Threads::Threads)
 include(CTest)
 if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     function(mir_test name)
-        add_executable(mir_${name} native/tests/${name}.cpp)
+        if(ARGC GREATER 1)
+            set(extension "${ARGV1}")
+        else()
+            set(extension cpp)
+        endif()
+        add_executable(mir_${name} native/tests/${name}.${extension})
         target_link_libraries(mir_${name} PRIVATE mir_core)
         add_test(NAME mir_${name} COMMAND mir_${name})
         set_tests_properties(mir_${name} PROPERTIES TIMEOUT 20)
     endfunction()
     mir_test(viewport_smoke_test)
     mir_test(session_test)
+    mir_test(abi_test c)
+    target_compile_features(mir_abi_test PRIVATE c_std_11)
+    mir_test(abi_thread_test)
 endif()
