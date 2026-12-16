@@ -1,4 +1,5 @@
 [versions]
+mir-ios-minVersion = "16.0"
 xmlutil = "1.0.1"
 proj = "9.6.2"
 proj-sha256 = "53d0cafaee3bb2390264a38668ed31d90787de05e71378ad7a8f35bb34c575d1"
@@ -43,6 +44,7 @@ robolectric = "4.16.1"
 play-services-location = "21.4.0"
 
 [libraries]
+mir-core = { module = "bes.max.mir:mir-core", version = "0.1.0-SNAPSHOT" }
 google-play-services-location = { module = "com.google.android.gms:play-services-location", version.ref = "play-services-location" }
 kotlinx-collections-immutable = { module = "org.jetbrains.kotlinx:kotlinx-collections-immutable", version.ref = "kotlinxCollectionsImmutable" }
 xmlutil-core = { module = "io.github.pdvrieze.xmlutil:core", version.ref = "xmlutil" }
