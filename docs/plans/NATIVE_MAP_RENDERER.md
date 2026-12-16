@@ -26,6 +26,16 @@ Give the included build its own settings, convention plugins, version catalog, C
 
 The library must work without Bmaps imports, Metro, application build logic, credentials, networking, package formats, MBTiles or Compose in the native core. The host chooses how to supply bytes. Close outstanding reads before releasing their source. Reject late completions by session and source revision. Keep app-specific storage, navigation and recording policy in Bmaps. Preserve the [umbrella boundary](../2_ARCHITECTURE.md#2-the-umbrella-pattern-shared) for iOS framework generation.
 
+## Marker images
+
+M41 should support a small image as either the whole symbol or one part of a marker. A photo inside a pin can have a circular crop while its border, pointer and label remain outside the clip. Expose the same image style to batch callers and the proposed declarative marker API.
+
+Keep image identity and content revision separate from marker identity and style. Share a decoded texture or atlas region across compatible instances at the same resolution. Apply square, rounded rectangle and circle clips in marker-local coordinates on the GPU. Support centered crop and aspect-preserving fit without stretching. Use antialiased edges and prevent adjacent atlas entries from bleeding into the image.
+
+Allow the corner radius to animate from zero to half the side of a square image slot. Keep the map anchor fixed during shape and scale changes. These changes must not trigger image decoding or texture uploads. Bound memory and uploads for unique images. Show a placeholder until the current image is ready and reject late results after replacement.
+
+Test a non-square source in all three shapes, independent clipping of the photo and pin, picking at clipped corners, anchor stability and stale image replacement. In the 10,000-symbol replay, compare repeated images with distinct images and record texture allocations, uploads, peak memory and frame times.
+
 ## Graphics decision
 
 Own a small internal frame description. It carries a camera snapshot, ordered draw batches, clips, texture and buffer references, upload limits and the target surface generation. Keep graphics handles and synchronization private to each implementation. Avoid a general-purpose wrapper for every GPU operation.
@@ -119,7 +129,7 @@ The [implementation reviews](#implementation-reviews) section lists the recommen
 | M38 | Preserve tile edges during filtering | Handle texture borders and sampling under fractional zoom and rotation. | Owner compares grid and label captures on all bgfx paths against image tolerances. | GPT-6.2 Astra High |
 | M39 | Tune raster transitions with fixture replays | Compare instant replacement and short adaptive transitions for photos and labels within the same layer and budget. | Host checks verify interruption behavior and owner records comparison captures and chosen transition. | GPT-6.2 Sol High |
 | M40 | Verify the standalone raster gate | Run local image, dense and sparse scenes with delayed completions and memory pressure. Check coverage, seams, opacity and gesture responsiveness. | Host replays confirm bounded work. Owner accepts device captures and timings against M05, with any approved bgfx exceptions recorded for M56. | GPT-6.2 Astra High |
-| M41 | Batch symbols and implement picking | Add stable-ID symbol batches, clipping, hit ordering and an incremental update path. | Host checks and the standalone samples cover picking and batch updates. Owner measures 10,000 symbols. | GPT-6.2 Astra High |
+| M41 | Batch symbols and implement picking | Add stable-ID symbol batches, [marker images](#marker-images), clipping, hit ordering and an incremental update path. | Host checks and the standalone samples cover picking and batch updates. Owner measures 10,000 symbols. | GPT-6.2 Astra High |
 | M42 | Append tracks in immutable geometry blocks | Draw independently segmented paths and update only the open block on append. | Host checks verify completed blocks stay intact. Owner measures a million-point track. | GPT-6.2 Astra High |
 | M43 | Fill and pick clipped polygons | Tessellate polygon fills, preserve stroke and alpha order and align picks with visible geometry. | Host geometry fixtures and owner reference captures cover clipping and translucent overlap. | GPT-6.3 Astra High |
 | M44 | Verify independent Mir publication | Publish to a local repository and resolve the same coordinates from clean consumers with substitution disabled. Verify before Bmaps renderer integration in M49. Document the API, toolchains, notices and release process. | Host resolution tests and owner builds of both samples verify standalone consumption. | GPT-6.2 Sol High |
@@ -193,7 +203,7 @@ Record missing required evidence as pending and keep the gate open. Resolve revi
 | M27–M28 | M28 | Review actual presentation timing, overlay drift, fallback and graphics readiness. | Require owner acceptance or documented permitted exceptions. |
 | M29–M35 | M35 | Review cartography, animation, scheduling, decoding and resource accounting. | Block overflow, starvation, stale delivery or unbounded memory. |
 | M36–M40 | M40 | Review coverage substitution, compositing, filtering and transitions against the CPU oracle and GPU captures. | Block unexplained visual or budget failures. |
-| M41–M44 | M44 | Review geometry correctness, picking, stress results and independent publication. | Require clean consumers without composite substitution. |
+| M41–M44 | M44 | Review geometry correctness, marker clipping and texture reuse, picking, stress results and independent publication. | Require clean consumers without composite substitution. |
 | M45–M48 | M48 | Audit legacy size-limit isolation and clustering precision. | Require unchanged MapComposeMP behavior and extreme-coordinate regression tests. |
 | M49–M53 | M53 | Review experimental integration, source lifetimes, viewport retention, interactions and package-free activity review. | Block session leaks or policy leakage. |
 | M54–M56 | M56 | Audit feature parity and sustained bgfx stability. | Require owner sign-off and a reproducer, impact and direct acceptance check for every exception. |
