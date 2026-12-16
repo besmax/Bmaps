@@ -18,21 +18,26 @@ JAVA_HOME=/opt/homebrew/opt/openjdk@21 ANDROID_SERIAL=emulator-5576 ./gradlew :a
 
 On an isolated emulator, install the resulting APK with `adb install -r -t`. Start `adb shell am start -W -n bes.max.bmaps/.MainActivity --ez fixture-map true`. Choose **Add map → Build a map → Open map** and wait for tiles. At 1280 × 2856 and 480 dpi tap **Zoom in** twice. Warm up with horizontal swipes from 960 to 320 and back at y=1350, 640 ms each. Use `adb shell dumpsys SurfaceFlinger --list` to identify the current activity layer. The numeric layer suffix changes on each launch.
 
-Record the following in one device shell, substituting the current layer. Save the two uptime readings in metadata as inclusive bounds in nanoseconds. Retain the remaining lines as latency.txt. The emulator stayed awake. Validate clock alignment separately on real devices. A preliminary run retained stale timestamps despite clearing the layer.
+The historical run hashed the local test APK used for installation. It did not independently verify the installed bytes. Its window used `/proc/uptime` at 10 ms resolution. The post-run memory dump showed equal Uptime and Realtime readings of 1225466 ms. Treat the bounds as approximate. A preliminary run retained stale timestamps despite clearing the layer.
+
+For new runs record the following in one device shell, substituting the current layer. Confirm the layer uses the same [monotonic clock](https://developer.android.com/reference/android/os/SystemClock) as Android uptime. Use the Uptime values in milliseconds, excluding suspend time. Save `window_start_ns` as start × 1,000,000 and `window_end_ns` as (end + 1) × 1,000,000 − 1. Record the source, resolution and alignment in metadata. Retain only the layer dump as latency.txt.
 
 ```sh
 dumpsys SurfaceFlinger --latency-clear "$layer"
-cat /proc/uptime
+dumpsys meminfo bes.max.bmaps | grep 'Uptime:'
 input swipe 990 1350 290 1350 1400
 sleep 0.6
-cat /proc/uptime
+dumpsys meminfo bes.max.bmaps | grep 'Uptime:'
 dumpsys SurfaceFlinger --latency "$layer"
 ```
 
-Save the TOTAL PSS summary from `adb shell dumpsys meminfo bes.max.bmaps` and the PNG from `adb exec-out screencap -p`. From the repository root, set `run` to a new capture directory containing these inputs. Use the actual installed APK for hashing.
+The layer history is bounded. An empty interval set or possible buffer saturation requires another capture. Even without a warning, verify duration independently. For the 60-second physical workload collect complete traces with [Perfetto FrameTimeline](https://perfetto.dev/docs/data-sources/frametimeline) where available or equivalent presentation instrumentation. A short layer dump cannot validate that workload.
+
+Save the TOTAL PSS summary from `adb shell dumpsys meminfo bes.max.bmaps` and the PNG from `adb exec-out screencap -p`. From the repository root, set `run` to a new capture directory containing these inputs. Immediately run `adb shell pm path bes.max.bmaps`. For a single APK, copy the returned path without the `package:` prefix into `installed`. Record the device-side digest from `adb shell sha256sum "$installed"` as `installed_apk_sha256` in metadata. For split packages retain each APK and hash separately and skip this single-APK comparison.
 
 ```sh
-python3 -B scripts/mir_baseline.py --metadata "$run/metadata.json" --scenario fixture-pan --latency "$run/latency.txt" --meminfo "$run/meminfo.txt" --screenshot "$run/fixture.png" --apk androidApp/build/intermediates/apk/debug/androidApp-debug.apk --output-dir "$run"
+adb pull "$installed" "$run/installed.apk"
+python3 -B scripts/mir_baseline.py --metadata "$run/metadata.json" --scenario fixture-pan --latency "$run/latency.txt" --meminfo "$run/meminfo.txt" --screenshot "$run/fixture.png" --apk "$run/installed.apk" --output-dir "$run"
 ```
 
 Run `python3 -B -m unittest discover -s scripts -p 'test_mir_baseline.py'` to verify filtering, capture encoding, percentile calculations and unavailable evidence handling.

@@ -238,5 +238,75 @@ class TestMirBaseline(unittest.TestCase):
         )
 
 
+    def run_diagnostic_cli(self, rows, **metadata_overrides):
+        root = self.apk.parent
+        metadata = {**self.metadata, **metadata_overrides}
+        for name, content in (
+            ("metadata.json", json.dumps(metadata)),
+            ("latency.txt", "16666667\n" + "".join(rows)),
+            ("meminfo.txt", "TOTAL PSS: 45678\n"),
+        ):
+            (root / name).write_text(content, encoding="utf-8")
+        output = root / "diagnostic"
+        result = subprocess.run(
+            [sys.executable, "-B", str(Path(__file__).with_name("mir_baseline.py")),
+             "--metadata", str(root / "metadata.json"), "--scenario", "offline-pan",
+             "--latency", str(root / "latency.txt"), "--meminfo", str(root / "meminfo.txt"),
+             "--screenshot", str(self.screenshot), "--apk", str(self.apk),
+             "--output-dir", str(output)],
+            capture_output=True, text=True,
+        )
+        return result, output
+
+    def test_cli_warns_when_fewer_than_two_presentations_are_accepted(self):
+        for count in (0, 1, 2):
+            with self.subTest(count=count):
+                result, output = self.run_diagnostic_cli(
+                    ["990 1000 998\n", "1001 1010 1008\n"],
+                    window_start_ns=990, window_end_ns=(999, 1000, 1010)[count],
+                )
+                self.assertEqual(0, result.returncode, result.stderr)
+                self.assertEqual(count < 2, "fewer than two" in result.stderr.lower())
+                report = json.loads((output / "report.json").read_text(encoding="utf-8"))
+                self.assertEqual(count, report["frame_timing"]["presentation_count"])
+                self.assertEqual("diagnostic_only", report["status"])
+                self.assertIs(report["acceptance_eligible"], False)
+                self.assertTrue((output / "capture.tsv").is_file())
+
+    def test_cli_warns_of_possible_ring_saturation_using_valid_rows_before_filtering(self):
+        valid = [f"{actual - 2} {actual} {actual - 1}\n" for actual in range(1000, 1127)]
+        for count in (0, 126, 127):
+            with self.subTest(valid_rows=count):
+                rows = valid[:count] + ["0 0 0\n"] * (127 - count)
+                result, output = self.run_diagnostic_cli(
+                    rows, window_start_ns=1125, window_end_ns=1126,
+                )
+                self.assertEqual(0, result.returncode, result.stderr)
+                self.assertEqual(count == 127, "ring saturation" in result.stderr.lower())
+                report = json.loads((output / "report.json").read_text(encoding="utf-8"))
+                self.assertEqual(127, report["frame_timing"]["sample_count"])
+                self.assertEqual(max(0, count - 125), report["frame_timing"]["presentation_count"])
+
+    def test_cli_rejects_mismatched_installed_apk_hash_before_writing_outputs(self):
+        result, output = self.run_diagnostic_cli(
+            ["990 1000 998\n", "1001 1010 1008\n"],
+            installed_apk_sha256=hashlib.sha256(b"different APK contents").hexdigest(),
+        )
+        self.assertEqual(2, result.returncode, result.stderr)
+        self.assertIn("installed_apk_sha256", result.stderr)
+        self.assertIn("does not match", result.stderr)
+        self.assertFalse(output.exists())
+
+    def test_cli_accepts_matching_installed_apk_hash(self):
+        expected = hashlib.sha256(self.apk.read_bytes()).hexdigest()
+        result, output = self.run_diagnostic_cli(
+            ["990 1000 998\n", "1001 1010 1008\n"], installed_apk_sha256=expected.upper(),
+        )
+        self.assertEqual(0, result.returncode, result.stderr)
+        report = json.loads((output / "report.json").read_text(encoding="utf-8"))
+        self.assertEqual(expected, report["apk"]["sha256"])
+        self.assertIs(report["acceptance_eligible"], False)
+
+
 if __name__ == "__main__":
     unittest.main()
