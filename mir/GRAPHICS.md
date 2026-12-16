@@ -138,7 +138,16 @@ Run `sh mir/android-sample/src/hostTest/m27/test.sh` and `sh mir/verification/me
 
 ## Graphics acceptance
 
-Stage 4 remains blocked pending owner acceptance of [the graphics evidence](../docs/5_IMPLEMENTATION_PLAN.md#mir-graphics-evidence) and any exceptions carried to M56. Keep SurfaceView and transaction-backed Metal provisional. Reproduce the moving-marker failures with the [motion sample](#motion-and-presentation). Capture the cyan disc and ring during fast pans and combined motion. Visible separation breaks overlay tracking. Verify p95 at most 2 px and maximum at most 5 px on each selected physical surface. Repeat the M05 duration, cache, refresh and run matrix with actual presentation correlation and the physical M04 baseline before drawing performance conclusions.
+The owner accepted [the M28 evidence](../docs/5_IMPLEMENTATION_PLAN.md#mir-graphics-evidence) for entry to Stage 4 with the following exceptions. M05 limits remain unchanged. Approval to proceed does not establish hardware acceptance.
+
+| Due | Outstanding verification |
+| --- | --- |
+| M40 | Repeat raster and motion checks on physical iOS hardware. |
+| M41a.1 | Establish actual presentation identity and timing for Vulkan and Metal. Keep unsupported results explicit. |
+| M41g | Verify live Compose handoff, focus and hit ownership. Keep moving markers in the GPU frame and use settled cards or a fixed panel. |
+| M55–M56 | Run sustained bgfx lifecycle and crash recovery checks. Record residual limitations and direct-backend acceptance tests. |
+
+Keep SurfaceView and transaction-backed Metal provisional. Reproduce the moving-marker failures with the [motion sample](#motion-and-presentation). Capture the cyan disc and ring during fast pans and combined motion. Visible separation breaks overlay tracking. Verify p95 at most 2 px and maximum at most 5 px on each selected physical surface. Repeat the M05 duration, cache, refresh and run matrix with actual presentation correlation and the physical M04 baseline before drawing performance conclusions.
 
 For every backend, record frame buffering and input-to-display latency, then repeat dual-surface resize, touch, clipping, detach and reattach. Exercise reported fatal callbacks, late native crashes, deduplication, ordinary process death and safe restart independently. Confirm automatic Vulkan failure can select GLES once. A storage failure or terminal failure must leave the safe sample accessible. Keep unsupported timing, simulator results and injected markers separate from hardware acceptance.
 
