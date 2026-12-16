@@ -18,6 +18,9 @@ namespace mir::reference {
 struct Vertex {
     float x, y, z, u, v;
     uint8_t r, g, b, a;
+    float localX = 0, localY = 0, halfWidth = 0, halfHeight = 0;
+    float radius = 0, scale = 0;
+    float minU = 0, minV = 0, maxU = 0, maxV = 0;
 };
 
 struct Pixel { uint8_t r, g, b, a; };
@@ -93,6 +96,9 @@ struct Resources {
             .add(bgfx::Attrib::Position, 3, bgfx::AttribType::Float)
             .add(bgfx::Attrib::TexCoord0, 2, bgfx::AttribType::Float)
             .add(bgfx::Attrib::Color0, 4, bgfx::AttribType::Uint8, true)
+            .add(bgfx::Attrib::TexCoord1, 4, bgfx::AttribType::Float)
+            .add(bgfx::Attrib::TexCoord2, 2, bgfx::AttribType::Float)
+            .add(bgfx::Attrib::TexCoord3, 4, bgfx::AttribType::Float)
             .end();
         if (layout.getStride() != sizeof(Vertex)) return false;
         program = createProgram(backend);

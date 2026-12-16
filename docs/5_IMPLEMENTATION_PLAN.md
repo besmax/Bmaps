@@ -152,14 +152,16 @@ M41b implements [animated symbol frames](../mir/README.md#animated-symbol-frames
 
 M41c adds [bounded marker images](../mir/README.md#marker-image-residency). A host backend tests late callbacks, identical image reuse, quota deferral, pressure and delayed completion across generations. Its simulated fences do not demonstrate mobile GPU completion.
 
+M41d [clip probe](../mir/GRAPHICS.md#marker-image-clipping) captured [Honor Vulkan](../benchmarks/mir/graphics/clips-vulkan.png), [Honor GLES](../benchmarks/mir/graphics/clips-gles.png) and [simulator Metal](../benchmarks/mir/graphics/clips-metal.png). Each capture matched 36,496 interior and exterior probes for square and circular crop and fit, excluding the boundary band. No magenta atlas bleed was detected. Host checks covered animated radii, inverse hit geometry, fallback to lower symbols and three texture runs for 10,000 quads on bgfx Noop. The six updated shader payloads matched the host variants in all four Android ABIs and the simulator executable. These are sample paths only.
+
 Focused checks passed with the Android SDK CMake tools on PATH and JDK 21.
 
 ```sh
 for config in Debug Release; do
     b="/tmp/mir-symbols-$config"
     cmake -S mir -B "$b" -G Ninja -DCMAKE_BUILD_TYPE="$config"
-    cmake --build "$b" --target mir_symbols_test mir_symbol_motion_test mir_symbol_frame_test mir_marker_images_test mir_tile_transition_test
-    ctest --test-dir "$b" --no-tests=error --output-on-failure -R '^mir_(symbols|symbol_motion|symbol_frame|marker_images|tile_transition)_test$'
+    cmake --build "$b" --target mir_symbols_test mir_symbol_motion_test mir_symbol_frame_test mir_marker_images_test mir_marker_clip_test mir_marker_sample_test mir_tile_transition_test
+    ctest --test-dir "$b" --no-tests=error --output-on-failure -R '^mir_(symbols|symbol_motion|symbol_frame|marker_images|marker_clip|marker_sample|tile_transition)_test$'
 done
 python3 -B -m unittest discover -s mir/verification -p 'test_trace_motion.py'
 sh mir/android-sample/src/hostTest/m27/test.sh

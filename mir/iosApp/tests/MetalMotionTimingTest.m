@@ -35,6 +35,11 @@ int mir_raster_sample(uint64_t owner, const mir_bgfx_plan *plan) {
     return mir_bgfx_frame(owner, plan, 1);
 }
 
+int mir_marker_sample(uint64_t owner, const mir_bgfx_plan *plan, int mode) {
+    assert(mode == 2);
+    return mir_bgfx_frame(owner, plan, 1);
+}
+
 int mir_bgfx_stop(uint64_t owner) {
     assert(owner);
     return 0;

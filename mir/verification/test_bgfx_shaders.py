@@ -204,7 +204,8 @@ class ShaderVariantsTest(unittest.TestCase):
                 self.assertTrue({87, 133} <= spirv_instructions(fs[3], 4))
             elif backend == "gles":
                 self.assertIn(b"gl_Position", vs[3])
-                for attribute in (b"a_position", b"a_texcoord0", b"a_color0"):
+                for attribute in (b"a_position", b"a_texcoord0", b"a_color0",
+                                  b"a_texcoord1", b"a_texcoord2", b"a_texcoord3"):
                     self.assertIn(attribute, vs[3])
                 self.assertRegex(fs[3], rb"texture\s*\(")
                 self.assertIn(b"*", fs[3])

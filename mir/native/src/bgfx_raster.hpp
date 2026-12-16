@@ -16,13 +16,49 @@ namespace mir::raster {
 constexpr uint64_t samplerFlags = BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP;
 constexpr uint64_t drawState = BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A | BGFX_STATE_BLEND_NORMAL;
 
-inline std::array<reference::Vertex, 6> vertices(const mir_raster_quad& quad, float width, float height) {
+inline const mir_raster_quad& rasterQuad(const mir_raster_quad& quad) { return quad; }
+inline const mir_raster_quad& rasterQuad(const mir_marker_quad& marker) { return marker.quad; }
+
+inline bool validMask(const mir_marker_quad& marker) {
+    for (float value : marker.local) if (!std::isfinite(value)) return false;
+    for (size_t i = 0; i < 2; ++i) {
+        if (!(0 <= marker.uv_min[i] && marker.uv_min[i] <= marker.uv_max[i] &&
+              marker.uv_max[i] <= 1)) return false;
+    }
+    return std::isfinite(marker.scale) && marker.scale > 0 &&
+           std::isfinite(marker.half_width) && marker.half_width > 0 &&
+           std::isfinite(marker.half_height) && marker.half_height > 0 &&
+           marker.radius >= 0 && marker.radius <= marker.half_width && marker.radius <= marker.half_height;
+}
+
+inline reference::Vertex vertex(const mir_raster_quad& quad, size_t i, float width, float height) {
     const auto a = quad.opacity;
-    auto vertex = [&](size_t i) {
-        return reference::Vertex{quad.xy[i] * 2 / width - 1, 1 - quad.xy[i + 1] * 2 / height, 0,
-                                 quad.uv[i], quad.uv[i + 1], a, a, a, a};
-    };
-    return {vertex(0), vertex(2), vertex(4), vertex(0), vertex(4), vertex(6)};
+    return {quad.xy[i] * 2 / width - 1, 1 - quad.xy[i + 1] * 2 / height, 0,
+            quad.uv[i], quad.uv[i + 1], a, a, a, a};
+}
+
+inline reference::Vertex vertex(const mir_marker_quad& marker, size_t i, float width, float height) {
+    auto v = vertex(marker.quad, i, width, height);
+    v.localX = marker.local[i];
+    v.localY = marker.local[i + 1];
+    v.halfWidth = marker.half_width;
+    v.halfHeight = marker.half_height;
+    v.radius = marker.radius;
+    v.scale = marker.scale;
+    v.minU = marker.uv_min[0];
+    v.minV = marker.uv_min[1];
+    v.maxU = marker.uv_max[0];
+    v.maxV = marker.uv_max[1];
+    return v;
+}
+
+template<class Quad>
+std::array<reference::Vertex, 6> vertices(const Quad& quad, float width, float height) {
+    const auto tl = vertex(quad, 0, width, height);
+    const auto tr = vertex(quad, 2, width, height);
+    const auto br = vertex(quad, 4, width, height);
+    const auto bl = vertex(quad, 6, width, height);
+    return {tl, tr, br, tl, br, bl};
 }
 
 } // namespace mir::raster

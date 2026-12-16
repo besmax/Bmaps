@@ -30,6 +30,7 @@ void geometryAndBlend() {
     for (size_t i = 0; i < 6; ++i) {
         const auto& v = vertices[i];
         assert(v.x == expected[i][0] && v.y == expected[i][1] && v.z == 0);
+        assert(v.scale == 0);
         assert(v.u == expected[i][2] && v.v == expected[i][3]);
         assert(v.r == 103 && v.g == 103 && v.b == 103 && v.a == 103);
     }
@@ -58,6 +59,53 @@ mir_bgfx_plan scene(uint64_t generation) {
 
 int upload(uint64_t owner, uint64_t generation, uint32_t slot = 31) {
     return mir_bgfx_raster_upload(owner, generation, slot, 1, 1, pixel, sizeof pixel);
+}
+
+constexpr mir_marker_quad photo{tile, {-8, -6, 8, -6, 8, 6, -8, 6},
+                                8, 6, 3, 2, {.125f, .25f}, {.875f, .75f}};
+
+void markerVertices() {
+    const auto vertices = mir::raster::vertices(photo, 128, 64);
+    constexpr size_t corners[]{0, 1, 2, 0, 2, 3};
+    for (size_t i = 0; i < vertices.size(); ++i) {
+        const auto& v = vertices[i];
+        const auto j = corners[i] * 2;
+        assert(v.localX == photo.local[j] && v.localY == photo.local[j + 1]);
+        assert(v.u == tile.uv[j] && v.v == tile.uv[j + 1]);
+        assert(v.halfWidth == 8 && v.halfHeight == 6 && v.radius == 3 && v.scale == 2);
+        assert(v.minU == .125f && v.minV == .25f && v.maxU == .875f && v.maxV == .75f);
+    }
+}
+
+void markerBatches() {
+    const auto owner = start();
+    auto p = scene(owner);
+    assert(mir_bgfx_marker_frame(owner, &p, nullptr, 0) == MIR_BGFX_OK);
+    assert(mir_bgfx_marker_frame(owner, &p, nullptr, 1) == MIR_BGFX_INVALID);
+    assert(mir_bgfx_marker_frame(owner, &p, &photo, SIZE_MAX) == MIR_BGFX_LIMIT);
+    assert(mir_bgfx_marker_frame(owner, &p, &photo, 1) == MIR_BGFX_RESOURCES);
+    assert(upload(owner, owner) == MIR_BGFX_OK);
+    assert(upload(owner, owner, 0) == MIR_BGFX_OK);
+    auto future = p;
+    ++future.scene_revision;
+    for (int field = 0; field < 4; ++field) {
+        auto q = photo;
+        if (field == 0) q.scale = 0;
+        if (field == 1) q.local[7] = std::numeric_limits<float>::quiet_NaN();
+        if (field == 2) q.uv_min[0] = 1;
+        if (field == 3) q.radius = -1;
+        assert(mir_bgfx_marker_frame(owner, &future, &q, 1) == MIR_BGFX_INVALID);
+    }
+    std::vector<mir_marker_quad> batch(10000, photo);
+    batch[5000].quad.slot = 0;
+    batch.back().radius = 0;
+    for (int i = 0; i < 2; ++i)
+        assert(mir_bgfx_marker_frame(owner, &p, batch.data(), batch.size()) == MIR_BGFX_OK);
+    assert(bgfx::getStats()->numDrawCallsPeak == 3);
+    assert(mir_bgfx_raster_release(owner, owner, 31) == MIR_BGFX_OK);
+    assert(mir_bgfx_marker_frame(owner, &future, batch.data(), batch.size()) == MIR_BGFX_RESOURCES);
+    assert(mir_bgfx_raster_frame(owner, &p, nullptr, 0) == MIR_BGFX_OK);
+    assert(mir_bgfx_stop(owner) == MIR_BGFX_OK);
 }
 
 void submissions() {
@@ -206,6 +254,8 @@ void uploadAndResidencyLimits() {
 
 int main() {
     geometryAndBlend();
+    markerVertices();
+    markerBatches();
     submissions();
     invalidInputs();
     ownershipAndLoss();

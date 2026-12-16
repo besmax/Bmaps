@@ -14,6 +14,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 #include <cstring>
 #include <mutex>
 #include <thread>
+#include <type_traits>
 
 namespace {
 
@@ -473,8 +474,10 @@ int mir_bgfx_raster_release(uint64_t owner, uint64_t generation, uint32_t slot) 
     return MIR_BGFX_OK;
 }
 
-int mir_bgfx_raster_frame(uint64_t owner, const mir_bgfx_plan* plan,
-                          const mir_raster_quad* quads, size_t count) {
+namespace {
+
+template<class Quad>
+int quadFrame(uint64_t owner, const mir_bgfx_plan* plan, const Quad* quads, size_t count) {
     std::lock_guard lock(renderer.mutex);
     if (int status = renderer.check(owner)) return status;
     if (!plan || (count && !quads)) return MIR_BGFX_INVALID;
@@ -484,29 +487,58 @@ int mir_bgfx_raster_frame(uint64_t owner, const mir_bgfx_plan* plan,
 
     const auto& resources = renderer.resources;
     const auto& slots = renderer.raster.slots;
-    if (count > bgfx::getCaps()->limits.maxDrawCalls || count > UINT32_MAX / 6) return MIR_BGFX_LIMIT;
+    if constexpr (std::is_same_v<Quad, mir_marker_quad>) {
+        constexpr size_t budget = 4 * 1024 * 1024;
+        if (count > budget / (6 * sizeof(mir::reference::Vertex))) return MIR_BGFX_LIMIT;
+    } else if (count > bgfx::getCaps()->limits.maxDrawCalls) {
+        return MIR_BGFX_LIMIT;
+    }
+    if (count > UINT32_MAX / 6) return MIR_BGFX_LIMIT;
     const auto vertices = uint32_t(count * 6);
     if (vertices && bgfx::getAvailTransientVertexBuffer(vertices, resources.layout) < vertices)
         return MIR_BGFX_LIMIT;
+    uint32_t draws = 0;
     for (size_t i = 0; i < count; ++i) {
-        if (int status = renderer.raster.validateQuad(quads[i])) return status;
+        const auto& quad = mir::raster::rasterQuad(quads[i]);
+        if (int status = renderer.raster.validateQuad(quad)) return status;
+        if constexpr (std::is_same_v<Quad, mir_marker_quad>) {
+            if (!mir::raster::validMask(quads[i])) return MIR_BGFX_INVALID;
+        }
+        if (!i || quad.slot != mir::raster::rasterQuad(quads[i - 1]).slot) ++draws;
     }
+    if (draws > bgfx::getCaps()->limits.maxDrawCalls) return MIR_BGFX_LIMIT;
 
     bgfx::TransientVertexBuffer buffer;
     if (vertices) bgfx::allocTransientVertexBuffer(&buffer, vertices, resources.layout);
     constexpr bgfx::ViewId view = 0;
     configureView(view, window, plan->clip);
     if (!count) bgfx::touch(view);
+    uint32_t first = 0;
     for (uint32_t i = 0; i < count; ++i) {
         const auto& quad = quads[i];
         const auto data = mir::raster::vertices(quad, window.width, window.height);
         std::memcpy(buffer.data + i * sizeof(data), data.data(), sizeof(data));
-        bgfx::setVertexBuffer(0, &buffer, i * 6, 6);
-        bgfx::setTexture(0, resources.sampler, slots[quad.slot].handle);
+        const auto slot = mir::raster::rasterQuad(quad).slot;
+        if (i + 1 < count && mir::raster::rasterQuad(quads[i + 1]).slot == slot) continue;
+        bgfx::setVertexBuffer(0, &buffer, first * 6, (i + 1 - first) * 6);
+        first = i + 1;
+        bgfx::setTexture(0, resources.sampler, slots[slot].handle);
         bgfx::setState(mir::raster::drawState);
         bgfx::submit(view, resources.program);
     }
     record(window, *plan);
     renderer.finishFrame();
     return MIR_BGFX_OK;
+}
+
+} // namespace
+
+int mir_bgfx_raster_frame(uint64_t owner, const mir_bgfx_plan* plan,
+                          const mir_raster_quad* quads, size_t count) {
+    return quadFrame(owner, plan, quads, count);
+}
+
+int mir_bgfx_marker_frame(uint64_t owner, const mir_bgfx_plan* plan,
+                          const mir_marker_quad* quads, size_t count) {
+    return quadFrame(owner, plan, quads, count);
 }

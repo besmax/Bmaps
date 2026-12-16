@@ -152,6 +152,12 @@ In the M27 motion probe, scope each submission to its run, renderer owner, nativ
 
 Android logs `generation` and the selected `backend` on submission, then `confirmedRevision` when a display timestamp arrives. Keep each launch in a separate log. The [trace join](verification/trace_motion.py) still accepts legacy records without generations for historical analysis only. Metal reports `submittedRevision` on the first frame of a generation and periodically thereafter. A submission, swap return, missing confirmation or expired poll cannot prove presentation. See [animated symbol frames](README.md#animated-symbol-frames) for the selection contract.
 
+### Marker image clipping
+
+Launch the Android debug motion sample with `--es m27 vulkan --es path clips --es motion Pan` or switch to `gles`. Use `m27 Pan clips` on the simulator. The top row crops a 96 × 64 image and the bottom row fits it. Each row has a square, an animated rounded rectangle and a circle. The atlas surrounds the source with magenta texels to expose filtering errors.
+
+[MarkerClip](native/include/mir/marker_clip.hpp) supplies mask dimensions, centered image placement and hit geometry. Return a clip from the symbol layer geometry resolver to retain it in the snapshot. Build [GPU quads](native/include/mir/marker_quad.hpp) from that same snapshot. The shader clamps UVs to the first and last texel centers after interpolation. It smooths the shape boundary over one physical pixel. Hits follow the geometric silhouette and exclude fit margins. Transparent pixels inside the silhouette can still receive hits. Texture changes split ordered draws. The probe allows 4 MiB of transient marker vertices per submission.
+
 ## Graphics acceptance
 
 The owner accepted [the M28 evidence](../docs/5_IMPLEMENTATION_PLAN.md#mir-graphics-evidence) for entry to Stage 4 with the following exceptions. M05 limits remain unchanged. Approval to proceed does not establish hardware acceptance.

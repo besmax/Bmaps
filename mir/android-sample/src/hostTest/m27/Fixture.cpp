@@ -20,7 +20,8 @@ int fault, starts, submissions;
 uint64_t token, generation;
 EGLuint64KHR nextId = 30;
 EGLnsecsANDROID evidence = EGL_TIMESTAMP_PENDING_ANDROID;
-bool armed, enabled, raster;
+bool armed, enabled;
+int raster;
 }
 
 extern "C" JNIEXPORT jdoubleArray JNICALL
@@ -78,6 +79,11 @@ int mir_bgfx_frame(uint64_t, const mir_bgfx_plan* plan, size_t count) {
 int mir_raster_sample(uint64_t owner, const mir_bgfx_plan* plan) {
     assert(owner && plan->revision_patch == 0);
     raster = true;
+    return recordFrame(plan, 1);
+}
+extern "C" int mir_marker_sample(uint64_t owner, const mir_bgfx_plan* plan, int mode) {
+    assert(owner && !plan->revision_patch && mode == 2);
+    raster = mode;
     return recordFrame(plan, 1);
 }
 int mir_bgfx_stop(uint64_t) { return fault == 6 || fault == 7 ? MIR_BGFX_THREAD : MIR_BGFX_OK; }

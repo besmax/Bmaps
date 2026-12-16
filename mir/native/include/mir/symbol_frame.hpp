@@ -9,7 +9,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 #pragma once
 
 #include <mir/mir.h>
-#include <mir/symbol_motion.hpp>
+#include <mir/marker_clip.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -26,55 +26,13 @@ struct SymbolFrameKey {
     bool operator==(const SymbolFrameKey&) const = default;
 };
 
-struct SymbolBox {
-    double left{}, top{}, right{}, bottom{};
-    [[nodiscard]] bool valid() const {
-        return left < right && top < bottom && std::isfinite(left) && std::isfinite(top)
-            && std::isfinite(right) && std::isfinite(bottom);
-    }
-};
-
-struct PlacedSymbol {
-    Symbol symbol;
-    SymbolBox box;
-    LocalPoint anchor;
-    double cosine, sine;
-
-    [[nodiscard]] LocalPoint project(LocalPoint local) const {
-        return {anchor.x + symbol.pose.scale * (cosine * local.x - sine * local.y),
-                anchor.y + symbol.pose.scale * (sine * local.x + cosine * local.y)};
-    }
-
-    [[nodiscard]] bool contains(LocalPoint screen) const {
-        if (symbol.pose.alpha == 0 || symbol.pose.scale == 0) return false;
-        // Compare axis-aligned edges in screen space to keep even adjacent doubles distinct.
-        if (cosine == 0 || sine == 0) {
-            const auto first = project({box.left, box.top});
-            const auto last = project({box.right, box.bottom});
-            const auto between = [](double x, double a, double b) {
-                return a < b ? a <= x && x < b : b < x && x <= a;
-            };
-            return between(screen.x, first.x, last.x) && between(screen.y, first.y, last.y);
-        }
-        const double dx = screen.x - anchor.x, dy = screen.y - anchor.y;
-        const double x = cosine * dx + sine * dy;
-        const double y = cosine * dy - sine * dx;
-        // Bound the rounding from translating a rotated point to the viewport and back.
-        const double error = 4 * std::numeric_limits<double>::epsilon() *
-            std::max({std::abs(screen.x), std::abs(screen.y), std::abs(anchor.x), std::abs(anchor.y)});
-        const auto inside = [&](double value, double low, double high) {
-            return value >= low * symbol.pose.scale - error && value < high * symbol.pose.scale - error;
-        };
-        return inside(x, box.left, box.right) && inside(y, box.top, box.bottom);
-    }
-};
-
 struct SymbolFrame {
     SymbolFrameKey key;
     std::int64_t time;
     mir_camera_snapshot camera;
     LocalPoint viewport;
     std::vector<PlacedSymbol> items;
+    std::vector<MarkerClip> clips;
 };
 
 using SymbolSnapshot = std::shared_ptr<const SymbolFrame>;
@@ -123,7 +81,7 @@ public:
         if (!key.generation || !key.revision || now < clock_ || now < camera.timestamp_nanos ||
             !(viewport.x > 0 && viewport.y > 0) || !finite(viewport) ||
             mir_camera_project(&camera, camera.center, &zero) != MIR_OK) return {};
-        auto frame = std::make_shared<SymbolFrame>(SymbolFrame{key, now, camera, viewport, {}});
+        auto frame = std::make_shared<SymbolFrame>(SymbolFrame{key, now, camera, viewport, {}, {}});
         bool valid = true;
         store_.forEachOrdered([&](const Symbol& base) {
             if (!valid) return;
@@ -139,6 +97,13 @@ public:
 
 private:
     static bool finite(LocalPoint p) { return std::isfinite(p.x) && std::isfinite(p.y); }
+
+    static bool place(SymbolFrame& frame, const Symbol& symbol, const MarkerClip& clip) {
+        const auto count = frame.items.size();
+        if (!place(frame, symbol, clip.imageBox)) return false;
+        if (count != frame.items.size()) frame.clips.push_back(clip);
+        return true;
+    }
 
     static bool place(SymbolFrame& frame, const Symbol& symbol, SymbolBox box) {
         if (!box.valid()) return false;
@@ -234,9 +199,11 @@ public:
         SymbolPick result{frame->key, strict, {}};
         if (screen.x < 0 || screen.y < 0 || screen.x >= frame->viewport.x || screen.y >= frame->viewport.y)
             return result;
-        for (auto it = frame->items.rbegin(); it != frame->items.rend(); ++it) {
-            if (it->contains(screen)) {
-                result.hit = it->symbol.id;
+        if (!frame->clips.empty() && frame->clips.size() != frame->items.size()) return {};
+        for (auto i = frame->items.size(); i-- > 0;) {
+            const auto& item = frame->items[i];
+            if (frame->clips.empty() ? item.contains(screen) : frame->clips[i].hit(item, screen)) {
+                result.hit = item.symbol.id;
                 break;
             }
         }

@@ -15,6 +15,7 @@ extern "C" {
 #endif
 
 /* Dedicated single-window sample. Owns raster slots 0 through 13 until stop or device recreation. */
+int mir_marker_sample(uint64_t owner, const mir_bgfx_plan* plan, int mode);
 int mir_raster_sample(uint64_t owner, const mir_bgfx_plan* plan);
 
 #ifdef __cplusplus

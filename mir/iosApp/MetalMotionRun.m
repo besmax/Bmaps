@@ -124,14 +124,18 @@ static BOOL makePlan(MirMotionSample sample, uint64_t generation, BOOL raster, m
 }
 
 @implementation MetalMotionRun {
-    BOOL _raster;
+    int _scene;
     uint64_t _submittedGeneration;
     int64_t _revision, _inputNanos;
 }
 
 - (instancetype)init {
     self = [super init];
-    if (self) _raster = [NSProcessInfo.processInfo.arguments containsObject:@"raster"];
+    if (self) {
+        NSArray *args = NSProcessInfo.processInfo.arguments;
+        if ([args containsObject:@"clips"]) _scene = 2;
+        else if ([args containsObject:@"raster"]) _scene = 1;
+    }
     return self;
 }
 
@@ -143,13 +147,16 @@ static BOOL makePlan(MirMotionSample sample, uint64_t generation, BOOL raster, m
         (sample.revision <= _revision || sample.inputNanos < _inputNanos)) return NO;
 
     mir_bgfx_plan plan = {0};
-    if (!makePlan(sample, generation, _raster, &plan)) return NO;
+    if (!makePlan(sample, generation, _scene != 0, &plan)) return NO;
     if (layer.presentsWithTransaction == sample.alternate) layer.presentsWithTransaction = !sample.alternate;
     // The single-threaded coordinator acquires this plan's drawable during submission.
     BOOL replay = _submittedGeneration && _revision == sample.revision && _inputNanos == sample.inputNanos;
     MetalMotionTicket *ticket = [[MetalMotionTicket alloc] initWithRun:self plan:plan replay:replay];
     layer.submission = ticket;
-    int status = _raster ? mir_raster_sample(self.owner, &plan) : mir_bgfx_frame(self.owner, &plan, 1);
+    int status;
+    if (_scene > 1) status = mir_marker_sample(self.owner, &plan, _scene);
+    else if (_scene == 1) status = mir_raster_sample(self.owner, &plan);
+    else status = mir_bgfx_frame(self.owner, &plan, 1);
     layer.submission = nil;
     if (status || self.evidence.mismatched) {
         NSLog(@"M27 Metal generation=%llu status=%d mismatched=%lu", generation, status,

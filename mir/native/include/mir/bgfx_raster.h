@@ -22,6 +22,13 @@ typedef struct mir_raster_quad {
     uint8_t opacity;
 } mir_raster_quad;
 
+typedef struct mir_marker_quad {
+    mir_raster_quad quad;
+    float local[8]; /* TL, TR, BR, BL relative to the mask center */
+    float half_width, half_height, radius, scale; /* positive half extents and pixels per local unit */
+    float uv_min[2], uv_max[2]; /* normalized first and last atlas texel centers */
+} mir_marker_quad;
+
 /* Coordinator thread, sole primary window. Copies tightly packed premultiplied
  * RGBA8 in the target color space. Slots 0..63 survive swap-chain reset.
  * Release slots explicitly. Device recreation and stop clear all slots.
@@ -41,6 +48,12 @@ int mir_bgfx_raster_release(uint64_t owner, uint64_t generation, uint32_t slot);
  * Rejected frames leave revisions and upload allowances unchanged. */
 int mir_bgfx_raster_frame(uint64_t owner, const mir_bgfx_plan* plan,
                           const mir_raster_quad* quads, size_t count);
+
+/* Uses raster slots and frame semantics. Consecutive quads sharing a slot draw
+ * together. Marker vertices use at most 4 MiB per frame. Radius must be in
+ * [0, min(half_width, half_height)]. */
+int mir_bgfx_marker_frame(uint64_t owner, const mir_bgfx_plan* plan,
+                          const mir_marker_quad* quads, size_t count);
 
 #ifdef __cplusplus
 }
