@@ -146,7 +146,7 @@ Use one [TileTransition](native/include/mir/tile_transition.hpp) per layer regio
 
 Instant mode displays each accepted image immediately. The adaptive candidate fades photos over 120 ms and labels over 48 ms to shorten the overlap between glyphs. An interrupted fade starts at the sampled displayed pixels and runs for half the normal duration. Both modes display the first image immediately and choose immediate replacement when the overlap allowance is insufficient.
 
-The [host replay](native/tests/tile_transition_test.cpp) runs the same timed photo-color and translucent glyph samples in both modes with the same allowance. It checks interruption pixels, final pixels, stale completions and overlap retention. Device comparison captures and the selected policy are pending owner acceptance.
+The [host replay](native/tests/tile_transition_test.cpp) runs the same timed photo-color and translucent glyph samples in both modes with the same allowance. It checks interruption pixels, final pixels, stale completions and overlap retention. The [simulator comparison](GRAPHICS.md#raster-transition-comparison) illustrates the label overlap. The selected policy is pending owner acceptance.
 
 ### Native session lifetime
 

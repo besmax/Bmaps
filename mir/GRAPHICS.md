@@ -190,3 +190,9 @@ python3 -B -m unittest discover -s mir/verification -p 'test_*motion.py'
 ```
 
 Run `sh mir/verification/dense/run.sh` to print a fresh CPU replay. Alternate this with `sh mir/verification/dense/run.sh reverse` for three pairs of independent processes. Group each run by object count and image mode and take the median of frame_ns divided by one million. Compare counters with the [recorded run](../docs/5_IMPLEMENTATION_PLAN.md#mir-graphics-evidence). Timings vary with JVM warm-up, collection and host load.
+
+### Raster transition comparison
+
+After building the simulator framework, run `sh mir/iosApp/link.sh iphonesimulator transitions`. Install `mir/build/iosSimulatorArm64/TransitionBoard.app` on the simulator and launch with `m27 Pan raster`. The comparison build uses the same sample bundle ID. Reinstall MirProbe.app for normal motion runs.
+
+The [Metal comparison](../benchmarks/mir/graphics/raster-transitions.png) shows instant replacement on the left and adaptive replacement on the right. From top to bottom the samples use 0, 24, 60 and 120 ms after arrival. A block-sampled local image gains detail while the label moves four texels. Both columns use the same source PNGs. The board displays fixed time samples and cannot measure animation cadence.

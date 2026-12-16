@@ -16,10 +16,21 @@ case "$sdk" in
 esac
 framework="mir-sample/build/bin/$target/debugFramework"
 app="build/$target/MirProbe.app"
+if [ "${2:-}" = transitions ]; then
+    test "$sdk" = iphonesimulator
+    app="build/$target/TransitionBoard.app"
+    board="build/$target/transition_board.o"
+    xcrun --sdk "$sdk" clang++ -std=c++20 -target "arm64-apple-ios$floor$suffix" \
+        -Inative/include -I"mir-core/build/native/$target/cmake" -Dmir_raster_sample=mir_transition_board \
+        -c verification/transition_board.cpp -o "$board"
+    set -- -Dmir_raster_sample=mir_transition_board "$board"
+else
+    set --
+fi
 mkdir -p "$app"
 cp -R iosApp/en.lproj "$app/"
 cp -R sample-assets/third-party "$app/"
-xcrun --sdk "$sdk" clang -target "arm64-apple-ios$floor$suffix" -fobjc-arc -fmodules \
+xcrun --sdk "$sdk" clang -target "arm64-apple-ios$floor$suffix" -fobjc-arc -fmodules "$@" \
     -F "$framework" -framework MirProbe -framework UIKit -framework Foundation \
     -framework Metal -framework QuartzCore -ObjC -lc++ -lsqlite3 -lz \
     -DMIR_BGFX=1 -DMIR_M24=1 -DMIR_M25=1 -DMIR_M26=1 -DMIR_M27=1 iosApp/MetalMotionRun.m iosApp/MetalMotionView.m -framework CoreGraphics iosApp/MetalDualSceneRun.m iosApp/MetalDualSceneView.m iosApp/MetalSceneRun.m iosApp/MetalSceneView.m -Inative/include iosApp/MetalProbeRun.m iosApp/MetalProbeView.m \
