@@ -140,6 +140,14 @@ Pass [`planVisibleTiles`](native/include/mir/tile_plan.hpp) one view per availab
 
 Level selection inspects at most 64 entries. Set `maxWork` to bound the number of rectangles and tile candidates examined, including misses, repeated worlds and overlaps. Set `maxTiles` to bound distinct placements. A truncated plan covers only a prefix in rectangle order, visiting each column from top to bottom. Put the most important rectangles first.
 
+### Raster replacement transitions
+
+Use one [TileTransition](native/include/mir/tile_transition.hpp) per layer region with aligned images of the same dimensions. Register each increasing request revision before dispatch and pass the same revision when the pixels arrive. Sample at the frame's elapsed time and apply layer opacity once when compositing the premultiplied RGBA8 output. Adaptive replacement retains up to one extra RGBA8 image per region and reuses that storage on retarget. Pass the available overlap allowance when accepting a replacement and release completed origins after sampling.
+
+Instant mode displays each accepted image immediately. The adaptive candidate fades photos over 120 ms and labels over 48 ms to shorten the overlap between glyphs. An interrupted fade starts at the sampled displayed pixels and runs for half the normal duration. Both modes display the first image immediately and choose immediate replacement when the overlap allowance is insufficient.
+
+The [host replay](native/tests/tile_transition_test.cpp) runs the same timed photo-color and translucent glyph samples in both modes with the same allowance. It checks interruption pixels, final pixels, stale completions and overlap retention. Device comparison captures and the selected policy are pending owner acceptance.
+
 ### Native session lifetime
 
 Create, attach, detach, revise and destroy a session on its owner thread. A detached session keeps its source. Carry the original work stamp into every async result and recheck it on the owner thread before use. Source changes invalidate reads even when an earlier revision number returns.
