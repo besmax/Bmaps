@@ -31,7 +31,7 @@ internal class MarkerHandoffInput(private val state: MarkerHandoffState) {
                 pressedKey = key
             }
             KeyEventType.KeyUp -> if (pressedKey == key) {
-                val matches = pressed === selection
+                val matches = pressed?.ownership === selection.ownership
                 focusLost()
                 if (matches) state.activate(selection, selection.owner, action)
             }

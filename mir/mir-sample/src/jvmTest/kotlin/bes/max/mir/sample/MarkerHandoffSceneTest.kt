@@ -78,6 +78,13 @@ class MarkerHandoffSceneTest {
             assertTrue(state.selection!!.showPanel)
             assertEquals(focusId, scene.verifyAction(panel))
 
+            ready.value = false
+            scene.render(52L).close()
+            assertTrue(scene.semanticsOwners.single().getAllSemanticsNodes(mergingEnabled = false)
+                .single { SemanticsActions.OnClick in it.config }.boundsInRoot.width > 0)
+            scene.render(56L).close()
+            assertEquals(focusId, scene.verifyAction(preview.toRect()))
+
             assertTrue(state.sample(31, MarkerHandoffFrame(1, 3, true), settled = false))
             scene.render(64L).close()
             assertEquals(focusId, scene.verifyAction(preview.toRect()))

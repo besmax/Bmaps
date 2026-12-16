@@ -41,7 +41,7 @@ internal fun LabHandoff(state: MarkerHandoffState, display: LabDisplay, toggleSa
         modifier = Modifier.fillMaxSize(),
         map = { selection, activatePreview ->
             if (selection?.showGpuPreview == true) {
-                LabBeacon(Modifier.pinPose(display.pose).pointerInput(selection) {
+                LabBeacon(Modifier.pinPose(display.pose).pointerInput(selection.ownership) {
                     detectTapGestures { activatePreview(BeaconId) }
                 })
             }

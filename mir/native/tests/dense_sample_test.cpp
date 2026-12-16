@@ -106,6 +106,7 @@ int main() {
     assert(mir_dense_sample(currentOwner, &plan, 2, &sentinel) == MIR_BGFX_INVALID);
     assert(sentinel.visible == 77 && textures.empty());
     assert(render(plan, 3).placeholders == 10000);
+    plan.camera.center = {-1, -1, 0x1.fffffffffffffp-1, 0x1.fffffffffffffp-1};
     auto shared = render(plan, 3);
     assert(shared.placeholders == 0 && shared.batches == 1 && shared.resident_textures == 2);
     checkArt(1);

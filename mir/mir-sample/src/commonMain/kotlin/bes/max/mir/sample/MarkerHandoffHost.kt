@@ -8,6 +8,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.mir.sample
 
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -80,13 +81,20 @@ fun MarkerHandoffHost(
                     if (target.settled) key(target) {
                         DisposableEffect(target) { onDispose(placement::clear) }
                         Box(Modifier.clearAndSetSemantics {}) { panel(target.id) }
+                        if (selected.showPanel) BasicText(actionLabel, Modifier.clearAndSetSemantics {})
                     }
                 },
             ) { children, constraints ->
                 val width = constraints.maxWidth
                 val height = constraints.maxHeight
                 val body = children.getOrNull(1)?.measure(constraints.copy(minWidth = 0, minHeight = 0))
-                val visible = body?.takeIf { selected.showPanel }
+                val ready = body != null && body.width > 0 && body.height > 0
+                // Keep the action visible until the next frame returns ownership to the map.
+                val visible = when {
+                    !selected.showPanel -> null
+                    ready -> body
+                    else -> children[2].measure(constraints.copy(minWidth = 0, minHeight = 0))
+                }
                 val bounds = if (visible == null) {
                     previewBounds
                 } else {
@@ -99,7 +107,7 @@ fun MarkerHandoffHost(
                 layout(width, height) {
                     visible?.place(bounds.left, bounds.top)
                     control.place(bounds.left, bounds.top)
-                    if (body != null) placement.update(body.width > 0 && body.height > 0)
+                    if (body != null) placement.update(ready, selected.showPanel)
                 }
             }
         }
@@ -113,12 +121,15 @@ private class PanelPlacement(
 ) {
     private var promotion: Job? = null
 
-    fun update(ready: Boolean) {
-        if (!ready) return clear()
-        if (promotion != null) return
-        // This layout still shows the preview. Switch before the next composition.
+    private var requested: Boolean? = null
+
+    fun update(ready: Boolean, showing: Boolean) {
+        if (requested == ready && promotion?.isActive == true) return
+        promotion?.cancel()
+        if (ready == showing) return
+        requested = ready
         promotion = scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            withFrameNanos { state.panelPlaced(target, true) }
+            withFrameNanos { state.panelPlaced(target, ready) }
         }
     }
 

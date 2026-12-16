@@ -172,11 +172,14 @@ private:
 mir_camera_snapshot boardCamera(const mir_bgfx_plan& plan) {
     auto camera = plan.camera;
     auto axis = [](int64_t tile, double fraction) {
-        return 3 * std::tanh((double(tile) + fraction) / 64.);
+        const double value = 3 * std::tanh((double(tile) + fraction) / 64.);
+        const auto whole = int64_t(std::floor(value));
+        const double part = value - whole;
+        return part >= 1 ? std::pair{whole + 1, 0.} : std::pair{whole, part};
     };
-    const double x = axis(camera.center.tile_x, camera.center.fraction_x);
-    const double y = axis(camera.center.tile_y, camera.center.fraction_y);
-    camera.center = {int64_t(std::floor(x)), int64_t(std::floor(y)), x - std::floor(x), y - std::floor(y)};
+    const auto x = axis(camera.center.tile_x, camera.center.fraction_x);
+    const auto y = axis(camera.center.tile_y, camera.center.fraction_y);
+    camera.center = {x.first, y.first, x.second, y.second};
     const double zoom = 1 + .12 * std::tanh(std::log2(camera.pixels_per_unit));
     camera.pixels_per_unit = std::min(plan.clip.width, plan.clip.height) * zoom / 180.;
     return camera;

@@ -16,6 +16,24 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class MarkerHandoffInputTest {
+    @Test
+    fun settlementPreservesPressUntilOwnershipChanges() {
+        for (key in listOf(Key.Spacebar, Key.Enter)) {
+            val state = MarkerHandoffState(1)
+            val input = MarkerHandoffInput(state)
+            val actions = mutableListOf<Long>()
+            state.select(31, MarkerHandoffFrame(1, 1, true), settled = false)
+            val down = state.selection!!
+            input.key(down, key, KeyEventType.KeyDown, actions::add)
+            state.sample(31, MarkerHandoffFrame(1, 2, true), settled = true)
+            input.key(state.selection!!, key, KeyEventType.KeyUp, actions::add)
+            assertEquals(listOf(31L), actions)
+            assertTrue(state.activate(down, MarkerHandoffOwner.Gpu, actions::add))
+            state.panelPlaced(state.selection!!.target, true)
+            assertFalse(state.activate(down, MarkerHandoffOwner.Gpu, actions::add))
+        }
+    }
+
     private val state = MarkerHandoffState(1)
     private val input = MarkerHandoffInput(state)
     private val activated = mutableListOf<Long>()

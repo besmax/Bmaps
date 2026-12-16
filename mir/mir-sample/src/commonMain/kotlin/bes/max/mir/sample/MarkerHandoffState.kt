@@ -27,6 +27,7 @@ class MarkerHandoffTarget internal constructor(val id: Long, val settled: Boolea
 class MarkerHandoffSelection internal constructor(
     val target: MarkerHandoffTarget,
     val owner: MarkerHandoffOwner,
+    internal val ownership: Any = Any(),
 ) {
     val showGpuPreview get() = owner == MarkerHandoffOwner.Gpu
     val showPanel get() = owner == MarkerHandoffOwner.Panel
@@ -72,7 +73,10 @@ class MarkerHandoffState(
         if (target?.id == id && last?.revision == next.revision && target.settled != settled) return false
         frame = next
         if (target?.id != id || target.settled != settled) {
-            selection = MarkerHandoffSelection(MarkerHandoffTarget(id, settled), MarkerHandoffOwner.Gpu)
+            val sameOwner = selection?.takeIf { it.target.id == id && it.showGpuPreview }
+            selection = MarkerHandoffSelection(
+                MarkerHandoffTarget(id, settled), MarkerHandoffOwner.Gpu, sameOwner?.ownership ?: Any(),
+            )
         }
         return true
     }
@@ -90,7 +94,7 @@ class MarkerHandoffState(
         source: MarkerHandoffOwner,
         action: (Long) -> Unit,
     ): Boolean {
-        if (pressed !== selection || pressed.owner != source) return false
+        if (pressed.ownership !== selection?.ownership || pressed.owner != source) return false
         action(pressed.target.id)
         return true
     }
