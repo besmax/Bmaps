@@ -24,6 +24,8 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
     std::exit(1); \
 } } while (false)
 
+namespace bgfx { extern CallbackI* g_callback; }
+
 namespace fs = std::filesystem;
 extern char** environ;
 
@@ -101,6 +103,10 @@ static int child(std::string_view mode, const fs::path& dir) {
         return 0;
     }
     CHECK(start(dir) == 0);
+    if (mode == "debug") {
+        bgfx::g_callback->fatal(__FILE__, __LINE__, bgfx::Fatal::DebugCheck, "probe check");
+        return 17;
+    }
     if (mode == "unreported") std::abort();
     if (mode == "early") mir_probe_loss();
     checkFrames(320, 240, 0);
@@ -129,6 +135,15 @@ int main(int argc, char** argv) {
     CHECK(mkdtemp(pattern.data()));
     const fs::path dir(pattern);
     lifecycle(dir);
+    CHECK(start(dir) == 0);
+    CHECK(mir_probe_frame() == 0 && !marked(dir / "mir-probe.init"));
+    int replacement;
+    CHECK(mir_probe_replace(&replacement, 90, 60) == 0);
+    CHECK(marked(dir / "mir-probe.init"));
+    CHECK(mir_probe_frame() == 0 && !marked(dir / "mir-probe.init"));
+    mir_probe_stop();
+    runChild(argv[0], "debug", dir, true);
+    CHECK(!marked(dir / "mir-probe.fatal"));
     runChild(argv[0], "unreported", dir, true);
     CHECK(marked(dir / "mir-probe.init"));
     CHECK(!marked(dir / "mir-probe.fatal"));

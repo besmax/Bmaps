@@ -30,7 +30,11 @@ struct Callbacks final : bgfx::CallbackI {
     int fatalFile = -1;
 
     void fatal(const char*, uint16_t, bgfx::Fatal::Enum code, const char*) override {
-        if (code == bgfx::Fatal::DebugCheck) return;
+        if (code == bgfx::Fatal::DebugCheck) {
+            constexpr char diagnostic[] = "Mir probe failed a bgfx debug check\n";
+            (void)write(STDERR_FILENO, diagnostic, sizeof(diagnostic) - 1);
+            std::abort();
+        }
         // The descriptor stays open through shutdown. No logging, allocation or retries.
         const char record[] = { static_cast<char>('0' + code), '\n' };
         (void)pwrite(fatalFile, record, sizeof(record), 0);
