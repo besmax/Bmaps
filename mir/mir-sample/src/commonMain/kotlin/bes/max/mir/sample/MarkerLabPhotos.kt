@@ -33,7 +33,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 
 @Composable
-internal fun LabPhotos(gallery: LabGallery<ImageBitmap>, anchor: Offset, modifier: Modifier) {
+internal fun LabPhotos(gallery: LabGallery<ImageBitmap>, anchor: Offset, live: LabLive, modifier: Modifier) {
     LaunchedEffect(gallery, gallery.expanded) {
         val start = withFrameNanos { it }
         var previous = 0L
@@ -55,7 +55,9 @@ internal fun LabPhotos(gallery: LabGallery<ImageBitmap>, anchor: Offset, modifie
         }
         gallery.frame(anchor.x.toDouble(), anchor.y.toDouble()).forEach { pose ->
             val center = Offset(pose.x.toFloat(), pose.y.toFloat())
-            val thumbnail = gallery.image(pose.slot, ::landscape)
+            val thumbnail = gallery.image(pose.slot) { key ->
+                live.raster(live::now) { landscape(key) }
+            }
             val selected = pose.slot.photo.id == gallery.selected
             rotate(pose.degrees.toFloat(), center) {
                 translate(center.x - side / 2, center.y - side / 2) {
@@ -67,6 +69,7 @@ internal fun LabPhotos(gallery: LabGallery<ImageBitmap>, anchor: Offset, modifie
                     }
                 }
             }
+            live.drawn(pose.slot.photo.thumbnail, live.now())
         }
     }
 }
@@ -80,8 +83,17 @@ private fun landscape(key: ThumbnailKey): ImageBitmap {
             "Lake" -> Color(0xff12aabb)
             else -> Color(0xff5555ba)
         }
-        drawRect(Brush.verticalGradient(listOf(sky, Color(0xffffda8a))))
-        drawCircle(Color(0xffffefac), .15f * side, Offset(.68f * side, .32f * side))
+        val phase = (key.revision % 4).toInt()
+        val light = when (phase) {
+            0 -> sky
+            1 -> Color(0xffed6078)
+            2 -> Color(0xff242159)
+            else -> Color(0xff49ccdc)
+        }
+        val horizon = if (phase == 2) Color(0xff7648ae) else Color(0xffffda8a)
+        drawRect(Brush.verticalGradient(listOf(light, horizon)))
+        val sun = Offset((.68f - .14f * phase) * side, .32f * side)
+        drawCircle(Color(0xffffefac), .15f * side, sun)
         when (key.key) {
             "Dunes" -> {
                 drawCircle(Color(0xffffa337), .76f * side, Offset(.13f * side, 1.18f * side))

@@ -63,6 +63,7 @@ fun MarkerLab() {
         val gallery = remember(side) { LabGallery<ImageBitmap>(side) }
         val anchor = Offset(width * .5f, maxOf(side.toFloat(), height * .32f))
         val driver = remember { LabDriver() }
+        val live = remember(gallery) { LabLive() }
         AnimatePin(pin, driver)
         Box(Modifier.fillMaxWidth().weight(1f).clipToBounds().onSizeChanged { viewport = it }) {
             LabMap(Modifier.matchParentSize().pointerInput(pin, gallery, anchor) {
@@ -71,7 +72,7 @@ fun MarkerLab() {
                     if (!gallery.tap(local.x.toDouble(), local.y.toDouble())) pin.move(it.x, it.y)
                 }
             })
-            LabPhotos(gallery, anchor, Modifier.matchParentSize())
+            LabPhotos(gallery, anchor, live, Modifier.matchParentSize())
             PinLayer(pin.pose, driver) { pin.show(false) }
         }
         LabControls {
@@ -85,8 +86,9 @@ fun MarkerLab() {
             }, gallery::nextClip)
             LabButton("Center") { pin.move(width / 2, height / 2) }
         }
+        LabLiveControls(gallery, live)
         LabCounters(driver, gallery)
-        LabText("Photo   /   " + (gallery.selected ?: "Tap the stack to select"))
+        LabTiming(live)
     }
 }
 
@@ -128,5 +130,9 @@ internal fun LabButton(label: String, onClick: () -> Unit) {
 
 @Composable
 internal fun LabText(text: String) {
-    BasicText(text, Modifier.padding(horizontal = 14.dp, vertical = 7.dp), style = TextStyle(Color.White, 13.sp))
+    BasicText(
+        text,
+        Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 5.dp),
+        style = TextStyle(Color.White, 13.sp),
+    )
 }
