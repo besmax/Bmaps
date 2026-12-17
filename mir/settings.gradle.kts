@@ -23,9 +23,11 @@ pluginManagement {
     }
 }
 
+val composeEnabled = listOf("mir.compose", "mir.samples").any { providers.gradleProperty(it).orNull == "true" }
+
 dependencyResolutionManagement {
     repositories {
-        if (providers.gradleProperty("mir.mobile").orNull == "true") {
+        if (composeEnabled || providers.gradleProperty("mir.mobile").orNull == "true") {
             google {
                 mavenContent {
                     includeGroupAndSubgroups("androidx")
@@ -40,6 +42,7 @@ dependencyResolutionManagement {
 
 rootProject.name = "mir"
 include(":mir-core", ":mir-test-support")
+if (composeEnabled) include(":mir-compose")
 
 if (providers.gradleProperty("mir.mobile").orNull == "true") {
     include(":mir-android-native")
