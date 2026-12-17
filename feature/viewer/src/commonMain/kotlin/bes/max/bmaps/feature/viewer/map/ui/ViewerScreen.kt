@@ -27,6 +27,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.Color
 import bes.max.bmaps.core.mapengine.MapMarker
+import bes.max.bmaps.core.mapengine.MapNavigationMarker
+import bes.max.bmaps.core.mapengine.withNavigationArtwork
 import bes.max.bmaps.feature.viewer.activity.presentation.ReviewViewModel
 import bes.max.bmaps.feature.viewer.activity.presentation.ActivityReviewEffect
 import bes.max.bmaps.feature.viewer.activity.ui.ReviewPanel
@@ -220,6 +222,9 @@ fun ViewerScreen(
         }
     }
     val locationLabel = stringResource(Res.string.my_location)
+    val nativeMarkers = model.renderer.usesMir
+    val pickDensity = androidx.compose.ui.platform.LocalDensity.current.density
+    val nativeCourse = trackState.markerCourse.takeIf { nativeMarkers && trackScreen && usableLocation }
     val coordinate = locationState.fix?.let { GeographicCoordinate(it.latitude, it.longitude) }?.takeIf { fix ->
         state.vectorOnly || state.manifest?.layers?.firstOrNull()?.bounds?.let { bounds ->
             WebMercator.splitBounds(bounds).orEmpty().any {
@@ -227,8 +232,10 @@ fun ViewerScreen(
             }
         } == true
     }
-    val locationOverlays = remember(coordinate, locationState.fix?.accuracyMeters, state.annotationPyramid, locationLabel) {
-        currentLocationOverlays(coordinate, locationState.fix?.accuracyMeters, state.annotationPyramid, locationLabel)
+    val locationOverlays = remember(coordinate, locationState.fix?.accuracyMeters, state.annotationPyramid, locationLabel,
+        nativeMarkers, trackScreen, nativeCourse, pickDensity) {
+        currentLocationOverlays(coordinate, locationState.fix?.accuracyMeters, state.annotationPyramid, locationLabel,
+            native = nativeMarkers, navigator = trackScreen, courseDegrees = nativeCourse, density = pickDensity)
     }
     LaunchedEffect(location, lifecycle, model) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
@@ -243,7 +250,6 @@ fun ViewerScreen(
         }
     }
 
-    val pickDensity = androidx.compose.ui.platform.LocalDensity.current.density
     val pickPoint: (bes.max.bmaps.core.mapengine.MapPoint) -> Unit = { point ->
         camera?.let { track.pickStart(point, it, pickDensity) }
     }
@@ -251,10 +257,14 @@ fun ViewerScreen(
         if (trackState.pickingStart) { pickPoint(point); true } else false
     }
     val startLabel = stringResource(Res.string.track_start_position)
-    val startMarkers = remember(trackState.startCoordinate, trackState.pickingStart, state.annotationPyramid, startLabel) {
+    val startCourse = trackState.startBearing.takeIf { nativeMarkers }
+    val startMarkers = remember(trackState.startCoordinate, trackState.pickingStart, state.annotationPyramid, startLabel,
+        nativeMarkers, startCourse, pickDensity) {
         if (!trackState.pickingStart) emptyList() else trackState.startCoordinate?.let { coordinate ->
             state.annotationPyramid?.positionOf(GeographicCoordinate(coordinate.latitude, coordinate.longitude))?.let { point ->
-                listOf(MapMarker("track:start", point, "place", Color(0xFFFFB300), startLabel, anchor = bes.max.bmaps.core.mapengine.MapMarkerAnchor.CENTER, zIndex = 12f))
+                val marker = MapMarker("track:start", point, "place", Color(0xFFFFB300), startLabel,
+                    anchor = bes.max.bmaps.core.mapengine.MapMarkerAnchor.CENTER, zIndex = 12f)
+                listOf(marker.withNavigationArtwork(MapNavigationMarker.START, nativeMarkers, startCourse, pickDensity))
             }
         }.orEmpty()
     }
