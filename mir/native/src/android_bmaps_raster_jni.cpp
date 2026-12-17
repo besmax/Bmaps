@@ -23,6 +23,7 @@ struct RasterSurface {
     Window window;
     uint64_t owner, generation;
     int width, height;
+    mir::android::QuadBuffer buffer;
 };
 
 // SurfaceHolder callbacks, uploads and submissions run on the Android UI thread.
@@ -50,7 +51,7 @@ int startSurface(JNIEnv* env, jobject surface, jint width, jint height, jint bac
         return MIR_BGFX_INIT;
     if (const int status = arm(env, path, token)) return status;
     if (const int status = mir_bgfx_start(backend, window.get(), width, height, &owner)) return status;
-    active.emplace(RasterSurface{std::move(window), owner, owner, width, height});
+    active.emplace(RasterSurface{std::move(window), owner, owner, width, height, {}});
     return MIR_BGFX_OK;
 }
 
@@ -109,8 +110,8 @@ extern "C" JNIEXPORT jint JNICALL
 Java_bes_max_bmaps_core_mapengine_MirBgfxAndroidNative_frame(
     JNIEnv* env, jobject, jlong owner, jint width, jint height, jintArray slots, jfloatArray vertices, jlong atlasSlots) {
     if (!owns(owner) || width != active->width || height != active->height) return MIR_BGFX_STALE;
-    std::vector<mir_raster_quad> quads;
-    if (const int status = mir::android::readQuads(env, slots, vertices, quads)) return status;
+    if (const int status = active->buffer.read(env, slots, vertices)) return status;
+    const auto& quads = active->buffer.quads;
     mir_bgfx_plan plan{};
     plan.generation = active->generation;
     plan.camera.version = MIR_CAMERA_SNAPSHOT_VERSION;

@@ -18,12 +18,34 @@ internal data class MirGraphicsFrame(
     val rasterStart: Int = 0,
 )
 
-internal fun MirGraphicsFrame.atlasMask(slots: IntArray): Long {
+internal fun MirGraphicsFrame.atlasMask(slots: IntArray): Long = atlasMask { index, _ -> slots[index] }
+
+private inline fun MirGraphicsFrame.atlasMask(slotAt: (Int, MirPixels) -> Int): Long {
     var mask = 0L
-    draws.forEachIndexed { index, draw ->
-        if (draw.image.preview != null) mask = mask or (1L shl slots[index])
+    for (index in draws.indices) {
+        val image = draws[index].image
+        val slot = slotAt(index, image)
+        if (image.preview != null) mask = mask or (1L shl slot)
     }
     return mask
+}
+
+/** JNI derives the draw count from array lengths and copies both arrays before returning. */
+internal class MirVertexBuffer {
+    private var data = FloatArray(0)
+
+    fun pack(frame: MirGraphicsFrame): FloatArray {
+        val size = frame.draws.size * 9
+        if (data.size != size) data = FloatArray(size)
+        var offset = 0
+        for (index in frame.draws.indices) {
+            val draw = frame.draws[index]
+            draw.xy.copyInto(data, destinationOffset = offset)
+            data[offset + 8] = draw.opacity
+            offset += 9
+        }
+        return data
+    }
 }
 
 /** Physical pixel coordinates in clockwise order, starting at the top left. */
@@ -47,6 +69,9 @@ private const val MAX_NATIVE_DIMENSION = 65535
 
 internal class MirSlotCache {
     private val slots = arrayOfNulls<MirPixels>(SLOT_COUNT)
+    private var drawSlots = IntArray(0)
+    var atlasSlots = 0L
+        private set
 
     /** Show exactly one image per placement while the remaining pages await another submission. */
     fun stage(frame: MirGraphicsFrame): MirGraphicsFrame {
@@ -116,6 +141,7 @@ internal class MirSlotCache {
             image !== staged.draws[index + shift].image && image.rgba.size <= UPLOAD_BUDGET
         }
 
+    /** The slot array and atlas mask are borrowed for the synchronous submit callback only. */
     fun render(
         frame: MirGraphicsFrame,
         upload: (Int, MirPixels) -> Boolean,
@@ -169,7 +195,13 @@ internal class MirSlotCache {
             if (!upload(slot, image)) return false
             slots[slot] = image
         }
-        return submit(IntArray(frame.draws.size) { indices.getValue(frame.draws[it].image) })
+        if (drawSlots.size != frame.draws.size) drawSlots = IntArray(frame.draws.size)
+        atlasSlots = frame.atlasMask { index, image ->
+            val slot = indices.getValue(image)
+            drawSlots[index] = slot
+            slot
+        }
+        return submit(drawSlots)
     }
 
     fun reset() = slots.fill(null)

@@ -16,7 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.UIKitInteropProperties
 import androidx.compose.ui.viewinterop.UIKitView
 import bes.max.mir.MirIosBgfxRaster
-import bes.max.mir.MirIosRasterQuad
+import bes.max.mir.MirIosRasterGeometry
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -38,6 +38,12 @@ import platform.UIKit.UIApplicationWillResignActiveNotification
 import platform.UIKit.UIView
 import platform.darwin.dispatch_async
 import platform.darwin.dispatch_get_main_queue
+
+internal class MirFrameGeometry(private val draws: List<MirGraphicsQuad>) : MirIosRasterGeometry {
+    override val size get() = draws.size
+    override fun xy(index: Int) = draws[index].xy
+    override fun opacity(index: Int) = draws[index].opacity
+}
 
 @Composable
 internal actual fun MirGraphicsSurface(
@@ -199,9 +205,7 @@ private class MirMetalRasterView(private val unavailable: () -> Unit) : UIView(f
         return cache.render(frame, upload = { slot, pixels ->
             raster.upload(slot, pixels.width, pixels.height, pixels.rgba)
         }, submit = { slots ->
-            slots.size == frame.draws.size && raster.submit(frame.draws.mapIndexed { index, draw ->
-                MirIosRasterQuad(slots[index], draw.xy, draw.opacity)
-            }, frame.atlasMask(slots))
+            raster.submit(slots, MirFrameGeometry(frame.draws), cache.atlasSlots)
         })
     }
 

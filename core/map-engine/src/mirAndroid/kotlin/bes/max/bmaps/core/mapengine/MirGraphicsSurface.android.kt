@@ -41,6 +41,7 @@ private class MirRasterView(context: Context, private val unavailable: () -> Uni
     SurfaceView(context), SurfaceHolder.Callback {
 
     private val slots = MirSlotCache()
+    private val vertexBuffer = MirVertexBuffer()
     private var delayedFrames = 0
     private val scope = CoroutineScope(Dispatchers.Main)
     private var retry: Job? = null
@@ -165,17 +166,12 @@ private class MirRasterView(context: Context, private val unavailable: () -> Uni
             result = MirAndroidNative.upload(owner, slot, pixels.width, pixels.height, pixels.rgba)
             result == AndroidMirStatus.OK
         }, submit = { indices ->
-            val vertices = FloatArray(staged.draws.size * 9)
-            staged.draws.forEachIndexed { index, draw ->
-                val offset = index * 9
-                draw.xy.copyInto(vertices, destinationOffset = offset)
-                vertices[offset + 8] = draw.opacity
-            }
+            val vertices = vertexBuffer.pack(staged)
             val trace = capture != null && Trace.isEnabled()
             if (trace) Trace.beginSection("Bmaps Mir raster submit")
             try {
                 result = MirAndroidNative.frame(
-                    owner, frame.width, frame.height, indices, vertices, staged.atlasMask(indices),
+                    owner, frame.width, frame.height, indices, vertices, slots.atlasSlots,
                 )
             } finally {
                 if (trace) Trace.endSection()

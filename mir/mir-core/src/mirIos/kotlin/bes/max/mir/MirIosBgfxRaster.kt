@@ -24,11 +24,11 @@ import bes.max.mir.cinterop.mir_bgfx_stop
 import bes.max.mir.cinterop.mir_raster_quad
 import kotlin.math.roundToInt
 import kotlinx.cinterop.ByteVar
+import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.UByteVar
 import kotlinx.cinterop.ULongVar
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.alloc
-import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.get
 import kotlinx.cinterop.interpretCPointer
 import kotlinx.cinterop.memScoped
@@ -44,6 +44,13 @@ import platform.QuartzCore.CAMetalLayer
 import platform.posix.memset
 
 data class MirIosRasterQuad(val slot: Int, val xy: FloatArray, val opacity: Float)
+
+/** Geometry is borrowed only while the matching slot array is submitted on the main thread. */
+interface MirIosRasterGeometry {
+    val size: Int
+    fun xy(index: Int): FloatArray
+    fun opacity(index: Int): Float
+}
 
 /** Main-thread bridge for one primary Metal layer, retained until native stop succeeds. */
 class MirIosBgfxRaster(private val layer: CAMetalLayer) {
@@ -92,8 +99,55 @@ class MirIosBgfxRaster(private val layer: CAMetalLayer) {
         }
     }
 
-    fun submit(draws: List<MirIosRasterQuad>, atlasSlots: Long = 0L): Boolean = memScoped {
-        if (owner == 0uL || !NSThread.isMainThread || draws.any { !it.isValid() }) return false
+    private var storage = IntArray(0)
+    private var initialized = 0
+
+    fun submit(draws: List<MirIosRasterQuad>, atlasSlots: Long = 0L): Boolean =
+        submit(draws.size, atlasSlots, { draws[it].slot }, { draws[it].xy }, { draws[it].opacity })
+
+    fun submit(slots: IntArray, geometry: MirIosRasterGeometry, atlasSlots: Long): Boolean {
+        if (slots.size != geometry.size) return false
+        return submit(slots.size, atlasSlots, { slots[it] }, { geometry.xy(it) }, { geometry.opacity(it) })
+    }
+
+    private inline fun submit(
+        count: Int, atlasSlots: Long, slotAt: (Int) -> Int, xyAt: (Int) -> FloatArray, opacityAt: (Int) -> Float,
+    ): Boolean {
+        if (owner == 0uL || !NSThread.isMainThread) return false
+        if (count == 0) return submitQuads(null, 0, atlasSlots)
+        // The C struct contains only 32-bit words and a trailing byte. Use the generated stride including padding.
+        val words = (count * sizeOf<mir_raster_quad>() + Int.SIZE_BYTES - 1) / Int.SIZE_BYTES
+        if (words > Int.MAX_VALUE) return false
+        if (storage.size < words) {
+            storage = IntArray(words.toInt())
+            initialized = 0
+        }
+        return storage.usePinned { pinned ->
+            val quads = pinned.addressOf(0).reinterpret<mir_raster_quad>()
+            for (index in 0 until count) {
+                val slot = slotAt(index)
+                val opacity = opacityAt(index)
+                val xy = xyAt(index)
+                if (slot < 0 || opacity !in 0f..1f || xy.size != 8) return false
+                val quad = quads[index]
+                quad.slot = slot.toUInt()
+                quad.opacity = (opacity * UByte.MAX_VALUE.toInt()).roundToInt().toUByte()
+                val target = quad.xy
+                for (axis in xy.indices) {
+                    if (!xy[axis].isFinite()) return false
+                    target[axis] = xy[axis]
+                }
+                if (index >= initialized) {
+                    val uv = quad.uv
+                    for (axis in fullTextureUv.indices) uv[axis] = fullTextureUv[axis]
+                }
+            }
+            initialized = maxOf(initialized, count)
+            submitQuads(quads, count, atlasSlots)
+        }
+    }
+
+    private fun submitQuads(quads: CPointer<mir_raster_quad>?, count: Int, atlasSlots: Long): Boolean = memScoped {
         val plan = alloc<mir_bgfx_plan>()
         memset(plan.ptr, 0, sizeOf<mir_bgfx_plan>().toULong())
         plan.generation = generation
@@ -102,17 +156,15 @@ class MirIosBgfxRaster(private val layer: CAMetalLayer) {
         plan.clip.width = width
         plan.clip.height = height
 
-        val quads = if (draws.isEmpty()) null else allocArray<mir_raster_quad>(draws.size)
-        if (quads != null) {
-            draws.forEachIndexed { index, draw -> quads[index].write(draw) }
-        }
-        mir_bgfx_raster_atlas_frame(owner, plan.ptr, quads, draws.size.toULong(), atlasSlots.toULong()) == 0
+        mir_bgfx_raster_atlas_frame(owner, plan.ptr, quads, count.toULong(), atlasSlots.toULong()) == 0
     }
 
     fun stop(): Boolean {
         if (owner == 0uL) return true
         if (!NSThread.isMainThread || mir_bgfx_stop(owner) != 0) return false
         owner = 0uL
+        storage = IntArray(0)
+        initialized = 0
         updateSize(0uL, 0, 0)
         return true
     }
@@ -128,15 +180,3 @@ private val fullTextureUv = floatArrayOf(0f, 0f, 1f, 0f, 1f, 1f, 0f, 1f)
 
 private fun validSize(width: Int, height: Int): Boolean =
     width in 1..UShort.MAX_VALUE.toInt() && height in 1..UShort.MAX_VALUE.toInt()
-
-private fun MirIosRasterQuad.isValid(): Boolean =
-    slot >= 0 && opacity in 0f..1f && xy.size == fullTextureUv.size && xy.all { it.isFinite() }
-
-private fun mir_raster_quad.write(draw: MirIosRasterQuad) {
-    slot = draw.slot.toUInt()
-    opacity = (draw.opacity * UByte.MAX_VALUE.toInt()).roundToInt().toUByte()
-    for (index in fullTextureUv.indices) {
-        xy[index] = draw.xy[index]
-        uv[index] = fullTextureUv[index]
-    }
-}

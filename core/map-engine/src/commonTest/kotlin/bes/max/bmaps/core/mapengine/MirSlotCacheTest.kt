@@ -45,6 +45,54 @@ class MirSlotCacheTest {
     }
 
     @Test
+    fun denseTransfersReuseStorageAndPreserveEverySlotCoordinateAndOpacityBit() {
+        val images = List(63) { pixel() } + MirPixels(2, 2, ByteArray(16), pixel())
+        val vertices = MirVertexBuffer()
+        val frame = MirGraphicsFrame(1920, 1080, List(MAX_QUADS) { i ->
+            MirGraphicsQuad(images[i % 64], floatArrayOf(-0f, i.toFloat(), -3.25f, 4f, i + 0.125f, -6f, 7f, 8f),
+                (i % 256) / 255f)
+        })
+        var previousSlots: IntArray? = null
+        var previousVertices: FloatArray? = null
+        for (next in listOf(frame, frame.copy(draws = frame.draws.reversed()), frame)) {
+            assertTrue(cache.render(next, ::upload) { indices ->
+                val data = vertices.pack(next)
+                if (previousSlots != null) {
+                    assertSame(previousSlots, indices)
+                    assertSame(previousVertices, data)
+                }
+                previousSlots = indices
+                previousVertices = data
+                assertEquals(400_000, indices.size * Int.SIZE_BYTES + data.size * Float.SIZE_BYTES)
+                assertEquals(Long.MIN_VALUE, cache.atlasSlots)
+                next.draws.forEachIndexed { index, draw ->
+                    assertSame(draw.image, slots[indices[index]])
+                    for (axis in 0..7) assertEquals(draw.xy[axis].toRawBits(), data[index * 9 + axis].toRawBits())
+                    assertEquals(draw.opacity.toRawBits(), data[index * 9 + 8].toRawBits())
+                }
+                true
+            })
+        }
+        assertEquals(64, uploads.size)
+    }
+
+    @Test
+    fun shrinkingAndClearingNeverSubmitStaleVerticesOrAtlasBits() {
+        val tile = pixel()
+        val page = MirPixels(2, 2, ByteArray(16), tile)
+        val buffer = MirVertexBuffer()
+        for (images in listOf(listOf(page, tile), listOf(tile), emptyList(), listOf(tile, page))) {
+            val frame = MirGraphicsFrame(32, 32, images.map(::quad))
+            assertTrue(cache.render(frame, ::upload) { indices ->
+                assertEquals(images.size, indices.size)
+                assertEquals(images.size * 9, buffer.pack(frame).size)
+                assertEquals(if (page in images) 1L else 0L, cache.atlasSlots)
+                true
+            })
+        }
+    }
+
+    @Test
     fun cachesByImageInstanceAndPreservesDrawOrderAcrossReplacement() {
         val resident = List(64) { pixel() }
         render(resident + resident.first())

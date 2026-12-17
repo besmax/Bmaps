@@ -26,7 +26,8 @@ class MirLargeSceneTest {
             }
             val layer = MapMarkerLayer()
             assertEquals(rows, layer.apply(markers))
-            val packer = BaselineVertices()
+            val packer = MirVertexBuffer()
+            val geometry = MirGeometryCache()
             val cache = MirSlotCache()
             val base = MirGraphicsFrame(1024, 1024, emptyList())
             var uploads = 0
@@ -43,7 +44,7 @@ class MirLargeSceneTest {
                     val start = System.nanoTime()
                     val selection = layer.query(camera, MapMarkerMode.Native, true)
                     val selected = System.nanoTime()
-                    val overlay = base.withGeometry(camera, emptyList(), selection.markers)
+                    val overlay = geometry.render(base, camera, emptyList(), selection.markers)
                     val prepared = System.nanoTime()
                     val frame = cache.stage(overlay.frame)
                     lateinit var indices: IntArray
@@ -67,18 +68,5 @@ class MirLargeSceneTest {
                 "grouped=${100_000 - rows} omitted=${(rows - 10_000).coerceAtLeast(0)} " +
                 "queryNs=${median(0)} geometryNs=${median(1)} packingNs=${median(2)} digest=$digest")
         }
-    }
-}
-
-// Same allocation and layout as the original Android submission.
-private class BaselineVertices {
-    fun pack(frame: MirGraphicsFrame): FloatArray {
-        val vertices = FloatArray(frame.draws.size * 9)
-        frame.draws.forEachIndexed { index, draw ->
-            val offset = index * 9
-            draw.xy.copyInto(vertices, destinationOffset = offset)
-            vertices[offset + 8] = draw.opacity
-        }
-        return vertices
     }
 }

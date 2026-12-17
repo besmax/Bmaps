@@ -14,7 +14,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 #endif
 #include <algorithm>
 #include <cmath>
-#include <limits>
+#include <utility>
 #include <vector>
 
 namespace mir::android {
@@ -26,15 +26,26 @@ inline bool validDimensions(jint width, jint height) {
 constexpr jsize floatsPerQuad = 9;
 constexpr float unitUV[] = {0, 0, 1, 0, 1, 1, 0, 1};
 
-inline int readQuads(JNIEnv* env, jintArray slots, jfloatArray vertices, std::vector<mir_raster_quad>& quads) try {
+struct QuadBuffer {
+    std::vector<mir_raster_quad> quads;
+    std::vector<jint> indices;
+    std::vector<jfloat> data;
+
+    int read(JNIEnv* env, jintArray slots, jfloatArray vertices);
+};
+
+inline int QuadBuffer::read(JNIEnv* env, jintArray slots, jfloatArray vertices) try {
     if (!slots || !vertices) return MIR_BGFX_INVALID;
     const jsize count = env->GetArrayLength(slots);
-    if (count > std::numeric_limits<jsize>::max() / floatsPerQuad ||
+    if (count < 0 || count > 10000 ||
         env->GetArrayLength(vertices) != count * floatsPerQuad) return MIR_BGFX_INVALID;
-    if (!count) return MIR_BGFX_OK;
+    if (!count) {
+        quads.clear();
+        return MIR_BGFX_OK;
+    }
 
-    std::vector<jint> indices(count);
-    std::vector<jfloat> data(count * floatsPerQuad);
+    indices.resize(count);
+    data.resize(count * floatsPerQuad);
     env->GetIntArrayRegion(slots, 0, count, indices.data());
     if (env->ExceptionCheck()) return MIR_BGFX_INVALID;
     env->GetFloatArrayRegion(vertices, 0, count * floatsPerQuad, data.data());
@@ -57,6 +68,13 @@ inline int readQuads(JNIEnv* env, jintArray slots, jfloatArray vertices, std::ve
     return MIR_BGFX_OK;
 } catch (...) {
     return MIR_BGFX_RESOURCES;
+}
+
+inline int readQuads(JNIEnv* env, jintArray slots, jfloatArray vertices, std::vector<mir_raster_quad>& quads) {
+    QuadBuffer buffer;
+    const int status = buffer.read(env, slots, vertices);
+    if (status == MIR_BGFX_OK) quads = std::move(buffer.quads);
+    return status;
 }
 
 } // namespace mir::android
