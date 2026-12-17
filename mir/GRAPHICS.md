@@ -88,6 +88,21 @@ python3 -B verification/check_packaged_shaders.py "$variants" android-sample/bui
 python3 -B verification/check_packaged_shaders.py "$variants" build/iosSimulatorArm64/MirProbe.app/MirProbe
 ```
 
+## Direct graphics shaders
+
+The direct path uses Vulkan 1.0 SPIR-V as the source of binding metadata. On the macOS host, prepare the pinned archive tree as above and install Android NDK 28.2.13676358. The generator verifies the Darwin shader tools and SPIRV-Cross source digests. It builds the translator from the offline dependency cache. The translated sources target GLES 3.0 and iOS MSL 2.1. No bgfx runtime is needed to use these outputs.
+
+From the Mir directory run the following checks.
+
+```sh
+python3 -B -m unittest discover -s verification -p test_direct_shaders.py
+python3 -B verification/direct_shaders.py
+clang++ -std=c++20 -Ibuild/direct -Inative/include/mir native/tests/direct_bindings_test.cpp -o build/direct/check-bindings
+build/direct/check-bindings
+```
+
+The generated files in `build/direct` include validated binaries, reflection JSON, GLSL ES, Metal source and `direct_slots.hpp`. The two stages share descriptor set zero. Reserve the reflected camera buffer slot when assigning Metal vertex buffer indices. The camera block is a single column-major 4×4 matrix. The host supplies the correct clip transform for each API. Use normalized unsigned bytes for vertex color. Run `mir::direct::bindLinkedGles` after linking each program, with an active GLES context. Reject the program if binding fails. The helper leaves that program current on success. Metal entry points are `mir_vert` and `mir_frag`. Compile both sources with the Metal toolchain and compare pipeline reflection on device before accepting Metal parity.
+
 ## Reference scene
 
 One `RendererRecovery` belongs to the process graphics host. Its first successfully journaled attempt pins the implementation, backend and automatic fallback policy across surface teardown. Conflicting requests return `RestartRequired` before changing the journal. A new process may request a different implementation. The current mobile builds ship bgfx only. Android logs the actual backend on successful startup. The iOS app uses a single Metal host.
