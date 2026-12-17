@@ -76,6 +76,7 @@ class ViewerViewModel(private val packages: PackageRepository) : ViewModel() {
         else null
     }
     private val renderers = MutableStateFlow(RasterMapRenderer())
+    internal val activeRenderer = renderers.asStateFlow()
     val renderer: RasterMapRenderer get() = renderers.value
     private val defaultUsesMir = renderer.usesMir
     private val mutableCamera = MutableStateFlow<MapCameraSnapshot?>(null)
@@ -111,7 +112,7 @@ class ViewerViewModel(private val packages: PackageRepository) : ViewModel() {
         mutableState.value = ViewerState(loading = false, annotationPyramid = next, vectorOnly = true)
         renderer.setContent(generation, RasterMapConfig(next, maxScale = 262_144.0,
             interactions = MapInteractions(rotation = renderer.usesMir)), emptyList())
-        opening = viewModelScope.launch { previous?.join(); renderer.run() }
+        opening = viewModelScope.launch { previous?.join(); runRenderers() }
     }
 
     internal fun focusActivityPreview(lines: ImmutableList<TrackLine>) {
@@ -226,7 +227,7 @@ class ViewerViewModel(private val packages: PackageRepository) : ViewModel() {
             is MapEvent.TileMissing -> mutableState.update { it.copy(loading = false, tileWarning = Res.string.viewer_missing_tile) }
             is MapEvent.TileFailed -> mutableState.update { it.copy(loading = false, tileWarning = Res.string.viewer_tile_error) }
             is MapEvent.Unavailable -> {
-                if (state.value.offlineMir == true) offlineRendererFailed(owner)
+                if (owner.usesMir) offlineRendererFailed(owner)
                 else mutableState.update { it.copy(loading = false, error = Res.string.viewer_render_error) }
             }
             else -> Unit
@@ -306,15 +307,7 @@ class ViewerViewModel(private val packages: PackageRepository) : ViewModel() {
                         val regions = WebMercator.splitBounds(layer.bounds).orEmpty()
                         mutableState.update { it.copy(manifest = manifest, levels = levels, regionCount = regions.size) }
                         configure(state.value.selectedLevel?.takeIf { it in levels })
-                        renderers.collectLatest { owner ->
-                            try { owner.run() }
-                            catch (cancelled: CancellationException) { throw cancelled }
-                            catch (error: Exception) {
-                                if (owner !== renderer) return@collectLatest
-                                if (state.value.offlineMir != true) throw error
-                                offlineRendererFailed(owner)
-                            }
-                        }
+                        runRenderers()
                     }
                 }
             } catch (cancelled: CancellationException) { throw cancelled }
@@ -354,9 +347,38 @@ class ViewerViewModel(private val packages: PackageRepository) : ViewModel() {
         }
     }
 
+    private suspend fun runRenderers() {
+        renderers.collectLatest { owner ->
+            try {
+                owner.run()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                if (owner !== renderer) return@collectLatest
+                if (owner.usesMir) offlineRendererFailed(owner)
+                else mutableState.update { it.copy(loading = false, error = Res.string.viewer_render_error) }
+            }
+        }
+    }
+
     internal fun offlineRendererFailed(owner: RasterMapRenderer) {
-        if (owner !== renderer || state.value.offlineMir != true) return
+        if (owner !== renderer || !owner.usesMir) return
         val reference = RasterMapRenderer(requestMir = false)
+        if (state.value.vectorOnly) {
+            val current = pyramid ?: return
+            val camera = owner.camera.value?.takeIf { it.generation == generation } ?: lastMeasured
+            val maximum = camera?.let { current.referenceHandoffMax(it.layout, 1.0) } ?: 262_144.0
+            val initial = camera?.viewport ?: viewport
+            viewport = initial.copy(rotation = 0.0, scale = minOf(initial.scale, maximum))
+            activityMove?.cancel()
+            owner.clearContent()
+            mutableCamera.value = null
+            generation++
+            reference.setContent(generation, RasterMapConfig(current, viewport, maxScale = 262_144.0), emptyList())
+            renderers.value = reference
+            offlineFallbackMessage?.let(channel::trySend)
+            return
+        }
         val level = state.value.selectedLevel
         if (configure(level, reference, fallback = true) || (level != null && configure(null, reference, fallback = true))) {
             offlineFallbackMessage?.let(channel::trySend)

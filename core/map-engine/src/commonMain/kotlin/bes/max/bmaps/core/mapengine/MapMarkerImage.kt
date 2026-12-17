@@ -115,3 +115,6 @@ private fun checkedImage(pixels: MirPixels): MapMarkerImage? {
     }
     return MapMarkerImage(pixels)
 }
+
+/** Copy the same premultiplied marker artwork for the live Compose fallback. */
+expect fun MapMarkerImage.toMarkerBitmap(): androidx.compose.ui.graphics.ImageBitmap

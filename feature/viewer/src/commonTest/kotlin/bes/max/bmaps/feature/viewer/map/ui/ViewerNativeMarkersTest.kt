@@ -37,6 +37,16 @@ class ViewerNativeMarkersTest {
         listOf(checkNotNull(pyramid.coordinateAt(MapPoint(x, .5)))), name = "Saved $id")
 
     @Test
+    fun photoPickSurvivesSurfaceReplacementButRejectsChangedSelection() {
+        val selected = state.copy(items = listOf(saved("a", .5)), layers = listOf(AnnotationLayerState(
+            AnnotationKind.MARKER, objectStates = mapOf("a" to AnnotationObjectUiState(calloutOpen = true)))))
+        assertTrue(selected.copy(overlayRevision = 42).acceptsPhoto("a"))
+        assertFalse(selected.acceptsPhoto("b"))
+        assertFalse(selected.copy(items = emptyList()).acceptsPhoto("a"))
+        assertFalse(selected.copy(busy = true).acceptsPhoto("a"))
+    }
+
+    @Test
     fun sessionPhotosStayWithTheirMarkerAndStopAtFour() = runTest {
         val session = ViewerPhotoSession()
         var disposed = 0
@@ -63,6 +73,13 @@ class ViewerNativeMarkersTest {
         assertSame(pin, viewerNativeMarker(pin, style, null))
         assertEquals(pin.copy(gpu = true, artwork = MapMarkerArtwork(style.image), color = Color.White),
             viewerNativeMarker(pin, style, MapMarkerArtwork(style.image)))
+        assertSame(style.image, session.livePhoto(hit, selected))
+        assertNull(session.livePhoto(hit, moving))
+        session.reconcile(state.copy(catalogReady = false))
+        assertTrue("a" in session.previews)
+        session.reconcile(state.copy(catalogReady = true, catalog = listOf(saved("b", .3))))
+        assertTrue(session.previews.isEmpty())
+        assertTrue(session.add("a", document(), { true }) { image })
         session.clear("a")
         assertNull(viewerMarkerStyle(pin, hit, selected, photos = session.previews))
     }

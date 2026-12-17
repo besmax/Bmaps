@@ -17,6 +17,9 @@ import bes.max.bmaps.core.mapengine.MapPhotoLayout
 import bes.max.bmaps.core.mapengine.MapPhotoShape
 import bes.max.bmaps.core.sharing.PickedDocument
 import bes.max.bmaps.core.sharing.rememberNativeDocuments
+import bes.max.bmaps.domain.mapbuilder.annotations.AnnotationKind
+import bes.max.bmaps.feature.viewer.annotations.presentation.AnnotationEditorState
+import bes.max.bmaps.feature.viewer.annotations.presentation.AnnotationHit
 import bmaps.feature.viewer.generated.resources.*
 import kotlinx.coroutines.*
 import kotlinx.io.Buffer
@@ -32,6 +35,20 @@ internal class ViewerPhotoPreview(val thumbnails: List<MapMarkerImage>, val imag
 internal class ViewerPhotoSession {
     var previews by mutableStateOf<Map<String, ViewerPhotoPreview>>(emptyMap())
         private set
+
+    fun reconcile(state: AnnotationEditorState) {
+        if (!state.catalogReady || previews.isEmpty()) return
+        val ids = state.catalog.mapNotNullTo(mutableSetOf()) { it.id.takeIf(previews::containsKey) }
+        previews = previews.filterKeys { it in ids }
+    }
+
+    fun livePhoto(target: AnnotationHit?, state: AnnotationEditorState): MapMarkerImage? {
+        val id = (target as? AnnotationHit.Object)?.id ?: return null
+        val preview = previews[id] ?: return null
+        val ui = state.objectUi(id)
+        if (state.draft?.id == id || ui?.moving == true || ui?.deleteConfirmation == true) return null
+        return preview.image
+    }
 
     fun clear(id: String) {
         previews = previews - id
@@ -85,8 +102,16 @@ internal class ViewerPhotoSession {
     }
 }
 
+internal fun AnnotationEditorState.acceptsPhoto(id: String): Boolean =
+    !busy && draft == null && activeObjectId == id && activeObject?.kind == AnnotationKind.MARKER &&
+        !hasMovingObject && activeObjectUi?.deleteConfirmation != true
+
 @Composable
-internal fun ViewerPhotoActions(session: ViewerPhotoSession, id: String, current: () -> Boolean) {
+internal fun rememberViewerPhotoActions(
+    session: ViewerPhotoSession,
+    id: String,
+    current: () -> Boolean,
+): @Composable () -> Unit {
     val scope = rememberCoroutineScope()
     var loading by remember { mutableStateOf(false) }
     var failed by remember { mutableStateOf(false) }
@@ -102,16 +127,18 @@ internal fun ViewerPhotoActions(session: ViewerPhotoSession, id: String, current
             }
         }
     }, { failed = true })
-    if (count == 0 && session.previews.size >= MAX_PREVIEWS) {
-        Text(stringResource(Res.string.viewer_photo_limit, MAX_PREVIEWS), style = MaterialTheme.typography.bodySmall)
-    } else if (count < MAX_PHOTOS) {
-        TextButton(onClick = { failed = false; documents.pick() }, enabled = !loading) {
-            Text(stringResource(Res.string.viewer_photo_add, count, MAX_PHOTOS))
+    return {
+        if (count == 0 && session.previews.size >= MAX_PREVIEWS) {
+            Text(stringResource(Res.string.viewer_photo_limit, MAX_PREVIEWS), style = MaterialTheme.typography.bodySmall)
+        } else if (count < MAX_PHOTOS) {
+            TextButton(onClick = { failed = false; documents.pick() }, enabled = !loading) {
+                Text(stringResource(Res.string.viewer_photo_add, count, MAX_PHOTOS))
+            }
         }
+        if (count > 0) TextButton(onClick = { session.clear(id); failed = false }, enabled = !loading) {
+            Text(stringResource(Res.string.viewer_photo_clear, count))
+        }
+        if (failed) Text(stringResource(Res.string.viewer_photo_error),
+            color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
     }
-    if (count > 0) TextButton(onClick = { session.clear(id); failed = false }, enabled = !loading) {
-        Text(stringResource(Res.string.viewer_photo_clear, count))
-    }
-    if (failed) Text(stringResource(Res.string.viewer_photo_error),
-        color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall)
 }

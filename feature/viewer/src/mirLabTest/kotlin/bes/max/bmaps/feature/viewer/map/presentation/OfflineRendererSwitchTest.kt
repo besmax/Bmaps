@@ -23,6 +23,65 @@ import kotlinx.coroutines.test.*
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class OfflineRendererSwitchTest {
+    @Test fun activityWithoutAPackageCanRecoverFromMirInitializationFailure() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val owner = ViewModelStore()
+        try {
+            val model = ViewerViewModel(LocalOnlyRepository())
+            owner.put("viewer", model)
+            model.openActivityMap()
+            runCurrent()
+            val changes = mutableListOf<bes.max.bmaps.core.mapengine.RasterMapRenderer>()
+            backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { model.activeRenderer.take(2).toList(changes) }
+            val first = model.renderer
+            assertTrue(first.usesMir)
+            model.handleEvent(first, RasterRendererEvent(model.generation, MapEvent.Unavailable(
+                bes.max.bmaps.core.mapengine.MapUnavailableReason.INITIALIZATION)))
+            runCurrent()
+            assertFalse(model.renderer.usesMir)
+            assertNull(model.camera.value)
+            assertEquals(listOf(first, model.renderer), changes)
+            assertTrue(model.state.value.vectorOnly)
+            assertNull(model.state.value.offlineMir)
+            assertNull(model.state.value.error)
+        } finally {
+            owner.clear()
+            runCurrent()
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test fun failedTrackRendererFallsBackWithoutEnablingTheOfflinePickerOrReopeningThePackage() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val owner = ViewModelStore()
+        try {
+            val repository = LocalOnlyRepository()
+            val model = ViewerViewModel(repository)
+            owner.put("viewer", model)
+            model.open(repository.id)
+            runCurrent()
+            val first = model.renderer
+            assertTrue(first.usesMir)
+            model.showLayers()
+            model.layerAppearance(repository.manifest.layers.first().id, true, .4)
+            val draft = model.state.value.layerDraft
+            val generation = model.generation
+            val failure = RasterRendererEvent(generation, MapEvent.Unavailable(
+                bes.max.bmaps.core.mapengine.MapUnavailableReason.INITIALIZATION))
+            model.handleEvent(first, failure)
+            runCurrent()
+            assertFalse(model.renderer.usesMir)
+            assertNull(model.state.value.offlineMir)
+            assertNull(model.state.value.error)
+            assertEquals(draft, model.state.value.layerDraft)
+            val replacement = model.renderer
+            model.handleEvent(first, failure)
+            assertSame(replacement, model.renderer)
+            assertEquals(listOf("open"), repository.operations)
+        } finally { owner.clear(); runCurrent(); Dispatchers.resetMain() }
+    }
+
+
     @Test fun delayedTapDeliveryDropsRetiredRenderersAndGenerations() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val owner = ViewModelStore()

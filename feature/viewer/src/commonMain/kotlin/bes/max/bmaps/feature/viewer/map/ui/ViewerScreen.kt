@@ -85,6 +85,7 @@ fun ViewerScreen(
     val positionState by position.state.collectAsStateWithLifecycle()
     val annotations = metroViewModel<AnnotationEditorViewModel>()
     val annotationState by annotations.state.collectAsStateWithLifecycle()
+    val renderer by model.activeRenderer.collectAsStateWithLifecycle()
     val camera by model.camera.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val track = metroViewModel<TrackViewModel>()
@@ -223,7 +224,7 @@ fun ViewerScreen(
         }
     }
     val locationLabel = stringResource(Res.string.my_location)
-    val nativeMarkers = useViewerNativeMarkers(model.renderer.usesMir, model.renderer.usesMir && viewerAssistiveNavigation())
+    val nativeMarkers = useViewerNativeMarkers(renderer.usesMir, renderer.usesMir && viewerAssistiveNavigation())
     val pickDensity = androidx.compose.ui.platform.LocalDensity.current.density
     val markerCourse = camera.screenCourse(trackState.markerCourse)
     val nativeCourse = markerCourse.takeIf { nativeMarkers && trackScreen && usableLocation }
@@ -256,7 +257,7 @@ fun ViewerScreen(
         camera?.let { track.pickStart(point, it, pickDensity) }
     }
     val ordinaryOffline = !trackScreen && activityId == null
-    ViewerScreenEffects(resolvedPackageId, model, model.renderer, ordinaryOffline, position, annotations, state.annotationPyramid, camera, snackbar) { point ->
+    ViewerScreenEffects(resolvedPackageId, model, renderer, ordinaryOffline, position, annotations, state.annotationPyramid, camera, snackbar) { point ->
         if (trackState.pickingStart) { pickPoint(point); true } else false
     }
     val startLabel = stringResource(Res.string.track_start_position)
@@ -278,7 +279,7 @@ fun ViewerScreen(
     }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant)) {
-        ViewerMapContent(model, state, annotations, annotationState, camera, calloutAnimated, autoDismiss,
+        ViewerMapContent(model, renderer, state, annotations, annotationState, camera, calloutAnimated, autoDismiss,
             locationOverlays, { location.cancelCenter(); if (!trackScreen) track.inspect(); if (autoDismiss) objects.callout(false) },
             activityPaths = if (activityId == null) trackPaths + objectPaths.takeIf { !trackState.preparing && trackState.metrics == null && objectRoutesVisible }.orEmpty() else reviewPaths,
             activityMarkers = if (activityId == null) startMarkers else reviewMarkers,

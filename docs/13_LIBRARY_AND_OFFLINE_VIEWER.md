@@ -28,7 +28,7 @@ Deletion requires an explicit confirmation naming the map. Existing jobs go thro
 
 ## Offline rendering and lifetime
 
-The [comparison build](9_MAP_ENGINE.md#mir-lab-offline-comparison) exposes an optional renderer switch for ordinary offline packages. The standard build retains its existing renderer.
+The [comparison build](9_MAP_ENGINE.md#mir-lab-offline-comparison) exposes an optional renderer switch for ordinary offline packages. The standard build retains its existing renderer. Ordinary comparison sessions start on MapComposeMP. Track and review sessions configured for Mir recover to MapComposeMP even when the picker is hidden, including a vector-only activity without a package. A renderer failure keeps the open package and layer draft. The reference renderer restores north-up and may clamp scale or select a representable level. Events from the retired renderer cannot trigger another switch.
 
 In the comparison build, a saved pin’s Mir callout can preview up to four local images as a single photo or grid. Each input is limited to 4 MiB and the viewer holds up to 24 previews. Previews survive renderer switches within the same viewer and disappear when the map session ends. The annotation and package formats store no photos. MapComposeMP and accessible Compose markers retain the original artwork.
 
