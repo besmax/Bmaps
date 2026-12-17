@@ -271,3 +271,9 @@ Use the [motion sample](GRAPHICS.md#marker-image-clipping) with `track` in place
 Build a [PolygonMesh](native/include/mir/polygon.hpp) from back-to-front local pixel rings with unique feature IDs. Simple disjoint contours can nest with either winding. Each even-odd fill precedes its centered bevel stroke. Keep the same `forRaster()` result for drawing and picking to exclude collapsed triangles and zero RGBA8 opacity. Invalid input or budget overflow rejects the batch. Limits include 512 input points per polygon, 1,024 per batch, 8,192 rows and 32,768 triangles. The default batch also permits 1,048,576 stroke edge pairs and band edge visits combined.
 
 Use the [motion sample](GRAPHICS.md#marker-image-clipping) with `polygon` in place of `clips`.
+
+## Planar clustering
+
+Use `MirClusterIndex` with the native library on Android, iOS or a JNI-enabled JVM. Replace the catalog with unique IDs and finite plane coordinates. Group IDs partition the catalog. Set `clusterable = false` for independent objects or draw a frequently moving cursor separately. Pass the selected ID, plane window, units per pixel on each axis and maximum cluster diameter in pixels to `query`. Resolve node keys through `members` before issuing another query or replacing the catalog. Close the index when the scene ends. Keep expensive catalog operations off the UI thread.
+
+`ClusterExpansionPolicy` chooses camera focus, spider positions or a list. `ClusterLodPolicy` supports hysteresis and manual overrides. `ClusterTransition` interpolates display poses with a caller-provided clock. Keep source coordinates and IDs unchanged for selection and editing.

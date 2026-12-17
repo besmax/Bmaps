@@ -28,6 +28,8 @@ Deletion requires an explicit confirmation naming the map. Existing jobs go thro
 
 ## Offline rendering and lifetime
 
+The [comparison build](9_MAP_ENGINE.md#mir-lab-offline-comparison) exposes an optional renderer switch for ordinary offline packages. The standard build retains its existing renderer.
+
 `ViewerViewModel` injects only `PackageRepository`. It opens a verified `OpenedPackage` and supplies its local MBTiles tile sources to `RasterMapRenderer`; no online source, provider credentials, HTTP cache, or download executor participates in viewer tile reads. Existing queued downloads remain independently managed by Phase 5 and must be stopped when measuring viewer-only network activity.
 
 The renderer runs inside the package-owning coroutine. Retry cancels and joins that coroutine before opening its replacement. Renderer cancellation joins tile reads and closes tile sources before the enclosing package session closes. The navigation entry owns the ViewModel, preserving the renderer and viewport across ordinary recreation and background/foreground transitions. Leaving the entry releases the session. Viewport persistence across process death or reopening a popped viewer is not promised.
