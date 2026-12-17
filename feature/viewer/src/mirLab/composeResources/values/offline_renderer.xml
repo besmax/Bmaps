@@ -1,6 +1,0 @@
-<resources>
-    <string name="offline_viewer_renderer">Map renderer</string>
-    <string name="offline_viewer_renderer_fallback">Mir is unavailable. Switched to MapComposeMP.</string>
-    <string name="offline_viewer_renderer_reference">MapComposeMP</string>
-    <string name="offline_viewer_renderer_mir">Mir</string>
-</resources>

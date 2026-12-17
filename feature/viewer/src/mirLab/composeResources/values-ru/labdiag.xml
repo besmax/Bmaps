@@ -25,7 +25,6 @@
     <string name="lab_diag_renderer_overflow">Сверх лимита движка</string>
     <string name="lab_diag_scene_omitted">Пропущено сценой</string>
     <string name="lab_diag_tiles">Тайлов по данным движка</string>
-    <string name="lab_diag_fallback">Для нативных меток используется резервная отрисовка через Compose.</string>
     <string name="lab_diag_unavailable_metrics">Данные о расходе памяти и загрузке текстур недоступны.</string>
     <string name="lab_diag_unknown_count">Нет данных</string>
     <string name="lab_diag_decimal">%1$d,%2$d</string>

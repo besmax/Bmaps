@@ -104,14 +104,10 @@ internal fun MirLabDiagnostics(
             FrameClockDiagnostics(timing)
             if (renderer != null) {
                 HorizontalDivider()
-                PresentationDiagnostics(profile, renderer.usesMir)
+                PresentationDiagnostics(profile)
             }
             HorizontalDivider()
             DiagnosticsCounters(stats, omitted, tiles)
-            if (stats.nativeFallback) {
-                Text(stringResource(Res.string.lab_diag_fallback), color = colors.tertiary,
-                    style = MaterialTheme.typography.labelMedium)
-            }
             Text(stringResource(Res.string.lab_diag_unavailable_metrics), color = colors.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall)
         }
@@ -120,22 +116,22 @@ internal fun MirLabDiagnostics(
 
 internal data class MirLabPresentationRow(val label: StringResource, val timing: MapPresentationTiming?)
 
-internal fun mirLabPresentationRows(profile: MapPresentationProfile?, mir: Boolean): List<MirLabPresentationRow> =
+internal fun mirLabPresentationRows(profile: MapPresentationProfile?): List<MirLabPresentationRow> =
     buildList {
         add(MirLabPresentationRow(Res.string.lab_diag_actual_presentation, profile?.actualPresentation))
-        if (mir) add(MirLabPresentationRow(Res.string.lab_diag_renderer_submission, profile?.submission))
+        add(MirLabPresentationRow(Res.string.lab_diag_renderer_submission, profile?.submission))
         add(MirLabPresentationRow(Res.string.lab_diag_compose_draw, profile?.composeEstimate))
         add(MirLabPresentationRow(Res.string.lab_diag_input_presentation, profile?.inputToPresentation))
     }
 
 @Composable
-private fun PresentationDiagnostics(profile: MapPresentationProfile?, mir: Boolean) {
+private fun PresentationDiagnostics(profile: MapPresentationProfile?) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         profile?.refreshRateHz?.let { refreshRate ->
             Text(stringResource(Res.string.lab_diag_refresh_rate, decimalDisplay(refreshRate)),
                 style = MaterialTheme.typography.labelSmall)
         }
-        for (row in remember(profile, mir) { mirLabPresentationRows(profile, mir) }) {
+        for (row in remember(profile) { mirLabPresentationRows(profile) }) {
             PresentationDiagnosticsRow(row)
         }
     }

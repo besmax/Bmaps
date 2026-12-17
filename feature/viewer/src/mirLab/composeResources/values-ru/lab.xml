@@ -1,13 +1,14 @@
 <resources>
-    <string name="lab_entry">Mir Lab · Сравнение карт</string>
+    <string name="lab_entry">Mir Lab · Диагностика карты</string>
     <string name="lab_back">‹ Библиотека</string>
     <string name="lab_world">Blue Marble · НАСА</string>
-    <string name="lab_failed">Не удалось открыть карту для сравнения. Выберите другой источник вверху.</string>
+    <string name="lab_failed">Не удалось открыть карту в Mir Lab. Выберите другой источник вверху.</string>
     <string name="lab_split">Две карты</string>
     <string name="lab_single">Одна карта</string>
     <string name="lab_play">Воспроизвести</string>
     <string name="lab_stop">Пауза</string>
-    <string name="lab_error">Движок карты недоступен</string>
+    <string name="lab_error">Mir недоступен в этой панели</string>
+    <string name="lab_cluster_error">Не удалось сгруппировать метки</string>
     <string name="lab_reset">Сброс</string>
     <string name="lab_credits">Авторы изображений</string>
     <string name="lab_done">Готово</string>
@@ -37,4 +38,9 @@
     <string name="lab_group_zoom">Приближение</string>
     <string name="lab_group_spider">Веер</string>
     <string name="lab_group_list">Список</string>
+    <string name="lab_retry">Перезапустить Mir</string>
+    <string name="lab_mode_native">Нативные метки</string>
+    <string name="lab_mode_compose">Метки Compose</string>
+    <string name="lab_mode_hybrid">Гибридные метки</string>
+    <string name="lab_pane_mode">Mir · Режим «%1$s»</string>
 </resources>

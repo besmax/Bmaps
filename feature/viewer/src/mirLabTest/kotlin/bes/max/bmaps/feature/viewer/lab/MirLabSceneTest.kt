@@ -43,8 +43,8 @@ class MirLabSceneTest {
         val scene = options.liveScene()
         assertTrue(options.animated && !options.cluster)
         assertTrue(scene.objectCount >= 1_000)
-        assertTrue(options.useBulk(true))
-        assertFalse(options.useBulk(false))
+        assertTrue(options.useBulk())
+        assertFalse(options.forPane(MirLabCamera.Pane.Secondary).useBulk())
         val center = scene.query(MapWindow(.29, .29, .71, .71), 0)
         val style = LabLayerMarkerStyle(MirLabNativeArt(emptyList()), 1f)
         val photos = center.filter { it.kind == MirLabKind.PHOTO }
@@ -119,7 +119,7 @@ class MirLabSceneTest {
         assertFalse(scene.query(MapWindow(.19, .39, .21, .41), MirLabScene.PERIOD_MILLIS / 2).any { it.id == 0 })
     }
 
-    @Test fun cameraReplayAndSelectionSurvivePauseAndRendererSwitch() {
+    @Test fun cameraReplayAndSelectionSurvivePauseAndSceneRecreation() {
         val scene = MirLabScene(17, MirLabPreset.HYBRID_SELECTION, MirLabDensity.N1K)
         val clock = MirLabPlayback(selectedId = 32, expandedId = 32).advanceBy(2_345)
         val pose = scene.cameraAt(clock.elapsedMillis)
@@ -127,9 +127,9 @@ class MirLabSceneTest {
         assertTrue(pose.zoom % 1.0 != 0.0)
         val paused = clock.copy(paused = true)
         assertEquals(paused, paused.advanceBy(30_000))
-        val switched = MirLabScene(17, scene.preset, scene.density)
-        assertEquals(pose, switched.cameraAt(paused.elapsedMillis))
-        assertEquals(scene.objectById(32, clock.elapsedMillis), switched.objectById(paused.selectedId!!, paused.elapsedMillis))
+        val recreated = MirLabScene(17, scene.preset, scene.density)
+        assertEquals(pose, recreated.cameraAt(paused.elapsedMillis))
+        assertEquals(scene.objectById(32, clock.elapsedMillis), recreated.objectById(paused.selectedId!!, paused.elapsedMillis))
         assertEquals(32, paused.expandedId)
         assertEquals(clock, clock.advanceBy(MirLabScene.PERIOD_MILLIS))
         assertEquals(scene.cameraAt(0), scene.cameraAt(MirLabScene.PERIOD_MILLIS))

@@ -18,7 +18,6 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import bes.max.bmaps.core.mapengine.*
@@ -48,6 +47,11 @@ internal fun labPaneSize(area: IntSize, split: Boolean, landscape: Boolean) = wh
     else -> IntSize(area.width, area.height / 2)
 }
 
+internal fun LabOptions.forPane(pane: Pane): LabOptions = when (pane) {
+    Pane.Primary -> this
+    Pane.Secondary -> copy(mode = if (mode == MapMarkerMode.Compose) MapMarkerMode.Hybrid else MapMarkerMode.Compose)
+}
+
 internal data class LabCameraLimits(
     val reference: ClosedFloatingPointRange<Double>,
     val panes: Map<Pane, ClosedFloatingPointRange<Double>>,
@@ -60,25 +64,24 @@ internal fun labCameraLimits(
 ): LabCameraLimits? {
     if (paneSizes.isEmpty() || referenceSize.width <= 0 || referenceSize.height <= 0 ||
         paneSizes.values.any { it.width <= 0 || it.height <= 0 }) return null
-    val (width, height) = config.pyramid.engineSize() ?: return null
-    val longest = maxOf(width, height)
+    val pyramid = config.pyramid
+    val tile = pyramid.tileSize * 2.0.pow(pyramid.levels.max - pyramid.levels.min)
+    val width = pyramid.columns * tile
+    val height = pyramid.rows * tile
     fun fit(size: IntSize) = minOf(size.width.toDouble() / width, size.height.toDouble() / height)
 
     val referenceFit = fit(referenceSize)
     val paneFits = paneSizes.mapValues { fit(it.value) }
     val absoluteMin = paneFits.values.maxOf { config.minScale * it }
-    val absoluteMax = paneSizes.minOf { (pane, size) ->
-        val paneFit = paneFits.getValue(pane)
-        val safeMax = (Int.MAX_VALUE.toDouble() - maxOf(size.width, size.height)) / longest
-        val configuredMax = config.maxScale?.times(paneFit) ?: maxOf(2.0, config.minScale * paneFit)
-        minOf(configuredMax, safeMax)
+    val absoluteMax = paneFits.values.minOf { paneFit ->
+        config.maxScale?.times(paneFit) ?: maxOf(2.0, config.minScale * paneFit)
     }
     if (absoluteMin > absoluteMax) return null
 
     fun relativeLimits(fit: Double): ClosedFloatingPointRange<Double> {
         val low = if (config.minScale * fit == absoluteMin) config.minScale else absoluteMin / fit
         val high = config.maxScale?.takeIf { it * fit == absoluteMax } ?: absoluteMax / fit
-        // The legacy adapter multiplies the fit-relative maximum back into scaled pixels.
+        // Round inward when the common scale is converted back to the pane's fit.
         val safeHigh = if (high * fit > absoluteMax) high.nextDown() else high
         return (if (low * fit < absoluteMin) low.nextUp() else low)..safeHigh
     }
@@ -160,7 +163,7 @@ internal fun LabWorkspace(session: LabSession, state: LabWorkspaceState) {
     var animationTime by state.animationTime
     var playing by state.playing
     var objectsPaused by state.objectsPaused
-    var error by remember { mutableStateOf(false) }
+    var failedPanes by remember(session, host.revision) { mutableStateOf(emptySet<Pane>()) }
     var credits by remember { mutableStateOf(false) }
     var options by state.options
     val scene = remember(options.preset, options.density) { options.liveScene() }
@@ -185,11 +188,14 @@ internal fun LabWorkspace(session: LabSession, state: LabWorkspaceState) {
         Column {
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (!split) FilledTonalButton({ error = false; host = host.switch() }) {
-                    Text(if (host.mir) "Mir ⇄ MapComposeMP" else "MapComposeMP ⇄ Mir")
-                }
-                Button({ split = !split; error = false }) {
+                Button({
+                    if (split) failedPanes = failedPanes - Pane.Secondary
+                    split = !split
+                }) {
                     Text(stringResource(if (split) Res.string.lab_single else Res.string.lab_split))
+                }
+                if (failedPanes.isNotEmpty()) TextButton({ host = host.retry() }) {
+                    Text(stringResource(Res.string.lab_retry))
                 }
                 TextButton({ playing = !playing }) {
                     val replayLabel = stringResource(Res.string.lab_play)
@@ -209,12 +215,11 @@ internal fun LabWorkspace(session: LabSession, state: LabWorkspaceState) {
                 options = it
             }
             if (editing) LabEditBar(draft, host.viewport.center) { draft = it }
-            if (error) Text(stringResource(Res.string.lab_error), color = MaterialTheme.colorScheme.error)
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 val area = IntSize(constraints.maxWidth, constraints.maxHeight)
                 val size = labPaneSize(area, split, landscape)
                 if (size.width < 1 || size.height < 1) return@BoxWithConstraints
-                val panes = if (split) Pane.entries.toList() else listOf(if (host.mir) Pane.Mir else Pane.MapCompose)
+                val panes = if (split) Pane.entries.toList() else listOf(Pane.Primary)
                 val limits = remember(config, size, panes) { labCameraLimits(config, size, panes.associateWith { size }) }
                 if (limits == null) {
                     Text(stringResource(Res.string.lab_error), Modifier.align(Alignment.Center), color = MaterialTheme.colorScheme.error)
@@ -258,11 +263,12 @@ internal fun LabWorkspace(session: LabSession, state: LabWorkspaceState) {
                 }
                 Layout(content = {
                     panes.forEach { pane ->
-                        key(pane) {
+                        key(pane, host.revision) {
                             val range = limits.panes.getValue(pane)
                             val paneHost = host.copy(viewport = camera.viewportFor(pane) ?: host.viewport,
                                 playback = host.playback.copy(elapsedMillis = animationTime, paused = objectsPaused || !animateObjects))
-                            LabPane(session, pane, range, paneHost, scene, options, artwork, if (editing) draft else null,
+                            LabPane(session, pane, range, paneHost, scene, options.forPane(pane), artwork,
+                                if (editing) draft else null, failed = pane in failedPanes,
                                 tap = {
                                     if (editing) draft = draft.tap(it)
                                     else host = host.copy(playback = host.playback.dismissSelection())
@@ -286,9 +292,10 @@ internal fun LabWorkspace(session: LabSession, state: LabWorkspaceState) {
                                 buttonMotion.cancel()
                                 camera.gesture(pane, center, center + pan, zoom)
                                 publish()
-                            }, onError = {
-                                error = true
-                                if (!split) host = host.failed(it)
+                            }, onError = { revision ->
+                                if (revision == host.revision && (split || pane == Pane.Primary)) {
+                                    failedPanes = failedPanes + pane
+                                }
                             })
                         }
                     }
@@ -316,7 +323,7 @@ internal fun LabWorkspace(session: LabSession, state: LabWorkspaceState) {
                     TextButton({ playing = false; buttonMotion.cancel(); camera.setPose(config.initialViewport); publish() }) {
                         Text(stringResource(Res.string.lab_reset))
                     }
-                    MirLabBenchmark(state, failed = error) { elapsed ->
+                    MirLabBenchmark(state, failed = failedPanes.isNotEmpty()) { elapsed ->
                         buttonMotion.cancel()
                         if (elapsed == null) camera.setPose(host.viewport)
                         else camera.replay(replay.cameraAt(elapsed))
@@ -344,12 +351,11 @@ internal fun LabWorkspace(session: LabSession, state: LabWorkspaceState) {
 
 @Composable
 private fun LabPane(session: LabSession, pane: Pane, scaleLimits: ClosedFloatingPointRange<Double>, host: MirLabHost,
-    scene: MirLabScene, options: LabOptions, art: MirLabNativeArt?, draft: MirLabEdit?, tap: (MapPoint) -> Unit, select: (Int) -> Unit,
+    scene: MirLabScene, options: LabOptions, art: MirLabNativeArt?, draft: MirLabEdit?, failed: Boolean,
+    tap: (MapPoint) -> Unit, select: (Int) -> Unit,
     expand: (LabGroup) -> Unit, zoomGroup: (MapPoint, Double) -> Unit, onTouch: () -> Unit, onExpand: () -> Unit, onMove: (Offset, Offset, Float) -> Unit, onError: (Int) -> Unit) {
-    val paneSession = remember(session, scaleLimits) {
-        LabSession(LabMap(session.map.config.withLabScaleLimits(scaleLimits), session.map.layers), session.scope)
-    }
-    val renderer = remember(paneSession, pane) { RasterMapRenderer(pane == Pane.Mir) }
+    val paneSession = remember(session, scaleLimits) { LabPaneSession(session, scaleLimits) }
+    val renderer = paneSession.renderer
     val snapshot by renderer.camera.collectAsStateWithLifecycle()
     val unit = LocalDensity.current.density
     var spider by remember(scene, options.cluster, options.expansion, host.viewport, snapshot?.layout) {
@@ -359,7 +365,7 @@ private fun LabPane(session: LabSession, pane: Pane, scaleLimits: ClosedFloating
     val move by rememberUpdatedState(onMove)
     var tiles by remember(renderer) { mutableIntStateOf(0) }
     val viewport = host.viewport.copy(scale = host.viewport.scale.coerceIn(scaleLimits))
-    LabRunner(paneSession, renderer, viewport, host.revision, tap, { tiles = it }, onError)
+    LabRunner(paneSession, viewport, host.revision, tap, { tiles = it }, onError)
     LaunchedEffect(renderer, snapshot?.session, viewport) {
         snapshot?.let { renderer.controller.seek(it.session, viewport) }
     }
@@ -402,9 +408,8 @@ private fun LabPane(session: LabSession, pane: Pane, scaleLimits: ClosedFloating
         spider?.let { active ->
             SpiderOverlay(active) { id -> spider = null; select(id) }
         }
-        Surface(Modifier.padding(8.dp), color = Color(0xDB11272C), shape = MaterialTheme.shapes.medium) {
-            Text(if (renderer.usesMir) "Mir" else "MapComposeMP", Modifier.padding(10.dp, 5.dp),
-                color = Color.White, style = MaterialTheme.typography.labelLarge)
+        if (failed) Surface(Modifier.align(Alignment.Center), color = MaterialTheme.colorScheme.errorContainer) {
+            Text(stringResource(Res.string.lab_error), Modifier.padding(12.dp))
         }
     }
 }

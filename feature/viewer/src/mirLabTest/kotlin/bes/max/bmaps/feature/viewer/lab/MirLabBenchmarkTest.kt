@@ -40,10 +40,9 @@ class MirLabBenchmarkTest {
 
     @Test
     fun singleAndSplitUseTheSameScriptAndOneClockSeriesPerWorkload() {
-        fun replay(split: Boolean, mir: Boolean): List<Long?> {
+        fun replay(split: Boolean): List<Long?> {
             val state = LabWorkspaceState(initial)
             state.split.value = split
-            state.host.value = state.host.value.copy(mir = mir)
             val poses = mutableListOf<Long?>()
             val run = LabBenchmarkRun(state) { poses.add(it) }
             for (step in labBenchmarkWorkloads.indices) {
@@ -68,16 +67,14 @@ class MirLabBenchmarkTest {
             val result = requireNotNull(run.report)
             assertEquals(LabBenchmarkStatus.COMPLETE, result.status)
             assertEquals(split, result.split)
-            assertEquals(mir, result.mir)
             assertEquals(labBenchmarkWorkloads, result.rows.map { it.options })
             assertTrue(result.rows.all { it.samples == 40 && it.p50Nanos == 100_000_000L && it.p95Nanos == 100_000_000L })
             assertNull(poses.last())
             assertEquals(1, poses.count { it == null })
             return poses
         }
-        val single = replay(split = false, mir = true)
-        assertEquals(single, replay(split = false, mir = false))
-        assertEquals(single, replay(split = true, mir = true))
+        val single = replay(split = false)
+        assertEquals(single, replay(split = true))
     }
 
     @Test
@@ -152,15 +149,13 @@ class MirLabBenchmarkTest {
     }
 
     @Test
-    fun aRendererChangeAbortsWithoutUndoingRollbackOrRewritingNewerIdentity() {
+    fun retryInterruptsSamplingAndKeepsTheReplacementGeneration() {
         val state = LabWorkspaceState(initial)
         val run = LabBenchmarkRun(state) {}
-        state.host.value = state.host.value.switch()
+        state.host.value = state.host.value.retry()
         run.advance(1L)
         assertEquals(LabBenchmarkStatus.INTERRUPTED, run.report?.status)
-        assertFalse(state.host.value.mir)
         assertEquals(1, state.host.value.revision)
-        assertEquals(true, state.host.value.rollback)
     }
 
     @Test

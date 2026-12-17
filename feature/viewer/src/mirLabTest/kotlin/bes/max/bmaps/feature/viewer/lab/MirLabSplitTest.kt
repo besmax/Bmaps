@@ -9,6 +9,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 package bes.max.bmaps.feature.viewer.lab
 
 import androidx.compose.ui.unit.IntSize
+import bes.max.bmaps.core.mapengine.MapMarkerMode
 import bes.max.bmaps.core.mapengine.MapPoint
 import bes.max.bmaps.core.mapengine.MapViewport
 import bes.max.bmaps.core.mapengine.RasterMapConfig
@@ -24,25 +25,29 @@ class MirLabSplitTest {
         assertEquals(IntSize(900, 1399), labPaneSize(IntSize(900,1399), false, false))
     }
 
-    @Test fun elongatedPackageCapsBothRenderersAndRoundsTowardTheSafePixelLimit() {
+    @Test fun splitChangesOnlyTheMarkerModeAndKeepsTheTwoModesDistinctAfterPromotion() {
+        for (mode in MapMarkerMode.entries) {
+            val options = LabOptions(mode = mode, density = MirLabDensity.N100K, stats = true)
+            val primary = options.forPane(Pane.Primary)
+            val secondary = options.forPane(Pane.Secondary)
+            assertEquals(options, primary)
+            val alternate = if (mode == MapMarkerMode.Compose) MapMarkerMode.Hybrid else MapMarkerMode.Compose
+            assertEquals(options.copy(mode = alternate), secondary)
+            for (selection in listOf(null, 12)) for (badges in listOf(false, true)) {
+                assertNotEquals(primary.effectiveMode(selection, badges), secondary.effectiveMode(selection, badges))
+            }
+        }
+    }
+
+    @Test fun mirKeepsTheConfiguredMaximumEvenWhenScaledPixelsExceedIntRange() {
         val pyramid = TilePyramid(ZoomRange(7, 7), columns = 90)
         val config = RasterMapConfig(pyramid, initialViewport = MapViewport(scale = 2_000_000.0), maxScale = 3_000_000.0)
         val layout = IntSize(1473, 900)
-        val sizes = Pane.entries.associateWith { layout }
-        val limits = assertNotNull(labCameraLimits(config, layout, sizes))
-        val fit = 1473.0 / (90 * 256)
-        val safeAbsolute = (Int.MAX_VALUE.toDouble() - layout.width) / (90 * 256)
-
-        assertTrue(safeAbsolute / fit * fit > safeAbsolute)
+        val limits = assertNotNull(labCameraLimits(config, layout, Pane.entries.associateWith { layout }))
         for (pane in Pane.entries) {
-            val paneLimits = limits.panes.getValue(pane)
-            val renderer = config.withLabScaleLimits(paneLimits)
-            assertEquals(limits.reference, paneLimits)
-            assertEquals(1.0, renderer.minScale)
-            assertEquals(paneLimits.endInclusive, renderer.initialViewport.scale)
-            val maximum = assertNotNull(renderer.maxScale)
-            assertTrue(maximum * fit <= safeAbsolute)
-            assertTrue(maximum >= safeAbsolute / fit - 1e-8)
+            val range = limits.panes.getValue(pane)
+            assertEquals(1.0..3_000_000.0, range)
+            assertEquals(config, config.withLabScaleLimits(range))
         }
     }
 
@@ -51,7 +56,7 @@ class MirLabSplitTest {
         val config = RasterMapConfig(pyramid, maxScale = 1000.0)
         val wide = IntSize(1200, 900)
         val narrow = IntSize(800, 600)
-        val sizes = mapOf(Pane.Mir to wide, Pane.MapCompose to narrow)
+        val sizes = mapOf(Pane.Primary to wide, Pane.Secondary to narrow)
         val limits = assertNotNull(labCameraLimits(config, wide, sizes))
         val camera = MirLabCamera(pyramid, wide, config.initialViewport,
             limits.reference.start, limits.reference.endInclusive)
@@ -78,18 +83,19 @@ class MirLabSplitTest {
     @Test fun normalMaximumAndDefaultOverzoomKeepTheirRendererSemantics() {
         val pyramid = TilePyramid(ZoomRange(0, 0))
         val layout = IntSize(128, 128)
-        val sizes = mapOf(Pane.Mir to layout, Pane.MapCompose to layout)
+        val sizes = mapOf(Pane.Primary to layout, Pane.Secondary to layout)
 
         assertEquals(1.0..12.0, assertNotNull(labCameraLimits(RasterMapConfig(pyramid, maxScale = 12.0), layout, sizes)).reference)
         assertEquals(1.0..4.0, assertNotNull(labCameraLimits(RasterMapConfig(pyramid), layout, sizes)).reference)
     }
 
-    @Test fun packagesWithoutARepresentableCommonRangeAreRejectedBeforeMount() {
+    @Test fun largeSparsePyramidsUseMirLimitsAndWaitForBothLayouts() {
         val layout = IntSize(1000, 1000)
-        val sizes = mapOf(Pane.Mir to layout, Pane.MapCompose to layout)
-        assertNull(labCameraLimits(RasterMapConfig(TilePyramid(ZoomRange(0, 40))), layout, sizes))
-        val impossibleMin = RasterMapConfig(TilePyramid(ZoomRange(0, 3)), initialViewport = MapViewport(scale = 3_000_000.0),
-            minScale = 3_000_000.0)
-        assertNull(labCameraLimits(impossibleMin, layout, sizes))
+        val config = RasterMapConfig(TilePyramid(ZoomRange(0, 40)), maxScale = 262144.0, availableLevels = setOf(0, 40))
+        val sizes = Pane.entries.associateWith { layout }
+        assertEquals(1.0..262144.0, assertNotNull(labCameraLimits(config, layout, sizes)).reference)
+        assertNull(labCameraLimits(config, layout, sizes + (Pane.Secondary to IntSize.Zero)))
+        val fixed = config.copy(maxScale = 1.0)
+        assertNull(labCameraLimits(fixed, layout, sizes + (Pane.Secondary to IntSize(500, 500))))
     }
 }

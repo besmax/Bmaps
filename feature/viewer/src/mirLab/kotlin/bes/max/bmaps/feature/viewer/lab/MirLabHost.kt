@@ -25,15 +25,11 @@ import kotlinx.coroutines.flow.*
 import kotlinx.collections.immutable.toPersistentList
 
 internal data class MirLabHost(
-    val mir: Boolean = true,
     val revision: Int = 0,
     val viewport: MapViewport = MapViewport(scale = 1.7),
     val playback: MirLabPlayback = MirLabPlayback(),
-    val rollback: Boolean? = null,
 ) {
-    fun switch() = copy(mir = !mir, revision = revision + 1, rollback = mir)
-    fun failed(from: Int) = if (from != revision || rollback == null) this
-        else copy(mir = rollback, revision = revision + 1, rollback = null)
+    fun retry() = copy(revision = revision + 1)
 }
 
 internal fun labPackageQuery() = PackageQuery(states = setOf(PackageState.READY))
@@ -64,9 +60,10 @@ class MirLabViewModel(private val packages: PackageRepository) : ViewModel() {
             val layers = opened.manifest.layers.sortedBy { it.renderOrder }
             require(alignedLayers(layers))
             val first = layers.first()
-            val pyramid = offlineAutomaticPyramid(first) ?: error("No common pyramid")
+            val coverage = requireNotNull(offlineCoverage(first))
+            val pyramid = requireNotNull(coverage.mirPyramid())
             val initial = offlineInitialViewport(first, 0, pyramid, 1.0).copy(scale = 2.4)
-            val config = RasterMapConfig(pyramid, initial, maxScale = 262144.0)
+            val config = RasterMapConfig(pyramid, initial, maxScale = 262144.0, availableLevels = coverage.levels.toSet())
             display(LabMap(config, layers.map { layer ->
                 RasterLayer(layer.id.value, TileSourceFactory {
                     (opened.openTiles(layer.id) as? PackageResult.Success)?.value ?: error("Layer open failed")

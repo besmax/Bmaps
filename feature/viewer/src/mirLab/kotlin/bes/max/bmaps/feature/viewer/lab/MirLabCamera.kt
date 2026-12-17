@@ -27,7 +27,7 @@ internal class MirLabCamera(
     private val minScale: Double = 1.0,
     private val maxScale: Double = 64.0,
 ) {
-    enum class Pane { Mir, MapCompose }
+    enum class Pane { Primary, Secondary }
 
     data class Command(val pane: Pane, val revision: Long, val viewport: MapViewport)
 
@@ -210,7 +210,7 @@ internal class MirLabCamera(
     )
 }
 
-// Match the unrotated renderers by letting the smaller extent slide inside the larger one.
+// The smaller extent slides inside the larger one on each unrotated axis.
 private fun centerMargin(span: Double): Double = minOf(span / 2.0, 1.0 - span / 2.0).coerceAtLeast(0.0)
 
 private fun MapViewport.isValid(): Boolean = center.isValid && scale.isFinite() && scale > 0.0

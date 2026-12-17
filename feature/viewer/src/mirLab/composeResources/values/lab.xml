@@ -1,13 +1,14 @@
 <resources>
-    <string name="lab_entry">Mir Lab · Compare maps</string>
+    <string name="lab_entry">Mir Lab · Map diagnostics</string>
     <string name="lab_back">‹ Library</string>
     <string name="lab_world">Blue Marble · NASA</string>
-    <string name="lab_failed">Cannot compare this map. Choose another source above.</string>
+    <string name="lab_failed">Cannot open this map in Mir Lab. Choose another source above.</string>
     <string name="lab_split">Split</string>
     <string name="lab_single">Single</string>
     <string name="lab_play">Replay</string>
     <string name="lab_stop">Pause</string>
-    <string name="lab_error">Renderer unavailable</string>
+    <string name="lab_error">Mir is unavailable in this pane</string>
+    <string name="lab_cluster_error">Could not group markers</string>
     <string name="lab_reset">Reset</string>
     <string name="lab_credits">Image credits</string>
     <string name="lab_done">Done</string>
@@ -37,4 +38,9 @@
     <string name="lab_group_zoom">Zoom</string>
     <string name="lab_group_spider">Fan</string>
     <string name="lab_group_list">List</string>
+    <string name="lab_retry">Retry Mir</string>
+    <string name="lab_mode_native">Native markers</string>
+    <string name="lab_mode_compose">Compose markers</string>
+    <string name="lab_mode_hybrid">Hybrid markers</string>
+    <string name="lab_pane_mode">Mir · %1$s</string>
 </resources>

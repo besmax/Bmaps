@@ -31,61 +31,61 @@ class MirLabCameraTest {
     @Test
     fun translatesBothPanesToTheSameGroundResolutionAndLandmarkOffset() {
         val camera = camera()
-        val commands = camera.setPane(Pane.MapCompose, smaller)
+        val commands = camera.setPane(Pane.Secondary, smaller)
 
-        assertEquals(setOf(Pane.Mir, Pane.MapCompose), commands.map { it.pane }.toSet())
+        assertEquals(setOf(Pane.Primary, Pane.Secondary), commands.map { it.pane }.toSet())
         assertEquals(1, commands.map { it.revision }.distinct().size)
-        assertEquals(2.0, assertNotNull(camera.viewportFor(Pane.Mir)).scale, 1e-12)
-        assertEquals(8.0 / 3.0, assertNotNull(camera.viewportFor(Pane.MapCompose)).scale, 1e-12)
+        assertEquals(2.0, assertNotNull(camera.viewportFor(Pane.Primary)).scale, 1e-12)
+        assertEquals(8.0 / 3.0, assertNotNull(camera.viewportFor(Pane.Secondary)).scale, 1e-12)
         val landmark = MapPoint(0.625, 0.625)
-        assertEquals(Offset(300f, 150f), camera.project(Pane.Mir, landmark))
-        assertEquals(Offset(250f, 125f), camera.project(Pane.MapCompose, landmark))
+        assertEquals(Offset(300f, 150f), camera.project(Pane.Primary, landmark))
+        assertEquals(Offset(250f, 125f), camera.project(Pane.Secondary, landmark))
     }
 
     @Test
     fun offCenterPinchAndReversalFromEitherPaneKeepTheSameWorldFocalPoint() {
-        val mir = pairedCamera()
-        val legacy = pairedCamera()
-        val mirStart = Offset(280f, 70f)
-        val mirEnd = Offset(242f, 82f)
+        val primary = pairedCamera()
+        val secondary = pairedCamera()
+        val primaryStart = Offset(280f, 70f)
+        val primaryEnd = Offset(242f, 82f)
         val paneOffset = Offset(50f, 25f)
         val focal = MapPoint(0.6, 0.425)
 
-        mir.gesture(Pane.Mir, mirStart, mirEnd, 1.5f)
-        legacy.gesture(Pane.MapCompose, mirStart - paneOffset, mirEnd - paneOffset, 1.5f)
+        primary.gesture(Pane.Primary, primaryStart, primaryEnd, 1.5f)
+        secondary.gesture(Pane.Secondary, primaryStart - paneOffset, primaryEnd - paneOffset, 1.5f)
 
-        assertEquals(mir.viewport, legacy.viewport)
-        assertEquals(3.0, mir.viewport.scale, 1e-12)
-        assertEquals(0.565, mir.viewport.center.x, 1e-12)
-        assertEquals(0.455, mir.viewport.center.y, 1e-12)
-        assertEquals(mirEnd, mir.project(Pane.Mir, focal))
-        assertEquals(mirEnd - paneOffset, mir.project(Pane.MapCompose, focal))
+        assertEquals(primary.viewport, secondary.viewport)
+        assertEquals(3.0, primary.viewport.scale, 1e-12)
+        assertEquals(0.565, primary.viewport.center.x, 1e-12)
+        assertEquals(0.455, primary.viewport.center.y, 1e-12)
+        assertEquals(primaryEnd, primary.project(Pane.Primary, focal))
+        assertEquals(primaryEnd - paneOffset, primary.project(Pane.Secondary, focal))
 
-        mir.gesture(Pane.MapCompose, mirEnd - paneOffset, mirStart - paneOffset, 2f / 3f)
-        assertEquals(2.0, mir.viewport.scale, 1e-6)
-        assertEquals(0.5, mir.viewport.center.x, 1e-7)
-        assertEquals(0.5, mir.viewport.center.y, 1e-7)
+        primary.gesture(Pane.Secondary, primaryEnd - paneOffset, primaryStart - paneOffset, 2f / 3f)
+        assertEquals(2.0, primary.viewport.scale, 1e-6)
+        assertEquals(0.5, primary.viewport.center.x, 1e-7)
+        assertEquals(0.5, primary.viewport.center.y, 1e-7)
     }
 
     @Test
     fun directionalScrollAndDragMeetAtTheSamePoseAndStayWithinCommonLimits() {
         val scroll = pairedCamera()
         val drag = pairedCamera()
-        scroll.scroll(Pane.Mir, Offset(40f, 20f))
-        drag.gesture(Pane.MapCompose, Offset(140f, 75f), Offset(100f, 55f), 1f)
+        scroll.scroll(Pane.Primary, Offset(40f, 20f))
+        drag.gesture(Pane.Secondary, Offset(140f, 75f), Offset(100f, 55f), 1f)
         assertEquals(MapPoint(0.55, 0.55), scroll.viewport.center)
         assertEquals(scroll.viewport, drag.viewport)
 
-        scroll.setPane(Pane.MapCompose, smaller, minScale = 2.0, maxScale = 3.0)
+        scroll.setPane(Pane.Secondary, smaller, minScale = 2.0, maxScale = 3.0)
         scroll.zoom(10.0)
         assertEquals(2.25, scroll.viewport.scale, 1e-12)
-        assertEquals(3.0, assertNotNull(scroll.viewportFor(Pane.MapCompose)).scale, 1e-12)
-        scroll.scroll(Pane.Mir, Offset(10_000f, -10_000f))
+        assertEquals(3.0, assertNotNull(scroll.viewportFor(Pane.Secondary)).scale, 1e-12)
+        scroll.scroll(Pane.Primary, Offset(10_000f, -10_000f))
         assertEquals(7.0 / 9.0, scroll.viewport.center.x, 1e-12)
         assertEquals(2.0 / 9.0, scroll.viewport.center.y, 1e-12)
         scroll.zoom(0.01)
         assertEquals(1.5, scroll.viewport.scale, 1e-12)
-        assertEquals(2.0, assertNotNull(scroll.viewportFor(Pane.MapCompose)).scale, 1e-12)
+        assertEquals(2.0, assertNotNull(scroll.viewportFor(Pane.Secondary)).scale, 1e-12)
     }
 
     @Test
@@ -94,11 +94,11 @@ class MirLabCameraTest {
         val pose = MapViewport(MapPoint(0.55, 0.5), 2.0)
         camera.setPose(pose)
 
-        val resized = camera.setPane(Pane.Mir, IntSize(200, 400))
+        val resized = camera.setPane(Pane.Primary, IntSize(200, 400))
 
         assertEquals(pose, camera.viewport)
-        assertEquals(pose.copy(scale = 4.0), resized.single { it.pane == Pane.Mir }.viewport)
-        assertEquals(Offset(200f, 200f), camera.project(Pane.Mir, MapPoint(0.675, 0.5)))
+        assertEquals(pose.copy(scale = 4.0), resized.single { it.pane == Pane.Primary }.viewport)
+        assertEquals(Offset(200f, 200f), camera.project(Pane.Primary, MapPoint(0.675, 0.5)))
     }
 
     @Test
@@ -125,33 +125,33 @@ class MirLabCameraTest {
 
         val expectedWidth = 2 * 256 * 2.0.pow(1.5)
         assertEquals(expectedWidth / reference.width, camera.viewport.scale, 1e-12)
-        val landmark = assertNotNull(camera.project(Pane.Mir, MapPoint(0.625, 0.5)))
+        val landmark = assertNotNull(camera.project(Pane.Primary, MapPoint(0.625, 0.5)))
         assertEquals((200 + expectedWidth / 8).toFloat(), landmark.x, 1e-4f)
     }
 
     @Test
     fun acknowledgesOnlyLatestCommandsOncePerPaneWithoutChangingThePose() {
         val camera = camera()
-        val first = camera.setPane(Pane.MapCompose, smaller).first { it.pane == Pane.Mir }
-        val latest = camera.zoom(1.5).first { it.pane == Pane.Mir }
+        val first = camera.setPane(Pane.Secondary, smaller).first { it.pane == Pane.Primary }
+        val latest = camera.zoom(1.5).first { it.pane == Pane.Primary }
         val pose = camera.viewport
 
         assertFalse(camera.isCurrent(first))
         assertTrue(camera.isCurrent(latest))
-        assertFalse(camera.acknowledge(Pane.Mir, first.revision))
-        assertTrue(camera.acknowledge(Pane.Mir, latest.revision))
+        assertFalse(camera.acknowledge(Pane.Primary, first.revision))
+        assertTrue(camera.acknowledge(Pane.Primary, latest.revision))
         assertFalse(camera.isCurrent(latest))
-        assertFalse(camera.acknowledge(Pane.Mir, latest.revision))
-        assertTrue(camera.acknowledge(Pane.MapCompose, latest.revision))
+        assertFalse(camera.acknowledge(Pane.Primary, latest.revision))
+        assertTrue(camera.acknowledge(Pane.Secondary, latest.revision))
         assertEquals(pose, camera.viewport)
 
-        val detached = camera.removePane(Pane.MapCompose).single()
-        assertEquals(Pane.Mir, detached.pane)
-        assertNull(camera.viewportFor(Pane.MapCompose))
-        assertFalse(camera.acknowledge(Pane.MapCompose, detached.revision))
-        val remounted = camera.setPane(Pane.MapCompose, smaller).first().revision
-        assertFalse(camera.acknowledge(Pane.MapCompose, latest.revision))
-        assertTrue(camera.acknowledge(Pane.MapCompose, remounted))
+        val detached = camera.removePane(Pane.Secondary).single()
+        assertEquals(Pane.Primary, detached.pane)
+        assertNull(camera.viewportFor(Pane.Secondary))
+        assertFalse(camera.acknowledge(Pane.Secondary, detached.revision))
+        val remounted = camera.setPane(Pane.Secondary, smaller).first().revision
+        assertFalse(camera.acknowledge(Pane.Secondary, latest.revision))
+        assertTrue(camera.acknowledge(Pane.Secondary, remounted))
     }
 
     @Test
@@ -159,18 +159,18 @@ class MirLabCameraTest {
         val camera = camera()
         val command = camera.setPose(MapViewport(scale = 3.0)).single()
 
-        assertTrue(camera.setPane(Pane.MapCompose, smaller, minScale = 99.0).isEmpty())
-        assertTrue(camera.setPane(Pane.MapCompose, IntSize.Zero).isEmpty())
-        assertTrue(camera.gesture(Pane.Mir, Offset.Unspecified, Offset.Zero, 1f).isEmpty())
+        assertTrue(camera.setPane(Pane.Secondary, smaller, minScale = 99.0).isEmpty())
+        assertTrue(camera.setPane(Pane.Secondary, IntSize.Zero).isEmpty())
+        assertTrue(camera.gesture(Pane.Primary, Offset.Unspecified, Offset.Zero, 1f).isEmpty())
         assertTrue(camera.zoom(Double.NaN).isEmpty())
-        assertNull(camera.viewportFor(Pane.MapCompose))
-        assertTrue(camera.acknowledge(Pane.Mir, command.revision))
+        assertNull(camera.viewportFor(Pane.Secondary))
+        assertTrue(camera.acknowledge(Pane.Primary, command.revision))
         assertEquals(command.viewport, camera.viewport)
     }
 
     private fun camera() = MirLabCamera(pyramid, reference, initialViewport = MapViewport(scale = 2.0), maxScale = 16.0).also {
-        it.setPane(Pane.Mir, reference)
+        it.setPane(Pane.Primary, reference)
     }
 
-    private fun pairedCamera() = camera().also { it.setPane(Pane.MapCompose, smaller) }
+    private fun pairedCamera() = camera().also { it.setPane(Pane.Secondary, smaller) }
 }

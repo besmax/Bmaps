@@ -26,7 +26,6 @@
     <string name="lab_diag_renderer_overflow">Renderer overflow</string>
     <string name="lab_diag_scene_omitted">Scene omitted</string>
     <string name="lab_diag_tiles">Tiles reported</string>
-    <string name="lab_diag_fallback">Native markers are using Compose fallback.</string>
     <string name="lab_diag_unavailable_metrics">Memory and texture upload counters are unavailable.</string>
     <string name="lab_diag_unknown_count">Unavailable</string>
     <string name="lab_diag_decimal">%1$d.%2$d</string>

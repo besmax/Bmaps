@@ -26,7 +26,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.graphics.TransformOrigin
-import bmaps.feature.viewer.generated.resources.lab_error
+import bmaps.feature.viewer.generated.resources.lab_cluster_error
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,6 +54,7 @@ import bmaps.feature.viewer.generated.resources.lab_admission_badge_fallback
 import bmaps.feature.viewer.generated.resources.lab_admission_candidates
 import bmaps.feature.viewer.generated.resources.lab_admission_renderer_cap
 import bmaps.feature.viewer.generated.resources.lab_admission_scene_cap
+import bmaps.feature.viewer.generated.resources.lab_pane_mode
 import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToInt
 
@@ -71,7 +72,7 @@ internal data class LabOptions(
 
 internal fun LabOptions.liveScene() = MirLabScene(41, preset, density, animatePositions = false)
 
-internal fun LabOptions.useBulk(mir: Boolean) = mir && mode != MapMarkerMode.Compose && !cluster &&
+internal fun LabOptions.useBulk() = mode != MapMarkerMode.Compose && !cluster &&
     (preset == MirLabPreset.DENSE_POINTS || preset == MirLabPreset.SHOWCASE)
 
 internal fun LabOptions.effectiveMode(expandedId: Int?, hasComposeBadges: Boolean = false): MapMarkerMode =
@@ -110,7 +111,7 @@ internal fun LabLayer(
     val style = remember(artwork, unit) { LabLayerMarkerStyle(artwork, unit) }
     val elapsed = labLayerElapsed(scene.preset, time)
     val vertices = draft?.vertices
-    val bulk = options.useBulk(renderer.usesMir) && vertices == null
+    val bulk = options.useBulk() && vertices == null
     val positionTime = if (scene.preset == MirLabPreset.TRACK) elapsed else 0L
     val textureTime = if (scene.preset == MirLabPreset.HYBRID_SELECTION) elapsed else 0L
     val admission = labLayerAdmission(scene.preset, bulk, editing = vertices != null)
@@ -222,17 +223,19 @@ internal fun LabLayer(
             LabSelectionOverlay(callout, snapshot) { select(callout.id.toInt()) }
         }
     }
-    val reportBadgeFallback = renderer.usesMir && options.mode == MapMarkerMode.Native && hasComposeBadges
-    if (admission != LabLayerAdmission.None || reportBadgeFallback || options.stats) {
-        Column(Modifier.padding(top = 42.dp, start = 8.dp, end = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            if (clusterFailed) Text(stringResource(Res.string.lab_error), color = MaterialTheme.colorScheme.error)
-            if (admission != LabLayerAdmission.None || reportBadgeFallback) {
-                LabLayerAdmissionLabel(admission, stats, visible.omitted, queryScene.objectCount, scene.objectCount, reportBadgeFallback)
-            }
-            if (options.stats) {
-                MirLabDiagnostics(labLayerDiagnosticStats(stats, queryScene.objectCount, visible.visibleCount, bulk, vertices?.size),
-                    visible.omitted, tiles, renderer = renderer)
-            }
+    val reportBadgeFallback = options.mode == MapMarkerMode.Native && hasComposeBadges
+    Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Surface(color = Color(0xDB11272C), shape = MaterialTheme.shapes.medium) {
+            Text(stringResource(Res.string.lab_pane_mode, stringResource(labModeLabel(presentation.mode))),
+                Modifier.padding(10.dp, 5.dp), color = Color.White, style = MaterialTheme.typography.labelLarge)
+        }
+        if (clusterFailed) Text(stringResource(Res.string.lab_cluster_error), color = MaterialTheme.colorScheme.error)
+        if (admission != LabLayerAdmission.None || reportBadgeFallback) {
+            LabLayerAdmissionLabel(admission, stats, visible.omitted, queryScene.objectCount, scene.objectCount, reportBadgeFallback)
+        }
+        if (options.stats) {
+            MirLabDiagnostics(labLayerDiagnosticStats(stats, queryScene.objectCount, visible.visibleCount, bulk, vertices?.size),
+                visible.omitted, tiles, renderer = renderer)
         }
     }
 }

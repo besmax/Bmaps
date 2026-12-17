@@ -70,7 +70,6 @@ internal data class LabBenchmarkRow(
 
 internal data class LabBenchmarkReport(
     val split: Boolean,
-    val mir: Boolean,
     val status: LabBenchmarkStatus,
     val rows: List<LabBenchmarkRow>,
 )
@@ -137,7 +136,7 @@ internal class LabBenchmarkRun(
 
     private fun matchesScript(): Boolean {
         val current = state.host.value
-        return state.split.value == split && current.mir == host.mir && current.revision == host.revision &&
+        return state.split.value == split && current.revision == host.revision &&
             (measurementStart == null || current.viewport == expectedViewport) &&
             state.options.value == workload && !state.playing.value && state.objectsPaused.value &&
             current.playback.selectedId == expectedSelection && current.playback.expandedId == expectedSelection &&
@@ -187,9 +186,9 @@ internal class LabBenchmarkRun(
 
     private fun finish(status: LabBenchmarkStatus): LabBenchmarkReport {
         report?.let { return it }
-        val result = LabBenchmarkReport(split, host.mir, status, rows.toList())
+        val result = LabBenchmarkReport(split, status, rows.toList())
         report = result
-        // A renderer rollback can change identity while the script is running.
+        // Keep the new pane generation if a retry interrupted the script.
         state.host.value = state.host.value.copy(viewport = host.viewport, playback = host.playback)
         state.options.value = options
         state.animationTime.longValue = animation
@@ -290,11 +289,7 @@ private fun BenchmarkDialog(report: LabBenchmarkReport, dismiss: () -> Unit) {
                 Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
-                val pane = when {
-                    report.split -> Res.string.lab_benchmark_shared
-                    report.mir -> Res.string.lab_benchmark_mir
-                    else -> Res.string.lab_benchmark_legacy
-                }
+                val pane = if (report.split) Res.string.lab_benchmark_shared else Res.string.lab_benchmark_mir
                 Text(stringResource(pane), style = MaterialTheme.typography.titleSmall)
                 Text(stringResource(Res.string.lab_benchmark_scope), style = MaterialTheme.typography.bodySmall)
                 if (report.rows.isEmpty()) Text(stringResource(Res.string.lab_benchmark_empty))

@@ -47,8 +47,15 @@ class MirLabTourTest(unittest.TestCase):
                     self.assertTrue(text[f"lab_tour_{section}_title"])
                     self.assertTrue(text[f"lab_tour_{section}"])
                 self.assertIn("Blue Marble", text["lab_tour_start"])
-                for name in ("Mir", "MapComposeMP"):
-                    self.assertIn(name, text["lab_tour_single"])
+                self.assertIn("Mir", text["lab_tour_single"])
+                for key in ("lab_tour_split", "lab_benchmark_shared"):
+                    self.assertIn("Mir", text[key])
+                    self.assertIn("Compose", text[key])
+                for mode in ("native", "hybrid", "compose"):
+                    self.assertTrue(text[f"lab_mode_{mode}"])
+                self.assertIn("Mir", text["lab_pane_mode"])
+                self.assertIn("%1$s", text["lab_pane_mode"])
+                self.assertNotEqual(text["lab_cluster_error"], text["lab_error"])
                 self.assertIn("FPS", text["lab_tour_limits"])
                 self.assertIn("?", text["lab_tour_feedback"])
 

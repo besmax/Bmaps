@@ -128,19 +128,30 @@ private fun SourceItem(item: LabSource, select: (LabSource) -> Unit) {
 
 internal class LabSession(val map: LabMap, val scope: CoroutineScope)
 
+internal class LabPaneSession(val session: LabSession, scaleLimits: ClosedFloatingPointRange<Double>) {
+    val renderer = RasterMapRenderer()
+    val config = session.map.config.withLabScaleLimits(scaleLimits)
+}
+
 @Composable
-internal fun LabRunner(session: LabSession, renderer: RasterMapRenderer, pose: MapViewport, revision: Int, tap: (MapPoint) -> Unit, tiles: (Int) -> Unit, failure: (Int) -> Unit) {
+internal fun LabRunner(pane: LabPaneSession, pose: MapViewport, revision: Int, tap: (MapPoint) -> Unit,
+    tiles: (Int) -> Unit, failure: (Int) -> Unit) {
     val handler by rememberUpdatedState(failure)
     val tapped by rememberUpdatedState(tap)
     val loaded by rememberUpdatedState(tiles)
-    DisposableEffect(session, renderer) {
-        val job = session.scope.launch {
+    DisposableEffect(pane, revision) {
+        val renderer = pane.renderer
+        val job = pane.session.scope.launch {
             runLabPane(revision, { handler(it) }) {
                 coroutineScope {
-                    renderer.setContent(revision, session.map.config.copy(initialViewport = pose, interactions = MapInteractions(false, false, expandMirPinTargets = true)), session.map.layers)
+                    val config = pane.config.copy(initialViewport = pose, interactions = MapInteractions(
+                        pan = false, zoom = false, expandMirPinTargets = true,
+                    ))
+                    renderer.setContent(revision, config, pane.session.map.layers)
                     launch {
                         var count = 0
                         renderer.events.collect {
+                            if (it.generation != revision) return@collect
                             when (val event = it.event) {
                                 is MapEvent.Unavailable -> handler(revision)
                                 is MapEvent.Tap -> tapped(event.position)
@@ -164,6 +175,7 @@ internal suspend fun runLabPane(revision: Int, failure: (Int) -> Unit, run: susp
     } catch (e: CancellationException) {
         throw e
     } catch (_: Exception) {
+        currentCoroutineContext().ensureActive()
         failure(revision)
     }
 }

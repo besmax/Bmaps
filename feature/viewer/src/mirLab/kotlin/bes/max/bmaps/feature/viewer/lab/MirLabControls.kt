@@ -54,6 +54,12 @@ private val labels = mapOf(
     MirLabPreset.EDITING to Res.string.lab_edit,
 )
 
+internal fun labModeLabel(mode: MapMarkerMode): StringResource = when (mode) {
+    MapMarkerMode.Native -> Res.string.lab_mode_native
+    MapMarkerMode.Compose -> Res.string.lab_mode_compose
+    MapMarkerMode.Hybrid -> Res.string.lab_mode_hybrid
+}
+
 @Composable
 internal fun LabControls(options: LabOptions, update: (LabOptions) -> Unit) {
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
@@ -62,7 +68,9 @@ internal fun LabControls(options: LabOptions, update: (LabOptions) -> Unit) {
             update(options.choose(it))
         }
         LabPicker(options.density, MirLabDensity.entries, { it.count.toString() }) { update(options.copy(density = it)) }
-        LabPicker(options.mode, MapMarkerMode.entries, { it.name }) { update(options.copy(mode = it)) }
+        LabPicker(options.mode, MapMarkerMode.entries, { stringResource(labModeLabel(it)) }) {
+            update(options.copy(mode = it))
+        }
         LabPicker(options.lod, listOf(null) + ClusterLod.entries, { level ->
             stringResource(when (level) {
                 null -> Res.string.lab_lod_auto
