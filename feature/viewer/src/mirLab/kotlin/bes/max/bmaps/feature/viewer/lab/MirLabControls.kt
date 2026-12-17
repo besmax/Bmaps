@@ -1,0 +1,92 @@
+/*
+SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+Required Notice: Copyright (c) 2026 Maksim Bespalov.
+Required Notice: Bmaps — https://github.com/besmax/Bmaps
+License: https://polyformproject.org/licenses/noncommercial/1.0.0
+Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
+*/
+
+package bes.max.bmaps.feature.viewer.lab
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import bes.max.bmaps.core.mapengine.*
+import bmaps.feature.viewer.generated.resources.*
+import dev.zacsweers.metrox.viewmodel.metroViewModel
+import kotlinx.coroutines.*
+import org.jetbrains.compose.resources.stringResource
+
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import org.jetbrains.compose.resources.StringResource
+
+internal data class LabClocks(val camera: MirLabPlayback, val animationMillis: Long) {
+    fun advance(delta: Long, animate: Boolean) = LabClocks(
+        camera.advanceBy(delta),
+        if (animate) (animationMillis + delta) % MirLabScene.PERIOD_MILLIS else animationMillis,
+    )
+}
+
+internal fun LabOptions.choose(value: MirLabPreset) = copy(
+    preset = value, cluster = value == MirLabPreset.CLUSTERS,
+    animated = value in setOf(MirLabPreset.HYBRID_SELECTION, MirLabPreset.ANIMATED_CARDS, MirLabPreset.TRACK),
+)
+
+private val labels = mapOf(
+    MirLabPreset.RASTER_ONLY to Res.string.lab_raster,
+    MirLabPreset.DENSE_POINTS to Res.string.lab_points,
+    MirLabPreset.ANIMATED_CARDS to Res.string.lab_cards,
+    MirLabPreset.HYBRID_SELECTION to Res.string.lab_hybrid,
+    MirLabPreset.PHOTOS to Res.string.lab_photos,
+    MirLabPreset.CLUSTERS to Res.string.lab_clusters,
+    MirLabPreset.TRACK to Res.string.lab_track,
+    MirLabPreset.EDITING to Res.string.lab_edit,
+)
+
+@Composable
+internal fun LabControls(options: LabOptions, update: (LabOptions) -> Unit) {
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        LabPicker(options.preset, MirLabPreset.entries, { stringResource(labels.getValue(it)) }) {
+            update(options.choose(it))
+        }
+        LabPicker(options.density, MirLabDensity.entries, { it.count.toString() }) { update(options.copy(density = it)) }
+        LabPicker(options.mode, MapMarkerMode.entries, { it.name }) { update(options.copy(mode = it)) }
+        LabToggle(Res.string.lab_stats, options.stats) { update(options.copy(stats = !options.stats)) }
+        LabToggle(Res.string.lab_motion, options.animated) { update(options.copy(animated = !options.animated)) }
+        if (options.preset == MirLabPreset.HYBRID_SELECTION) {
+            LabPicker(options.motion, MirLabMotionPreset.entries, { it.name.lowercase().replaceFirstChar(Char::uppercase) }) {
+                update(options.copy(motion = it, animated = true))
+            }
+        }
+        LabToggle(Res.string.lab_clusters, options.cluster) { update(options.copy(cluster = !options.cluster)) }
+    }
+}
+
+@Composable
+private fun LabToggle(label: StringResource, active: Boolean, toggle: () -> Unit) {
+    FilterChip(active, toggle, { Text(stringResource(label)) })
+}
+
+@Composable
+private fun <T> LabPicker(value: T, entries: List<T>, label: @Composable (T) -> String, choose: (T) -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        AssistChip({ expanded = true }, { Text(label(value) + " ▾") })
+        DropdownMenu(expanded, { expanded = false }) {
+            entries.forEach { item -> LabChoice(label(item)) { expanded = false; choose(item) } }
+        }
+    }
+}
+
+@Composable
+private fun LabChoice(label: String, onClick: () -> Unit) {
+    DropdownMenuItem(text = { Text(label) }, onClick = onClick)
+}

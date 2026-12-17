@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lab_diag_title">Diagnostics</string>
+    <string name="lab_diag_frame_clock">Compose frame clock</string>
+    <string name="lab_diag_sampling">Collecting frame intervals…</string>
+    <string name="lab_diag_fps">Clock FPS</string>
+    <string name="lab_diag_mean_interval">Mean interval (ms)</string>
+    <string name="lab_diag_max_interval">Max interval (ms)</string>
+    <string name="lab_diag_loaded">Loaded markers</string>
+    <string name="lab_diag_visible">Visible markers</string>
+    <string name="lab_diag_native_planned">Native planned</string>
+    <string name="lab_diag_compose_admitted">Compose admitted</string>
+    <string name="lab_diag_renderer_overflow">Renderer overflow</string>
+    <string name="lab_diag_scene_omitted">Scene omitted</string>
+    <string name="lab_diag_tiles">Tiles reported</string>
+    <string name="lab_diag_fallback">Native markers are using Compose fallback.</string>
+    <string name="lab_diag_unavailable_metrics">Presentation timing, memory, renderer submissions and texture uploads are unavailable.</string>
+    <string name="lab_diag_unknown_count">Unavailable</string>
+    <string name="lab_diag_decimal">%1$d.%2$d</string>
+</resources>

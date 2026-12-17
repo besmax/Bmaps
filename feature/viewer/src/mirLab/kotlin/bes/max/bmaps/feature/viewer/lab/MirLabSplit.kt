@@ -48,6 +48,7 @@ internal fun LabWorkspace(session: LabSession) {
     val config = session.map.config
     var host by remember { mutableStateOf(MirLabHost(viewport = config.initialViewport)) }
     var split by remember { mutableStateOf(false) }
+    var animationTime by remember { mutableLongStateOf(0L) }
     var playing by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(false) }
     var credits by remember { mutableStateOf(false) }
@@ -73,6 +74,12 @@ internal fun LabWorkspace(session: LabSession) {
                 }
                 TextButton({ credits = true }) { Text(stringResource(Res.string.lab_credits)) }
             }
+            LabControls(options) {
+                if (options.preset != it.preset || options.density != it.density) {
+                    host = host.copy(playback = host.playback.copy(selectedId = null, expandedId = null))
+                }
+                options = it
+            }
             if (editing) LabEditBar(draft, host.viewport.center) { draft = it }
             if (error) Text(stringResource(Res.string.lab_error), color = MaterialTheme.colorScheme.error)
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
@@ -91,17 +98,19 @@ internal fun LabWorkspace(session: LabSession) {
                         var last = withFrameNanos { it }
                         while (isActive) {
                             val now = withFrameNanos { it }
-                            val time = host.playback.copy(paused = false).advanceBy((now - last) / 1_000_000L)
+                            val tick = LabClocks(host.playback.copy(paused = !playing), animationTime)
+                                .advance((now - last) / 1_000_000L, options.animated)
                             last = now
-                            if (playing) camera.replay(replay.cameraAt(time.elapsedMillis))
-                            host = host.copy(viewport = camera.viewport, playback = time)
+                            animationTime = tick.animationMillis
+                            if (playing) camera.replay(replay.cameraAt(tick.camera.elapsedMillis))
+                            host = host.copy(viewport = camera.viewport, playback = tick.camera)
                         }
                     }
                 }
                 Layout(content = {
                     panes.forEach { pane ->
                         key(pane) {
-                            LabPane(session, pane, host, scene, options, artwork, if (editing) draft else null,
+                            LabPane(session, pane, host.copy(playback = host.playback.copy(elapsedMillis = animationTime)), scene, options, artwork, if (editing) draft else null,
                                 tap = { if (editing) draft = draft.tap(it) }, select = { id ->
                                 if (editing) draft = draft.select(id)
                                 else
@@ -179,7 +188,7 @@ private fun LabPane(session: LabSession, pane: Pane, host: MirLabHost,
             }
         }
     }) {
-        LabLayer(renderer, scene, art, options, host.playback, draft, select)
+        LabLayer(renderer, scene, art, options, host.playback, draft, tiles, select)
         Surface(Modifier.padding(8.dp), color = Color(0xDB11272C), shape = MaterialTheme.shapes.medium) {
             Text(if (renderer.usesMir) "Mir" else "MapComposeMP", Modifier.padding(10.dp, 5.dp),
                 color = Color.White, style = MaterialTheme.typography.labelLarge)

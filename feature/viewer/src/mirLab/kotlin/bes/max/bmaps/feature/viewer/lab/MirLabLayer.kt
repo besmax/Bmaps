@@ -34,12 +34,13 @@ internal data class LabOptions(
     val motion: MirLabMotionPreset = MirLabMotionPreset.PULSE,
     val animated: Boolean = true,
     val cluster: Boolean = false,
+    val stats: Boolean = false,
 )
 
 @Composable
 internal fun LabLayer(
     renderer: RasterMapRenderer, scene: MirLabScene, artwork: MirLabNativeArt?, options: LabOptions,
-    time: MirLabPlayback, draft: MirLabEdit?, select: (Int) -> Unit,
+    time: MirLabPlayback, draft: MirLabEdit?, tiles: Int, select: (Int) -> Unit,
 ) {
     val camera by renderer.camera.collectAsStateWithLifecycle()
     val window = camera?.visibleWindow
@@ -94,10 +95,17 @@ internal fun LabLayer(
         if (scene.preset == MirLabPreset.TRACK || scene.preset == MirLabPreset.EDITING)
             listOf(MapPath("route", draft?.vertices?.map { it.position } ?: scene.route, Color(0xffffb536), clickable = false)) else emptyList()
     }
+    var stats by remember { mutableStateOf(MapMarkerStats(0,0,0,0,0,false)) }
     RasterMap(renderer, layer, Modifier.fillMaxSize(), paths = paths,
+        markerMode = if (options.mode == MapMarkerMode.Compose) MapMarkerMode.Compose else MapMarkerMode.Hybrid,
+        onMarkerStats = { stats = it },
         onOverlayClick = { id, _ -> id.toIntOrNull()?.let(select) }) { marker ->
         MirLabArtwork(marker, marker.id.toIntOrNull() == time.selectedId, elapsed) {
             marker.id.toIntOrNull()?.let(select)
         }
+    }
+    if (options.stats) {
+        MirLabDiagnostics(stats.copy(loaded = scene.objectCount, visible = if (bulk) stats.visible else visible.visibleCount),
+            visible.omitted, tiles, Modifier.padding(top = 42.dp, start = 8.dp))
     }
 }
