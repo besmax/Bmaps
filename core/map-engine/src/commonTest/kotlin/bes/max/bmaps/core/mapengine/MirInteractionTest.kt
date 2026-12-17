@@ -138,6 +138,24 @@ class MirInteractionTest {
         assertEquals(camera.viewport, mirGestureViewport(camera, MapInteractions(zoom = false), previous, previous, 8f))
     }
 
+    @Test fun nearbyTapChoosesNearestDrawnCenterOnlyAfterExactPickingMisses() {
+        val image = MapMarkerImage.photo(null, MapPhotoShape.CIRCLE)
+        val a = MapMarker("a", MapPoint(.5, .5), "", Color.White, "", MapMarkerAnchor.CENTER,
+            gpu = true, artwork = MapMarkerArtwork(image, 12f))
+        val b = a.copy(id = "b", zIndex = 5f, artwork = MapMarkerArtwork(image, 12f, MapMarkerPose(offsetX = 30f)))
+        fun hit(x: Float, y: Float, markers: List<MapMarker> = listOf(a, b)) =
+            mirHitMarker(camera, markers, emptyMap(), Offset(x, y), 24f)
+        assertEquals(a, hit(413f, 100f))
+        assertEquals(b, hit(418f, 100f))
+        assertNull(hit(400f, 125f))
+        assertNull(mirHitMarker(camera, listOf(a), emptyMap(), Offset(413f, 100f)))
+        val large = a.copy(artwork = MapMarkerArtwork(image, 52f))
+        assertEquals(large, hit(420f, 100f, listOf(large, b)))
+        val pin = a.copy(anchor = MapMarkerAnchor.BOTTOM_CENTER, artwork = MapMarkerArtwork(image, 34f))
+        assertEquals(pin, hit(420f, 83f, listOf(pin)))
+        assertNull(hit(400f, 110f, listOf(pin)))
+    }
+
     @Test fun markerPickingUsesTheActualPhotoBounds() {
         val image = MapMarkerImage.photo(null, MapPhotoShape.CIRCLE)
         val pin = MapMarker("photo", MapPoint(.5,.5), "", Color.White, "", MapMarkerAnchor.CENTER,

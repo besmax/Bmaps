@@ -53,7 +53,7 @@ data class TilePyramid(
 }
 
 data class MapViewport(val center: MapPoint = MapPoint(0.5, 0.5), val scale: Double = 1.0)
-data class MapInteractions(val pan: Boolean = true, val zoom: Boolean = true)
+data class MapInteractions(val pan: Boolean = true, val zoom: Boolean = true, val expandMirPinTargets: Boolean = false)
 data class RasterMapConfig(
     val pyramid: TilePyramid,
     val initialViewport: MapViewport = MapViewport(),

@@ -47,15 +47,20 @@ internal fun MapMarker.artworkQuad(x: Float, y: Float, width: Double, height: Do
     return MirGraphicsQuad(art.image.pixels, transform.corners(), transform.opacity)
 }
 
-internal fun MapMarker.hitArtwork(anchor: Offset, pixel: Offset): Boolean {
-    val art = artwork ?: return false
-    val transform = art.transform(this, anchor.x, anchor.y) ?: return false
+internal fun MapMarker.hitArtwork(anchor: Offset, pixel: Offset): Boolean =
+    artworkTapDistanceSquared(anchor, pixel) == 0f
+
+/** Exact hits win. A transparent pixel otherwise competes by distance to the posed center. */
+internal fun MapMarker.artworkTapDistanceSquared(anchor: Offset, pixel: Offset): Float {
+    val art = artwork ?: return Float.POSITIVE_INFINITY
+    val transform = art.transform(this, anchor.x, anchor.y) ?: return Float.POSITIVE_INFINITY
     val dx = pixel.x - transform.cx
     val dy = pixel.y - transform.cy
     val u = .5f + (dx * transform.cosine + dy * transform.sine) / (2 * transform.halfWidth)
     val v = .5f + (dy * transform.cosine - dx * transform.sine) / (2 * transform.halfHeight)
-    if (!(u >= 0f && u < 1f && v >= 0f && v < 1f)) return false
-    return art.image.hit((u * art.image.width).toInt(), (v * art.image.height).toInt())
+    if (u >= 0f && u < 1f && v >= 0f && v < 1f &&
+        art.image.hit((u * art.image.width).toInt(), (v * art.image.height).toInt())) return 0f
+    return (dx * dx + dy * dy).coerceAtLeast(Float.MIN_VALUE)
 }
 
 private fun MapMarkerArtwork.transform(marker: MapMarker, x: Float, y: Float): ArtworkTransform? {

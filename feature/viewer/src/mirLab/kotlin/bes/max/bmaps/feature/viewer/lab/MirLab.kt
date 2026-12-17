@@ -137,7 +137,7 @@ internal fun LabRunner(session: LabSession, renderer: RasterMapRenderer, pose: M
         val job = session.scope.launch {
             runLabPane(revision, { handler(it) }) {
                 coroutineScope {
-                    renderer.setContent(revision, session.map.config.copy(initialViewport = pose, interactions = MapInteractions(false, false)), session.map.layers)
+                    renderer.setContent(revision, session.map.config.copy(initialViewport = pose, interactions = MapInteractions(false, false, expandMirPinTargets = true)), session.map.layers)
                     launch {
                         var count = 0
                         renderer.events.collect {

@@ -89,6 +89,7 @@ internal fun mirMarkerBounds(camera: MapCameraSnapshot, marker: MapMarker, size:
 
 internal fun mirHitMarker(
     camera: MapCameraSnapshot, markers: List<MapMarker>, sizes: Map<String, IntSize>, pixel: Offset,
+    touchRadiusPx: Float = 0f,
 ): MapMarker? {
     val frontToBack = markers.asReversed().asSequence()
     val compose = frontToBack.filter { marker ->
@@ -99,15 +100,24 @@ internal fun mirHitMarker(
     if (compose != null) return compose
 
     val radius = MIR_PIN_SIZE / 2f
-    return frontToBack.filter { marker ->
-        if (!marker.gpu) return@filter false
+    var best: MapMarker? = null
+    var bestDistance = touchRadiusPx * touchRadiusPx
+    for (marker in markers.asReversed()) {
+        if (!marker.gpu) continue
         val anchor = mirScreenPosition(camera, marker.position)
-        if (marker.artwork != null) return@filter marker.hitArtwork(anchor, pixel)
-        val centerY = if (marker.anchor == MapMarkerAnchor.CENTER) anchor.y else anchor.y - radius
-        val dx = pixel.x - anchor.x
-        val dy = pixel.y - centerY
-        dx * dx + dy * dy < radius * radius
-    }.maxByOrNull { it.zIndex }
+        val distance = if (marker.artwork != null) marker.artworkTapDistanceSquared(anchor, pixel) else {
+            val centerY = if (marker.anchor == MapMarkerAnchor.CENTER) anchor.y else anchor.y - radius
+            val dx = pixel.x - anchor.x
+            val dy = pixel.y - centerY
+            val square = dx * dx + dy * dy
+            if (square < radius * radius) 0f else square
+        }
+        if (distance < bestDistance || distance == bestDistance && (best == null || marker.zIndex > best.zIndex)) {
+            best = marker
+            bestDistance = distance
+        }
+    }
+    return best
 }
 
 internal fun mirHitPath(overlays: MirOverlayFrame, pixel: Offset, tolerance: Float): MapPath? {
@@ -164,9 +174,10 @@ internal fun MirInteraction(
 ) {
     val sizes = remember(camera.session, camera.generation) { mutableMapOf<String, IntSize>() }
     val density = LocalDensity.current
+    val touchRadius = if (interactions.expandMirPinTargets) with(density) { 24.dp.toPx() } else 0f
     val pathTolerance = with(density) { 8.dp.toPx() }
     val tap by rememberUpdatedState<(Offset) -> Unit> { pixel ->
-        val marker = mirHitMarker(camera, overlays.markers, sizes, pixel)
+        val marker = mirHitMarker(camera, overlays.markers, sizes, pixel, touchRadius)
         val point = mirTapPosition(camera, pixel)
         val path = if (point != null && (marker == null || marker.gpu)) mirHitPath(overlays, pixel, pathTolerance) else null
         if (marker != null && (path == null || marker.zIndex >= path.zIndex)) {
