@@ -18,6 +18,26 @@ class MirLabClusterTapTest {
     private fun scene(offset: Double) = MirLabScene(7, MirLabPreset.EDITING, MirLabDensity.N100,
         List(100) { MapPoint(.3 + (it % 2) * offset, .6) })
 
+    @Test fun retainedTapUsesCurrentMembersWhenTheSameAnchorSplitsFromFourToTwo() {
+        val catalog = LabOptions().liveScene()
+        val point = assertNotNull(catalog.objectById(198, 0)).position
+        fun frame(width: Double): MirLabVisible {
+            val window = MapWindow(point.x - .077, point.y - .060, point.x - .077 + 1920 / width,
+                point.y - .060 + 1248 / width)
+            return catalog.visibleObjects(window, IntSize(1920, 1248), 0, true, 160, separationPx = 140)
+        }
+        val selection = LabClusterTargets()
+        val tap = { selection.group(198)?.ids }
+        selection.publish(frame(5_800.0))
+        assertEquals(listOf(198, 663, 808, 957), tap())
+        val zoomed = frame(15_000.0)
+        selection.publish(zoomed)
+        assertEquals(2, zoomed.clusterCounts[198])
+        assertEquals(listOf(198, 663), tap())
+        selection.publish(frame(24_000.0))
+        assertNull(tap())
+    }
+
     @Test fun largeBadgeTargetsRespectScreenDensityAndMaximumZoomAlwaysListsMembers() {
         val catalog = scene(.1)
         val visible = catalog.visibleObjects(world, pane, 0, true, 160, separationPx = 128)

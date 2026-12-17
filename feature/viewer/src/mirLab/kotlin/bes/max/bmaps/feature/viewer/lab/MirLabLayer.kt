@@ -23,6 +23,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -92,6 +93,9 @@ internal fun LabLayer(
     val camera by renderer.camera.collectAsStateWithLifecycle()
     val unit = LocalDensity.current.density
     val layer = remember(renderer, unit) { MapMarkerLayer((80 * unit).roundToInt()) }
+    val targets = remember(layer) { LabClusterTargets() }
+    val currentSelect by rememberUpdatedState(select)
+    val currentExpand by rememberUpdatedState(expand)
     val publisher = remember(layer) { LabLayerMarkerPublisher { upserts, removals -> layer.apply(upserts, removals) } }
     val style = remember(artwork, unit) { LabLayerMarkerStyle(artwork, unit) }
     val elapsed = labLayerElapsed(scene.preset, time)
@@ -140,6 +144,7 @@ internal fun LabLayer(
             visible.objects.mapTo(retained) { it.id }
         }
         publisher.publish(markers, expandedId)
+        targets.publish(visible)
         presentation = nextPresentation
     }
     val paths = remember(scene, vertices) {
@@ -147,18 +152,20 @@ internal fun LabLayer(
             listOf(MapPath("route", vertices?.map { it.position } ?: scene.route, Color(0xffffb536), clickable = false)) else emptyList()
     }
     var stats by remember(layer) { mutableStateOf(MapMarkerStats(0, 0, 0, 0, 0, false)) }
-    fun activate(id: Int) {
-        val group = visible.group(id)
-        if (group == null) select(id) else expand(group)
+    val activate: (Int) -> Unit = remember(targets) {
+        { id ->
+            val group = targets.group(id)
+            if (group == null) currentSelect(id) else currentExpand(group)
+        }
     }
     RasterMap(renderer, layer, Modifier.fillMaxSize().then(gestures), paths = paths,
         markerMode = presentation.mode,
         onMarkerStats = { stats = it },
-        onOverlayClick = { id, _ -> id.toIntOrNull()?.let(::activate) }) { marker ->
+        onOverlayClick = { id, _ -> id.toIntOrNull()?.let(activate) }) { marker ->
         val id = marker.id.toIntOrNull()
         val selected = id != null && id == presentation.activeId
         if (!selected || draft != null) {
-            MirLabArtwork(marker, selected, elapsed) { id?.let(::activate) }
+            MirLabArtwork(marker, selected, elapsed) { id?.let(activate) }
         }
     }
     if (draft == null) {
@@ -260,6 +267,17 @@ internal class LabLayerMarkerStyle(private val artwork: MirLabNativeArt?, privat
         return MapMarker(item.id.toString(), item.position, icon, Color(0xff00a890), count?.toString().orEmpty(), anchor,
             zIndex = if (showcase && item.kind != MirLabKind.POINT) 5f else 0f, gpu = native, artwork = art)
     }
+}
+
+// A retained marker click can outlive several zoom levels with the same anchor ID.
+internal class LabClusterTargets {
+    private var frame: MirLabVisible? = null
+
+    fun publish(visible: MirLabVisible) {
+        frame = visible.takeIf { it.clusterCounts.isNotEmpty() }
+    }
+
+    fun group(id: Int) = frame?.group(id)
 }
 
 internal class LabLayerMarkerPublisher(private val apply: (List<MapMarker>, Set<String>) -> Unit) {
