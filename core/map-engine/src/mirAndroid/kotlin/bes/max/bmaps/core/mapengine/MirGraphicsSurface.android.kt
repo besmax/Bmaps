@@ -17,6 +17,10 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
 import bes.max.mir.sample.RendererBackend
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 
 @Composable
 internal actual fun MirGraphicsSurface(frame: MirGraphicsFrame, modifier: Modifier, unavailable: () -> Unit) {
@@ -33,6 +37,8 @@ private class MirRasterView(context: Context, private val unavailable: () -> Uni
     SurfaceView(context), SurfaceHolder.Callback {
 
     private val slots = MirSlotCache()
+    private val scope = CoroutineScope(Dispatchers.Main)
+    private var retry: Job? = null
     private var host: AndroidMirGraphics? = null
     private var owner = 0L
     private var widthPixels = 0
@@ -50,16 +56,31 @@ private class MirRasterView(context: Context, private val unavailable: () -> Uni
     override fun surfaceCreated(holder: SurfaceHolder) = Unit
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
+        resizeSurface(holder, width, height)
+    }
+
+    private fun resizeSurface(holder: SurfaceHolder, width: Int, height: Int) {
         if (released || failed || !holder.surface.isValid || width <= 0 || height <= 0) return
         if (owner == 0L) {
+            widthPixels = width
+            heightPixels = height
+            if (retry != null) return
             val graphics = AndroidMirGraphics.get(context.applicationContext)
-            val started = graphics?.start(holder.surface, width, height) ?: 0L
-            if (started == 0L) {
-                fail(AndroidMirStatus.OK)
-                return
+            if (graphics == null) return fail(AndroidMirStatus.OK)
+            when (val result = graphics.start(holder.surface, width, height)) {
+                is MirSurfaceStart.Started -> {
+                    host = graphics
+                    owner = result.owner
+                }
+                is MirSurfaceStart.Busy -> {
+                    retry = graphics.availability.retry(scope, result) {
+                        retry = null
+                        resizeSurface(holder, widthPixels, heightPixels)
+                    }
+                    return
+                }
+                MirSurfaceStart.Failed -> return fail(AndroidMirStatus.OK)
             }
-            host = graphics
-            owner = started
         } else if (width != widthPixels || height != heightPixels) {
             val result = MirBgfxAndroidNative.resize(owner, width, height)
             if (result != AndroidMirStatus.OK) {
@@ -87,6 +108,7 @@ private class MirRasterView(context: Context, private val unavailable: () -> Uni
 
     fun release() {
         released = true
+        scope.cancel()
         holder.removeCallback(this)
         clearSurface()
         latest = null
@@ -120,6 +142,8 @@ private class MirRasterView(context: Context, private val unavailable: () -> Uni
 
     private fun clearSurface(result: Int = AndroidMirStatus.OK) {
         removeCallbacks(reportUnavailable)
+        retry?.cancel()
+        retry = null
         if (owner != 0L) host?.stop(owner, result)
         host = null
         owner = 0L
@@ -134,8 +158,9 @@ private class MirRasterView(context: Context, private val unavailable: () -> Uni
 private class AndroidMirGraphics(recovery: AndroidMirRecovery) {
     private val renderer = AndroidMirRenderer(recovery.policy) { MirBgfxAndroidNative.stop(it) }
     private val fatalPath = recovery.fatalPath
+    val availability get() = renderer.availability
 
-    fun start(surface: Surface, width: Int, height: Int): Long = renderer.start { attempt, output ->
+    fun start(surface: Surface, width: Int, height: Int): MirSurfaceStart<Long> = renderer.start { attempt, output ->
         val backend = if (attempt.backend == RendererBackend.Vulkan) 1 else 2
         try {
             MirBgfxAndroidNative.start(surface, width, height, backend, fatalPath, attempt.token, output)

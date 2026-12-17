@@ -18,8 +18,33 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlin.test.assertIs
+import kotlinx.coroutines.test.runTest
 
 class AndroidMirRendererTest {
+    @Test fun overlappingViewsRetryOnReleaseAndDetachedWaitersStayIdle() = runTest {
+        val renderer = AndroidMirRenderer(recovery()) { AndroidMirStatus.OK }
+        fun start(id: Long) = renderer.start { _, output ->
+            output[0] = id
+            AndroidMirStatus.OK
+        }
+        assertEquals(MirSurfaceStart.Started(11L), start(11))
+        val busy = assertIs<MirSurfaceStart.Busy>(start(12))
+        assertTrue(busy.waitForOwner)
+        var retries = 0
+        renderer.availability.retry(this, busy) { error("Detached surface retried") }.cancel()
+        val waiting = renderer.availability.retry(this, busy) {
+            retries++
+            assertEquals(MirSurfaceStart.Started(12L), start(12))
+        }
+        testScheduler.advanceUntilIdle()
+        assertEquals(0, retries)
+        assertTrue(renderer.stop(11))
+        waiting.join()
+        assertEquals(1, retries)
+        assertTrue(renderer.stop(12))
+    }
+
     @Test fun startupPersistsDistinctTokensAndRetriesVulkanFailureWithGles() {
         val store = MemoryStore()
         val recovery = recovery(store)
@@ -37,9 +62,9 @@ class AndroidMirRendererTest {
             }
         }
 
-        assertEquals(17L, owner)
+        assertEquals(MirSurfaceStart.Started(17L), owner)
         assertEquals(listOf(RendererBackend.Vulkan, RendererBackend.Gles), attempted)
-        assertTrue(renderer.stop(owner))
+        assertTrue(renderer.stop(17))
     }
 
     @Test fun stopFailureRetainsTheOwnerAndBlocksReplacementUntilTeardown() {
@@ -55,10 +80,11 @@ class AndroidMirRendererTest {
             AndroidMirStatus.OK
         }
         val attempt = recovery.active
-        assertEquals(0L, renderer.start { _, _ -> error("An active surface owns bgfx") })
-        assertFalse(renderer.stop(owner + 1))
-        assertFalse(renderer.stop(owner))
-        assertEquals(0L, renderer.start { _, _ -> error("Teardown must succeed first") })
+        assertEquals(MirSurfaceStart.Started(11L), owner)
+        assertEquals(MirSurfaceStart.Busy(true), renderer.start { _, _ -> error("An active surface owns bgfx") })
+        assertFalse(renderer.stop(12))
+        assertFalse(renderer.stop(11))
+        assertEquals(MirSurfaceStart.Busy(false), renderer.start { _, _ -> error("Teardown must succeed first") })
         assertEquals(attempt, recovery.active)
 
         canStop = true
@@ -66,22 +92,23 @@ class AndroidMirRendererTest {
             output[0] = 12
             AndroidMirStatus.OK
         }
-        assertEquals(12L, replacement)
+        assertEquals(MirSurfaceStart.Started(12L), replacement)
         assertEquals(listOf(11L, 11L, 11L), stopped)
     }
 
     @Test fun nativeContentionDoesNotExhaustRecoveryButRuntimeResourceFailureDoes() {
         val recovery = recovery()
         val renderer = AndroidMirRenderer(recovery) { AndroidMirStatus.OK }
-        assertEquals(0L, renderer.start { _, _ -> AndroidMirStatus.BUSY })
+        assertEquals(MirSurfaceStart.Busy(false), renderer.start { _, _ -> AndroidMirStatus.BUSY })
         assertFalse(recovery.effectiveSafe)
         val owner = renderer.start { _, output ->
             output[0] = 23
             AndroidMirStatus.OK
         }
-        assertTrue(renderer.stop(owner, AndroidMirStatus.RESOURCES))
+        assertEquals(MirSurfaceStart.Started(23L), owner)
+        assertTrue(renderer.stop(23, AndroidMirStatus.RESOURCES))
         assertTrue(recovery.effectiveSafe)
-        assertEquals(0L, renderer.start { _, _ -> error("Recovery selected safe mode") })
+        assertEquals(MirSurfaceStart.Failed, renderer.start { _, _ -> error("Recovery selected safe mode") })
     }
 
     @Test fun packedPixelsArePremultipliedRgbaInTopToBottomOrder() {

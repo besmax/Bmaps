@@ -33,9 +33,13 @@ internal class AndroidMirRenderer(
     }
 
     private var running: Running? = null
+    val availability = MirSurfaceAvailability()
 
-    fun start(startNative: (RendererAttempt, LongArray) -> Int): Long {
-        running?.let { if (!it.stopping || !finishStop(it)) return 0L }
+    fun start(startNative: (RendererAttempt, LongArray) -> Int): MirSurfaceStart<Long> {
+        running?.let {
+            if (!it.stopping) return MirSurfaceStart.Busy(waitForOwner = true)
+            if (!finishStop(it)) return MirSurfaceStart.Busy(waitForOwner = false)
+        }
 
         var decision = recovery.begin()
         while (decision is RendererAttempt) {
@@ -45,20 +49,20 @@ internal class AndroidMirRenderer(
                     val owner = output[0]
                     if (owner == 0L) break
                     running = Running(owner, decision)
-                    return owner
+                    return MirSurfaceStart.Started(owner)
                 }
                 AndroidMirStatus.INIT, AndroidMirStatus.RESOURCES -> {
                     decision = recovery.recover(decision)
                 }
                 AndroidMirStatus.BUSY -> {
                     recovery.cancel(decision)
-                    return 0L
+                    return MirSurfaceStart.Busy(waitForOwner = false)
                 }
                 else -> break
             }
         }
         if (decision is RendererAttempt) recovery.exhaust(decision)
-        return 0L
+        return MirSurfaceStart.Failed
     }
 
     fun stop(owner: Long, failure: Int = AndroidMirStatus.OK): Boolean {
@@ -68,7 +72,9 @@ internal class AndroidMirRenderer(
             AndroidMirStatus.LIMIT, AndroidMirStatus.INIT, AndroidMirStatus.RESOURCES,
             AndroidMirStatus.UNSUPPORTED, AndroidMirStatus.IO -> active.exhaust = true
         }
-        return finishStop(active)
+        val stopped = finishStop(active)
+        availability.notifyStopAttempt()
+        return stopped
     }
 
     private fun finishStop(active: Running): Boolean {

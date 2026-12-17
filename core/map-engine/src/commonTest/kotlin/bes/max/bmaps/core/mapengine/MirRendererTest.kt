@@ -26,6 +26,9 @@ class MirRendererTest {
         assertFalse(useMir(false, true))
         assertFalse(useMir(true, false))
         assertTrue(useMir(true, true))
+        assertEquals(mirRequested, RasterMapRenderer().usesMir)
+        assertFalse(RasterMapRenderer(requestMir = false).usesMir)
+        assertEquals(mirRequested, RasterMapRenderer(requestMir = true).usesMir)
     }
 
     @Test fun cameraTranslationDoesNotMaterializeThePixelPyramid() {

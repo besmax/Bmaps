@@ -9,10 +9,12 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 package bes.max.bmaps.core.mapengine
 
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.IntSize
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertSame
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class MirGeometryTest {
@@ -31,7 +33,7 @@ class MirGeometryTest {
         val source = frame.copy(draws = listOf(raster))
         val visible = MapPath("crossing", listOf(MapPoint(0.1, 0.375), MapPoint(0.9, 0.375)), Color(0x80402010))
         val hidden = visible.copy(id = "hidden", points = listOf(MapPoint(0.4, 0.9), MapPoint(0.6, 0.9)))
-        val draws = source.withGeometry(camera, listOf(hidden, visible), emptyList()).draws
+        val draws = source.withGeometry(camera, listOf(hidden, visible), emptyList()).frame.draws
         assertSame(raster, draws.first())
         val stroke = draws.drop(1)
         assertTrue(stroke.isNotEmpty())
@@ -54,7 +56,7 @@ class MirGeometryTest {
         )
         val polygon = MapPath("polygon", ring + ring.first(), Color.Red, filled = true)
         for (path in listOf(polygon, polygon.copy(points = polygon.points.reversed()))) {
-            val draws = frame.withGeometry(camera, listOf(path), emptyList()).draws
+            val draws = frame.withGeometry(camera, listOf(path), emptyList()).frame.draws
             assertClipped(draws)
             val (fill, stroke) = draws.partition { it.effectiveChannel(3) in 1f..254f }
             assertTrue(fill.isNotEmpty())
@@ -72,7 +74,7 @@ class MirGeometryTest {
         val bottom = marker("bottom", MapPoint(0.6, 0.5))
         val hidden = marker("offscreen", MapPoint(0.98, 0.98))
         val compose = marker("compose", MapPoint(0.6, 0.6)).copy(gpu = false)
-        val draws = frame.withGeometry(camera, emptyList(), listOf(center, hidden, compose, bottom)).draws
+        val draws = frame.withGeometry(camera, emptyList(), listOf(center, hidden, compose, bottom)).frame.draws
         assertEquals(2, draws.size)
         val (centered, anchored) = draws
         assertSame(centered.image, anchored.image)
@@ -93,7 +95,7 @@ class MirGeometryTest {
         val top = horizontalPath("top", Color.Red).copy(zIndex = 5f)
         val back = horizontalPath("back", Color.Blue).copy(zIndex = -1f)
         val middle = marker("middle", MapPoint(0.5, 0.5)).copy(zIndex = 2f)
-        val draws = source.withGeometry(camera, listOf(top, back), listOf(middle)).draws
+        val draws = source.withGeometry(camera, listOf(top, back), listOf(middle)).frame.draws
         assertSame(raster, draws.first())
         assertEquals(255f, draws[1].effectiveChannel(2), 1f)
         val markerIndex = draws.indexOfFirst { it.image.width > 1 }
@@ -107,7 +109,7 @@ class MirGeometryTest {
             horizontalPath("color-$index", Color(0xFF000000L or ((index + 1).toLong() shl 16)))
         }
         val repeat = paths.first().copy(id = "repeat", points = listOf(MapPoint(0.35, 0.65), MapPoint(0.65, 0.65)))
-        val draws = frame.withGeometry(camera, paths + repeat, emptyList()).draws
+        val draws = frame.withGeometry(camera, paths + repeat, emptyList()).frame.draws
         val images = draws.map { it.image }.distinct()
         assertEquals(16, images.size)
         assertTrue(images.sumOf { it.rgba.size } <= 2 * 1024 * 1024)
@@ -119,10 +121,42 @@ class MirGeometryTest {
     fun leavesRoomForRasterAndBoundsTotalQuads() {
         val source = frame.copy(draws = List(9_999) { raster })
         val pins = List(3) { marker("pin-$it", MapPoint(0.5, 0.5)) }
-        val draws = source.withGeometry(camera, emptyList(), pins).draws
+        val draws = source.withGeometry(camera, emptyList(), pins).frame.draws
         assertEquals(10_000, draws.size)
         assertTrue(draws.take(9_999).all { it === raster })
         assertTrue(draws.last().image.width > 1)
+    }
+
+    @Test
+    fun fittedReviewTrackKeepsItsLastSegmentAndSelectedPin() {
+        val points = List(6_001) { i -> MapPoint(0.3 + i * 0.4 / 6000, 0.5 + (i % 2) * 0.0001) }
+        val track = MapPath("review:track", points, Color.Red)
+        val pin = marker("review:selected", points.last(), MapMarkerAnchor.CENTER).copy(zIndex = 10f)
+        val overlays = frame.withGeometry(camera, listOf(track), listOf(pin))
+        val draws = overlays.frame.draws
+        assertTrue(draws.size < 1000)
+        assertTrue(draws.dropLast(1).any { it.covers(89.98f, 40.1f) })
+        assertTrue(draws.last().image.width > 1)
+        assertEquals(pin, mirHitMarker(camera, overlays.markers, emptyMap(), Offset(90f, 40f), IntSize(16, 16)))
+        assertEquals(track, mirHitPath(overlays, Offset(89f, 40f), 3f))
+    }
+
+    @Test
+    fun budgetReservesTheVisiblePinAndPicksOnlyTheEmittedPartOfThePath() {
+        val source = frame.copy(draws = List(9_998) { raster })
+        val path = MapPath("turn", listOf(MapPoint(.3, .4), MapPoint(.5, .4), MapPoint(.5, .65)), Color.Red)
+        val pin = marker("selected", MapPoint(.5, .65)).copy(zIndex = 10f)
+        val other = pin.copy(id = "lower", zIndex = 1f, position = MapPoint(.6, .6))
+        val hidden = pin.copy(id = "transparent", color = Color.Transparent)
+        val overlays = source.withGeometry(camera, listOf(path), listOf(hidden, pin))
+        assertEquals(10_000, overlays.frame.draws.size)
+        assertEquals(listOf(pin), overlays.markers)
+        assertEquals(path, mirHitPath(overlays, Offset(25f, 24f), 3f))
+        assertNull(mirHitPath(overlays, Offset(50f, 55f), 3f))
+        val single = source.copy(draws = source.draws + raster).withGeometry(camera, listOf(path), listOf(other, pin))
+        assertEquals(listOf(pin), single.markers)
+        assertNull(mirHitMarker(camera, single.markers, emptyMap(), Offset(70f, 50f), IntSize(16, 16)))
+        assertNull(mirHitPath(single, Offset(25f, 24f), 3f))
     }
 
     @Test
@@ -130,11 +164,11 @@ class MirGeometryTest {
         val source = frame.copy(draws = listOf(raster))
         val invalidWindow = camera.copy(visibleWindow = MapWindow(0.25, 0.25, 0.25, 0.75))
         val path = horizontalPath("valid", Color.Red)
-        assertEquals(source.draws, source.withGeometry(invalidWindow, listOf(path), emptyList()).draws)
+        assertEquals(source.draws, source.withGeometry(invalidWindow, listOf(path), emptyList()).frame.draws)
 
         val invalidPath = path.copy(points = listOf(MapPoint(0.3, 0.4), MapPoint(Double.NaN, 0.4), MapPoint(0.7, 0.4)))
         val invalidPin = marker("invalid", MapPoint(0.5, Double.POSITIVE_INFINITY))
-        assertEquals(source.draws, source.withGeometry(camera, listOf(invalidPath), listOf(invalidPin)).draws)
+        assertEquals(source.draws, source.withGeometry(camera, listOf(invalidPath), listOf(invalidPin)).frame.draws)
     }
 
     private fun horizontalPath(id: String, color: Color) =

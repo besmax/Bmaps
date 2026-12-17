@@ -64,7 +64,11 @@ class MirIosBgfxRaster(private val layer: CAMetalLayer) {
             MIR_BGFX_OK.toUInt() -> Unit
             else -> return Start.Failed
         }
-        if (mir_bgfx_start(MIR_BGFX_METAL.toInt(), window, width, height, next.ptr) != 0) return Start.Failed
+        when (mir_bgfx_start(MIR_BGFX_METAL.toInt(), window, width, height, next.ptr).toUInt()) {
+            MIR_BGFX_BUSY.toUInt() -> return Start.Busy
+            MIR_BGFX_OK.toUInt() -> Unit
+            else -> return Start.Failed
+        }
         owner = next.value
         updateSize(next.value, width, height)
         Start.Started

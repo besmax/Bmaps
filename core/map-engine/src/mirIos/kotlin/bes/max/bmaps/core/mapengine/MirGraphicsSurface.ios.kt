@@ -17,6 +17,10 @@ import androidx.compose.ui.viewinterop.UIKitInteropProperties
 import androidx.compose.ui.viewinterop.UIKitView
 import bes.max.mir.MirIosBgfxRaster
 import bes.max.mir.MirIosRasterQuad
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancel
 import platform.CoreGraphics.CGRectIsEmpty
 import platform.CoreGraphics.CGRectMake
 import platform.CoreGraphics.CGSizeMake
@@ -50,6 +54,8 @@ private class MirMetalRasterView(private val unavailable: () -> Unit) : UIView(f
     private val metal = CAMetalLayer().apply { presentsWithTransaction = true }
     private val raster = MirIosBgfxRaster(metal)
     private val cache = MirSlotCache()
+    private val scope = CoroutineScope(Dispatchers.Main)
+    private var retry: Job? = null
     private var pendingFrame: MirGraphicsFrame? = null
     private var submitted: MirGraphicsFrame? = null
     private var started = false
@@ -100,6 +106,7 @@ private class MirMetalRasterView(private val unavailable: () -> Unit) : UIView(f
             stopSurface()
             return
         }
+        if (retry != null) return
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         try {
@@ -110,6 +117,19 @@ private class MirMetalRasterView(private val unavailable: () -> Unit) : UIView(f
                 if (previous == null || previous.width != frame.width || previous.height != frame.height) {
                     metal.drawableSize = CGSizeMake(frame.width.toDouble(), frame.height.toDouble())
                 }
+                if (!started) {
+                    when (val result = graphicsHost.start(raster, frame.width, frame.height)) {
+                        is MirSurfaceStart.Started -> started = true
+                        is MirSurfaceStart.Busy -> {
+                            retry = graphicsHost.availability.retry(scope, result) {
+                                retry = null
+                                setNeedsLayout()
+                            }
+                            return
+                        }
+                        MirSurfaceStart.Failed -> return stopSurface(failed = true)
+                    }
+                }
                 if (render(frame)) submitted = frame else stopSurface(failed = true)
             }
         } finally {
@@ -119,6 +139,7 @@ private class MirMetalRasterView(private val unavailable: () -> Unit) : UIView(f
 
     fun dispose() {
         disposed = true
+        scope.cancel()
         notifications.removeObserver(pause)
         notifications.removeObserver(resume)
         stopSurface()
@@ -127,12 +148,7 @@ private class MirMetalRasterView(private val unavailable: () -> Unit) : UIView(f
     }
 
     private fun render(frame: MirGraphicsFrame): Boolean {
-        if (!started) {
-            if (!MirIosGraphicsHost.start(raster, frame.width, frame.height)) return false
-            started = true
-        } else if (!raster.resize(frame.width, frame.height)) {
-            return false
-        }
+        if (!raster.resize(frame.width, frame.height)) return false
         return cache.render(frame, upload = { slot, pixels ->
             raster.upload(slot, pixels.width, pixels.height, pixels.rgba)
         }, submit = { slots ->
@@ -143,7 +159,9 @@ private class MirMetalRasterView(private val unavailable: () -> Unit) : UIView(f
     }
 
     private fun stopSurface(failed: Boolean = false) {
-        val stopped = MirIosGraphicsHost.stop(raster, failed)
+        retry?.cancel()
+        retry = null
+        val stopped = graphicsHost.stop(raster, failed)
         started = false
         submitted = null
         cache.reset()
@@ -159,38 +177,57 @@ private class MirMetalRasterView(private val unavailable: () -> Unit) : UIView(f
     }
 }
 
-private object MirIosGraphicsHost {
-    private val recovery by lazy {
-        MirIosRecovery("${NSHomeDirectory()}/Library", NSProcessInfo.processInfo.arguments.filterIsInstance<String>())
-    }
-    private var owner: MirIosBgfxRaster? = null
+private val graphicsHost by lazy {
+    MirIosGraphicsHost(
+        MirIosRecovery("${NSHomeDirectory()}/Library", NSProcessInfo.processInfo.arguments.filterIsInstance<String>()),
+        MirIosBgfxRaster::start,
+        MirIosBgfxRaster::stop,
+    )
+}
+
+internal class MirIosGraphicsHost<T : Any>(
+    private val recovery: MirIosRecovery,
+    private val startNative: (T, Int, Int, String, String) -> MirIosBgfxRaster.Start,
+    private val stopNative: (T) -> Boolean,
+) {
+    val availability = MirSurfaceAvailability()
+    private var owner: T? = null
     private var pendingStop = false
     private var failed = false
 
-    fun start(raster: MirIosBgfxRaster, width: Int, height: Int): Boolean {
-        owner?.let { if (!pendingStop || !stop(it, failed)) return false }
-        val token = recovery.beginAttempt() ?: return false
-        return when (raster.start(width, height, recovery.fatalPath, token)) {
+    fun start(raster: T, width: Int, height: Int): MirSurfaceStart<Unit> {
+        owner?.let {
+            if (!pendingStop) return MirSurfaceStart.Busy(waitForOwner = true)
+            if (!finishStop(it)) return MirSurfaceStart.Busy(waitForOwner = false)
+        }
+        val token = recovery.beginAttempt() ?: return MirSurfaceStart.Failed
+        return when (startNative(raster, width, height, recovery.fatalPath, token)) {
             MirIosBgfxRaster.Start.Started -> {
                 owner = raster
-                true
+                MirSurfaceStart.Started(Unit)
             }
             MirIosBgfxRaster.Start.Busy -> {
                 recovery.finishAttempt(failed = false)
-                false
+                MirSurfaceStart.Busy(waitForOwner = false)
             }
             MirIosBgfxRaster.Start.Failed -> {
                 recovery.finishAttempt(failed = true)
-                false
+                MirSurfaceStart.Failed
             }
         }
     }
 
-    fun stop(raster: MirIosBgfxRaster, failed: Boolean): Boolean {
-        if (owner !== raster) return true
+    fun stop(raster: T, failed: Boolean): Boolean {
+        if (owner != raster) return true
         this.failed = this.failed || failed
         pendingStop = true
-        if (!raster.stop()) return false
+        val stopped = finishStop(raster)
+        availability.notifyStopAttempt()
+        return stopped
+    }
+
+    private fun finishStop(raster: T): Boolean {
+        if (!stopNative(raster)) return false
         recovery.finishAttempt(this.failed)
         owner = null
         pendingStop = false

@@ -9,12 +9,18 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 package bes.max.bmaps.core.mapengine
 
 import androidx.compose.ui.unit.IntSize
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.io.bytestring.ByteString
 import kotlin.coroutines.ContinuationInterceptor
@@ -190,4 +196,99 @@ class MirTileFramesTest {
             assertEquals(4, events.filterIsInstance<MapEvent.TileLoaded>().size)
         }
     }
+
+    @Test
+    fun keepsVisibleReadsAndPublishesCompletedTilesDuringCameraJitter() = runTest {
+        val pyramid = TilePyramid(ZoomRange(0, 1), tileSize = 16)
+        val started = Channel<Long>(Channel.UNLIMITED)
+        val cancelled = Channel<Long>(Channel.UNLIMITED)
+        val release = List(2) { CompletableDeferred<Unit>() }
+        val layers = listOf(layer("a") { key ->
+            started.send(key.column)
+            try {
+                release[key.column.toInt()].await()
+                available(key.column.toInt() + 1)
+            } catch (failure: CancellationException) {
+                cancelled.trySend(key.column)
+                throw failure
+            }
+        })
+        val layout = IntSize(32, 16)
+        val initial = camera(pyramid, layout, MapWindow(0.0, 0.0, 1.0, 0.5))
+        val cameras = MutableStateFlow(initial)
+        val observed = Channel<MirTileFrame>(Channel.UNLIMITED)
+        withFrames(pyramid, layers) { frames, _ ->
+            val load = launch { frames.load(cameras).collect { observed.send(it) } }
+            try {
+                assertEquals(setOf(0L, 1L), setOf(started.receive(), started.receive()))
+                release[0].complete(Unit)
+                val first = observed.nextFrame { it.pending && it.frame.draws.size == 1 }
+                val retained = first.frame.draws.single().image
+                for (offset in listOf(0.001, -0.002, 0.003)) {
+                    val jitter = camera(pyramid, layout, MapWindow(offset, 0.0, 1.0 + offset, 0.5))
+                    cameras.value = jitter
+                    val updated = observed.nextFrame { it.camera == jitter }
+                    assertTrue(updated.pending)
+                    assertSame(retained, updated.frame.draws.single().image)
+                }
+
+                release[1].complete(Unit)
+                val complete = observed.nextFrame { it.camera == cameras.value && !it.pending }
+                assertEquals(listOf(1, 2), complete.frame.draws.map { it.image.rgba.first().toInt() })
+                assertSame(retained, complete.frame.draws.first().image)
+                assertTrue(started.tryReceive().isFailure)
+                assertTrue(cancelled.tryReceive().isFailure)
+            } finally {
+                load.cancelAndJoin()
+            }
+        }
+    }
+
+    @Test
+    fun cancelsOnlyTheTileThatLeavesTheLatestPlan() = runTest {
+        val pyramid = TilePyramid(ZoomRange(0, 1), tileSize = 16)
+        val started = Channel<Long>(Channel.UNLIMITED)
+        val cancelled = Channel<Long>(Channel.UNLIMITED)
+        val finishRight = CompletableDeferred<Unit>()
+        val layers = listOf(layer("a") { key ->
+            started.send(key.column)
+            try {
+                if (key.column == 0L) awaitCancellation()
+                finishRight.await()
+                available(2)
+            } catch (failure: CancellationException) {
+                cancelled.trySend(key.column)
+                throw failure
+            }
+        })
+        val layout = IntSize(32, 16)
+        val cameras = MutableStateFlow(camera(pyramid, layout, MapWindow(0.0, 0.0, 1.0, 0.5)))
+        val observed = Channel<MirTileFrame>(Channel.UNLIMITED)
+        withFrames(pyramid, layers) { frames, _ ->
+            val load = launch { frames.load(cameras).collect { observed.send(it) } }
+            try {
+                assertEquals(setOf(0L, 1L), setOf(started.receive(), started.receive()))
+                val right = camera(pyramid, layout, MapWindow(0.5, 0.0, 1.0, 0.5))
+                cameras.value = right
+                assertEquals(0L, cancelled.receive())
+                finishRight.complete(Unit)
+                val frame = observed.nextFrame { it.camera == right && !it.pending }.frame
+                assertEquals(2, frame.draws.single().image.rgba.first().toInt())
+                assertTrue(started.tryReceive().isFailure)
+                assertTrue(cancelled.tryReceive().isFailure)
+            } finally {
+                load.cancelAndJoin()
+            }
+        }
+    }
+
+    private suspend fun Channel<MirTileFrame>.nextFrame(matches: (MirTileFrame) -> Boolean): MirTileFrame {
+        while (true) {
+            val candidate = receive()
+            if (matches(candidate)) return candidate
+        }
+    }
+
+    private suspend fun MirTileFrames.load(camera: MapCameraSnapshot): MirGraphicsFrame =
+        load(flowOf(camera)).first { !it.pending }.frame
 }

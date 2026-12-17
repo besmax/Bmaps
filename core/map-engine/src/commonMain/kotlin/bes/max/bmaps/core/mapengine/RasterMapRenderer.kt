@@ -35,8 +35,8 @@ internal data class MirPresentation(
 internal data class RasterRendererState(val engine: MapState? = null, val mir: MirPresentation? = null)
 data class RasterRendererEvent(val generation: Int, val event: MapEvent)
 
-class RasterMapRenderer {
-    val usesMir: Boolean = useMir(mirRequested, true)
+class RasterMapRenderer(requestMir: Boolean = mirRequested) {
+    val usesMir: Boolean = useMir(mirRequested, requestMir)
 
     private data class Content(val generation: Int, val config: RasterMapConfig, val layers: List<RasterLayer>)
     private val content = MutableStateFlow<Content?>(null)
@@ -105,7 +105,6 @@ class RasterMapRenderer {
         try {
             val layers = scene.layers.filter { it.visible && it.opacity > 0f }
             tiles = RasterTileSession.open(config.pyramid, layers, ::emit)
-            val frames = MirTileFrames(tiles, layers, ::decodeMirPixels, config.availableLevels)
             move(retainedViewport)
             launch {
                 controller.commands.collectLatest { command ->
@@ -124,24 +123,33 @@ class RasterMapRenderer {
                     }
                 }
             }
-            var last: MirPresentation? = null
-            viewport.collectLatest { value ->
-                val snapshot = camera(value)
-                val previous = last
-                if (previous != null && layers.isNotEmpty() && active()) {
-                    val projected = previous.frame.reproject(previous.camera.visibleWindow, snapshot.visibleWindow)
-                    mutableState.value = RasterRendererState(mir = previous.copy(camera = snapshot, frame = projected))
+            var lastTiles: MirTileFrame? = null
+            fun publish(update: MirTileFrame) {
+                if (!active()) return
+                val latest = viewport.value
+                val snapshot = if (update.camera.viewport == latest) update.camera else camera(latest)
+                val previous = lastTiles
+                val tilesToDraw = if (update.pending && update.frame.draws.isEmpty() && previous != null) {
+                    previous
+                } else {
+                    lastTiles = update
+                    update
                 }
-                val frame = if (layers.isEmpty()) MirGraphicsFrame(bounds.width, bounds.height, emptyList())
-                    else frames.load(snapshot)
-                currentCoroutineContext().ensureActive()
-                if (!active()) return@collectLatest
-                last = MirPresentation(
+                val tileWindow = tilesToDraw.camera.visibleWindow
+                val frame = if (tileWindow == snapshot.visibleWindow) tilesToDraw.frame
+                    else tilesToDraw.frame.reproject(tileWindow, snapshot.visibleWindow)
+                mutableState.value = RasterRendererState(mir = MirPresentation(
                     snapshot, frame, config.interactions, ::move,
                     { emit(MapEvent.Tap(it)) },
                     { emit(MapEvent.Unavailable(MapUnavailableReason.INITIALIZATION)) },
-                )
-                mutableState.value = RasterRendererState(mir = last)
+                ))
+            }
+            if (layers.isEmpty()) {
+                val frame = MirGraphicsFrame(bounds.width, bounds.height, emptyList())
+                viewport.collect { publish(MirTileFrame(camera(it), frame, pending = false)) }
+            } else {
+                val frames = MirTileFrames(tiles, layers, ::decodeMirPixels, config.availableLevels)
+                frames.load(viewport.map(::camera)).collect { publish(it) }
             }
         } catch (cancelled: CancellationException) {
             throw cancelled

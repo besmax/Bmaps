@@ -89,38 +89,49 @@ internal fun mirHitMarker(
     mirMarkerBounds(camera, marker, size).contains(pixel)
 }.maxByOrNull { it.zIndex }
 
-internal fun mirHitPath(camera: MapCameraSnapshot, paths: List<MapPath>, pixel: Offset, tolerance: Float): MapPath? =
-    paths.asReversed().asSequence().filter { it.clickable && hitsPath(camera, it, pixel, tolerance) }
-        .maxByOrNull { it.zIndex }
+internal fun mirHitPath(overlays: MirOverlayFrame, pixel: Offset, tolerance: Float): MapPath? {
+    val strokeMargin = (tolerance.toDouble() - MIR_STROKE_RADIUS).coerceAtLeast(0.0)
+    for (drawn in overlays.paths.asReversed()) {
+        for (index in drawn.first until drawn.end) {
+            val xy = overlays.frame.draws[index].xy
+            val margin = if (index >= drawn.strokeStart) strokeMargin else 0.0
+            if (hitTriangle(xy, 0, 2, 4, pixel, margin) || hitTriangle(xy, 0, 4, 6, pixel, margin)) return drawn.path
+        }
+    }
+    return null
+}
 
-private fun hitsPath(camera: MapCameraSnapshot, path: MapPath, pixel: Offset, tolerance: Float): Boolean {
-    if (path.points.size < 2) return false
-    var inside = false
-    var start = mirScreenPosition(camera, if (path.filled) path.points.last() else path.points.first())
-    val first = if (path.filled) 0 else 1
-    for (index in first until path.points.size) {
-        val end = mirScreenPosition(camera, path.points[index])
-        val dx = end.x.toDouble() - start.x
-        val dy = end.y.toDouble() - start.y
-        val px = pixel.x.toDouble() - start.x
-        val py = pixel.y.toDouble() - start.y
-        val lengthSquared = dx * dx + dy * dy
-        val t = if (lengthSquared > 0) ((px * dx + py * dy) / lengthSquared).coerceIn(0.0, 1.0) else 0.0
+private fun hitTriangle(xy: FloatArray, a: Int, b: Int, c: Int, pixel: Offset, margin: Double): Boolean {
+    fun side(i: Int, j: Int, x: Double, y: Double): Double =
+        (xy[j].toDouble() - xy[i]) * (y - xy[i + 1]) - (xy[j + 1].toDouble() - xy[i + 1]) * (x - xy[i])
+    val winding = side(a, b, xy[c].toDouble(), xy[c + 1].toDouble())
+    if (winding == 0.0) return false
+    val x = pixel.x.toDouble()
+    val y = pixel.y.toDouble()
+    val ab = side(a, b, x, y)
+    val bc = side(b, c, x, y)
+    val ca = side(c, a, x, y)
+    if (if (winding > 0) minOf(ab, bc, ca) >= 0 else maxOf(ab, bc, ca) <= 0) return true
+    if (margin == 0.0) return false
+
+    fun nearEdge(i: Int, j: Int): Boolean {
+        val dx = xy[j].toDouble() - xy[i]
+        val dy = xy[j + 1].toDouble() - xy[i + 1]
+        val px = x - xy[i]
+        val py = y - xy[i + 1]
+        val t = ((px * dx + py * dy) / (dx * dx + dy * dy)).coerceIn(0.0, 1.0)
         val gapX = px - t * dx
         val gapY = py - t * dy
-        if (gapX * gapX + gapY * gapY <= tolerance * tolerance) return true
-        if (path.filled && (start.y > pixel.y) != (end.y > pixel.y) && px < dx * py / dy) inside = !inside
-        start = end
+        return gapX * gapX + gapY * gapY <= margin * margin
     }
-    return inside
+    return nearEdge(a, b) || nearEdge(b, c) || nearEdge(c, a)
 }
 
 @Composable
 internal fun MirInteraction(
     camera: MapCameraSnapshot,
     interactions: MapInteractions,
-    markers: List<MapMarker>,
-    paths: List<MapPath>,
+    overlays: MirOverlayFrame,
     onOverlayClick: (String, MapPoint) -> Unit,
     onGestureStart: () -> Unit,
     onLongPress: () -> Unit,
@@ -135,9 +146,9 @@ internal fun MirInteraction(
     val pathTolerance = with(density) { 8.dp.toPx() }
     val gpuDiameter = MIR_PIN_SIZE
     val tap by rememberUpdatedState<(Offset) -> Unit> { pixel ->
-        val marker = mirHitMarker(camera, markers, sizes, pixel, IntSize(gpuDiameter, gpuDiameter))
+        val marker = mirHitMarker(camera, overlays.markers, sizes, pixel, IntSize(gpuDiameter, gpuDiameter))
         val point = mirTapPosition(camera, pixel)
-        val path = if (point != null && (marker == null || marker.gpu)) mirHitPath(camera, paths, pixel, pathTolerance) else null
+        val path = if (point != null && (marker == null || marker.gpu)) mirHitPath(overlays, pixel, pathTolerance) else null
         if (marker != null && (path == null || marker.zIndex >= path.zIndex)) {
             onOverlayClick(marker.id, marker.position)
         } else if (point != null) {
@@ -193,7 +204,7 @@ internal fun MirInteraction(
             }
         }
     }
-    MirMarkers(camera, markers, sizes, markerContent, modifier.fillMaxSize().clipToBounds().then(gestures))
+    MirMarkers(camera, overlays.markers, sizes, markerContent, modifier.fillMaxSize().clipToBounds().then(gestures))
 }
 
 @Composable

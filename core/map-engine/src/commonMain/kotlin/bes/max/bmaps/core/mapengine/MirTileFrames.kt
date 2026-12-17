@@ -8,17 +8,26 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.core.mapengine
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
-import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -27,6 +36,8 @@ import kotlin.math.pow
 
 private const val FRAME_TILES = 48
 private const val FRAME_BYTES = 6 * 1024 * 1024
+
+internal data class MirTileFrame(val camera: MapCameraSnapshot, val frame: MirGraphicsFrame, val pending: Boolean)
 
 internal class MirTileFrames(
     private val session: RasterTileSession,
@@ -44,25 +55,89 @@ internal class MirTileFrames(
     private val cache = linkedMapOf<Address, MirPixels>()
     private var cachedBytes = 0
 
-    suspend fun load(camera: MapCameraSnapshot): MirGraphicsFrame = withContext(Dispatchers.Default) {
+    fun load(cameras: Flow<MapCameraSnapshot>): Flow<MirTileFrame> = channelFlow {
         frameLock.withLock {
-            val plan = plan(camera)
-            val size = camera.pyramid.tileSize
-            val images = coroutineScope {
-                plan.map { tile ->
-                    async {
-                        cache[tile.address] ?: reads.withPermit { read(tile.address, size) }
+            coroutineScope {
+                val updates = Channel<MapCameraSnapshot>(Channel.CONFLATED)
+                val completed = Channel<TileCompletion>()
+                val plan = LoadPlan(this, completed)
+                launch {
+                    cameras.collect { updates.send(it) }
+                    updates.close()
+                }
+
+                var updatesOpen = true
+                while (updatesOpen || plan.pending) {
+                    val changed = select<Boolean> {
+                        completed.onReceive { plan.complete(it) }
+                        if (updatesOpen) updates.onReceiveCatching { update ->
+                            val snapshot = update.getOrNull()
+                            if (snapshot == null) {
+                                updatesOpen = false
+                                false
+                            } else {
+                                plan.replace(snapshot)
+                                true
+                            }
+                        }
                     }
-                }.awaitAll()
-            }
-            currentCoroutineContext().ensureActive()
-            val draws = plan.mapIndexedNotNull { index, tile ->
-                images[index]?.let { image ->
-                    retain(tile.address, image)
-                    MirGraphicsQuad(image, tile.xy, tile.opacity)
+                    if (changed) send(plan.frame())
                 }
             }
-            MirGraphicsFrame(camera.layout.width, camera.layout.height, draws)
+        }
+    }.conflate()
+
+    private inner class LoadPlan(private val scope: CoroutineScope, private val completed: Channel<TileCompletion>) {
+        private val requests = mutableMapOf<Address, Job>()
+        private val unavailable = mutableSetOf<Address>()
+        private lateinit var camera: MapCameraSnapshot
+        private var placements = emptyList<Placement>()
+        val pending get() = requests.isNotEmpty()
+
+        fun replace(snapshot: MapCameraSnapshot) {
+            camera = snapshot
+            placements = plan(snapshot)
+            val wanted = placements.mapTo(mutableSetOf()) { it.address }
+            val active = requests.entries.iterator()
+            while (active.hasNext()) {
+                val request = active.next()
+                if (request.key !in wanted) {
+                    request.value.cancel()
+                    active.remove()
+                }
+            }
+            unavailable.retainAll(wanted)
+            for (address in wanted) {
+                val cached = cache.remove(address)
+                if (cached != null) {
+                    cache[address] = cached
+                } else if (address !in unavailable && address !in requests) {
+                    requests[address] = scope.launch(Dispatchers.Default) {
+                        val job = coroutineContext.job
+                        val image = try {
+                            reads.withPermit { read(address, snapshot.pyramid.tileSize) }
+                        } catch (cancelled: CancellationException) {
+                            if (isActive) completed.send(TileCompletion(address, job, null))
+                            throw cancelled
+                        }
+                        completed.send(TileCompletion(address, job, image))
+                    }
+                }
+            }
+        }
+
+        fun complete(result: TileCompletion): Boolean {
+            if (requests[result.address] !== result.job) return false
+            requests.remove(result.address)
+            if (result.image == null) unavailable.add(result.address) else retain(result.address, result.image)
+            return true
+        }
+
+        fun frame(): MirTileFrame {
+            val draws = placements.mapNotNull { tile ->
+                cache[tile.address]?.let { MirGraphicsQuad(it, tile.xy, tile.opacity) }
+            }
+            return MirTileFrame(camera, MirGraphicsFrame(camera.layout.width, camera.layout.height, draws), pending)
         }
     }
 
@@ -118,6 +193,7 @@ internal class MirTileFrames(
 
     private data class Address(val layer: String, val level: Int, val row: Long, val column: Long)
     private class Placement(val address: Address, val opacity: Float, val xy: FloatArray)
+    private class TileCompletion(val address: Address, val job: Job, val image: MirPixels?)
 
     private class Axis(val first: Long, val last: Long, val offset: Double, val pixelsPerTile: Double) {
         fun pixel(tile: Long, edge: Int) = ((offset + (tile - first) + edge) * pixelsPerTile).toFloat()

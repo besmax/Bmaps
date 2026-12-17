@@ -70,21 +70,24 @@ class MirInteractionTest {
         assertNull(mirHitMarker(camera, markers, sizes, Offset(425f, 92f)))
     }
 
+    private fun geometry(paths: List<MapPath>) = MirGraphicsFrame(camera.layout.width, camera.layout.height, emptyList())
+        .withGeometry(camera, paths, emptyList())
+
     @Test fun strokePickingMeasuresScreenPixelsAndStopsAtSegmentEnds() {
         val line = MapPath("line", listOf(MapPoint(0.375, 0.5), MapPoint(0.625, 0.5)), Color.Red)
         val hiddenFromPicking = line.copy(id = "guide", clickable = false, zIndex = 9f)
         val paths = listOf(line, hiddenFromPicking)
-        assertEquals(line, mirHitPath(camera, paths, Offset(400f, 105f), 6f))
-        assertNull(mirHitPath(camera, paths, Offset(400f, 107f), 6f))
-        assertNull(mirHitPath(camera, paths, Offset(610f, 100f), 6f))
+        assertEquals(line, mirHitPath(geometry(paths), Offset(400f, 105f), 6f))
+        assertNull(mirHitPath(geometry(paths), Offset(400f, 107f), 6f))
+        assertNull(mirHitPath(geometry(paths), Offset(610f, 100f), 6f))
     }
 
     @Test fun polygonInteriorIsPickableOnlyWhenFilled() {
         val polygon = MapPath("area", listOf(MapPoint(0.375, 0.4375), MapPoint(0.625, 0.4375),
             MapPoint(0.5, 0.5625)), Color.Red, filled = true)
         val inside = Offset(400f, 100f)
-        assertEquals(polygon, mirHitPath(camera, listOf(polygon), inside, 3f))
-        assertNull(mirHitPath(camera, listOf(polygon.copy(filled = false)), inside, 3f))
-        assertNull(mirHitPath(camera, listOf(polygon), Offset(210f, 140f), 3f))
+        assertEquals(polygon, mirHitPath(geometry(listOf(polygon)), inside, 3f))
+        assertNull(mirHitPath(geometry(listOf(polygon.copy(filled = false))), inside, 3f))
+        assertNull(mirHitPath(geometry(listOf(polygon)), Offset(210f, 140f), 3f))
     }
 }

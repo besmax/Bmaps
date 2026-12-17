@@ -10,14 +10,17 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.core.mapengine
 
+import bes.max.mir.MirIosBgfxRaster
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.usePinned
+import kotlinx.coroutines.test.runTest
 import org.jetbrains.skia.ColorAlphaType
 import org.jetbrains.skia.ColorType
 import org.jetbrains.skia.EncodedImageFormat
@@ -32,6 +35,48 @@ import platform.posix.fopen
 import platform.posix.fwrite
 
 class MirIosGraphicsTest {
+    @Test
+    fun overlappingMetalViewsWaitForTheOwningRasterToStop() = runTest {
+        withRecoveryDirectory { directory ->
+            val starts = mutableListOf<String>()
+            val host = MirIosGraphicsHost<String>(MirIosRecovery(directory), { view, _, _, _, _ ->
+                starts += view
+                MirIosBgfxRaster.Start.Started
+            }, { true })
+            assertEquals(MirSurfaceStart.Started(Unit), host.start("viewer", 10, 10))
+            val busy = assertIs<MirSurfaceStart.Busy>(host.start("review", 10, 10))
+            assertTrue(busy.waitForOwner)
+            host.availability.retry(this, busy) {
+                assertEquals(MirSurfaceStart.Started(Unit), host.start("review", 10, 10))
+            }
+            assertTrue(host.stop("review", false))
+            testScheduler.advanceUntilIdle()
+            assertEquals(listOf("viewer"), starts)
+            assertTrue(host.stop("viewer", false))
+            testScheduler.runCurrent()
+            assertEquals(listOf("viewer", "review"), starts)
+            assertTrue(host.stop("review", false))
+        }
+    }
+
+    @Test
+    fun nativeBusyRetriesWithoutAnOwnerNotificationOrRecoveryFailure() = runTest {
+        withRecoveryDirectory { directory ->
+            var result = MirIosBgfxRaster.Start.Busy
+            val host = MirIosGraphicsHost<String>(MirIosRecovery(directory), { _, _, _, _, _ -> result }, { true })
+            val busy = assertIs<MirSurfaceStart.Busy>(host.start("review", 10, 10))
+            assertEquals(false, busy.waitForOwner)
+            result = MirIosBgfxRaster.Start.Started
+            var acquired = false
+            host.availability.retry(this, busy) {
+                acquired = host.start("review", 10, 10) == MirSurfaceStart.Started(Unit)
+            }
+            testScheduler.advanceUntilIdle()
+            assertTrue(acquired)
+            assertTrue(host.stop("review", false))
+        }
+    }
+
     @Test
     fun pngDecodesToTopDownPremultipliedRgba() {
         val straightRgba = byteArrayOf(255.toByte(), 0, 0, 128.toByte(), 0, 0, 255.toByte(), 255.toByte())

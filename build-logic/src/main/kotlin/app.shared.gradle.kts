@@ -38,7 +38,9 @@ kotlin {
         }
     }
     targets.withType<KotlinNativeTarget>().configureEach {
-        binaries.framework {
+        val appBuildTypes = if (mirRenderer) listOf(NativeBuildType.DEBUG) else
+            listOf(NativeBuildType.DEBUG, NativeBuildType.RELEASE)
+        binaries.framework(buildTypes = appBuildTypes) {
             baseName = "Shared"
             isStatic = true
             if (mirRenderer) {
