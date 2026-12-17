@@ -59,6 +59,45 @@ class MirSlotCacheTest {
     }
 
     @Test
+    fun alternatingViewportsAndHealthyResizeKeepResidentImagesUntilResourceLoss() {
+        val rgba = ByteArray(256 * 256 * 4)
+        val tiles = List(12) { MirPixels(256, 256, rgba) }
+        val pin = pixel()
+        repeat(100) {
+            val start = it % 2
+            render(tiles.subList(start, start + 11) + pin)
+        }
+        assertEquals(13, uploads.size)
+        val resized = MirGraphicsFrame(640, 480, listOf(quad(pin), quad(tiles.first())))
+        assertTrue(cache.render(resized, ::upload) { true })
+        assertEquals(13, uploads.size)
+
+        cache.reset()
+        slots.fill(null)
+        assertTrue(cache.render(resized, ::upload) { indices ->
+            assertSame(pin, slots[indices[0]])
+            assertSame(tiles.first(), slots[indices[1]])
+            true
+        })
+        assertEquals(15, uploads.size)
+    }
+
+    @Test
+    fun mixedSizesLeaveSpaceForDeferredTextureDestruction() {
+        val sizes = listOf(256, 512, 1024)
+        val buffers = sizes.associateWith { ByteArray(it * it * 4) }
+        repeat(100) { cycle ->
+            val size = sizes[cycle % sizes.size]
+            val previous = slots.sumOf { it?.rgba?.size ?: 0 }
+            uploads.clear()
+            render(List(minOf(64, 8 * 1024 * 1024 / buffers.getValue(size).size)) {
+                MirPixels(size, size, buffers.getValue(size))
+            })
+            assertTrue(previous + uploads.sumOf { it.rgba.size } <= 128 * 1024 * 1024)
+        }
+    }
+
+    @Test
     fun repeatedLargeTileReplacementStaysBelowNativeResidencyLimit() {
         val rgba = ByteArray(1024 * 1024 * 4)
         repeat(40) {

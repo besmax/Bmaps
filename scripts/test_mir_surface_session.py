@@ -21,10 +21,11 @@ class MirSurfaceSessionTest(unittest.TestCase):
         self.assertRegex(raster, r"MirGraphicsSurface\(scene\?\.camera\?\.session, overlays\?\.frame")
         self.assertNotRegex(raster, r"key\([^)]*camera\.session")
 
-    def test_each_host_retries_a_failed_surface_on_the_next_session(self):
+    def test_each_host_uses_the_shared_surface_session(self):
         for platform, source_set in (("android", "mirAndroid"), ("ios", "mirIos")):
             with self.subTest(platform=platform):
                 host = source(source_set, f"MirGraphicsSurface.{platform}.kt")
                 self.assertIn("it.update(session, frame)", host)
-                self.assertRegex(host, r"failed && session != (?:this\.)?sessionId")
-                self.assertIn("failed = false", host[host.index("fun update("):].split("\n    }", 1)[0])
+                self.assertIn("sessionState = MirSurfaceSession()", host)
+                self.assertIn("sessionState.update(", host)
+                self.assertIn("sessionState.fail(unavailable)", host)

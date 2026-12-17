@@ -43,12 +43,10 @@ private class MirRasterView(context: Context, private val unavailable: () -> Uni
     private var owner = 0L
     private var widthPixels = 0
     private var heightPixels = 0
-    private var failed = false
-    private var sessionId: Long? = null
+    private val sessionState = MirSurfaceSession()
     private var released = false
     private var latest: MirGraphicsFrame? = null
     private var submitted: MirGraphicsFrame? = null
-    private val reportUnavailable = Runnable { if (failed && !released) unavailable() }
 
     init {
         holder.addCallback(this)
@@ -61,7 +59,7 @@ private class MirRasterView(context: Context, private val unavailable: () -> Uni
     }
 
     private fun resizeSurface(holder: SurfaceHolder, width: Int, height: Int) {
-        if (released || failed || !holder.surface.isValid || width <= 0 || height <= 0) return
+        if (released || !sessionState.canRender || !holder.surface.isValid || width <= 0 || height <= 0) return
         if (owner == 0L) {
             widthPixels = width
             heightPixels = height
@@ -95,46 +93,41 @@ private class MirRasterView(context: Context, private val unavailable: () -> Uni
         submitLatest()
     }
 
-    override fun surfaceDestroyed(holder: SurfaceHolder) = clearSurface()
+    override fun surfaceDestroyed(holder: SurfaceHolder) = detachSurface()
 
     override fun onDetachedFromWindow() {
-        clearSurface()
+        detachSurface()
         super.onDetachedFromWindow()
     }
 
     fun update(session: Long?, frame: MirGraphicsFrame?) {
         if (released) return
-        if (session == null || frame == null) {
-            retry?.cancel()
-            retry = null
-            val clear = owner != 0L && latest != null
-            latest = null
-            submitted = null
-            removeCallbacks(reportUnavailable)
-            if (clear) {
-                val status = MirBgfxAndroidNative.frame(owner, widthPixels, heightPixels, IntArray(0), FloatArray(0))
-                if (status != AndroidMirStatus.OK) fail(status)
+        when (sessionState.update(if (frame == null) null else session)) {
+            MirSurfaceUpdate.Ignore -> Unit
+            MirSurfaceUpdate.Clear -> {
+                retry?.cancel()
+                retry = null
+                val clear = owner != 0L && latest != null
+                latest = null
+                submitted = null
+                if (clear) {
+                    val status = MirBgfxAndroidNative.frame(owner, widthPixels, heightPixels, IntArray(0), FloatArray(0))
+                    if (status != AndroidMirStatus.OK) fail(status)
+                }
             }
-            return
+            MirSurfaceUpdate.Render -> {
+                latest = frame
+                val bounds = holder.surfaceFrame
+                resizeSurface(holder, bounds.width(), bounds.height())
+            }
         }
-        if (failed && session != sessionId) {
-            removeCallbacks(reportUnavailable)
-            failed = false
-        }
-        sessionId = session
-        if (failed) return
-        latest = frame
-        if (owner == 0L) {
-            val bounds = holder.surfaceFrame
-            resizeSurface(holder, bounds.width(), bounds.height())
-        } else submitLatest()
     }
 
     fun release() {
         released = true
         scope.cancel()
         holder.removeCallback(this)
-        clearSurface()
+        detachSurface()
         latest = null
     }
 
@@ -160,13 +153,17 @@ private class MirRasterView(context: Context, private val unavailable: () -> Uni
 
     private fun fail(result: Int) {
         clearSurface(result)
-        failed = true
         latest = null
-        post(reportUnavailable)
+        val report = sessionState.fail(unavailable) ?: return
+        post { report() }
+    }
+
+    private fun detachSurface() {
+        sessionState.cancelFailureReport()
+        clearSurface()
     }
 
     private fun clearSurface(result: Int = AndroidMirStatus.OK) {
-        removeCallbacks(reportUnavailable)
         retry?.cancel()
         retry = null
         if (owner != 0L) host?.stop(owner, result)
@@ -174,7 +171,6 @@ private class MirRasterView(context: Context, private val unavailable: () -> Uni
         owner = 0L
         widthPixels = 0
         heightPixels = 0
-        failed = false
         submitted = null
         slots.reset()
     }

@@ -19,9 +19,55 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlinx.coroutines.test.runTest
 
 class AndroidMirRendererTest {
+    @Test fun failedSessionSuppressesRenderingUntilAReplacementArrives() {
+        val surface = MirSurfaceSession()
+        assertEquals(MirSurfaceUpdate.Render, surface.update(1))
+        var reports = 0
+        val report = assertNotNull(surface.fail { reports++ })
+        assertFalse(surface.canRender)
+        assertEquals(MirSurfaceUpdate.Ignore, surface.update(1))
+        assertNull(surface.fail { reports++ })
+        report()
+        report()
+        assertEquals(1, reports)
+        assertEquals(MirSurfaceUpdate.Clear, surface.update(null))
+        assertEquals(MirSurfaceUpdate.Ignore, surface.update(1))
+        assertEquals(MirSurfaceUpdate.Render, surface.update(2))
+        assertTrue(surface.canRender)
+    }
+
+    @Test fun delayedFailureOnlyReportsForItsOriginalPresentation() {
+        val surface = MirSurfaceSession()
+        surface.update(1)
+        val stale = assertNotNull(surface.fail { error("Replaced session reported a failure") })
+        surface.update(2)
+        var reports = 0
+        val current = assertNotNull(surface.fail { reports++ })
+        stale()
+        current()
+        assertEquals(1, reports)
+        surface.update(3)
+        val detached = assertNotNull(surface.fail { error("Detached surface reported a failure") })
+        surface.update(null)
+        detached()
+    }
+
+    @Test fun healthyResizeRendersDirectlyAndDetachingClearsOnce() {
+        val surface = MirSurfaceSession()
+        assertEquals(MirSurfaceUpdate.Ignore, surface.update(null))
+        assertEquals(MirSurfaceUpdate.Render, surface.update(10))
+        assertEquals(MirSurfaceUpdate.Render, surface.update(11))
+        assertEquals(MirSurfaceUpdate.Clear, surface.update(null))
+        assertFalse(surface.canRender)
+        assertEquals(MirSurfaceUpdate.Ignore, surface.update(null))
+        assertEquals(MirSurfaceUpdate.Render, surface.update(12))
+    }
+
     @Test fun overlappingViewsRetryOnReleaseAndDetachedWaitersStayIdle() = runTest {
         val renderer = AndroidMirRenderer(recovery()) { AndroidMirStatus.OK }
         fun start(id: Long) = renderer.start { _, output ->

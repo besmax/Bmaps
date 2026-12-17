@@ -18,6 +18,8 @@ internal class MirPixels(val width: Int, val height: Int, val rgba: ByteArray)
 
 private const val SLOT_COUNT = 64
 private const val UPLOAD_BUDGET = 8 * 1024 * 1024
+// Leave room for the visible frame and textures awaiting destruction in the native queue.
+private const val RETENTION_TARGET = 32 * 1024 * 1024
 private const val MAX_NATIVE_DIMENSION = 65535
 
 internal class MirSlotCache {
@@ -47,9 +49,8 @@ internal class MirSlotCache {
             }
         }
 
-        // Evict the largest unused textures first. Filling every empty slot first can
-        // exhaust native residency while panning one large tile at a time.
-        if (indices.values.any { it < 0 }) replaceable.sortByDescending { slots[it]!!.rgba.size }
+        var resident = slots.sumOf { it?.rgba?.size ?: 0 }
+        var sorted = false
         var remaining = UPLOAD_BUDGET
         for (entry in indices.entries) {
             if (entry.value >= 0) continue
@@ -58,7 +59,17 @@ internal class MirSlotCache {
             if (image.width.toLong() * image.height * 4 != image.rgba.size.toLong()) return false
             if (image.rgba.size > remaining) return false
             remaining -= image.rgba.size
-            entry.setValue(replaceable.removeFirstOrNull() ?: empty.removeFirst())
+            resident += image.rgba.size
+            val slot = if (replaceable.isNotEmpty() && (empty.isEmpty() || resident > RETENTION_TARGET)) {
+                if (!sorted) {
+                    replaceable.sortByDescending { slots[it]!!.rgba.size }
+                    sorted = true
+                }
+                replaceable.removeFirst().also { resident -= slots[it]!!.rgba.size }
+            } else {
+                empty.removeFirst()
+            }
+            entry.setValue(slot)
         }
 
         for ((image, slot) in indices) {

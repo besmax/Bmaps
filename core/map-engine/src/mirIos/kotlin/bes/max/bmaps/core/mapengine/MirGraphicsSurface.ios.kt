@@ -59,8 +59,7 @@ private class MirMetalRasterView(private val unavailable: () -> Unit) : UIView(f
     private var pendingFrame: MirGraphicsFrame? = null
     private var submitted: MirGraphicsFrame? = null
     private var started = false
-    private var failed = false
-    private var sessionId: Long? = null
+    private val sessionState = MirSurfaceSession()
     private var disposed = false
     private var active = UIApplication.sharedApplication.applicationState == UIApplicationState.UIApplicationStateActive
     private val notifications = NSNotificationCenter.defaultCenter
@@ -85,30 +84,34 @@ private class MirMetalRasterView(private val unavailable: () -> Unit) : UIView(f
 
     fun update(session: Long?, frame: MirGraphicsFrame?) {
         if (disposed) return
-        if (session == null || frame == null) {
-            retry?.cancel()
-            retry = null
-            val clear = started && pendingFrame != null
-            pendingFrame = null
-            submitted = null
-            if (clear && !raster.submit(emptyList())) stopSurface(failed = true)
-            return
+        when (sessionState.update(if (frame == null) null else session)) {
+            MirSurfaceUpdate.Ignore -> Unit
+            MirSurfaceUpdate.Clear -> {
+                retry?.cancel()
+                retry = null
+                val clear = started && pendingFrame != null
+                pendingFrame = null
+                submitted = null
+                if (clear && !raster.submit(emptyList())) stopSurface(failed = true)
+            }
+            MirSurfaceUpdate.Render -> {
+                pendingFrame = frame
+                setNeedsLayout()
+            }
         }
-        if (failed && session != sessionId) failed = false
-        sessionId = session
-        if (failed) return
-        pendingFrame = frame
-        setNeedsLayout()
     }
 
     override fun didMoveToWindow() {
         super.didMoveToWindow()
-        if (window == null) stopSurface() else setNeedsLayout()
+        if (window == null) {
+            stopSurface()
+            sessionState.cancelFailureReport()
+        } else setNeedsLayout()
     }
 
     override fun layoutSubviews() {
         super.layoutSubviews()
-        if (failed || disposed) return
+        if (!sessionState.canRender || disposed) return
         val scale = window?.screen?.scale
         if (!active || scale == null || CGRectIsEmpty(bounds)) {
             stopSurface()
@@ -156,6 +159,7 @@ private class MirMetalRasterView(private val unavailable: () -> Unit) : UIView(f
         notifications.removeObserver(pause)
         notifications.removeObserver(resume)
         stopSurface()
+        sessionState.cancelFailureReport()
         pendingFrame = null
         metal.removeFromSuperlayer()
     }
@@ -182,12 +186,11 @@ private class MirMetalRasterView(private val unavailable: () -> Unit) : UIView(f
     }
 
     private fun reportUnavailable() {
-        if (failed || disposed) return
-        failed = true
+        if (disposed) return
+        val report = sessionState.fail(unavailable) ?: return
         pendingFrame = null
         // A fallback can replace this composable, so wait for the UIKit callback to return.
-        val failedSession = sessionId
-        dispatch_async(dispatch_get_main_queue()) { if (!disposed && failed && sessionId == failedSession) unavailable() }
+        dispatch_async(dispatch_get_main_queue()) { report() }
     }
 }
 

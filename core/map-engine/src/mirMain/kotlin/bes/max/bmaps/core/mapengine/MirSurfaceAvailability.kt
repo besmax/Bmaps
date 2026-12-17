@@ -21,6 +21,45 @@ internal sealed interface MirSurfaceStart<out T> {
     data object Failed : MirSurfaceStart<Nothing>
 }
 
+internal enum class MirSurfaceUpdate { Render, Clear, Ignore }
+
+internal class MirSurfaceSession {
+    private class Failure(val session: Long, var pending: Boolean = true)
+
+    private var current: Long? = null
+    private var failure: Failure? = null
+    val canRender: Boolean get() = current != null && current != failure?.session
+
+    fun update(session: Long?): MirSurfaceUpdate {
+        val previous = current
+        current = session
+        if (session == null) {
+            cancelFailureReport()
+            return if (previous == null) MirSurfaceUpdate.Ignore else MirSurfaceUpdate.Clear
+        }
+        if (session == failure?.session) return MirSurfaceUpdate.Ignore
+        failure = null
+        return MirSurfaceUpdate.Render
+    }
+
+    fun fail(unavailable: () -> Unit): (() -> Unit)? {
+        val session = current ?: return null
+        if (failure != null) return null
+        val failed = Failure(session)
+        failure = failed
+        return {
+            if (failure === failed && failed.pending) {
+                failed.pending = false
+                unavailable()
+            }
+        }
+    }
+
+    fun cancelFailureReport() {
+        failure?.pending = false
+    }
+}
+
 /** The UI thread owns both surface lifecycle callbacks and native start/stop. */
 internal class MirSurfaceAvailability {
     private val stops = MutableStateFlow(0L)
