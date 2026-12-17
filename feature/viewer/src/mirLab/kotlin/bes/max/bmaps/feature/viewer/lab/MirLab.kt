@@ -37,7 +37,7 @@ fun MirLabScreen(back: () -> Unit) {
     val model = metroViewModel<MirLabViewModel>()
     val sources by model.sources.collectAsStateWithLifecycle()
     val bundled = LabSource(null, stringResource(Res.string.lab_world))
-    var source by remember { mutableStateOf(bundled) }
+    val source = model.comparison.source ?: bundled
     var menu by remember { mutableStateOf(false) }
     var current by remember(source) { mutableStateOf<LabSession?>(null) }
     var failed by remember(source) { mutableStateOf(false) }
@@ -64,12 +64,12 @@ fun MirLabScreen(back: () -> Unit) {
                 Box(Modifier.weight(1f)) {
                     TextButton({ menu = true }) { Text(source.name + " ▾", maxLines = 1) }
                     DropdownMenu(menu, { menu = false }) {
-                        SourceList(listOf(bundled) + sources) { source = it; menu = false }
+                        SourceList(listOf(bundled) + sources) { model.comparison.select(it); menu = false }
                     }
                 }
             }
             val session = current
-            if (session != null) key(session) { LabWorkspace(session) }
+            if (session != null) key(session) { LabWorkspace(session, model.comparison.workspace(session.map.config.initialViewport)) }
             else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 if (failed) Text(stringResource(Res.string.lab_failed)) else CircularProgressIndicator()
             }

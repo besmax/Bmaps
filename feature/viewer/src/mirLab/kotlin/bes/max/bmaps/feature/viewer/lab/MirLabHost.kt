@@ -8,6 +8,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.viewer.lab
 
+import androidx.compose.runtime.*
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import bes.max.bmaps.core.di.AppScope
@@ -43,6 +44,7 @@ internal class LabMap(val config: RasterMapConfig, val layers: List<RasterLayer>
 @ViewModelKey
 @ContributesIntoMap(AppScope::class)
 class MirLabViewModel(private val packages: PackageRepository) : ViewModel() {
+    internal val comparison = LabComparison()
     internal val sources = packages.observe(labPackageQuery()).map { result ->
         (result as? PackageResult.Success)?.value?.items.orEmpty()
             .map { LabSource(it.id.value, it.name) }.toPersistentList()
@@ -74,4 +76,29 @@ class MirLabViewModel(private val packages: PackageRepository) : ViewModel() {
             withContext(NonCancellable) { opened.close() }
         }
     }
+}
+
+
+internal class LabComparison {
+    var source by mutableStateOf<LabSource?>(null)
+        private set
+    private var retained: LabWorkspaceState? = null
+
+    fun select(next: LabSource) {
+        if (source?.id != next.id) retained = null
+        source = next
+    }
+
+    fun workspace(initial: MapViewport): LabWorkspaceState =
+        retained ?: LabWorkspaceState(initial).also { retained = it }
+}
+
+internal class LabWorkspaceState(initial: MapViewport) {
+    val host = mutableStateOf(MirLabHost(viewport = initial))
+    val split = mutableStateOf(false)
+    val options = mutableStateOf(LabOptions())
+    val playing = mutableStateOf(false)
+    val objectsPaused = mutableStateOf(false)
+    val animationTime = mutableLongStateOf(0L)
+    val draft = mutableStateOf(MirLabEdit.from(MirLabScene(41, MirLabPreset.EDITING, MirLabDensity.N100)))
 }

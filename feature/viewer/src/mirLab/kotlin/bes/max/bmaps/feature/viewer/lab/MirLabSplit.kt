@@ -148,19 +148,19 @@ private suspend fun labFrameDeltas(tick: (Long) -> Unit) {
 }
 
 @Composable
-internal fun LabWorkspace(session: LabSession) {
+internal fun LabWorkspace(session: LabSession, state: LabWorkspaceState) {
     val config = session.map.config
-    var host by remember { mutableStateOf(MirLabHost(viewport = config.initialViewport)) }
-    var split by remember { mutableStateOf(false) }
-    var animationTime by remember { mutableLongStateOf(0L) }
-    var playing by remember { mutableStateOf(false) }
-    var objectsPaused by remember { mutableStateOf(false) }
+    var host by state.host
+    var split by state.split
+    var animationTime by state.animationTime
+    var playing by state.playing
+    var objectsPaused by state.objectsPaused
     var error by remember { mutableStateOf(false) }
     var credits by remember { mutableStateOf(false) }
-    var options by remember { mutableStateOf(LabOptions()) }
+    var options by state.options
     val scene = remember(options.preset, options.density) { MirLabScene(41, options.preset, options.density) }
     val animateObjects = options.animated && scene.preset !in listOf(MirLabPreset.DENSE_POINTS, MirLabPreset.RASTER_ONLY)
-    var draft by remember(scene) { mutableStateOf(MirLabEdit.from(scene)) }
+    var draft by state.draft
     val editing = scene.preset == MirLabPreset.EDITING
     val artwork by produceState<MirLabNativeArt?>(null) { value = MirLabNativeArt.load() }
     val replay = remember { MirLabScene(41, MirLabPreset.RASTER_ONLY, MirLabDensity.N100) }
