@@ -338,4 +338,14 @@ class RendererRecoveryTest {
         assertEquals(RendererStop.Unsupported, owner.reconstruct(next))
         assertEquals(RendererStop.Exhausted, owner.recover(next))
     }
+
+    @Test
+    fun restartCannotClearPersistedVulkanFailure() {
+        val token = launch(1).begin().attempt(Vulkan).token
+        val owner = launch(2, fatal = token)
+        val gles = owner.begin().attempt(Gles)
+        assertTrue(owner.cancel(gles))
+        assertEquals(RendererStop.Safe, owner.begin(Vulkan))
+        assertNull(owner.active)
+    }
 }

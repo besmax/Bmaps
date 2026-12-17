@@ -102,12 +102,12 @@ class RendererRecovery(
         if (manualSafe || state.safe) return RendererStop.Safe
         val ios = platform == RendererPlatform.Ios
         if (forced != null && (forced == RendererBackend.Metal) != ios) return RendererStop.Unsupported
+        if (forced == RendererBackend.Vulkan && state.vulkanFailed) return RendererStop.Safe
         val driver = implementation ?: selectedImplementation ?: RendererImplementation.Bgfx
         if (selectedImplementation != null && driver != selectedImplementation) return RendererStop.RestartRequired
         if (forced != null && selectedBackend != null && forced != selectedBackend) return RendererStop.RestartRequired
         if (active != null) return RendererStop.Busy
         if (driver == RendererImplementation.Direct && !directAvailable) return RendererStop.Unsupported
-        if (forced == RendererBackend.Vulkan && state.vulkanFailed) return RendererStop.Safe
         if (selectedBackend == null) allowFallback = forced == null
         val backend = selectedBackend ?: forced ?: when {
             ios -> RendererBackend.Metal
