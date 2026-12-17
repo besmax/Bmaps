@@ -10,6 +10,8 @@ package bes.max.bmaps.core.mapengine
 
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.unit.round
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -30,6 +32,16 @@ fun RasterMapCallout(
     content: @Composable () -> Unit,
 ) {
     val state by renderer.state.collectAsStateWithLifecycle()
+    if (renderer.usesMir) {
+        val camera = state.mir?.camera ?: return
+        val point = mirScreenPosition(camera, position)
+        if (point.x.isFinite() && point.y.isFinite()) {
+            Box(Modifier.offset { point.round() }.then(modifier).pointerInput(id) {
+                detectTapGestures(onTap = {})
+            }) { content() }
+        }
+        return
+    }
     val currentContent by rememberUpdatedState(content)
     val currentModifier by rememberUpdatedState(modifier)
     val engine = state.engine

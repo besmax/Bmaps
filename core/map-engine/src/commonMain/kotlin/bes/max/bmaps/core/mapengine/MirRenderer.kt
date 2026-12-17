@@ -46,3 +46,16 @@ internal fun MapCameraSnapshot.point(x: Double, y: Double): MapPoint? {
             .takeIf { it.isValid }
     }
 }
+
+internal fun MirGraphicsFrame.reproject(previous: MapWindow, next: MapWindow): MirGraphicsFrame {
+    fun axis(pixel: Float, size: Int, low: Double, high: Double, start: Double, end: Double): Float =
+        (((low - start) * size + pixel * (high - low)) / (end - start)).toFloat()
+
+    return copy(draws = draws.mapNotNull { draw ->
+        val xy = FloatArray(8) { i ->
+            if (i % 2 == 0) axis(draw.xy[i], width, previous.left, previous.right, next.left, next.right)
+            else axis(draw.xy[i], height, previous.top, previous.bottom, next.top, next.bottom)
+        }
+        draw.copy(xy = xy).takeIf { xy.all(Float::isFinite) }
+    })
+}

@@ -124,16 +124,24 @@ class RasterMapRenderer {
                     }
                 }
             }
+            var last: MirPresentation? = null
             viewport.collectLatest { value ->
                 val snapshot = camera(value)
+                val previous = last
+                if (previous != null && layers.isNotEmpty() && active()) {
+                    val projected = previous.frame.reproject(previous.camera.visibleWindow, snapshot.visibleWindow)
+                    mutableState.value = RasterRendererState(mir = previous.copy(camera = snapshot, frame = projected))
+                }
                 val frame = if (layers.isEmpty()) MirGraphicsFrame(bounds.width, bounds.height, emptyList())
                     else frames.load(snapshot)
                 currentCoroutineContext().ensureActive()
-                if (active()) mutableState.value = RasterRendererState(mir = MirPresentation(
+                if (!active()) return@collectLatest
+                last = MirPresentation(
                     snapshot, frame, config.interactions, ::move,
                     { emit(MapEvent.Tap(it)) },
                     { emit(MapEvent.Unavailable(MapUnavailableReason.INITIALIZATION)) },
-                ))
+                )
+                mutableState.value = RasterRendererState(mir = last)
             }
         } catch (cancelled: CancellationException) {
             throw cancelled

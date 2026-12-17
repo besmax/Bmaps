@@ -12,6 +12,16 @@ import androidx.compose.ui.unit.IntSize
 import kotlin.test.*
 
 class MirRendererTest {
+    @Test fun inFlightTileReadKeepsTheLastRasterAttachedToTheCamera() {
+        val image = MirPixels(1,1,byteArrayOf(1,2,3,4))
+        val frame = MirGraphicsFrame(100, 100, listOf(
+            MirGraphicsQuad(image, floatArrayOf(0f,0f, 100f,0f, 100f,100f, 0f,100f), 1f),
+        ))
+        val moved = frame.reproject(MapWindow(0.0,0.0,1.0,1.0), MapWindow(.25,.25,.75,.75))
+        assertSame(image, moved.draws.single().image)
+        assertContentEquals(floatArrayOf(-50f,-50f, 150f,-50f, 150f,150f, -50f,150f), moved.draws.single().xy)
+    }
+
     @Test fun onlyExplicitDebugBuildsSelectMir() {
         assertFalse(useMir(false, true))
         assertFalse(useMir(true, false))

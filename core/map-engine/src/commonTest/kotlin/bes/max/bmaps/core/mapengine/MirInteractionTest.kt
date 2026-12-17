@@ -1,0 +1,90 @@
+/*
+SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+Required Notice: Copyright (c) 2026 Maksim Bespalov.
+Required Notice: Bmaps — https://github.com/besmax/Bmaps
+License: https://polyformproject.org/licenses/noncommercial/1.0.0
+Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
+*/
+
+package bes.max.bmaps.core.mapengine
+
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.IntSize
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+
+class MirInteractionTest {
+    private val camera = MapCameraSnapshot(
+        session = 1,
+        pyramid = TilePyramid(ZoomRange(0, 40)),
+        viewport = MapViewport(MapPoint(0.5, 0.5), 2.0),
+        visibleWindow = MapWindow(0.25, 0.375, 0.75, 0.625),
+        layout = IntSize(800, 200),
+        fitScale = 1e-8,
+        maxScale = 4.0,
+    )
+
+    @Test fun projectedMarkerAndTapUseTheSameVisibleWindow() {
+        val point = MapPoint(0.625, 0.4375)
+        val pixel = Offset(600f, 50f)
+        assertEquals(pixel, mirScreenPosition(camera, point))
+        assertEquals(point, mirTapPosition(camera, pixel))
+        val letterboxed = camera.copy(visibleWindow = MapWindow(-0.5, 0.0, 1.5, 1.0))
+        assertNull(mirTapPosition(letterboxed, Offset(100f, 100f)))
+        assertNull(mirTapPosition(camera.copy(layout = IntSize.Zero), pixel))
+    }
+
+    @Test fun draggingMovesTheCameraOppositeTheFingerInWindowUnits() {
+        val start = Offset(400f, 100f)
+        val end = Offset(480f, 80f)
+        val result = mirGestureViewport(camera, MapInteractions(), start, end, 1f)
+        assertEquals(0.45, result.center.x, 1e-12)
+        assertEquals(0.525, result.center.y, 1e-12)
+        assertEquals(2.0, result.scale)
+        assertEquals(camera.viewport, mirGestureViewport(camera, MapInteractions(pan = false), start, end, 1f))
+    }
+
+    @Test fun movingPinchKeepsTheOriginalPointUnderTheNewCentroidAtClampedScale() {
+        val previous = Offset(600f, 50f)
+        val current = Offset(680f, 30f)
+        val result = mirGestureViewport(camera, MapInteractions(), previous, current, 8f)
+        assertEquals(4.0, result.scale)
+        assertEquals(0.5375, result.center.x, 1e-12)
+        assertEquals(0.48125, result.center.y, 1e-12)
+        assertEquals(camera.viewport, mirGestureViewport(camera, MapInteractions(zoom = false), previous, previous, 8f))
+    }
+
+    @Test fun markerPickingUsesMeasuredAnchorBoundsAndZOrder() {
+        val pin = MapMarker("pin", MapPoint(0.5, 0.5), "", Color.Red, "")
+        val badge = pin.copy(id = "badge", anchor = MapMarkerAnchor.CENTER, zIndex = 1f)
+        val size = IntSize(40, 20)
+        assertEquals(Rect(380f, 80f, 420f, 100f), mirMarkerBounds(camera, pin, size))
+        assertEquals(Rect(380f, 90f, 420f, 110f), mirMarkerBounds(camera, badge, size))
+        val markers = listOf(badge, pin)
+        val sizes = markers.associate { it.id to size }
+        assertEquals(badge, mirHitMarker(camera, markers, sizes, Offset(400f, 95f)))
+        assertEquals(pin, mirHitMarker(camera, markers, sizes, Offset(400f, 85f)))
+        assertNull(mirHitMarker(camera, markers, sizes, Offset(425f, 92f)))
+    }
+
+    @Test fun strokePickingMeasuresScreenPixelsAndStopsAtSegmentEnds() {
+        val line = MapPath("line", listOf(MapPoint(0.375, 0.5), MapPoint(0.625, 0.5)), Color.Red)
+        val hiddenFromPicking = line.copy(id = "guide", clickable = false, zIndex = 9f)
+        val paths = listOf(line, hiddenFromPicking)
+        assertEquals(line, mirHitPath(camera, paths, Offset(400f, 105f), 6f))
+        assertNull(mirHitPath(camera, paths, Offset(400f, 107f), 6f))
+        assertNull(mirHitPath(camera, paths, Offset(610f, 100f), 6f))
+    }
+
+    @Test fun polygonInteriorIsPickableOnlyWhenFilled() {
+        val polygon = MapPath("area", listOf(MapPoint(0.375, 0.4375), MapPoint(0.625, 0.4375),
+            MapPoint(0.5, 0.5625)), Color.Red, filled = true)
+        val inside = Offset(400f, 100f)
+        assertEquals(polygon, mirHitPath(camera, listOf(polygon), inside, 3f))
+        assertNull(mirHitPath(camera, listOf(polygon.copy(filled = false)), inside, 3f))
+        assertNull(mirHitPath(camera, listOf(polygon), Offset(210f, 140f), 3f))
+    }
+}

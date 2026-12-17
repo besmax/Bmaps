@@ -1,0 +1,338 @@
+/*
+SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+Required Notice: Copyright (c) 2026 Maksim Bespalov.
+Required Notice: Bmaps — https://github.com/besmax/Bmaps
+License: https://polyformproject.org/licenses/noncommercial/1.0.0
+Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
+*/
+
+package bes.max.bmaps.core.mapengine
+
+import androidx.compose.ui.graphics.toArgb
+import kotlin.math.hypot
+import kotlin.math.roundToInt
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.updateAndGet
+
+private const val MAX_QUADS = 10_000
+private const val MAX_OVERLAY_TEXTURES = 16
+private const val MAX_OVERLAY_BYTES = 2 * 1024 * 1024L
+private const val MAX_RASTER_TEXTURES = 64
+private const val MAX_RASTER_UPLOAD_BYTES = 8 * 1024 * 1024L
+private const val MAX_OVERLAY_INPUTS = 100_000
+private const val MAX_PATH_POINTS = 100_000
+private const val MAX_FILL_EDGE_VISITS = 1_048_576L
+private const val STROKE_RADIUS = 1.5
+private const val FILL_OPACITY = 0.22f
+internal const val MIR_PIN_SIZE = 16
+
+internal fun MirGraphicsFrame.withGeometry(
+    camera: MapCameraSnapshot,
+    paths: List<MapPath>,
+    markers: List<MapMarker>,
+): MirGraphicsFrame {
+    if (draws.size >= MAX_QUADS) return if (draws.size == MAX_QUADS) this else copy(draws = draws.take(MAX_QUADS))
+    if (width <= 0 || height <= 0 || (paths.isEmpty() && markers.isEmpty())) return this
+    val window = camera.visibleWindow
+    val spanX = window.right - window.left
+    val spanY = window.bottom - window.top
+    if (!spanX.isFinite() || !spanY.isFinite() || spanX <= 0.0 || spanY <= 0.0) return this
+
+    val geometry = MirGeometry(width.toDouble(), height.toDouble(), window, draws)
+    val overlays = buildList<Overlay> {
+        paths.asSequence().take(MAX_OVERLAY_INPUTS).filter { it.zIndex.isFinite() }.forEach { add(Overlay.Path(it)) }
+        markers.asSequence().take(MAX_OVERLAY_INPUTS).filter { it.gpu && it.zIndex.isFinite() }.forEach { add(Overlay.Pin(it)) }
+    }
+    for (overlay in overlays.sortedBy { it.zIndex }) {
+        if (geometry.remaining == 0) break
+        when (overlay) {
+            is Overlay.Path -> geometry.addPath(overlay.path)
+            is Overlay.Pin -> geometry.addPin(overlay.marker)
+        }
+    }
+    return if (geometry.draws.size == draws.size) this else copy(draws = geometry.draws)
+}
+
+private sealed interface Overlay {
+    val zIndex: Float
+
+    class Path(val path: MapPath) : Overlay { override val zIndex get() = path.zIndex }
+    class Pin(val marker: MapMarker) : Overlay { override val zIndex get() = marker.zIndex }
+}
+
+private class MirGeometry(
+    private val width: Double,
+    private val height: Double,
+    private val window: MapWindow,
+    raster: List<MirGraphicsQuad>,
+) {
+    val draws = raster.toMutableList()
+    val remaining get() = MAX_QUADS - draws.size
+    private val rasterImages = raster.mapTo(mutableSetOf()) { it.image }
+    private val overlayImages = mutableSetOf<MirPixels>()
+    private val admittedColors = mutableMapOf<Int, MirPixels>()
+    private var textureSlots = minOf(MAX_OVERLAY_TEXTURES, MAX_RASTER_TEXTURES - rasterImages.size)
+    private var textureBytes = minOf(MAX_OVERLAY_BYTES, MAX_RASTER_UPLOAD_BYTES - rasterImages.sumOf { it.rgba.size.toLong() })
+    private var pointBudget = MAX_PATH_POINTS
+    private var fillBudget = MAX_FILL_EDGE_VISITS
+
+    fun addPin(marker: MapMarker) {
+        val opacity = marker.color.toArgb().ushr(24) / 255f
+        if (opacity == 0f) return
+        val center = project(marker.position) ?: return
+        val radius = MIR_PIN_SIZE / 2.0
+        val left = center.x - radius
+        val right = center.x + radius
+        val bottom = center.y + if (marker.anchor == MapMarkerAnchor.CENTER) radius else 0.0
+        val top = bottom - MIR_PIN_SIZE
+        if (right <= 0 || left >= width || bottom <= 0 || top >= height || !admit(pinPixels)) return
+
+        // The native scissor clips partial pins without changing the full-texture UVs.
+        draws.add(MirGraphicsQuad(pinPixels, floatArrayOf(
+            left.toFloat(), top.toFloat(), right.toFloat(), top.toFloat(),
+            right.toFloat(), bottom.toFloat(), left.toFloat(), bottom.toFloat(),
+        ), opacity))
+    }
+
+    fun addPath(path: MapPath) {
+        if (path.points.size !in 2..pointBudget) return
+        val argb = path.color.toArgb()
+        val opacity = argb.ushr(24) / 255f
+        if (opacity == 0f) return
+        val rgb = argb and 0xffffff
+        val cached = admittedColors[rgb] ?: colorPixels.value[rgb]
+        if (cached != null) {
+            if (!canAdmit(cached)) return
+        } else if (textureSlots <= 0 || textureBytes < 4) {
+            return
+        }
+
+        pointBudget -= path.points.size
+        val points = path.points.map(::project)
+        if (!hasVisibleBounds(points)) return
+        val image = cached ?: solidPixels(rgb)
+        val repeatedEnd = points.first() != null && points.first() == points.last()
+        val ring = if (repeatedEnd) points.subList(0, points.lastIndex) else points
+        val start = draws.size
+        if (path.filled && ring.size >= 3 && ring.none { it == null }) {
+            if (!addFill(ring.filterNotNull(), image, opacity * FILL_OPACITY)) draws.subList(start, draws.size).clear()
+        }
+        addStroke(ring, path.filled || repeatedEnd, image, opacity)
+        if (draws.size > start) {
+            admit(image)
+            admittedColors[rgb] = image
+        }
+    }
+
+    private fun hasVisibleBounds(points: List<Pixel?>): Boolean {
+        var left = Double.POSITIVE_INFINITY
+        var top = Double.POSITIVE_INFINITY
+        var right = Double.NEGATIVE_INFINITY
+        var bottom = Double.NEGATIVE_INFINITY
+        for (point in points) {
+            if (point == null) continue
+            left = minOf(left, point.x)
+            top = minOf(top, point.y)
+            right = maxOf(right, point.x)
+            bottom = maxOf(bottom, point.y)
+        }
+        return left - STROKE_RADIUS < width && right + STROKE_RADIUS > 0.0 &&
+            top - STROKE_RADIUS < height && bottom + STROKE_RADIUS > 0.0
+    }
+
+    private fun project(point: MapPoint): Pixel? {
+        val x = (point.x - window.left) / (window.right - window.left) * width
+        val y = (point.y - window.top) / (window.bottom - window.top) * height
+        // Preserve room for differences and products used in clipping and intersection tests.
+        return if (x in -1e100..1e100 && y in -1e100..1e100) Pixel(x, y) else null
+    }
+
+    private fun canAdmit(image: MirPixels) = image in rasterImages || image in overlayImages ||
+        (textureSlots > 0 && image.rgba.size <= textureBytes)
+
+    private fun admit(image: MirPixels): Boolean {
+        if (!canAdmit(image)) return false
+        if (image !in rasterImages && overlayImages.add(image)) {
+            textureSlots--
+            textureBytes -= image.rgba.size
+        }
+        return true
+    }
+
+    private fun addFill(ring: List<Pixel>, image: MirPixels, opacity: Float): Boolean {
+        val edges = ring.indices.mapNotNull { index ->
+            val a = ring[index]
+            val b = ring[(index + 1) % ring.size]
+            when {
+                a.y == b.y || maxOf(a.y, b.y) <= 0.0 || minOf(a.y, b.y) >= height -> null
+                a.y < b.y -> FillEdge(a, b)
+                else -> FillEdge(b, a)
+            }
+        }
+        val bands = edges.flatMap { listOf(it.top.y.coerceAtLeast(0.0), it.bottom.y.coerceAtMost(height)) }
+            .distinct().sorted()
+        val visits = edges.size.toLong() * (bands.size - 1).coerceAtLeast(0)
+        if (visits > fillBudget) return false
+        fillBudget -= visits
+
+        // Between consecutive vertex heights each pair of edges encloses an even-odd fill band.
+        for (index in 1 until bands.size) {
+            val top = bands[index - 1]
+            val bottom = bands[index]
+            val spans = edges.mapNotNull { edge ->
+                if (edge.top.y > top || edge.bottom.y < bottom) null else FillSpan(edge.xAt(top), edge.xAt(bottom))
+            }.sortedWith(compareBy<FillSpan> { it.topX + it.bottomX }.thenBy { it.topX })
+            if (spans.size % 2 != 0) return false
+            for (i in 1 until spans.size) {
+                if (spans[i - 1].topX > spans[i].topX || spans[i - 1].bottomX > spans[i].bottomX) return false
+            }
+            for (i in spans.indices step 2) {
+                val left = spans[i]
+                val right = spans[i + 1]
+                if (!appendClipped(listOf(
+                        Pixel(left.topX, top), Pixel(right.topX, top),
+                        Pixel(right.bottomX, bottom), Pixel(left.bottomX, bottom),
+                    ), image, opacity)) return false
+            }
+        }
+        return true
+    }
+
+    private fun addStroke(points: List<Pixel?>, closed: Boolean, image: MirPixels, opacity: Float) {
+        if (points.size < 2) return
+        val edgeCount = if (closed && points.size > 2) points.size else points.lastIndex
+        var previous = if (edgeCount == points.size) segment(points.last(), points.first()) else null
+        for (index in 0 until edgeCount) {
+            if (remaining == 0) return
+            val a = points[index]
+            val b = points[(index + 1) % points.size]
+            if (a != null && a == b) continue
+            val current = segment(a, b)
+            if (current != null) {
+                if (!appendClipped(listOf(
+                        current.start - current.normal, current.end - current.normal,
+                        current.end + current.normal, current.start + current.normal,
+                    ), image, opacity)) return
+                if (previous != null && previous.end == current.start) {
+                    val turn = cross(previous.normal, current.normal)
+                    val join = when {
+                        turn > 0 -> listOf(current.start, current.start - previous.normal, current.start - current.normal)
+                        turn < 0 -> listOf(current.start, current.start + current.normal, current.start + previous.normal)
+                        else -> null
+                    }
+                    if (join != null && !appendClipped(join, image, opacity)) return
+                }
+            }
+            previous = current
+        }
+    }
+
+    private fun appendClipped(points: List<Pixel>, image: MirPixels, opacity: Float): Boolean {
+        var clipped = points
+        if (clipped.any { it.x < 0.0 }) clipped = clipped.clip({ it.x >= 0.0 }) { a, b -> intersectX(a, b, 0.0) }
+        if (clipped.any { it.x > width }) clipped = clipped.clip({ it.x <= width }) { a, b -> intersectX(a, b, width) }
+        if (clipped.any { it.y < 0.0 }) clipped = clipped.clip({ it.y >= 0.0 }) { a, b -> intersectY(a, b, 0.0) }
+        if (clipped.any { it.y > height }) clipped = clipped.clip({ it.y <= height }) { a, b -> intersectY(a, b, height) }
+        if (clipped.size < 3) return true
+        if (clipped.size == 4) {
+            val (a, b, c, d) = clipped
+            val first = area(a, b, c) != 0.0
+            val second = area(a, c, d) != 0.0
+            return when {
+                first && second -> append(a, b, c, d, image, opacity)
+                first -> append(a, b, c, c, image, opacity)
+                second -> append(a, c, d, d, image, opacity)
+                else -> true
+            }
+        }
+        val a = clipped.first()
+        for (index in 1 until clipped.lastIndex) {
+            val b = clipped[index]
+            val c = clipped[index + 1]
+            if (area(a, b, c) != 0.0 && !append(a, b, c, c, image, opacity)) return false
+        }
+        return true
+    }
+
+    private fun append(a: Pixel, b: Pixel, c: Pixel, d: Pixel, image: MirPixels, opacity: Float): Boolean {
+        if (remaining == 0) return false
+        draws.add(MirGraphicsQuad(image, floatArrayOf(
+            a.x.toFloat(), a.y.toFloat(), b.x.toFloat(), b.y.toFloat(),
+            c.x.toFloat(), c.y.toFloat(), d.x.toFloat(), d.y.toFloat(),
+        ), opacity))
+        return true
+    }
+}
+
+private data class Pixel(val x: Double, val y: Double) {
+    operator fun plus(other: Pixel) = Pixel(x + other.x, y + other.y)
+    operator fun minus(other: Pixel) = Pixel(x - other.x, y - other.y)
+}
+
+private data class FillEdge(val top: Pixel, val bottom: Pixel) {
+    fun xAt(y: Double): Double = when (y) {
+        top.y -> top.x
+        bottom.y -> bottom.x
+        else -> interpolate(top.x, bottom.x, (y - top.y) / (bottom.y - top.y))
+    }
+}
+
+private data class FillSpan(val topX: Double, val bottomX: Double)
+private data class StrokeSegment(val start: Pixel, val end: Pixel, val normal: Pixel)
+
+private fun segment(a: Pixel?, b: Pixel?): StrokeSegment? {
+    if (a == null || b == null || a == b) return null
+    val delta = b - a
+    val length = hypot(delta.x, delta.y)
+    return StrokeSegment(a, b, Pixel(-delta.y / length * STROKE_RADIUS, delta.x / length * STROKE_RADIUS))
+}
+
+private fun cross(a: Pixel, b: Pixel) = a.x * b.y - a.y * b.x
+private fun area(a: Pixel, b: Pixel, c: Pixel) = cross(b - a, c - a)
+
+private fun interpolate(a: Double, b: Double, fraction: Double) = a * (1.0 - fraction) + b * fraction
+
+private fun intersectX(a: Pixel, b: Pixel, x: Double) =
+    Pixel(x, interpolate(a.y, b.y, (x - a.x) / (b.x - a.x)))
+
+private fun intersectY(a: Pixel, b: Pixel, y: Double) =
+    Pixel(interpolate(a.x, b.x, (y - a.y) / (b.y - a.y)), y)
+
+private inline fun List<Pixel>.clip(
+    inside: (Pixel) -> Boolean,
+    intersection: (Pixel, Pixel) -> Pixel,
+): List<Pixel> = buildList {
+    var previous = this@clip.last()
+    var previousInside = inside(previous)
+    for (current in this@clip) {
+        val currentInside = inside(current)
+        if (currentInside != previousInside) add(intersection(previous, current))
+        if (currentInside) add(current)
+        previous = current
+        previousInside = currentInside
+    }
+}
+
+private val colorPixels = MutableStateFlow<Map<Int, MirPixels>>(emptyMap())
+
+private fun solidPixels(rgb: Int): MirPixels = colorPixels.value[rgb] ?: colorPixels.updateAndGet { colors ->
+    if (rgb in colors) colors else {
+        val pixels = MirPixels(1, 1, byteArrayOf((rgb ushr 16).toByte(), (rgb ushr 8).toByte(), rgb.toByte(), -1))
+        val retained = if (colors.size < MAX_RASTER_TEXTURES) colors else colors - colors.keys.first()
+        retained + (rgb to pixels)
+    }
+}.getValue(rgb)
+
+private val pinPixels = run {
+    val rgba = ByteArray(MIR_PIN_SIZE * MIR_PIN_SIZE * 4)
+    val radius = MIR_PIN_SIZE / 2.0
+    for (y in 0 until MIR_PIN_SIZE) {
+        for (x in 0 until MIR_PIN_SIZE) {
+            val distance = hypot(x + 0.5 - radius, y + 0.5 - radius)
+            val coverage = (radius - distance).coerceIn(0.0, 1.0)
+            val offset = (y * MIR_PIN_SIZE + x) * 4
+            rgba.fill((coverage * 255).roundToInt().toByte(), offset, offset + 4)
+        }
+    }
+    MirPixels(MIR_PIN_SIZE, MIR_PIN_SIZE, rgba)
+}
