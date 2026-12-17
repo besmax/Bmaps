@@ -90,6 +90,10 @@ python3 -B verification/check_packaged_shaders.py "$variants" build/iosSimulator
 
 ## Reference scene
 
+One `RendererRecovery` belongs to the process graphics host. Its first successfully journaled attempt pins the implementation, backend and automatic fallback policy across surface teardown. Conflicting requests return `RestartRequired` before changing the journal. A new process may request a different implementation. The current mobile builds ship bgfx only. Android logs the actual backend on successful startup. The iOS app uses a single Metal host.
+
+Direct graphics hosts must explicitly advertise support. After all affected surfaces stop, `reconstruct` replaces the attempt token, invalidating queued work across those surfaces. The policy permits one device reconstruction per process, then automatic Vulkan can fall back to GLES. Forced backends and Metal stop on exhaustion. The direct driver must rebuild resources before accepting new frames. No direct driver is enabled by this policy alone.
+
 The [native coordinator](native/include/mir/bgfx_coordinator.h) owns one single-threaded bgfx instance per process. The clear-only probe shares the same exclusion guard. The owner submits one plan for each attached window, up to four windows. Each plan carries its own generation, camera snapshot, scene revision, tint, physical pixel clip and marker. Validation and vertex reservation precede all submissions. The renderer draws a repeating 64-unit grid, a translucent orange rectangle and an optional cyan marker in order. A successful call records submission only.
 
 Replacing the primary window requires a restart. Resize returns a fresh generation, so plans produced before resize cannot be reused. The pinned Noop backend advertises no supported back-buffer formats. Its primary resize recreates the Noop context and secondary buffers. Mobile backends use reset for the primary and updateSwapChain for secondary targets. Noop results cannot establish mobile reset behavior.

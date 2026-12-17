@@ -283,4 +283,59 @@ class RendererRecoveryTest {
         assertEquals(1, next.crashCount)
         next.begin().attempt(Gles)
     }
+
+    @Test
+    fun processSelectionRejectsChangesEvenAfterCleanStop() {
+        val owner = launch(1)
+        val first = owner.begin(Gles).attempt(Gles)
+        assertEquals(RendererImplementation.Bgfx, first.implementation)
+        assertEquals(RendererStop.RestartRequired, owner.begin(Vulkan))
+        assertEquals(RendererStop.RestartRequired, owner.begin(implementation = RendererImplementation.Direct))
+        assertSame(first, owner.active)
+        assertTrue(owner.cancel(first))
+        assertEquals(RendererStop.RestartRequired, owner.begin(Vulkan))
+        assertEquals(1, disk.summaries.size)
+        val resumed = owner.begin().attempt(Gles)
+        assertTrue(owner.cancel(resumed))
+        launch(2).begin(Vulkan).attempt(Vulkan)
+    }
+
+    @Test
+    fun absentDriverCannotArmOrLockTheProcess() {
+        val owner = launch(1)
+        assertEquals(RendererStop.Unsupported, owner.begin(implementation = RendererImplementation.Direct))
+        assertTrue(disk.summaries.isEmpty())
+        owner.begin().attempt(Vulkan)
+    }
+
+    @Test
+    fun directDeviceLossInvalidatesAllSurfacesBeforeOneBoundedRetryThenFallback() {
+        val owner = RendererRecovery(disk, Android30Plus, RendererLaunch("direct", 81, "mir", 1000),
+            null, emptyList(), directAvailable = true)
+        val first = owner.begin(implementation = RendererImplementation.Direct).attempt(Vulkan)
+        val surfaces = List(2) { RendererSurface(owner) }
+        val pending = surfaces.map { it.attach() }
+        assertTrue(pending.first().presented())
+        val retry = owner.reconstruct(first).attempt(Vulkan)
+        assertEquals(RendererImplementation.Direct, retry.implementation)
+        assertNotEquals(first.token, retry.token)
+        assertTrue(pending.none { it.isCurrent() })
+        assertEquals(RendererStop.Stale, owner.reconstruct(first))
+        val next = surfaces.map { it.attach() }
+        val fallback = owner.reconstruct(retry).attempt(Gles)
+        assertTrue(next.none { it.isCurrent() })
+        assertEquals(RendererImplementation.Direct, fallback.implementation)
+        assertEquals(RendererStop.RestartRequired, owner.begin(Vulkan))
+        assertEquals(RendererStop.RestartRequired, owner.begin(implementation = RendererImplementation.Bgfx))
+        assertEquals(RendererStop.Exhausted, owner.reconstruct(fallback))
+    }
+
+    @Test
+    fun explicitVulkanNeverFallsBackAfterReattachment() {
+        val owner = launch(1)
+        assertTrue(owner.cancel(owner.begin(Vulkan).attempt(Vulkan)))
+        val next = owner.begin().attempt(Vulkan)
+        assertEquals(RendererStop.Unsupported, owner.reconstruct(next))
+        assertEquals(RendererStop.Exhausted, owner.recover(next))
+    }
 }

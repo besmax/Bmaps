@@ -207,7 +207,11 @@ private class AndroidMirGraphics(recovery: AndroidMirRecovery) {
     fun start(surface: Surface, width: Int, height: Int): MirSurfaceStart<Long> = renderer.start { attempt, output ->
         val backend = if (attempt.backend == RendererBackend.Vulkan) 1 else 2
         try {
-            MirBgfxAndroidNative.start(surface, width, height, backend, fatalPath, attempt.token, output)
+            MirBgfxAndroidNative.start(surface, width, height, backend, fatalPath, attempt.token, output).also {
+                if (it == AndroidMirStatus.OK && output[0] != 0L) {
+                    android.util.Log.i("MirGraphics", "implementation=${attempt.implementation} backend=${attempt.backend}")
+                }
+            }
         } catch (_: LinkageError) {
             AndroidMirStatus.UNSUPPORTED
         }

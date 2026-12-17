@@ -9,6 +9,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 package bes.max.mir.sample
 
 enum class RendererPlatform { Android29, Android30Plus, Ios }
+enum class RendererImplementation { Bgfx, Direct }
 enum class RendererBackend { Vulkan, Gles, Metal }
 enum class RendererEvidence { Fatal, NativeExit }
 
@@ -37,9 +38,13 @@ interface RendererStore {
 
 sealed interface RendererDecision
 
-class RendererAttempt internal constructor(val backend: RendererBackend, val token: String) : RendererDecision
+class RendererAttempt internal constructor(
+    val backend: RendererBackend,
+    val token: String,
+    val implementation: RendererImplementation,
+) : RendererDecision
 
-enum class RendererStop : RendererDecision { Safe, Busy, Unsupported, Stale, Exhausted, StorageFailure }
+enum class RendererStop : RendererDecision { Safe, Busy, RestartRequired, Unsupported, Stale, Exhausted, StorageFailure }
 
 /**
  * Create once per process before graphics startup and serialize calls on the coordinator thread.
@@ -54,10 +59,13 @@ class RendererRecovery(
     private val launch: RendererLaunch,
     fatalToken: String?,
     exits: List<RendererExit>,
+    private val directAvailable: Boolean = false,
 ) {
     private var state = RendererRecoveryState()
     private var sequence = 0L
-    private var skipVulkan = false
+    private var selectedImplementation: RendererImplementation? = null
+    private var selectedBackend: RendererBackend? = null
+    private var reconstructed = false
     private var allowFallback = false
     private var exhausted = false
 
@@ -85,31 +93,51 @@ class RendererRecovery(
 
     fun setManualSafe(enabled: Boolean): Boolean = save(state.copy(manualSafe = enabled))
 
-    fun begin(forced: RendererBackend? = null): RendererDecision {
+    fun begin(
+        forced: RendererBackend? = null,
+        implementation: RendererImplementation? = null,
+    ): RendererDecision {
         if (!storageReady) return RendererStop.StorageFailure
-        if (active != null) return RendererStop.Busy
         if (exhausted) return RendererStop.Exhausted
         if (manualSafe || state.safe) return RendererStop.Safe
         val ios = platform == RendererPlatform.Ios
         if (forced != null && (forced == RendererBackend.Metal) != ios) return RendererStop.Unsupported
+        val driver = implementation ?: selectedImplementation ?: RendererImplementation.Bgfx
+        if (selectedImplementation != null && driver != selectedImplementation) return RendererStop.RestartRequired
+        if (forced != null && selectedBackend != null && forced != selectedBackend) return RendererStop.RestartRequired
+        if (active != null) return RendererStop.Busy
+        if (driver == RendererImplementation.Direct && !directAvailable) return RendererStop.Unsupported
         if (forced == RendererBackend.Vulkan && state.vulkanFailed) return RendererStop.Safe
-        if (forced == RendererBackend.Vulkan && skipVulkan) return RendererStop.Exhausted
-        allowFallback = forced == null
-        val backend = forced ?: when {
+        if (selectedBackend == null) allowFallback = forced == null
+        val backend = selectedBackend ?: forced ?: when {
             ios -> RendererBackend.Metal
-            state.vulkanFailed || skipVulkan -> RendererBackend.Gles
+            state.vulkanFailed -> RendererBackend.Gles
             else -> RendererBackend.Vulkan
         }
-        return arm(backend)
+        return arm(backend, driver)
+    }
+
+    /** After coordinated teardown, retire every surface epoch before replacing the device. */
+    fun reconstruct(attempt: RendererAttempt): RendererDecision {
+        if (attempt !== active) return RendererStop.Stale
+        if (attempt.implementation != RendererImplementation.Direct) return RendererStop.Unsupported
+        if (manualSafe) return exhaust(attempt)
+        if (reconstructed) return fallbackOrStop(attempt)
+        reconstructed = true
+        active = null
+        return arm(attempt.backend, attempt.implementation)
     }
 
     /** Call after releasing the failed initialization. Device loss after presentation is not retried. */
     fun recover(attempt: RendererAttempt): RendererDecision {
         if (attempt !== active || state.marker?.presented != false) return RendererStop.Stale
+        return fallbackOrStop(attempt)
+    }
+
+    private fun fallbackOrStop(attempt: RendererAttempt): RendererDecision {
         if (allowFallback && attempt.backend == RendererBackend.Vulkan && !manualSafe) {
             active = null
-            skipVulkan = true
-            return arm(RendererBackend.Gles)
+            return arm(RendererBackend.Gles, attempt.implementation)
         }
         return exhaust(attempt)
     }
@@ -136,11 +164,13 @@ class RendererRecovery(
         return marker.presented || save(state.copy(marker = marker.copy(presented = true)))
     }
 
-    private fun arm(backend: RendererBackend): RendererDecision {
+    private fun arm(backend: RendererBackend, implementation: RendererImplementation): RendererDecision {
         val marker = RendererMarker(launch, backend, ++sequence)
         if (!save(state.copy(marker = marker))) return RendererStop.StorageFailure
         if (platform == RendererPlatform.Android30Plus) store.publishAttempt(marker.token)
-        return RendererAttempt(backend, marker.token).also { active = it }
+        selectedImplementation = implementation
+        selectedBackend = backend
+        return RendererAttempt(backend, marker.token, implementation).also { active = it }
     }
 
     private fun save(next: RendererRecoveryState): Boolean {

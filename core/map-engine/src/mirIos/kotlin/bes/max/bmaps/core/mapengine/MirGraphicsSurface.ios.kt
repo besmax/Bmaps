@@ -252,6 +252,7 @@ internal class MirIosGraphicsHost<T : Any>(
         val token = recovery.beginAttempt() ?: return MirSurfaceStart.Failed
         return when (startNative(raster, width, height, recovery.fatalPath, token)) {
             MirIosBgfxRaster.Start.Started -> {
+                platform.Foundation.NSLog("MirGraphics implementation=Bgfx backend=Metal")
                 owner = raster
                 MirSurfaceStart.Started(Unit)
             }
