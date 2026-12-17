@@ -39,6 +39,9 @@ android {
         }
     }
     if (direct) buildTypes.getByName("debug").externalNativeBuild.cmake.targets += "mir_direct"
+    if (withRenderer && direct && providers.gradleProperty("mir.driver").orNull == "direct") {
+        buildTypes.getByName("release").externalNativeBuild.cmake.targets += "mir_direct"
+    }
     publishing.singleVariant("release")
     externalNativeBuild.cmake {
         path = rootProject.file("CMakeLists.txt")

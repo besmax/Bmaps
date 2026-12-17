@@ -1,0 +1,62 @@
+/*
+SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+Required Notice: Copyright (c) 2026 Maksim Bespalov.
+Required Notice: Bmaps — https://github.com/besmax/Bmaps
+License: https://polyformproject.org/licenses/noncommercial/1.0.0
+Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
+*/
+
+#pragma once
+
+#include <mir/bgfx_raster.h>
+#ifdef __ANDROID__
+#include <jni.h>
+#endif
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <vector>
+
+namespace mir::android {
+
+inline bool validDimensions(jint width, jint height) {
+    return width > 0 && width <= UINT16_MAX && height > 0 && height <= UINT16_MAX;
+}
+
+constexpr jsize floatsPerQuad = 9;
+constexpr float unitUV[] = {0, 0, 1, 0, 1, 1, 0, 1};
+
+inline int readQuads(JNIEnv* env, jintArray slots, jfloatArray vertices, std::vector<mir_raster_quad>& quads) try {
+    if (!slots || !vertices) return MIR_BGFX_INVALID;
+    const jsize count = env->GetArrayLength(slots);
+    if (count > std::numeric_limits<jsize>::max() / floatsPerQuad ||
+        env->GetArrayLength(vertices) != count * floatsPerQuad) return MIR_BGFX_INVALID;
+    if (!count) return MIR_BGFX_OK;
+
+    std::vector<jint> indices(count);
+    std::vector<jfloat> data(count * floatsPerQuad);
+    env->GetIntArrayRegion(slots, 0, count, indices.data());
+    if (env->ExceptionCheck()) return MIR_BGFX_INVALID;
+    env->GetFloatArrayRegion(vertices, 0, count * floatsPerQuad, data.data());
+    if (env->ExceptionCheck()) return MIR_BGFX_INVALID;
+
+    quads.resize(count);
+    for (jsize i = 0; i < count; ++i) {
+        auto& quad = quads[i];
+        const float* values = data.data() + i * floatsPerQuad;
+        const float opacity = values[8];
+        if (indices[i] < 0 || !std::isfinite(opacity) || opacity < 0.f || opacity > 1.f)
+            return MIR_BGFX_INVALID;
+        for (int j = 0; j < 8; ++j)
+            if (!std::isfinite(values[j])) return MIR_BGFX_INVALID;
+        quad.slot = static_cast<uint32_t>(indices[i]);
+        std::copy_n(values, 8, quad.xy);
+        std::copy_n(unitUV, 8, quad.uv);
+        quad.opacity = static_cast<uint8_t>(std::lround(opacity * 255.f));
+    }
+    return MIR_BGFX_OK;
+} catch (...) {
+    return MIR_BGFX_RESOURCES;
+}
+
+} // namespace mir::android

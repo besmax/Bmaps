@@ -6,7 +6,7 @@ License: https://polyformproject.org/licenses/noncommercial/1.0.0
 Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 */
 
-#include "direct_vulkan_frame.hpp"
+#include "direct_raster.hpp"
 #include <cassert>
 #include <string>
 
@@ -66,4 +66,32 @@ int main() {
     const auto pixels = referenceTextures();
     assert(pixels[0].r == 125 && pixels[2*64+2].r == 39);
     assert(pixels[4096].a == 255 && pixels[8192].a == 0 && pixels[8192+2080].a == 255);
+
+    RasterBatch batch;
+    TileSizes sizes{};
+    sizes[4] = {512, 256};
+    sizes[5] = {7, 9};
+    mir_raster_quad tile{4,{0,0,960,0,960,1500,0,1500},{0,0,1,0,1,1,0,1},128};
+    mir_raster_quad layers[]{tile,tile,tile,tile};
+    layers[2].slot = 5;
+    const mir_bgfx_clip clip{10,20,400,300};
+    assert(batch.prepare(layers,4,16,clip,portrait->extent,reverse,sizes)==MIR_BGFX_OK);
+    assert(batch.draws.size()==3 && batch.draws[0].count==12 && batch.draws[1].slot==5);
+    assert(batch.draws[2].first==18 && batch.mesh.size()==24);
+    assert(batch.mesh[0].x==-1 && batch.mesh[0].y==1 && batch.mesh[0].color[0]==128);
+    assert(batch.mesh[2].x==0 && batch.mesh[2].y==0 && batch.mesh[2].u==1);
+    assert(batch.mesh[0].radiusScale[1]==-1 && batch.mesh[0].bounds[0]==.5f/512);
+    assert(batch.mesh[12].radiusScale[1]==0);
+    assert(batch.clip.offset.x==20 && batch.clip.offset.y==1510 && batch.clip.extent.width==300);
+    assert(batch.prepare(layers,4,32,clip,portrait->extent,reverse,sizes)==MIR_BGFX_INVALID);
+    assert(batch.prepare(nullptr,0,0,clip,portrait->extent,rotated,sizes)==MIR_BGFX_OK);
+    assert(batch.draws.empty() && batch.clip.offset.x==2680 && batch.clip.offset.y==10);
+    assert(batch.prepare(nullptr,0,0,{0,0,1921,1},portrait->extent,half,sizes)==MIR_BGFX_INVALID);
+    tile.slot = 3;
+    assert(batch.prepare(&tile,1,0,clip,portrait->extent,half,sizes)==MIR_BGFX_RESOURCES);
+    tile.slot = 64;
+    assert(batch.prepare(&tile,1,0,clip,portrait->extent,half,sizes)==MIR_BGFX_INVALID);
+    tile.slot = 4;
+    tile.xy[2] = NAN;
+    assert(batch.prepare(&tile,1,0,clip,portrait->extent,half,sizes)==MIR_BGFX_INVALID);
 }

@@ -37,6 +37,7 @@ void VulkanScene::createBuffer(Buffer& buffer, VkBufferUsageFlags usage, const v
     vkGetBufferMemoryRequirements(device, buffer.handle, &requirements);
     allocate(buffer.memory, requirements, VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
     checked(vkBindBufferMemory(device, buffer.handle, buffer.memory, 0));
+    if (!data) return;
     void* mapped;
     checked(vkMapMemory(device, buffer.memory, 0, size, 0, &mapped));
     std::memcpy(mapped, data, size);
@@ -72,7 +73,7 @@ void VulkanScene::upload() {
     image.format = VK_FORMAT_R8G8B8A8_UNORM;
     image.extent = {reference::textureEdge, reference::textureEdge, 1};
     image.mipLevels = 1;
-    image.arrayLayers = std::size(sets);
+    image.arrayLayers = std::size(views);
     image.samples = VK_SAMPLE_COUNT_1_BIT;
     image.usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
     checked(vkCreateImage(device, &image, nullptr, &texture));
@@ -110,39 +111,51 @@ void VulkanScene::upload() {
     checked(vkQueueSubmit(queue, 1, &submit, VK_NULL_HANDLE));
     checked(vkQueueWaitIdle(queue));
 
+    createDescriptors(std::size(views));
+    for (uint32_t i = 0; i < std::size(views); ++i) {
+        views[i] = view(texture, image.format, i);
+        bindTexture(i, views[i]);
+    }
+}
+
+void VulkanScene::createDescriptors(uint32_t count) {
     VkSamplerCreateInfo filtering{VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO};
+    if (dynamicRaster) {
+        filtering.minFilter = filtering.magFilter = VK_FILTER_LINEAR;
+        filtering.addressModeU = filtering.addressModeV = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
+    }
     checked(vkCreateSampler(device, &filtering, nullptr, &sampler));
-    VkDescriptorPoolSize sizes[] = {{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 3},
-                                    {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 3}};
+    VkDescriptorPoolSize sizes[] = {{VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, count},
+                                    {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, count}};
     VkDescriptorPoolCreateInfo poolInfo{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
-    poolInfo.maxSets = 3;
+    poolInfo.maxSets = count;
     poolInfo.poolSizeCount = 2;
     poolInfo.pPoolSizes = sizes;
     checked(vkCreateDescriptorPool(device, &poolInfo, nullptr, &descriptorPool));
-    VkDescriptorSetLayout layouts[] = {descriptors, descriptors, descriptors};
+    std::vector<VkDescriptorSetLayout> layouts(count, descriptors);
     VkDescriptorSetAllocateInfo alloc{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO};
     alloc.descriptorPool = descriptorPool;
-    alloc.descriptorSetCount = 3;
-    alloc.pSetLayouts = layouts;
+    alloc.descriptorSetCount = count;
+    alloc.pSetLayouts = layouts.data();
     checked(vkAllocateDescriptorSets(device, &alloc, sets));
-    for (uint32_t i = 0; i < std::size(sets); ++i) {
-        views[i] = view(texture, image.format, i);
-        VkDescriptorBufferInfo uniform{camera.handle, 0, sizeof(identity)};
-        VkDescriptorImageInfo sampled{sampler, views[i], barrier.newLayout};
-        VkWriteDescriptorSet writes[2]{};
-        for (auto& write : writes) {
-            write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
-            write.dstSet = sets[i];
-            write.descriptorCount = 1;
-        }
-        writes[0].dstBinding = CameraSlot;
-        writes[0].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
-        writes[0].pBufferInfo = &uniform;
-        writes[1].dstBinding = s_texSlot;
-        writes[1].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
-        writes[1].pImageInfo = &sampled;
-        vkUpdateDescriptorSets(device, 2, writes, 0, nullptr);
+}
+
+void VulkanScene::bindTexture(uint32_t i, VkImageView image) {
+    VkDescriptorBufferInfo uniform{camera.handle, 0, 16 * sizeof(float)};
+    VkDescriptorImageInfo sampled{sampler, image, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+    VkWriteDescriptorSet writes[2]{};
+    for (auto& write : writes) {
+        write.sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET;
+        write.dstSet = sets[i];
+        write.descriptorCount = 1;
     }
+    writes[0].dstBinding = CameraSlot;
+    writes[0].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER;
+    writes[0].pBufferInfo = &uniform;
+    writes[1].dstBinding = s_texSlot;
+    writes[1].descriptorType = VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER;
+    writes[1].pImageInfo = &sampled;
+    vkUpdateDescriptorSets(device, 2, writes, 0, nullptr);
 }
 
 } // namespace mir::direct

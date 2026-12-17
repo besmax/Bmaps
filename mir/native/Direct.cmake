@@ -18,7 +18,7 @@ foreach(stage IN ITEMS vert frag)
 endforeach()
 file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/direct_spv.hpp" CONTENT "${header}}\n")
 add_library(mir_direct SHARED native/src/direct_vulkan.cpp native/src/direct_pipeline.cpp
-    native/src/direct_upload.cpp native/src/direct_android.cpp)
+    native/src/direct_upload.cpp native/src/direct_raster.cpp native/src/direct_bmaps_jni.cpp native/src/direct_android.cpp)
 target_compile_features(mir_direct PRIVATE cxx_std_20)
 target_include_directories(mir_direct PRIVATE native/include "${CMAKE_CURRENT_BINARY_DIR}" "${shader_dir}")
 target_link_options(mir_direct PRIVATE "-Wl,-z,max-page-size=16384")

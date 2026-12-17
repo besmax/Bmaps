@@ -13,6 +13,7 @@ import android.os.Trace
 import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import androidx.annotation.Keep
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
@@ -85,7 +86,7 @@ private class MirRasterView(context: Context, private val unavailable: () -> Uni
                 MirSurfaceStart.Failed -> return fail(AndroidMirStatus.OK)
             }
         } else if (width != widthPixels || height != heightPixels) {
-            val result = MirBgfxAndroidNative.resize(owner, width, height)
+            val result = MirAndroidNative.resize(owner, width, height)
             if (result != AndroidMirStatus.OK) {
                 fail(result)
                 return
@@ -117,7 +118,7 @@ private class MirRasterView(context: Context, private val unavailable: () -> Uni
                 submitted = null
                 capture?.breakSubmissionSeries()
                 if (clear) {
-                    val status = MirBgfxAndroidNative.frame(owner, widthPixels, heightPixels, IntArray(0), FloatArray(0), 0L)
+                    val status = MirAndroidNative.frame(owner, widthPixels, heightPixels, IntArray(0), FloatArray(0), 0L)
                     if (status != AndroidMirStatus.OK) fail(status)
                 }
             }
@@ -144,7 +145,7 @@ private class MirRasterView(context: Context, private val unavailable: () -> Uni
         var result = AndroidMirStatus.OK
         val staged = slots.stage(frame)
         val rendered = slots.render(staged, upload = { slot, pixels ->
-            result = MirBgfxAndroidNative.upload(owner, slot, pixels.width, pixels.height, pixels.rgba)
+            result = MirAndroidNative.upload(owner, slot, pixels.width, pixels.height, pixels.rgba)
             result == AndroidMirStatus.OK
         }, submit = { indices ->
             val vertices = FloatArray(staged.draws.size * 9)
@@ -156,7 +157,7 @@ private class MirRasterView(context: Context, private val unavailable: () -> Uni
             val trace = capture != null && Trace.isEnabled()
             if (trace) Trace.beginSection("Bmaps Mir raster submit")
             try {
-                result = MirBgfxAndroidNative.frame(
+                result = MirAndroidNative.frame(
                     owner, frame.width, frame.height, indices, vertices, staged.atlasMask(indices),
                 )
             } finally {
@@ -200,19 +201,21 @@ private class MirRasterView(context: Context, private val unavailable: () -> Uni
 }
 
 private class AndroidMirGraphics(recovery: AndroidMirRecovery) {
-    private val renderer = AndroidMirRenderer(recovery.policy) { MirBgfxAndroidNative.stop(it) }
+    private val renderer = AndroidMirRenderer(recovery.policy, mirAndroidDriver) { MirAndroidNative.stop(it) }
     private val fatalPath = recovery.fatalPath
     val availability get() = renderer.availability
 
     fun start(surface: Surface, width: Int, height: Int): MirSurfaceStart<Long> = renderer.start { attempt, output ->
         val backend = if (attempt.backend == RendererBackend.Vulkan) 1 else 2
         try {
-            MirBgfxAndroidNative.start(surface, width, height, backend, fatalPath, attempt.token, output).also {
-                if (it == AndroidMirStatus.OK && output[0] != 0L) {
-                    android.util.Log.i("MirGraphics", "implementation=${attempt.implementation} backend=${attempt.backend}")
-                }
+            MirAndroidNative.start(surface, width, height, backend, fatalPath, attempt.token, output).also {
+                android.util.Log.i(
+                    "MirGraphics",
+                    "implementation=${attempt.implementation} backend=${attempt.backend} status=$it",
+                )
             }
-        } catch (_: LinkageError) {
+        } catch (error: LinkageError) {
+            android.util.Log.e("MirGraphics", "Failed to load ${attempt.implementation} ${attempt.backend}", error)
             AndroidMirStatus.UNSUPPORTED
         }
     }
@@ -228,7 +231,8 @@ private class AndroidMirGraphics(recovery: AndroidMirRecovery) {
     }
 }
 
-private object MirBgfxAndroidNative {
+@Keep
+internal object MirBgfxAndroidNative {
     init { System.loadLibrary("mir") }
 
     external fun start(

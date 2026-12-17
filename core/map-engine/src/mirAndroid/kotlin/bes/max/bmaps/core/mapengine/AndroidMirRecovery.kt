@@ -15,6 +15,7 @@ import android.content.Context
 import android.os.Process
 import android.os.SystemClock
 import bes.max.mir.sample.RendererExit
+import bes.max.mir.sample.RendererImplementation
 import bes.max.mir.sample.RendererLaunch
 import bes.max.mir.sample.RendererPlatform
 import bes.max.mir.sample.RendererRecovery
@@ -40,6 +41,7 @@ internal fun openAndroidMirRecovery(context: Context): AndroidMirRecovery? = try
     val policy = RendererRecovery(
         AndroidMirStore(directory, manager), RendererPlatform.Android30Plus, launch,
         breadcrumb, manager?.historicalExits(context.packageName).orEmpty(),
+        directAvailable = mirAndroidDriver == RendererImplementation.Direct,
     )
     if (policy.storageReady && (!existed || fatal.delete())) AndroidMirRecovery(policy, fatal.absolutePath) else null
 } catch (_: IOException) {

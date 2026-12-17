@@ -8,7 +8,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 #pragma once
 
-#include "direct_vulkan_frame.hpp"
+#include "direct_raster.hpp"
 #include <android/native_window.h>
 #include <vector>
 
@@ -29,7 +29,10 @@ public:
     VulkanScene(const VulkanScene&) = delete;
     VulkanScene& operator=(const VulkanScene&) = delete;
     ~VulkanScene();
-    void start(ANativeWindow* window, bool validate);
+    void start(ANativeWindow* window, bool validate, bool dynamicRaster = false);
+    void flushUploads();
+    int upload(uint32_t slot, uint16_t width, uint16_t height, const uint8_t* pixels);
+    int frame(const mir_raster_quad* quads, size_t count, uint64_t atlas, mir_bgfx_clip clip);
     VkResult wait();
     VkResult acquire(uint32_t& index);
     VkResult submit(uint32_t index);
@@ -61,7 +64,26 @@ private:
     VkShaderModule vert{}, frag{};
     VkDescriptorSetLayout descriptors{};
     VkDescriptorPool descriptorPool{};
-    VkDescriptorSet sets[3]{};
+    VkDescriptorSet sets[64]{};
+    struct Tile {
+        VkImage image{};
+        VkDeviceMemory memory{};
+        VkImageView view{};
+        VkDeviceSize offset{};
+        bool dirty{};
+    };
+    bool dynamicRaster{};
+    RasterBatch batch;
+    TileSizes sizes{};
+    Tile tiles[64]{};
+    uint8_t* mappedPixels{};
+    void* mappedVertices{};
+    size_t pendingBytes{}, updates{}, residentBytes{};
+    void destroy(Tile& tile);
+    void transfer(VkCommandBuffer cmd);
+    void bindTexture(uint32_t i, VkImageView image);
+    void createDescriptors(uint32_t count);
+    void initRaster();
     Buffer vertices{}, camera{}, staging{};
     VkImage texture{};
     VkDeviceMemory textureMemory{};

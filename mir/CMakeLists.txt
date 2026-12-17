@@ -91,8 +91,8 @@ if(MIR_BGFX_PROBE OR MIR_RENDERER)
     endif()
 endif()
 
-option(MIR_DIRECT_SAMPLE "Build the isolated Android Vulkan reference scene" OFF)
-if(ANDROID AND MIR_DIRECT_SAMPLE AND CMAKE_BUILD_TYPE STREQUAL "Debug")
+option(MIR_DIRECT_SAMPLE "Build the opt-in Android Vulkan renderer" OFF)
+if(ANDROID AND MIR_DIRECT_SAMPLE)
     include(native/Direct.cmake)
 endif()
 

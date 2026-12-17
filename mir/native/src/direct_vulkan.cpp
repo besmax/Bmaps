@@ -155,14 +155,17 @@ void VulkanScene::createChain(ANativeWindow* window) {
     checked(vkCreateFence(device, &sync, nullptr, &fence));
 }
 
-void VulkanScene::start(ANativeWindow* window, bool validate) {
+void VulkanScene::start(ANativeWindow* window, bool validate, bool raster) {
+    dynamicRaster = raster;
     createDevice(window, validate);
     createChain(window);
     VkCommandPoolCreateInfo info{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
+    info.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
     info.queueFamilyIndex = family;
     checked(vkCreateCommandPool(device, &info, nullptr, &pool));
     createPipeline();
-    upload();
+    if (dynamicRaster) initRaster();
+    else upload();
     for (auto& image : images) record(image);
 }
 
@@ -173,6 +176,7 @@ VkResult VulkanScene::acquire(uint32_t& index) {
 }
 
 VkResult VulkanScene::submit(uint32_t index) {
+    if (dynamicRaster) record(images[index]);
     const auto result = vkResetFences(device, 1, &fence);
     if (result != VK_SUCCESS) return result;
     VkPipelineStageFlags stage = VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
@@ -214,6 +218,9 @@ VulkanScene::~VulkanScene() {
         vkDestroyDescriptorSetLayout(device, descriptors, nullptr);
         vkDestroyRenderPass(device, pass, nullptr);
         vkDestroySampler(device, sampler, nullptr);
+        if (mappedPixels) vkUnmapMemory(device, staging.memory);
+        if (mappedVertices) vkUnmapMemory(device, vertices.memory);
+        for (auto& tile : tiles) destroy(tile);
         for (auto v : views) vkDestroyImageView(device, v, nullptr);
         vkDestroyImage(device, texture, nullptr);
         vkFreeMemory(device, textureMemory, nullptr);

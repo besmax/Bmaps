@@ -287,6 +287,7 @@ Write the regression or acceptance test before each step. Each row is a separate
 | M59 | Render the reference scene with direct Vulkan | Own device, swapchain, shader pipeline, basic uploads, synchronization and presentation for one Android surface. | Owner presents the grid with validation enabled and verifies clean teardown. | GPT-6.3 Astra High |
 | M60 | Match direct Vulkan raster and geometry output | Implement frame batches, tile sampling, layer blending, clipping and geometry on Vulkan. | Owner compares Vulkan captures to the oracle and bgfx reference. | GPT-6.2 Astra High |
 | M61 | Recover concurrent direct Vulkan surfaces | Isolate swapchains and coordinate device generations and bounded reconstruction across attached views. | Host faults cover stale work. Owner verifies resize, reattach and injected device loss with two surfaces. | GPT-6.3 Astra High |
+| M61.1 | Decide whether to extend Direct beyond Vulkan | Compare forced bgfx Vulkan and Direct Vulkan on Honor with the same optimized build settings, scene, warmup and repeated gestures. Keep bgfx available. | Record presentation distributions against M05, parity evidence, regressions and missing measurements. Pause before GLES and Metal if the case is inconclusive. | GPT-6.3 Astra High |
 | M62 | Render the reference scene with direct EGL and GLES | Own context, window surface, shaders, basic uploads and presentation for GLES 3.0. | Owner presents the grid on API 29 and verifies clean teardown. | GPT-6.2 Astra High |
 | M63 | Match direct GLES raster and geometry output | Implement GLES frame batches, sampling, layer blending, clipping and geometry. | Owner compares GLES captures to the oracle and bgfx reference. | GPT-6.2 Astra High |
 | M64 | Recover concurrent direct GLES surfaces | Separate surface retirement from shared context loss and rebuild affected resources from scene state. | Host faults cover context generations. Owner verifies two surfaces and injected context loss. | GPT-6.3 Astra High |
@@ -300,6 +301,8 @@ Write the regression or acceptance test before each step. Each row is a separate
 | M72 | Record the Bmaps production migration decision | Decide whether to migrate after direct parity in M70 and the release comparison in M71. Record backend defaults, supported devices, rollout and rollback criteria, or defer with measured reasons. | Owner explicitly accepts the decision and supporting evidence. | GPT-6.3 Astra High |
 | M73 | Apply the approved Bmaps renderer selection | Change defaults only if M72 approves a migration. Exercise rollback to MapComposeMP and keep bgfx selectable only in comparison builds. If deferred, record the retained default in the renderer selection tests. | Host selection tests pass and owner verifies defaults and rollback on Android and iOS. | GPT-6.2 Sol High |
 | M74 | Verify renderer selection through release candidates | Verify normal startup, fallback and restart behavior with the approved selection in release-equivalent builds. | Owner records device acceptance against the approved rollout criteria, with any rollout blockers still open. | GPT-6.2 Sol Medium |
+
+M61.1 is an investment decision. Require two repeatable improvements without material regressions, or a demonstrated bgfx blocker or essential unsupported feature. Candidate thresholds are 20% lower CPU preparation time, 15% lower GPU time, 20% lower latency, 20% lower CPU or GPU memory, 15% lower energy, 50% more symbols at equal pacing or 30% smaller isolated native binaries. Frame intervals alone cannot establish any of these gains. M70–M72 still govern production migration.
 
 ### Stage 7. Extend and extract Mir (M75–M80)
 
@@ -348,6 +351,7 @@ Record missing required evidence as pending and keep the gate open. Resolve revi
 | M56ab–M56af | M56af | Review live exclusion, gesture arbitration, workloads and raster evidence. | Reject stale cluster taps, hidden omissions and incomparable timings. |
 | M56ag–M56ak | M56ah and M56ak | Review viewer isolation, physical evidence, distribution and M05 decisions. | Preserve installed data and require owner acceptance. |
 | M57–M58 | M58 | Review process-wide backend selection, shader reflection and binding consistency. | Block ambiguous ownership or incompatible resource layouts. |
+| M61.1 | M61.1 | Check backend identity, equivalent workloads, measured evidence and maintenance cost. | Continue only with a demonstrated benefit or a blocking bgfx limitation. |
 | M59–M61 | M61 | Review direct Vulkan synchronization, swapchains and device reconstruction. | Require validation, reference captures and concurrent failure injection. |
 | M62–M65 | M65 | Review direct GLES parity, context recovery and Vulkan fallback. | Require bounded retries and preserved scenes from one APK. |
 | M66–M68 | M68 | Review direct Metal resource lifetimes, drawable handling and reconstruction. | Require parity captures and concurrent recovery evidence. |

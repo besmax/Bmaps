@@ -9,6 +9,8 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 package bes.max.bmaps.core.mapengine
 
 import bes.max.mir.sample.RendererAttempt
+import bes.max.mir.sample.RendererBackend
+import bes.max.mir.sample.RendererImplementation
 import bes.max.mir.sample.RendererRecovery
 
 // Matches mir/bgfx_coordinator.h.
@@ -25,6 +27,7 @@ internal object AndroidMirStatus {
 /** Process owner. All calls run on the Android UI thread. */
 internal class AndroidMirRenderer(
     private val recovery: RendererRecovery,
+    private val driver: RendererImplementation? = null,
     private val stopNative: (Long) -> Int,
 ) {
     private class Running(val owner: Long, val attempt: RendererAttempt) {
@@ -41,7 +44,10 @@ internal class AndroidMirRenderer(
             if (!finishStop(it)) return MirSurfaceStart.Busy(waitForOwner = false)
         }
 
-        var decision = recovery.begin()
+        var decision = recovery.begin(
+            forced = if (driver == null) null else RendererBackend.Vulkan,
+            implementation = driver,
+        )
         while (decision is RendererAttempt) {
             val output = LongArray(1)
             when (startNative(decision, output)) {

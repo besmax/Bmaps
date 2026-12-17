@@ -21,6 +21,17 @@ kotlin {
             providers.gradleProperty("mir.samples").orNull == "true") {
             "mir.renderer requires -Pmir.mobile=true and -Pmir.samples=true"
         }
+        val androidDriver = when (providers.gradleProperty("mir.driver").orNull) {
+            null -> "Auto"
+            "bgfx" -> "Bgfx"
+            "direct" -> {
+                require(providers.gradleProperty("mir.direct").orNull == "true") {
+                    "-Pmir.driver=direct requires -Pmir.direct=true"
+                }
+                "Direct"
+            }
+            else -> error("mir.driver must be direct or bgfx")
+        }
         val catalog = project.extensions.getByType<VersionCatalogsExtension>().named("libs")
         val recoverySources = project.objects.sourceDirectorySet("mirRecovery", "Mir recovery policy sources").apply {
             srcDir(rootProject.layout.projectDirectory.dir("mir/mir-sample/src/commonMain/kotlin"))
@@ -34,7 +45,7 @@ kotlin {
         }
         sourceSets.configureEach {
             when (name) {
-                "androidMain" -> kotlin.srcDir("src/mirAndroid/kotlin")
+                "androidMain" -> kotlin.srcDirs("src/mirAndroid/kotlin", "src/mirAndroid$androidDriver/kotlin")
                 "androidHostTest" -> kotlin.srcDir("src/mirAndroidTest/kotlin")
                 "iosMain" -> kotlin.srcDir("src/mirIos/kotlin")
                 "iosTest" -> kotlin.srcDir("src/mirIosTest/kotlin")

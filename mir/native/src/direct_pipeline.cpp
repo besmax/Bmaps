@@ -94,13 +94,18 @@ void VulkanScene::createPipeline() {
     VkPipelineColorBlendAttachmentState blend{};
     blend.colorWriteMask = 15;
     blend.blendEnable = VK_TRUE;
-    blend.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA;
+    blend.srcColorBlendFactor = dynamicRaster ? VK_BLEND_FACTOR_ONE : VK_BLEND_FACTOR_SRC_ALPHA;
     blend.dstColorBlendFactor = blend.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;
     blend.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
     VkPipelineColorBlendStateCreateInfo blending{VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
     blending.attachmentCount = 1;
     blending.pAttachments = &blend;
     VkGraphicsPipelineCreateInfo info{VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO};
+    VkDynamicState state = VK_DYNAMIC_STATE_SCISSOR;
+    VkPipelineDynamicStateCreateInfo dynamic{VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO};
+    dynamic.dynamicStateCount = 1;
+    dynamic.pDynamicStates = &state;
+    if (dynamicRaster) info.pDynamicState = &dynamic;
     info.stageCount = 2;
     info.pStages = stages;
     info.pVertexInputState = &input;
@@ -130,11 +135,19 @@ void VulkanScene::record(Image& image) {
     target.pAttachments = &image.view;
     target.width = extent.width;
     target.height = extent.height;
-    checked(vkCreateFramebuffer(device, &target, nullptr, &image.framebuffer));
-    auto cmd = image.commands = commandBuffer();
+    if (!image.framebuffer) checked(vkCreateFramebuffer(device, &target, nullptr, &image.framebuffer));
+    if (!image.commands) {
+        image.commands = commandBuffer();
+        if (dynamicRaster) return;
+    }
+    auto cmd = image.commands;
     VkCommandBufferBeginInfo begin{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
     checked(vkBeginCommandBuffer(cmd, &begin));
     VkClearValue clear{};
+    if (dynamicRaster) {
+        transfer(cmd);
+        clear.color = {{17.f/255, 34.f/255, 51.f/255, 1}};
+    }
     VkRenderPassBeginInfo render{VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO};
     render.renderPass = pass;
     render.framebuffer = image.framebuffer;
@@ -145,7 +158,13 @@ void VulkanScene::record(Image& image) {
     vkCmdBindPipeline(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, pipeline);
     VkDeviceSize offset = 0;
     vkCmdBindVertexBuffers(cmd, 0, 1, &vertices.handle, &offset);
-    for (uint32_t i = 0; i < std::size(sets); ++i) {
+    if (dynamicRaster) {
+        vkCmdSetScissor(cmd, 0, 1, &batch.clip);
+        for (const auto& draw : batch.draws) {
+            vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, &sets[draw.slot], 0, nullptr);
+            vkCmdDraw(cmd, draw.count, 1, draw.first, 0);
+        }
+    } else for (uint32_t i = 0; i < std::size(views); ++i) {
         vkCmdBindDescriptorSets(cmd, VK_PIPELINE_BIND_POINT_GRAPHICS, layout, 0, 1, &sets[i], 0, nullptr);
         vkCmdDraw(cmd, 6, 1, i * 6, 0);
     }

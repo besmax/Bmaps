@@ -17,6 +17,9 @@ done
 c++ -std=c++20 -Wall -Wextra -Werror -UNDEBUG -Inative/include -Inative/src -I"$work" \
     native/tests/direct_vulkan_test.cpp -o "$work/direct_vulkan"
 "$work/direct_vulkan"
+c++ -std=c++20 -Wall -Wextra -Werror -UNDEBUG -Inative/include \
+    native/tests/direct_bmaps_jni_test.cpp -o "$work/direct_bmaps_jni"
+"$work/direct_bmaps_jni"
 for test in backend coordinator dual surface_requirements; do
     c++ -std=c++17 -Wall -Wextra -Werror -UNDEBUG -Inative/include -I"$work" \
         native/tests/android_${test}_test.cpp -o "$work/$test"

@@ -9,6 +9,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 package bes.max.bmaps.core.mapengine
 
 import bes.max.mir.sample.RendererBackend
+import bes.max.mir.sample.RendererImplementation
 import bes.max.mir.sample.RendererLaunch
 import bes.max.mir.sample.RendererPlatform
 import bes.max.mir.sample.RendererRecovery
@@ -91,6 +92,30 @@ class AndroidMirRendererTest {
         assertTrue(renderer.stop(12))
     }
 
+    @Test fun explicitDriversStayOnVulkanAcrossSurfaceReplacementAndNeverRetryGles() {
+        for (driver in listOf(RendererImplementation.Direct, RendererImplementation.Bgfx)) {
+            val policy = recovery(directAvailable = driver == RendererImplementation.Direct)
+            val renderer = AndroidMirRenderer(policy, driver) { AndroidMirStatus.OK }
+            val attempts = mutableListOf<Pair<RendererImplementation, RendererBackend>>()
+            fun start(status: Int) = renderer.start { attempt, output ->
+                attempts += attempt.implementation to attempt.backend
+                if (status == AndroidMirStatus.OK) output[0] = 17
+                status
+            }
+
+            assertEquals(MirSurfaceStart.Started(17L), start(AndroidMirStatus.OK))
+            assertTrue(renderer.stop(17))
+            assertEquals(MirSurfaceStart.Failed, start(AndroidMirStatus.INIT))
+            assertEquals(List(2) { driver to RendererBackend.Vulkan }, attempts)
+            assertTrue(policy.effectiveSafe)
+        }
+    }
+
+    @Test fun unavailableDirectDriverCannotStartBgfx() {
+        val renderer = AndroidMirRenderer(recovery(), RendererImplementation.Direct) { AndroidMirStatus.OK }
+        assertEquals(MirSurfaceStart.Failed, renderer.start { _, _ -> error("Unexpected native startup") })
+    }
+
     @Test fun startupPersistsDistinctTokensAndRetriesVulkanFailureWithGles() {
         val store = MemoryStore()
         val recovery = recovery(store)
@@ -165,8 +190,9 @@ class AndroidMirRendererTest {
         )
     }
 
-    private fun recovery(store: MemoryStore = MemoryStore()) = RendererRecovery(
+    private fun recovery(store: MemoryStore = MemoryStore(), directAvailable: Boolean = false) = RendererRecovery(
         store, RendererPlatform.Android30Plus, RendererLaunch("test", 10, "bmaps", 100), null, emptyList(),
+        directAvailable = directAvailable,
     )
 
     private class MemoryStore : RendererStore {

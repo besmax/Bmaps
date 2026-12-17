@@ -103,6 +103,12 @@ build/direct/check-bindings
 
 The generated files in `build/direct` include validated binaries, reflection JSON, GLSL ES, Metal source and `direct_slots.hpp`. The two stages share descriptor set zero. Reserve the reflected camera buffer slot when assigning Metal vertex buffer indices. The camera block is a single column-major 4×4 matrix. The host supplies the correct clip transform for each API. Use normalized unsigned bytes for vertex color. Run `mir::direct::bindLinkedGles` after linking each program, with an active GLES context. Reject the program if binding fails. The helper leaves that program current on success. Metal entry points are `mir_vert` and `mir_frag`. Compile both sources with the Metal toolchain and compare pipeline reflection on device before accepting Metal parity.
 
+## Android Vulkan comparison
+
+In a Mir Lab build add `-Pmir.driver=bgfx` to force bgfx Vulkan or `-Pmir.driver=direct -Pmir.direct=true` to force Direct Vulkan. Generate the direct shaders before configuring Direct. These are process-wide build choices. Omitting the driver preserves normal selection and fallback. Check `MirGraphics` for the expected implementation, Vulkan and status 0. No production default changes.
+
+Direct reads the same ordered premultiplied RGBA quads and atlas bit mask as bgfx. It batches adjacent equal slots, clips in physical pixels after rotation and updates textures through a coherent 8 MiB staging buffer. It retains up to 128 MiB of CPU texture copies for resize replay in addition to the GPU textures. Replay drains staging in batches without presenting partial content. The Bmaps adapter still owns one Mir surface.
+
 ## Direct Vulkan reference scene
 
 The Android debug sample can run a single SurfaceView in a dedicated `:mir_direct` process. Its separate `libmir_direct.so` links the Android Vulkan loader and uses the same reference draw plan and texture pixels as bgfx. It owns a Vulkan 1.1 device, one graphics/present queue, a FIFO swapchain and a static pipeline. Uploads use a staging buffer and three image layers. The first implementation waits for the upload once before recording the draw commands. A single fence protects the acquire semaphore. Each swapchain image owns its own presentation semaphore and command buffer. The sample stops scheduling after 120 submissions and releases the scene when the surface is destroyed.
