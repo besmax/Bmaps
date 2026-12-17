@@ -41,6 +41,11 @@ internal data class MirPresentation(
 internal data class RasterRendererState(val engine: MapState? = null, val mir: MirPresentation? = null)
 data class RasterRendererEvent(val generation: Int, val event: MapEvent)
 
+internal fun seekDestination(snapshot: MapCameraSnapshot, session: Long, viewport: MapViewport): MapViewport? {
+    if (snapshot.session != session) return null
+    return cameraDestination(snapshot.copy(zoomEnabled = true), viewport)
+}
+
 private const val MIR_BUTTON_ZOOM_NANOS = 240_000_000L
 private const val MIR_FALLBACK_FRAME_MILLIS = 16L
 private const val NANOS_PER_MILLI = 1_000_000L
@@ -240,7 +245,7 @@ class RasterMapRenderer(requestMir: Boolean = mirRequested) {
         }
         fun camera(value: MapViewport) = mirCamera(session, scene.generation, config, bounds, value)
         val blend = MirZoomBlend()
-        fun move(value: MapViewport) {
+        fun move(value: MapViewport, notify: Boolean = true) {
             if (!active()) return
             val next = camera(value)
             val visible = mutableState.value.mir
@@ -252,7 +257,7 @@ class RasterMapRenderer(requestMir: Boolean = mirRequested) {
             retainedViewport = next.viewport
             viewport.value = next.viewport
             mutableCamera.value = next
-            emit(MapEvent.ViewportChanged(next.viewport, next.visibleWindow))
+            if (notify) emit(MapEvent.ViewportChanged(next.viewport, next.visibleWindow))
         }
         var tiles: RasterTileSession? = null
         try {
@@ -263,24 +268,34 @@ class RasterMapRenderer(requestMir: Boolean = mirRequested) {
             coroutineScope {
                 val commands = launch {
                     val zoom = MirButtonZoom(::nextFrameNanos)
-                    controller.commands.collectLatest { command ->
-                        if (!controller.isCurrent(command) || !active()) return@collectLatest
+                    var animation: Job? = null
+                    controller.commands.collect { command ->
+                        if (!controller.isCurrent(command) || !active()) return@collect
+                        animation?.cancelAndJoin()
+                        if (!controller.isCurrent(command) || !active()) return@collect
                         val current = camera(viewport.value)
                         if (command is CameraCommand.Zoom) {
-                            val completed = zoom.animate(current, command.factor) {
-                                if (controller.isCurrent(command)) move(it)
+                            animation = launch zoomAnimation@{
+                                if (!controller.isCurrent(command)) return@zoomAnimation
+                                val completed = zoom.animate(current, command.factor) {
+                                    if (controller.isCurrent(command)) move(it)
+                                }
+                                controller.finish(command, if (completed) CameraMoveOutcome.COMPLETED else CameraMoveOutcome.REJECTED)
                             }
-                            controller.finish(command, if (completed) CameraMoveOutcome.COMPLETED else CameraMoveOutcome.REJECTED)
-                            return@collectLatest
+                            return@collect
                         }
                         zoom.cancel()
-                        val target = (command as? CameraCommand.Move)?.takeIf { it.session == session }
-                            ?.let { cameraDestination(current, it.viewport) }
+                        val target = when (command) {
+                            is CameraCommand.Seek -> seekDestination(current, command.session, command.viewport)
+                            is CameraCommand.Move -> if (command.session == session) cameraDestination(current, command.viewport) else null
+                            else -> null
+                        }
                         if (target == null) {
                             controller.finish(command, CameraMoveOutcome.REJECTED)
                         } else {
-                            move(target)
-                            controller.finish(command, CameraMoveOutcome.COMPLETED, camera(target))
+                            val seek = command is CameraCommand.Seek
+                            move(target, notify = !seek)
+                            controller.finish(command, CameraMoveOutcome.COMPLETED, if (seek) null else camera(target))
                         }
                     }
                 }
@@ -290,7 +305,7 @@ class RasterMapRenderer(requestMir: Boolean = mirRequested) {
                     if (!active()) return
                     val frame = blend.project(snapshot) ?: return
                     mutableState.value = RasterRendererState(mir = MirPresentation(
-                        snapshot, frame, config.interactions, ::move,
+                        snapshot, frame, config.interactions, { move(it) },
                         { emit(MapEvent.Tap(it)) },
                         { emit(MapEvent.Unavailable(MapUnavailableReason.INITIALIZATION)) },
                     ))
@@ -396,23 +411,16 @@ class RasterMapRenderer(requestMir: Boolean = mirRequested) {
                     map.centroidY + size.height / (2.0 * height * map.scale),
                 ), size, fit, requestedMax / fit, config.minScale, config.interactions.zoom, content.generation,
             )
-            map.setStateChangeListener {
-                val center = MapPoint(centroidX, centroidY)
-                if (center.isValid && scale.isFinite() && scale > 0) {
-                    retainedViewport = MapViewport(center, scale / fit)
-                    mutableCamera.value = snapshot()
-                    emit(
-                        MapEvent.ViewportChanged(
-                            retainedViewport, MapWindow(
-                                center.x - size.width / (2.0 * width * scale),
-                                center.y - size.height / (2.0 * height * scale),
-                                center.x + size.width / (2.0 * width * scale),
-                                center.y + size.height / (2.0 * height * scale)
-                            )
-                        )
-                    )
+            var seeking = false
+            fun publishCamera(notify: Boolean) {
+                val actual = snapshot()
+                if (actual.viewport.center.isValid && actual.viewport.scale.isFinite() && actual.viewport.scale > 0) {
+                    retainedViewport = actual.viewport
+                    mutableCamera.value = actual
+                    if (notify) emit(MapEvent.ViewportChanged(actual.viewport, actual.visibleWindow))
                 }
             }
+            map.setStateChangeListener { if (!seeking) publishCamera(notify = true) }
             // MapCompose requires a decoded bottom tile and ignores its opacity.
             val background = withContext(Dispatchers.Default) { transparentTile(config.pyramid.tileSize) }
             map.addLayer({ _, _, _ -> kotlinx.io.Buffer().apply { write(background) } }, 1f)
@@ -426,17 +434,18 @@ class RasterMapRenderer(requestMir: Boolean = mirRequested) {
             mutableCamera.value = snapshot()
             controller.let { controls ->
                 launch {
-                    controls.commands.collectLatest { command ->
-                        if (!controls.isCurrent(command)) return@collectLatest
+                    var animation: Job? = null
+                    suspend fun animate(command: CameraCommand) {
+                        if (!controls.isCurrent(command)) return
                         try {
                             val current = snapshot()
                             val requested = when (command) {
-                                is CameraCommand.Cancel -> return@collectLatest
+                                is CameraCommand.Cancel, is CameraCommand.Seek -> return
                                 is CameraCommand.Zoom -> current.viewport.copy(scale = current.viewport.scale * command.factor)
                                 is CameraCommand.Move -> {
                                     if (command.session != rendererSession) {
                                         controls.finish(command, CameraMoveOutcome.REJECTED)
-                                        return@collectLatest
+                                        return
                                     }
                                     command.viewport
                                 }
@@ -444,14 +453,14 @@ class RasterMapRenderer(requestMir: Boolean = mirRequested) {
                             val destination = cameraDestination(current, requested)
                             if (destination == null) {
                                 controls.finish(command, CameraMoveOutcome.REJECTED)
-                                return@collectLatest
+                                return
                             }
                             map.scrollTo(destination.center.x, destination.center.y,
                                 destScale = destination.scale * fit, animationSpec = tween(300))
                             // MapCompose starts the animation asynchronously. Wait for it to
                             // settle before reporting the camera used to render the overlays.
                             if (command is CameraCommand.Move) delay(340)
-                            if (!controls.isCurrent(command)) return@collectLatest
+                            if (!controls.isCurrent(command)) return
                             val actual = snapshot()
                             mutableCamera.value = actual
                             controls.finish(command, CameraMoveOutcome.COMPLETED, actual)
@@ -460,6 +469,39 @@ class RasterMapRenderer(requestMir: Boolean = mirRequested) {
                             throw cancelled
                         } catch (_: Exception) {
                             controls.finish(command, CameraMoveOutcome.REJECTED)
+                        }
+                    }
+                    controls.commands.collect { command ->
+                        if (!controls.isCurrent(command)) return@collect
+                        animation?.cancelAndJoin()
+                        if (!controls.isCurrent(command)) return@collect
+                        if (command !is CameraCommand.Seek) {
+                            animation = launch { animate(command) }
+                            return@collect
+                        }
+
+                        val destination = seekDestination(snapshot(), command.session, command.viewport)
+                        if (destination == null) {
+                            controls.finish(command, CameraMoveOutcome.REJECTED)
+                            return@collect
+                        }
+                        try {
+                            map.getLayoutSize()
+                            if (!controls.isCurrent(command)) return@collect
+                            map.stopAnimations()
+                            if (!controls.isCurrent(command)) return@collect
+                            // MapCompose notifies after each setter. Publish only the settled seek pose.
+                            seeking = true
+                            map.scale = destination.scale * fit
+                            map.snapScrollTo(destination.center.x, destination.center.y)
+                            publishCamera(notify = false)
+                            controls.finish(command, CameraMoveOutcome.COMPLETED)
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (_: Exception) {
+                            controls.finish(command, CameraMoveOutcome.REJECTED)
+                        } finally {
+                            seeking = false
                         }
                     }
                 }
