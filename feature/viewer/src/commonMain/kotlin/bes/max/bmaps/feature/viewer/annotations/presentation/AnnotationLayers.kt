@@ -75,13 +75,16 @@ internal fun annotationOverlays(state: AnnotationEditorState, pyramid: TilePyram
         val projected = projectAnnotation(value, pyramid, value.id == selectedId || value.id == state.draft?.id) ?: continue
         projected.marker?.let(markers::add)
         projected.path?.let(paths::add)
-        targets[objectOverlayId(value.id)] = AnnotationHit.Object(value.id)
+        targets[objectOverlayId(value.id)] = AnnotationHit.Object(value.id, state.overlayRevision)
     }
     state.draft?.coordinates?.forEachIndexed { index, coordinate ->
-        pyramid.positionOf(coordinate)?.let {
+        if (pyramid.levels.min > 52 || coordinate.latitude !in -WebMercator.MAX_LATITUDE..WebMercator.MAX_LATITUDE) {
+            return@forEachIndexed
+        }
+        pyramid.annotationPosition(coordinate).takeIf { it.isValid }?.let {
             val id = "draft-vertex:$index"
             markers += MapMarker(id, it, "place", Color(0xFF1565C0), (index + 1).toString(), zIndex = 2f)
-            targets[id] = AnnotationHit.Vertex(index)
+            targets[id] = AnnotationHit.Vertex(index, state.overlayRevision)
         }
     }
     return AnnotationOverlays(markers, paths, targets)

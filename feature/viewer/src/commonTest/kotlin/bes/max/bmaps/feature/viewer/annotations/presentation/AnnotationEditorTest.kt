@@ -8,6 +8,8 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.viewer.annotations.presentation
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.IntSize
 import bes.max.bmaps.core.datastore.*
 import bes.max.bmaps.core.mapengine.*
 import bes.max.bmaps.domain.mapbuilder.annotations.Annotation
@@ -29,6 +31,113 @@ import kotlinx.coroutines.test.*
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AnnotationEditorTest {
+    private val world = TilePyramid(ZoomRange(0, 1))
+    private val camera = MapCameraSnapshot(1, world, MapViewport(), MapWindow(0.0, 0.25, 1.0, 0.75),
+        IntSize(400, 200), 1.0, 4.0)
+
+    @Test fun rendererAndDraftChangesRetireOldVertexHitsWithoutResettingUndo() = runTest {
+        withAnnotationOwner { owner ->
+            val model = AnnotationEditorViewModel(MemoryAnnotations(), MemoryPreferences(),
+                AnnotationElevationResolver { _, values -> values })
+            owner.attach(model)
+            model.open(PackageId("one"))
+            runCurrent()
+            model.cameraChanged(world, camera, 1f)
+            model.start(AnnotationKind.POLYGON)
+            model.addPoint(GeographicCoordinate(0.0, 0.0))
+            model.addPoint(GeographicCoordinate(0.0, 1.0))
+            fun vertex() = annotationOverlays(model.state.value, world).targets.getValue("draft-vertex:0")
+            val retired = vertex()
+            model.replaceVertex(1)
+            val before = model.state.value
+            val controller = RasterMapController()
+            val hit = MapPoint(0.5, 0.5)
+            model.cameraChanged(world, null, 1f, switchingRenderer = true)
+            model.clickOverlay(retired, hit, controller)
+            model.clickOverlay(vertex(), hit, controller)
+            model.mapEvent(world, MapEvent.Tap(hit))
+            assertEquals(before.draft, model.state.value.draft)
+            assertEquals(1, model.state.value.replacingVertex)
+            model.cameraChanged(world, camera.copy(viewport = MapViewport(rotation = 90.0)), 1f, switchingRenderer = true)
+            model.clickOverlay(retired, hit, controller)
+            assertEquals(1, model.state.value.replacingVertex)
+            assertEquals(before.history, model.state.value.history)
+            model.mapEvent(TilePyramid(ZoomRange(0, 0)), MapEvent.Tap(hit))
+            assertEquals(before.draft, model.state.value.draft)
+            val prior = vertex()
+            val destination = MapPoint(0.6, 0.5)
+            model.mapEvent(world, MapEvent.Tap(destination))
+            assertEquals(world.coordinateAt(destination), model.state.value.draft?.coordinates?.last())
+            model.clickOverlay(prior, hit, controller)
+            assertNull(model.state.value.replacingVertex)
+            model.clickOverlay(vertex(), hit, controller)
+            assertEquals(0, model.state.value.replacingVertex)
+            model.undo()
+            model.clickOverlay(prior, hit, controller)
+            assertNull(model.state.value.replacingVertex)
+            assertEquals(before.draft, model.state.value.draft)
+            assertEquals(before.history, model.state.value.history)
+        }
+    }
+
+    @Test fun draftHandlesShareTheExactPathProjectionAtHighZoom() {
+        val origin = 1L shl 51
+        val region = TilePyramid(ZoomRange(52, 52), origin, origin)
+        val step = 360.0 / (1L shl 52)
+        val draft = Annotation("draft", AnnotationKind.LINE, listOf(
+            GeographicCoordinate(-step / 32, step / 32),
+            GeographicCoordinate(-step / 8, step / 8),
+        ))
+        val overlays = annotationOverlays(AnnotationEditorState(draft = draft), region)
+        assertEquals(overlays.paths.single().points, overlays.markers.map { it.position })
+    }
+
+    @Test fun rotatedPathHitUsesCurrentPyramidBeforeFirstViewportEventAndRejectsRetiredGeneration() = runTest {
+        withAnnotationOwner { owner ->
+            val line = Annotation("line", AnnotationKind.LINE,
+                listOf(GeographicCoordinate(0.0, 0.0), GeographicCoordinate(0.0, 90.0)))
+            val repository = MemoryAnnotations().apply { values = listOf(line) }
+            val model = AnnotationEditorViewModel(repository, MemoryPreferences(),
+                AnnotationElevationResolver { _, values -> values })
+            owner.attach(model)
+            model.open(PackageId("one"))
+            runCurrent()
+            model.cameraChanged(world, camera, 1f)
+            fun target() = annotationOverlays(model.state.value, world).targets.getValue(objectOverlayId(line.id))
+            val old = target()
+            val rotated = camera.copy(generation = 2, viewport = MapViewport(rotation = 90.0))
+            model.cameraChanged(world, rotated, 1f)
+            val point = assertNotNull(rotated.mapPosition(Offset(200f, 150f)))
+            assertEquals(MapPoint(0.625, 0.5), point)
+            val controller = RasterMapController()
+            model.clickOverlay(old, point, controller)
+            assertNull(model.state.value.activeObject)
+            model.clickOverlay(target(), point, controller)
+            assertEquals(world.coordinateAt(point), model.state.value.activeObjectUi?.calloutCoordinate)
+            assertEquals(Offset(200f, 150f), rotated.calloutAnchor(point))
+            assertEquals(Offset(250f, 100f), camera.calloutAnchor(point))
+        }
+    }
+
+    @Test fun rotatedViewportQueriesTheCornersOutsideTheUnrotatedWindow() = runTest {
+        withAnnotationOwner { owner ->
+            val repository = MemoryAnnotations()
+            val model = AnnotationEditorViewModel(repository, MemoryPreferences(),
+                AnnotationElevationResolver { _, values -> values })
+            owner.attach(model)
+            model.open(PackageId("one"))
+            runCurrent()
+            val rotated = camera.copy(viewport = MapViewport(rotation = 90.0))
+            model.cameraChanged(world, rotated, 1f)
+            model.mapEvent(world, MapEvent.ViewportChanged(rotated.viewport, rotated.visibleWindow))
+            advanceTimeBy(181)
+            val bounds = assertNotNull(repository.lastBounds)
+            assertEquals(-90.0, bounds.west, 1e-6)
+            assertEquals(90.0, bounds.east, 1e-6)
+            assertEquals(WebMercator.MAX_LATITUDE, bounds.north, 1e-6)
+        }
+    }
+
     @Test fun rendererReplacementRetainsSelectedSavedPinOutsideCoincidentCluster() = runTest {
         withAnnotationOwner { owner ->
             val saved = listOf("selected", "a", "b").map {
@@ -41,7 +150,7 @@ class AnnotationEditorTest {
             model.select("selected")
             val pyramid = TilePyramid(ZoomRange(0, 1))
             val camera = MapCameraSnapshot(1, pyramid, MapViewport(), MapWindow(0.0, 0.0, 1.0, 1.0),
-                androidx.compose.ui.unit.IntSize(400, 400), 1.0, 4.0)
+                IntSize(400, 400), 1.0, 4.0)
             model.cameraChanged(pyramid, camera, 1f)
             model.cameraChanged(pyramid, null, 1f, switchingRenderer = true)
             model.cameraChanged(pyramid, camera.copy(generation = 2), 1f, switchingRenderer = true)
@@ -198,7 +307,11 @@ class AnnotationEditorTest {
 private class MemoryAnnotations : AnnotationRepository {
     var values = emptyList<Annotation>()
     var fail = false
-    override suspend fun annotations(packageId: PackageId, bounds: BoundingBox?, after: String?) = PackageResult.Success(AnnotationPage(values, null))
+    var lastBounds: BoundingBox? = null
+    override suspend fun annotations(packageId: PackageId, bounds: BoundingBox?, after: String?): PackageResult<AnnotationPage> {
+        lastBounds = bounds
+        return PackageResult.Success(AnnotationPage(values, null))
+    }
     override suspend fun saveAnnotations(packageId: PackageId, annotations: List<Annotation>): PackageResult<Unit> {
         if (fail) return PackageResult.Failure(PackageFailure.Io)
         values = values.filterNot { old -> annotations.any { it.id == old.id } } + annotations

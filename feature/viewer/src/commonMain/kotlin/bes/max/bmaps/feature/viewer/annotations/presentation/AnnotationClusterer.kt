@@ -26,9 +26,10 @@ internal const val MAX_CLUSTER_OBJECTS = 1000
 private const val CLUSTER_DISTANCE_DP = 64.0
 
 internal sealed interface AnnotationHit {
-    data class Object(val id: String) : AnnotationHit
-    data class Cluster(val ids: List<String>) : AnnotationHit
-    data class Vertex(val index: Int) : AnnotationHit
+    val revision: Long
+    data class Object(val id: String, override val revision: Long = 0) : AnnotationHit
+    data class Cluster(val ids: List<String>, override val revision: Long = 0) : AnnotationHit
+    data class Vertex(val index: Int, override val revision: Long = 0) : AnnotationHit
 }
 
 internal fun objectOverlayId(id: String) = "object:${id.length}:$id"
@@ -42,7 +43,7 @@ internal data class ProjectedAnnotation(
     val path: MapPath? = null,
 )
 
-private fun TilePyramid.annotationPosition(coordinate: GeographicCoordinate): MapPoint {
+internal fun TilePyramid.annotationPosition(coordinate: GeographicCoordinate): MapPoint {
     val side = (1L shl levels.min).toDouble()
     // Subtract the tile origin before adding fractional offsets around the prime meridian and equator.
     val step = 360.0 / side
@@ -165,14 +166,14 @@ internal class AnnotationClusterer(
         return result.sortedBy { it.ids.first() }
     }
 
-    fun render(groups: List<AnnotationGroup>): AnnotationOverlays {
+    fun render(groups: List<AnnotationGroup>, revision: Long = 0): AnnotationOverlays {
         val markers = mutableListOf<MapMarker>(); val paths = mutableListOf<MapPath>()
         val targets = mutableMapOf<String, AnnotationHit>()
         for (group in groups) {
             if (group.members.size == 1) {
                 group.members.forEach { item ->
                     item.marker?.let(markers::add); item.path?.let(paths::add)
-                    targets[objectOverlayId(item.value.id)] = AnnotationHit.Object(item.value.id)
+                    targets[objectOverlayId(item.value.id)] = AnnotationHit.Object(item.value.id, revision)
                 }
                 continue
             }
@@ -181,7 +182,7 @@ internal class AnnotationClusterer(
                 origin.y + group.members.sumOf { it.anchor.y - origin.y } / group.members.size)
             val id = clusterOverlayId(group.ids)
             markers += MapMarker(id, anchor, "", Color.Unspecified, group.ids.size.toString(), MapMarkerAnchor.CENTER, 1f)
-            targets[id] = AnnotationHit.Cluster(group.ids)
+            targets[id] = AnnotationHit.Cluster(group.ids, revision)
         }
         return AnnotationOverlays(markers, paths, targets)
     }

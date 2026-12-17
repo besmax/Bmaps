@@ -94,6 +94,7 @@ class AnnotationEditorViewModel(
     private var packageId: PackageId? = null
     private var bounds: BoundingBox? = null
     private var mapPyramid: TilePyramid? = null
+    private var awaitingRenderer = false
     private var query: Job? = null
     private var catalogQuery: Job? = null
     private var mutation: Job? = null
@@ -134,11 +135,11 @@ class AnnotationEditorViewModel(
                                 groups = prepared!!.groups(camera, view.density) { context.ensureActive() }
                                 groupKey = nextGroupKey
                             }
-                            prepared!!.render(groups)
+                            prepared!!.render(groups, data.overlayRevision)
                         } else {
                             annotationOverlays(AnnotationEditorState(items = data.values,
                                 layers = AnnotationKind.entries.map { AnnotationLayerState(it, it in data.visible) },
-                                draft = data.draft), pyramid, data.selectedId)
+                                draft = data.draft, overlayRevision = data.overlayRevision), pyramid, data.selectedId)
                         }
                     }
                     if (state.value.renderData() == data && display.value.camera?.session == camera?.session &&
@@ -150,15 +151,26 @@ class AnnotationEditorViewModel(
     }
 
     internal fun cameraChanged(pyramid: TilePyramid?, camera: MapCameraSnapshot?, density: Float, switchingRenderer: Boolean = false) {
-        if (switchingRenderer || display.value.pyramid != pyramid || display.value.camera?.session != camera?.session) {
+        val previous = display.value
+        val current = camera?.takeIf { it.pyramid == pyramid }
+        mapPyramid = pyramid
+        awaitingRenderer = current == null && (switchingRenderer || awaitingRenderer)
+        if (switchingRenderer || previous.pyramid != pyramid || previous.camera?.session != current?.session ||
+            previous.camera?.generation != current?.generation) {
             cancelExpansion()
-            mutableState.update { it.copy(presentation = null, clusterMembers = if (switchingRenderer) it.clusterMembers else emptyList()) }
+            mutableState.update { it.copy(overlayRevision = it.overlayRevision + 1, presentation = null,
+                clusterMembers = if (switchingRenderer) it.clusterMembers else emptyList()) }
         }
-        display.value = AnnotationDisplay(pyramid, camera?.takeIf { it.pyramid == pyramid }, density)
+        display.value = AnnotationDisplay(pyramid, current, density)
+        val previousRotation = previous.camera?.viewport?.rotation ?: 0.0
+        if (current != null && (current.viewport.rotation != 0.0 || previousRotation != 0.0 || previous.camera == null)) {
+            updateBounds(current.pyramid, current.coverageWindow)
+        }
     }
 
     internal fun clickOverlay(target: AnnotationHit, position: MapPoint, controller: RasterMapController) {
-        if (state.value.busy) return
+        val editor = state.value
+        if (awaitingRenderer || editor.busy || editor.propertiesOpen || target.revision != editor.overlayRevision) return
         when (target) {
             is AnnotationHit.Object -> select(target.id, position)
             is AnnotationHit.Vertex -> replaceVertex(target.index)
@@ -176,7 +188,7 @@ class AnnotationEditorViewModel(
                         val context = currentCoroutineContext()
                         val clusterer = AnnotationClusterer(data.values, camera.pyramid, data.visible, data.selectedId)
                         clusterer.splittingScale(target.ids, camera, view.density) { context.ensureActive() }
-                            ?.let { MapViewport(clusterer.focus(target.ids, position, camera), it) }
+                            ?.let { camera.viewport.copy(center = clusterer.focus(target.ids, position, camera), scale = it) }
                     }
                     if (expansion !== pending || state.value.renderData() != data || display.value != view) {
                         cancelExpansion(); return@launch
@@ -224,41 +236,42 @@ class AnnotationEditorViewModel(
         pendingImport = null
         bounds = null
         mapPyramid = null
+        awaitingRenderer = false
         managers.forEach { it.visibility(true); it.clearInteractions() }
-        mutableState.value = AnnotationEditorState(clusteringEnabled = state.value.clusteringEnabled)
+        mutableState.value = AnnotationEditorState(clusteringEnabled = state.value.clusteringEnabled,
+            overlayRevision = state.value.overlayRevision + 1)
         refresh()
         loadCatalog()
     }
 
     fun mapEvent(pyramid: TilePyramid, event: MapEvent) {
+        if (display.value.pyramid?.let { it != pyramid } == true) return
         mapPyramid = pyramid
         when (event) {
             is MapEvent.Tap -> {
+                if (awaitingRenderer) return
                 val movingId = state.value.activeObject?.id?.takeIf { state.value.objectUi(it)?.moving == true }
                 if (movingId != null) moveObjectTo(movingId, event.position)
                 else pyramid.coordinateAt(event.position)?.let(::addPoint)
             }
             is MapEvent.ViewportChanged -> {
-                val window = event.visibleWindow ?: return
-                val world = pyramid.worldWindow(window)
-                val nw = WebMercator.geographic(
-                    MapPoint(
-                        world.left.coerceIn(0.0, 1.0),
-                        world.top.coerceIn(0.0, 1.0)
-                    )
-                ) ?: return
-                val se = WebMercator.geographic(
-                    MapPoint(
-                        world.right.coerceIn(0.0, 1.0),
-                        world.bottom.coerceIn(0.0, 1.0)
-                    )
-                ) ?: return
-                bounds = BoundingBox(nw.longitude, se.latitude, se.longitude, nw.latitude)
-                refresh(debounce = true)
+                val camera = display.value.camera
+                val window = if (camera != null && camera.viewport.rotation != 0.0) camera.coverageWindow
+                    else event.visibleWindow ?: return
+                updateBounds(pyramid, window)
             }
-
             else -> Unit
         }
+    }
+
+    private fun updateBounds(pyramid: TilePyramid, window: MapWindow) {
+        val world = pyramid.worldWindow(window)
+        val nw = WebMercator.geographic(MapPoint(world.left.coerceIn(0.0, 1.0), world.top.coerceIn(0.0, 1.0))) ?: return
+        val se = WebMercator.geographic(MapPoint(world.right.coerceIn(0.0, 1.0), world.bottom.coerceIn(0.0, 1.0))) ?: return
+        val next = BoundingBox(nw.longitude, se.latitude, se.longitude, nw.latitude)
+        if (bounds == next) return
+        bounds = next
+        refresh(debounce = true)
     }
 
     private fun refresh(debounce: Boolean = false) {
@@ -364,7 +377,9 @@ class AnnotationEditorViewModel(
         val value = state.value.source.firstOrNull { it.id == id } ?: return
         val manager = managers.first { it.kind == value.kind }
         if (!manager.state.visible) return
-        val coordinate = position?.let { mapPyramid?.coordinateAt(it) } ?: value.coordinates.firstOrNull() ?: return
+        val coordinate = if (position == null || value.kind == AnnotationKind.MARKER) {
+            value.coordinates.firstOrNull() ?: return
+        } else mapPyramid?.coordinateAt(position) ?: return
         managers.forEach { it.clearInteractions() }
         manager.openCallout(id, coordinate)
         mutableState.update {
@@ -393,6 +408,7 @@ class AnnotationEditorViewModel(
         mutableState.update {
             it.copy(
                 layers = managers.map { layer -> layer.state },
+                overlayRevision = it.overlayRevision + 1,
                 draft = Annotation(kind = kind, coordinates = emptyList()),
                 history = emptyList(),
                 panel = false,
@@ -411,6 +427,7 @@ class AnnotationEditorViewModel(
         managers.forEach { it.clearInteractions() }
         mutableState.update {
             it.copy(
+                overlayRevision = it.overlayRevision + 1,
                 draft = value,
                 layers = managers.map { layer -> layer.state },
                 history = emptyList(),
@@ -471,6 +488,7 @@ class AnnotationEditorViewModel(
         if (state.value.busy || previous == value) return
         mutableState.update {
             it.copy(
+                overlayRevision = it.overlayRevision + 1,
                 draft = value,
                 history = (it.history + previous).takeLast(1000),
                 error = null
@@ -499,6 +517,7 @@ class AnnotationEditorViewModel(
         val previous = state.value.history.lastOrNull() ?: return
         mutableState.update {
             it.copy(
+                overlayRevision = it.overlayRevision + 1,
                 draft = previous,
                 history = it.history.dropLast(1),
                 replacingVertex = null,
@@ -526,6 +545,7 @@ class AnnotationEditorViewModel(
         if (state.value.busy) return
         mutableState.update {
             it.copy(
+                overlayRevision = it.overlayRevision + 1,
                 draft = null,
                 history = emptyList(),
                 propertiesOpen = false,
@@ -573,6 +593,7 @@ class AnnotationEditorViewModel(
                         managers.forEach { it.clearInteractions() }
                         mutableState.update {
                             it.copy(
+                                overlayRevision = it.overlayRevision + 1,
                                 draft = null,
                                 history = emptyList(),
                                 clusterMembers = emptyList(),
