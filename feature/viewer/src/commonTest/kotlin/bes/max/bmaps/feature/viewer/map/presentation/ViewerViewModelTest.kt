@@ -34,6 +34,17 @@ import kotlinx.coroutines.test.*
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ViewerViewModelTest {
+    @Test fun onlyPackageFreeMirReviewUsesTheSynchronizedPin() {
+        val point = bes.max.bmaps.core.mapengine.MapPoint(.1, .2)
+        for (mir in listOf(false, true)) for (vector in listOf(false, true)) {
+            val pin = bes.max.bmaps.feature.viewer.activity.ui.reviewMarker(point, "selected", mir, vector)
+            assertEquals(mir && vector, pin.gpu)
+            assertEquals(point, pin.position)
+            assertEquals("review:selected", pin.id)
+            assertEquals("selected", pin.label)
+        }
+    }
+
     @Test fun activityOnlyMapNeedsNoPackageOrRasterSource() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val owner = ViewModelStore()

@@ -85,10 +85,10 @@ fun ActivityDetailsScreen(activityId: String, onBack: () -> Unit, packageId: Pac
             .map { it.copy(clickable = it.id.startsWith("track:recorded:")) }
     }
     val markerLabel = stringResource(Res.string.history_selected_position)
-    val markers = remember(state.selectedPosition, mapState.annotationPyramid, markerLabel) {
+    val markers = remember(state.selectedPosition, mapState.annotationPyramid, markerLabel, mapState.vectorOnly, map.renderer.usesMir) {
         state.selectedPosition?.let { coordinate ->
             mapState.annotationPyramid?.positionOf(GeographicCoordinate(coordinate.latitude, coordinate.longitude))?.let {
-                listOf(MapMarker("review:selected", it, "place", Color(0xFF00A878), markerLabel, MapMarkerAnchor.CENTER, 10f))
+                listOf(reviewMarker(it, markerLabel, map.renderer.usesMir, mapState.vectorOnly))
             }
         }.orEmpty()
     }
@@ -136,6 +136,10 @@ fun ActivityDetailsScreen(activityId: String, onBack: () -> Unit, packageId: Pac
     ActivityDetailsDialogs(state, review::draftName, review::rename, { review.renameDialog(false) }, review::delete, { review.deleteDialog(false) })
     ReviewDialogs(state, review::selectTime, review::eventList, review::export, { review.exportOptions(false) })
 }
+
+internal fun reviewMarker(position: MapPoint, label: String, mir: Boolean, vectorOnly: Boolean) =
+    MapMarker("review:selected", position, "place", Color(0xFF00A878), label, MapMarkerAnchor.CENTER, 10f,
+        gpu = mir && vectorOnly)
 
 @Composable
 private fun ActivityDetailsMap(renderer: RasterMapRenderer, paths: List<MapPath>, markers: List<MapMarker>,
