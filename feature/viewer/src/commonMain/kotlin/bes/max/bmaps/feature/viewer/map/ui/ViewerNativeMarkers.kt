@@ -190,7 +190,7 @@ private fun rememberBadge(count: Int, side: Int): MapMarkerArtwork? {
         val badge = measurable.measure(Constraints.fixed(side, side))
         layout(constraints.minWidth, constraints.minHeight) { badge.place(0, 0) }
     }.drawWithContent {
-        layer.record { this@drawWithContent.drawContent() }
+        layer.record(size = androidx.compose.ui.unit.IntSize(side, side)) { this@drawWithContent.drawContent() }
         recorded = true
     }.padding(6.dp)) {
         AnnotationClusterBadge(count) {}

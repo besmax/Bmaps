@@ -222,7 +222,7 @@ fun ViewerScreen(
         }
     }
     val locationLabel = stringResource(Res.string.my_location)
-    val nativeMarkers = model.renderer.usesMir
+    val nativeMarkers = useViewerNativeMarkers(model.renderer.usesMir, model.renderer.usesMir && viewerAssistiveNavigation())
     val pickDensity = androidx.compose.ui.platform.LocalDensity.current.density
     val nativeCourse = trackState.markerCourse.takeIf { nativeMarkers && trackScreen && usableLocation }
     val coordinate = locationState.fix?.let { GeographicCoordinate(it.latitude, it.longitude) }?.takeIf { fix ->

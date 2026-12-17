@@ -104,6 +104,49 @@ class MapMarkerLayerTest {
     }
 
     @Test
+    fun lastQuadrantWinsOnPriorityAndEqualPriorityUsesStableInsertionOrder() {
+        val layer = MapMarkerLayer()
+        val lateCell = pin.copy(id = "last-cell", position = MapPoint(.65, .65), zIndex = 100f)
+        val earlyCell = pin.copy(position = MapPoint(.35, .35))
+        layer.apply(listOf(lateCell) + List(MAX_QUADS) { earlyCell.copy(id = "early-$it") })
+        fun ids() = layer.query(camera, MapMarkerMode.Native, true).markers.map { it.id }
+        val high = ids()
+        assertEquals(MAX_QUADS, high.size)
+        assertEquals(lateCell.id, high.last())
+        assertTrue("early-0" !in high)
+
+        layer.apply(listOf(lateCell.copy(zIndex = 0f, label = "updated")))
+        assertTrue(lateCell.id !in ids())
+        layer.apply(removals = setOf(lateCell.id))
+        layer.apply(listOf(lateCell.copy(zIndex = 0f)))
+        assertEquals(lateCell.id, ids().last())
+    }
+
+    @Test
+    fun hybridCapsAndRanksEachOwnerIndependentlyAndCountsPrunedCells() {
+        val layer = MapMarkerLayer()
+        val front = pin.copy(position = MapPoint(.35, .35), zIndex = 10f)
+        val behind = pin.copy(position = MapPoint(.65, .65), zIndex = 1f)
+        val crowd = List(MAX_QUADS * 2) { front.copy(id = "front-$it", gpu = it % 2 == 0) }
+        val low = List(256) { behind.copy(id = "low-$it", gpu = it % 2 == 0) }
+        layer.apply(crowd + low)
+        fun select() = layer.query(camera, MapMarkerMode.Hybrid, true)
+        val first = select()
+        assertEquals(MapMarkerStats(crowd.size + low.size, crowd.size + low.size, MAX_QUADS, MAX_QUADS, low.size, false),
+            first.stats(first.markers))
+        assertEquals(crowd.size, first.examined)
+        val card = low.last().copy(zIndex = 100f)
+        val symbol = low.first().copy(zIndex = 90f)
+        layer.apply(listOf(card, symbol))
+        val raised = select()
+        assertTrue(card in raised.markers && symbol in raised.markers)
+        assertEquals(MAX_QUADS, raised.markers.count { it.gpu })
+        assertEquals(MAX_QUADS, raised.markers.count { !it.gpu })
+        layer.apply(removals = setOf(card.id, symbol.id))
+        assertEquals(crowd.size, select().examined)
+    }
+
+    @Test
     fun nativeOverflowCountsOnlySubmittedPinsAndPickingUsesTheirStableKeys() {
         val layer = MapMarkerLayer()
         layer.apply(List(MAX_QUADS + 3) { pin.copy(id = "p$it", gpu = false) })

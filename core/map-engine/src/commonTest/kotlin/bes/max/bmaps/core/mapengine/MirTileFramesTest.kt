@@ -89,6 +89,49 @@ class MirTileFramesTest {
     }
 
     @Test
+    fun failedSourceTileLeavesNeighborsVisibleAndRecoversOnRetry() = runTest {
+        val pyramid = TilePyramid(ZoomRange(13, 13), 100, 200, 7, 8, 256)
+        val clock = kotlin.time.TestTimeSource()
+        var failed = true
+        val offline = layer("offline") { key ->
+            if (failed && key == TileKey(13, 100, 200)) TileReadResult.Failed(TileReadFailure.IO) else available()
+        }
+        withFrames(pyramid, listOf(offline), decode = {
+            MirPixels(256, 256, ByteArray(256 * 256 * 4) { -1 })
+        }, timeSource = clock) { frames, events ->
+            val start = camera(pyramid, IntSize(700, 800))
+            val first = frames.load(start).draws.first { it.xy[0] == 0f && it.xy[1] == 0f }.image
+            assertFalse(first.opaque)
+            assertEquals(-1, first.rgba.last().toInt())
+            failed = false
+            clock += kotlin.time.Duration.parse("1s")
+            assertTrue(frames.load(start).draws.all { it.image.opaque })
+            assertEquals(57, events.size)
+        }
+    }
+
+    @Test
+    fun offlineOverviewCoversOddEdgesWhenEvenTheLowestLevelExceedsTheFrameBudget() = runTest {
+        val pyramid = TilePyramid(ZoomRange(13, 17), 100, 200, 9, 7, 256)
+        withFrames(pyramid, listOf(layer("offline")), decode = {
+            MirPixels(256, 256, ByteArray(256 * 256 * 4) { -1 })
+        }) { frames, events ->
+            val start = camera(pyramid, IntSize(900, 700))
+            val draws = frames.load(start).draws
+            assertEquals(63, events.filterIsInstance<MapEvent.TileLoaded>().count { it.key.level == 13 })
+            assertTrue(draws.size <= 48 && draws.sumOf { it.image.rgba.size } <= 6 * 1024 * 1024)
+            assertEquals(900f, draws.maxOf { it.xy[4] })
+            assertEquals(700f, draws.maxOf { it.xy[5] })
+            assertEquals(630000f, draws.sumOf { ((it.xy[4] - it.xy[0]) * (it.xy[5] - it.xy[1])).toDouble() }.toFloat())
+            assertTrue(draws.all { it.image.opaque })
+            frames.load(start)
+            assertEquals(63, events.size)
+            val close = frames.load(camera(pyramid, IntSize(900, 700), MapWindow(0.0, 0.0, .25, .25)))
+            assertTrue(close.draws.isNotEmpty() && close.draws.all { it.image.width == 256 })
+        }
+    }
+
+    @Test
     fun microPanReusesDecodedLayersAndPositionsThemInTheUnclampedWindow() = runTest {
         val pyramid = TilePyramid(ZoomRange(0, 0), tileSize = 32)
         val layers = listOf(layer("base") { available(1) }, layer("hidden", visible = false),

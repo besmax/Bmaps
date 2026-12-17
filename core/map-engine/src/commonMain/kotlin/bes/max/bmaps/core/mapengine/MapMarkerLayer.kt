@@ -29,6 +29,7 @@ data class MapMarkerStats(
 class MapMarkerLayer(val composeOverscanPx: Int = 0) {
     init { require(composeOverscanPx >= 0) }
 
+    private var nextOrder = 0L
     private val records = mutableMapOf<String, Entry>()
     private val artworkMargins = mutableMapOf<Int, Int>()
     private var largestArtworkMargin = 0
@@ -58,7 +59,7 @@ class MapMarkerLayer(val composeOverscanPx: Int = 0) {
         for (marker in upserts) {
             val old = records[marker.id]
             if (old?.marker == marker) continue
-            val entry = Entry(marker)
+            val entry = Entry(marker, old?.order ?: nextOrder++)
             if (old != null && old.marker.position != marker.position) {
                 root.remove(old)
                 root.put(entry)
@@ -90,12 +91,11 @@ class MapMarkerLayer(val composeOverscanPx: Int = 0) {
 
     internal fun query(camera: MapCameraSnapshot?, mode: MapMarkerMode, mir: Boolean): MarkerSelection {
         val fallback = !mir && mode != MapMarkerMode.Compose
-        val result = MarkerSelection(records.size, fallback)
-        if (camera == null || records.isEmpty()) return result
+        if (camera == null || records.isEmpty()) return MarkerSelection(records.size, fallback)
         val window = camera.visibleWindow
         val dx = (window.right - window.left) / camera.layout.width
         val dy = (window.bottom - window.top) / camera.layout.height
-        if (!dx.isFinite() || !dy.isFinite() || dx <= 0 || dy <= 0) return result
+        if (!dx.isFinite() || !dy.isFinite() || dx <= 0 || dy <= 0) return MarkerSelection(records.size, fallback)
 
         val effectiveMode = if (mir) mode else MapMarkerMode.Compose
         val artMargin = if (effectiveMode == MapMarkerMode.Compose) 0 else largestArtworkMargin
@@ -104,15 +104,12 @@ class MapMarkerLayer(val composeOverscanPx: Int = 0) {
             window.right - artMargin * dx, window.bottom - artMargin * dy)
         val search = MapWindow(window.left - margin * dx, window.top - margin * dy,
             window.right + margin * dx, window.bottom + margin * dy)
-        root.visit(interior, search, result, effectiveMode) { entry ->
-            val marker = entry.marker
-            val native = effectiveMode == MapMarkerMode.Native || effectiveMode == MapMarkerMode.Hybrid && marker.gpu
-            if (inView(entry, native, camera, dx, dy)) {
-                result.visible++
-                if (!result.full) result.admit(entry.withOwner(native))
-            }
+        val admission = Admission(effectiveMode)
+        root.visit(interior, search, admission) { entry ->
+            val native = admission.isNative(entry)
+            if (inView(entry, native, camera, dx, dy)) admission.offer(entry, native)
         }
-        return result
+        return admission.selection(records.size, fallback)
     }
 
     private fun inView(entry: Entry, native: Boolean, camera: MapCameraSnapshot, dx: Double, dy: Double): Boolean {
@@ -133,10 +130,15 @@ class MapMarkerLayer(val composeOverscanPx: Int = 0) {
             y < window.bottom + (if (centered) radius else MIR_PIN_SIZE.toDouble()) * dy
     }
 
-    private class Entry(val marker: MapMarker) {
+    private class Entry(val marker: MapMarker, val order: Long) : Comparable<Entry> {
         val margin = marker.artworkOverscanPx
         val transparent = if (marker.artwork == null) marker.color.toArgb() ushr 24 == 0 else margin == 0
         private var alternate: MapMarker? = null
+
+        override fun compareTo(other: Entry): Int {
+            val priority = marker.zIndex.compareTo(other.marker.zIndex)
+            return if (priority != 0) priority else order.compareTo(other.order)
+        }
 
         fun withOwner(native: Boolean): MapMarker {
             if (marker.gpu == native) return marker
@@ -144,10 +146,65 @@ class MapMarkerLayer(val composeOverscanPx: Int = 0) {
         }
     }
 
+    private class Admission(val mode: MapMarkerMode) {
+        val native = MarkerHeap()
+        val compose = MarkerHeap()
+        var visible = 0
+        var examined = 0
+
+        fun isNative(entry: Entry) = mode == MapMarkerMode.Native || mode == MapMarkerMode.Hybrid && entry.marker.gpu
+
+        fun offer(entry: Entry, toNative: Boolean) {
+            visible++
+            (if (toNative) native else compose).offer(entry)
+        }
+
+        fun selection(loaded: Int, fallback: Boolean): MarkerSelection {
+            val ordered = ArrayList<Entry>(native.entries.size + compose.entries.size)
+            ordered.addAll(native.entries)
+            ordered.addAll(compose.entries)
+            ordered.sort()
+            return MarkerSelection(loaded, fallback, ordered.map { it.withOwner(isNative(it)) }, visible, examined)
+        }
+    }
+
+    private class MarkerHeap {
+        val entries = ArrayList<Entry>()
+        val cutoff: Float get() = if (entries.size == MAX_QUADS) entries[0].marker.zIndex else Float.NEGATIVE_INFINITY
+
+        fun offer(entry: Entry) {
+            if (entries.size < MAX_QUADS) {
+                var index = entries.size
+                entries.add(entry)
+                while (index > 0) {
+                    val parent = (index - 1) / 2
+                    if (entries[parent] <= entry) break
+                    entries[index] = entries[parent]
+                    index = parent
+                }
+                entries[index] = entry
+                return
+            }
+            if (entry <= entries[0]) return
+            var index = 0
+            while (2 * index + 1 < entries.size) {
+                var child = 2 * index + 1
+                if (child + 1 < entries.size && entries[child + 1] < entries[child]) child++
+                if (entry <= entries[child]) break
+                entries[index] = entries[child]
+                index = child
+            }
+            entries[index] = entry
+        }
+    }
+
     private class Cell(val left: Double, val top: Double, val span: Double) {
         private val leaf = linkedMapOf<String, Entry>()
         private var children: Array<Cell?>? = null
         private var size = 0
+        private var gpuCount = 0
+        private var maxZ = Float.NEGATIVE_INFINITY
+        private var maxDirty = false
         private var transparent = 0
         private var transparentGpu = 0
 
@@ -191,36 +248,61 @@ class MapMarkerLayer(val composeOverscanPx: Int = 0) {
 
         private fun updateCount(entry: Entry, delta: Int) {
             size += delta
+            if (entry.marker.gpu) gpuCount += delta
+            val z = entry.marker.zIndex
+            if (delta > 0 && z >= maxZ) {
+                maxZ = z
+                maxDirty = false
+            } else if (delta < 0 && z == maxZ) {
+                maxDirty = true
+            }
             if (entry.transparent) {
                 transparent += delta
                 if (entry.marker.gpu) transparentGpu += delta
             }
         }
 
-        fun visit(window: MapWindow, search: MapWindow, result: MarkerSelection, mode: MapMarkerMode, accept: (Entry) -> Unit) {
+        // A batch can lower or remove many maxima. Refresh an affected subtree once when pruning needs it.
+        private fun maximumZ(): Float {
+            if (maxDirty) {
+                val branch = children
+                maxZ = if (branch == null) leaf.values.maxOfOrNull { it.marker.zIndex } ?: Float.NEGATIVE_INFINITY
+                    else branch.maxOf { it?.maximumZ() ?: Float.NEGATIVE_INFINITY }
+                maxDirty = false
+            }
+            return maxZ
+        }
+
+        fun visit(window: MapWindow, search: MapWindow, admission: Admission, accept: (Entry) -> Unit) {
             if (left > search.right || top > search.bottom || left + span < search.left || top + span < search.top) return
             val interior = left > window.left && top > window.top && left + span < window.right && top + span < window.bottom
-            fun countVisible() = size - when (mode) {
-                MapMarkerMode.Native -> transparent
-                MapMarkerMode.Hybrid -> transparentGpu
-                MapMarkerMode.Compose -> 0
-            }
-            if (result.full && interior) {
-                result.visible += countVisible()
-                return
+            if (interior) {
+                val nativeCount = when (admission.mode) {
+                    MapMarkerMode.Native -> size - transparent
+                    MapMarkerMode.Hybrid -> gpuCount - transparentGpu
+                    MapMarkerMode.Compose -> 0
+                }
+                val composeCount = when (admission.mode) {
+                    MapMarkerMode.Native -> 0
+                    MapMarkerMode.Hybrid -> size - gpuCount
+                    MapMarkerMode.Compose -> size
+                }
+                val cutoff = minOf(
+                    if (nativeCount == 0) Float.POSITIVE_INFINITY else admission.native.cutoff,
+                    if (composeCount == 0) Float.POSITIVE_INFINITY else admission.compose.cutoff,
+                )
+                if (cutoff > Float.NEGATIVE_INFINITY && maximumZ() < cutoff) {
+                    admission.visible += nativeCount + composeCount
+                    return
+                }
             }
             val branch = children
             if (branch != null) {
-                for (child in branch) child?.visit(window, search, result, mode, accept)
+                for (child in branch) child?.visit(window, search, admission, accept)
             } else {
-                val start = result.visible
                 for (entry in leaf.values) {
-                    result.examined++
+                    admission.examined++
                     accept(entry)
-                    if (result.full && interior) {
-                        result.visible = start + countVisible()
-                        break
-                    }
                 }
             }
         }
@@ -233,15 +315,13 @@ class MapMarkerLayer(val composeOverscanPx: Int = 0) {
     }
 }
 
-internal class MarkerSelection(private val loaded: Int, private val fallback: Boolean) {
-    private val admitted = mutableListOf<MapMarker>()
-    val markers: List<MapMarker> get() = admitted
-    val full get() = admitted.size >= MAX_QUADS
-    var visible = 0
-    var examined = 0
-
-    fun admit(marker: MapMarker) { admitted.add(marker) }
-
+internal class MarkerSelection(
+    private val loaded: Int,
+    private val fallback: Boolean,
+    val markers: List<MapMarker> = emptyList(),
+    val visible: Int = 0,
+    val examined: Int = 0,
+) {
     fun stats(emitted: List<MapMarker>): MapMarkerStats {
         val native = emitted.count { it.gpu }
         return MapMarkerStats(loaded, visible, native, emitted.size - native, visible - emitted.size, fallback)
