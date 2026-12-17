@@ -73,7 +73,7 @@ internal fun SpiderOverlay(spider: LabSpider, select: (Int) -> Unit) {
     val progress = remember(spider) { Animatable(0f) }
     LaunchedEffect(spider) { progress.animateTo(1f) }
     val color = MaterialTheme.colorScheme.primary
-    Canvas(Modifier.fillMaxSize().zIndex(1f)) {
+    Canvas(Modifier.fillMaxSize()) {
         val from = Offset(spider.origin.x.toFloat(), spider.origin.y.toFloat())
         for (item in spider.positions) {
             val end = Offset(item.x.toFloat(), item.y.toFloat())

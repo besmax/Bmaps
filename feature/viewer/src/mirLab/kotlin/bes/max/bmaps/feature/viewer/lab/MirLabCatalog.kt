@@ -54,7 +54,7 @@ internal fun MirLabScene.clusterFrame(
         val center = MapPoint(node.x, node.y)
         objects.add(requireNotNull(objectById(id, 0)).copy(position = center))
         if (node.count > 1) {
-            val ids = previous[node.key]?.ids ?: members(node.key).map { it.toInt() }
+            val ids = previous[node.key]?.ids?.takeIf { it.size == node.count } ?: members(node.key).map { it.toInt() }
             check(ids.size == node.count)
             groups[id] = LabGroup(ids, center, node.radiusPx.toFloat(), diameter, key = node.key)
         }
@@ -71,10 +71,15 @@ internal fun adaptiveClusterQuery(
     val spacing = kotlin.math.sqrt(width.toDouble() * height / limit)
     var diameter = if (count > limit * 8) maxOf(minimum, (2.3 * spacing).toInt()) else minimum
     val maximum = maxOf(diameter, kotlin.math.ceil(kotlin.math.hypot(width.toDouble(), height.toDouble())).toInt())
+    var nodes = query(diameter)
+    if (diameter > minimum && nodes.sumOf { it.count } <= limit) {
+        diameter = minimum
+        nodes = query(diameter)
+    }
     while (true) {
-        val nodes = query(diameter)
         if (nodes.size <= limit || diameter >= maximum) return diameter to nodes
         diameter = minOf(maximum, kotlin.math.ceil(diameter * 1.5).toInt())
+        nodes = query(diameter)
     }
 }
 

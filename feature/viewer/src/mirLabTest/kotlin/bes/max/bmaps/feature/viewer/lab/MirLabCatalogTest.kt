@@ -78,4 +78,13 @@ class MirLabCatalogTest {
         }
         assertEquals(1, failures)
     }
+
+    @Test fun sparseViewportSplitsEvenWhenTheCatalogIsLarge() {
+        val (diameter, nodes) = adaptiveClusterQuery(56, 160, 1920, 2500, 100000) { px ->
+            if (px > 100) listOf(MirClusterNode(-1, 0, .4, .5, 2, 50.0))
+            else listOf(MirClusterNode(0, 0, .35, .5, 1, .0), MirClusterNode(1, 1, .45, .5, 1, .0))
+        }
+        assertEquals(56, diameter)
+        assertEquals(2, nodes.size)
+    }
 }
