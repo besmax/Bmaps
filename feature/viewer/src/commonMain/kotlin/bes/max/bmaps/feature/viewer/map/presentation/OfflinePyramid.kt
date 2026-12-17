@@ -115,6 +115,32 @@ internal fun TilePyramid.offlineRendererViewport(camera: MapCameraSnapshot, mini
     return centered.copy(scale = (pixelsPerTile / fittedTile).coerceAtLeast(minimumScale))
 }
 
+internal fun TilePyramid.explicitMinimumScale(): Double = maxOf(1.0, maxOf(columns, rows) / 8.0)
+
+internal fun referenceLevelForHandoff(
+    layer: PackageLayer,
+    region: Int,
+    levels: List<Int>,
+    layout: androidx.compose.ui.unit.IntSize,
+    wantedScale: (TilePyramid) -> Double,
+): Int? {
+    var nearest: Int? = null
+    var bestRatio = Double.POSITIVE_INFINITY
+    for (level in levels) {
+        val candidate = offlinePyramid(layer, level, region) ?: continue
+        val minimum = candidate.explicitMinimumScale()
+        val maximum = candidate.referenceHandoffMax(layout, minimum) ?: continue
+        val wanted = wantedScale(candidate)
+        val ratio = maxOf(minimum / wanted, wanted / maximum, 1.0)
+        if (ratio == 1.0) return level
+        if (ratio < bestRatio) {
+            nearest = level
+            bestRatio = ratio
+        }
+    }
+    return nearest
+}
+
 internal fun TilePyramid.referenceHandoffMax(layout: androidx.compose.ui.unit.IntSize, minimum: Double): Double? {
     val (width, height) = engineSize() ?: return null
     val fit = minOf(layout.width.toDouble() / width, layout.height.toDouble() / height)

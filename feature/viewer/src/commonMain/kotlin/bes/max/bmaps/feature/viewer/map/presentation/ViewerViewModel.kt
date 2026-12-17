@@ -380,7 +380,23 @@ class ViewerViewModel(private val packages: PackageRepository) : ViewModel() {
         val region = state.value.region
         val coverage = if (target.usesMir) offlineCoverage(layer) else null
         val automatic = if (target.usesMir) coverage?.mirPyramid(region = region) else offlineAutomaticPyramid(layer, region)
-        val selected = level ?: if (automatic == null) state.value.levels.firstOrNull() else null
+        val previous = pyramid
+        val latest = renderer.camera.value?.takeIf { it.generation == generation && it.pyramid == previous }
+        val switching = target !== renderer
+        val measured = if (switching) latest ?: lastMeasured else null
+        val layout = lastLayout ?: measured?.layout
+        fun wantedViewport(candidate: TilePyramid, minimum: Double): MapViewport = when {
+            measured != null -> candidate.offlineRendererViewport(measured, minimum)
+            previous == null -> offlineInitialViewport(layer, region, candidate, minimum)
+            else -> candidate.retainOfflineViewport(previous, latest?.viewport ?: viewport, minimum)
+        }
+        val selected = when {
+            level != null || automatic != null -> level
+            switching && !target.usesMir && layout != null -> referenceLevelForHandoff(
+                layer, region, state.value.levels, layout,
+            ) { wantedViewport(it, 0.0).scale } ?: return false
+            else -> state.value.levels.firstOrNull()
+        }
         val next = when {
             selected == null -> automatic
             target.usesMir -> coverage?.mirPyramid(selected, region)
@@ -393,18 +409,9 @@ class ViewerViewModel(private val packages: PackageRepository) : ViewModel() {
             mutableState.update { it.copy(loading = false, error = Res.string.viewer_render_error) }
             return false
         }
-        val minimumScale = if (selected == null) 1.0 else maxOf(1.0, maxOf(next.columns, next.rows) / 8.0)
-        val previous = pyramid
-        val latest = renderer.camera.value?.takeIf { it.generation == generation && it.pyramid == previous }
-        val switching = target !== renderer
-        val measured = if (switching) latest ?: lastMeasured else null
-        val wanted = when {
-            measured != null -> next.offlineRendererViewport(measured, minimumScale)
-            previous == null -> offlineInitialViewport(layer, region, next, minimumScale)
-            else -> next.retainOfflineViewport(previous, latest?.viewport ?: viewport, minimumScale)
-        }
+        val minimumScale = if (selected == null) 1.0 else next.explicitMinimumScale()
+        val wanted = wantedViewport(next, minimumScale)
         val initial = if (switching && !target.usesMir) {
-            val layout = lastLayout ?: measured?.layout
             // Before the first layout there is no displayed zoom to preserve.
             val maximum = if (layout == null) minimumScale else next.referenceHandoffMax(layout, minimumScale) ?: return false
             if (!fallback && wanted.scale > maximum * (1.0 + 1e-9)) return false

@@ -19,6 +19,33 @@ import kotlinx.coroutines.test.*
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class OfflineRendererSwitchTest {
+    @Test fun sparseAutomaticHandoffUsesTheLevelThatPreservesZoom() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val owner = ViewModelStore()
+        try {
+            for (fallback in listOf(false, true)) {
+                val repository = LocalOnlyRepository()
+                val world = BoundingBox(-180.0, -WebMercator.MAX_LATITUDE, 180.0, WebMercator.MAX_LATITUDE)
+                val layer = repository.manifest.layers.single().copy(bounds = world, zoomRange = ZoomRange(0, 8),
+                    zoomLevels = setOf(0, 8))
+                repository.manifest = repository.manifest.copy(layers = listOf(layer))
+                val model = ViewerViewModel(repository)
+                owner.put("viewer", model)
+                model.openOfflineViewer(repository.id)
+                runCurrent()
+                model.mapLayoutChanged(IntSize(256, 256))
+                model.setOfflineMir(true)
+                model.selectLevel(8) // The explicit world pyramid requires a scale of at least 32.
+                model.selectLevel(null)
+                assertNull(model.state.value.selectedLevel)
+                if (fallback) model.offlineRendererFailed(model.renderer) else model.setOfflineMir(false)
+                assertFalse(model.renderer.usesMir)
+                assertEquals(8, model.state.value.selectedLevel)
+                assertEquals(listOf("open"), repository.operations)
+            }
+        } finally { owner.clear(); runCurrent(); Dispatchers.resetMain() }
+    }
+
     @Test fun changingTrackRoleKeepsTheOpenPackageOptInAndDraft() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val owner = ViewModelStore()
