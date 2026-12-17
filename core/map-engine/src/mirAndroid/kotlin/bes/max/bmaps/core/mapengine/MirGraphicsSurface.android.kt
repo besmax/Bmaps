@@ -111,7 +111,7 @@ private class MirRasterView(context: Context, private val unavailable: () -> Uni
                 latest = null
                 submitted = null
                 if (clear) {
-                    val status = MirBgfxAndroidNative.frame(owner, widthPixels, heightPixels, IntArray(0), FloatArray(0))
+                    val status = MirBgfxAndroidNative.frame(owner, widthPixels, heightPixels, IntArray(0), FloatArray(0), 0L)
                     if (status != AndroidMirStatus.OK) fail(status)
                 }
             }
@@ -135,7 +135,8 @@ private class MirRasterView(context: Context, private val unavailable: () -> Uni
         val frame = latest ?: return
         if (owner == 0L || frame === submitted || frame.width != widthPixels || frame.height != heightPixels) return
         var result = AndroidMirStatus.OK
-        val rendered = slots.render(frame, upload = { slot, pixels ->
+        val staged = slots.stage(frame)
+        val rendered = slots.render(staged, upload = { slot, pixels ->
             result = MirBgfxAndroidNative.upload(owner, slot, pixels.width, pixels.height, pixels.rgba)
             result == AndroidMirStatus.OK
         }, submit = { indices ->
@@ -145,10 +146,15 @@ private class MirRasterView(context: Context, private val unavailable: () -> Uni
                 draw.xy.copyInto(vertices, destinationOffset = offset)
                 vertices[offset + 8] = draw.opacity
             }
-            result = MirBgfxAndroidNative.frame(owner, frame.width, frame.height, indices, vertices)
+            result = MirBgfxAndroidNative.frame(owner, frame.width, frame.height, indices, vertices, staged.atlasMask(indices))
             result == AndroidMirStatus.OK
         })
-        if (rendered) submitted = frame else fail(result)
+        if (!rendered) return fail(result)
+        val more = slots.canAdvance(frame, staged)
+        submitted = if (more) staged else frame
+        if (more) postOnAnimation {
+            if (latest === frame && !released && sessionState.canRender) submitLatest()
+        }
     }
 
     private fun fail(result: Int) {
@@ -209,6 +215,6 @@ private object MirBgfxAndroidNative {
     ): Int
     external fun resize(owner: Long, width: Int, height: Int): Int
     external fun upload(owner: Long, slot: Int, width: Int, height: Int, pixels: ByteArray): Int
-    external fun frame(owner: Long, width: Int, height: Int, slots: IntArray, vertices: FloatArray): Int
+    external fun frame(owner: Long, width: Int, height: Int, slots: IntArray, vertices: FloatArray, atlasSlots: Long): Int
     external fun stop(owner: Long): Int
 }

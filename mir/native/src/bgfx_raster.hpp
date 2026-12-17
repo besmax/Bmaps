@@ -99,4 +99,14 @@ std::array<reference::Vertex, 6> vertices(const Quad& quad, float width, float h
     return {tl, tr, br, tl, br, bl};
 }
 
+inline auto vertices(const mir_raster_quad& quad, float width, float height, uint16_t pageWidth, uint16_t pageHeight) {
+    auto data = vertices(quad, width, height);
+    for (auto& vertex : data) {
+        vertex.scale = -1.f;
+        vertex.minU = .5f / pageWidth;
+        vertex.minV = .5f / pageHeight;
+    }
+    return data;
+}
+
 } // namespace mir::raster

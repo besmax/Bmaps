@@ -477,7 +477,7 @@ int mir_bgfx_raster_release(uint64_t owner, uint64_t generation, uint32_t slot) 
 namespace {
 
 template<class Quad>
-int quadFrame(uint64_t owner, const mir_bgfx_plan* plan, const Quad* quads, size_t count) {
+int quadFrame(uint64_t owner, const mir_bgfx_plan* plan, const Quad* quads, size_t count, uint64_t atlasSlots = 0) {
     std::lock_guard lock(renderer.mutex);
     if (int status = renderer.check(owner)) return status;
     if (!plan || (count && !quads)) return MIR_BGFX_INVALID;
@@ -503,6 +503,10 @@ int quadFrame(uint64_t owner, const mir_bgfx_plan* plan, const Quad* quads, size
             if (!mir::raster::visible(quads[i])) continue;
             if (!mir::raster::validExpansion(quads[i])) return MIR_BGFX_INVALID;
         }
+        if ((atlasSlots >> quad.slot) & 1u) {
+            const auto& page = slots[quad.slot];
+            if (page.width % 2 || page.height % 2) return MIR_BGFX_INVALID;
+        }
         if (quad.slot != previousSlot) ++draws;
         previousSlot = quad.slot;
         vertices += 6;
@@ -523,7 +527,15 @@ int quadFrame(uint64_t owner, const mir_bgfx_plan* plan, const Quad* quads, size
     uint32_t first = 0, written = 0;
     for (size_t i = nextVisible(0); i < count;) {
         const auto& quad = quads[i];
-        const auto data = mir::raster::vertices(mir::raster::submissionQuad(quad), window.width, window.height);
+        const auto data = [&] {
+            if constexpr (std::is_same_v<Quad, mir_raster_quad>) {
+                if ((atlasSlots >> quad.slot) & 1u) {
+                    const auto& page = slots[quad.slot];
+                    return mir::raster::vertices(quad, window.width, window.height, page.width, page.height);
+                }
+            }
+            return mir::raster::vertices(mir::raster::submissionQuad(quad), window.width, window.height);
+        }();
         std::memcpy(buffer.data + written * sizeof(mir::reference::Vertex), data.data(), sizeof(data));
         written += 6;
         const auto slot = mir::raster::rasterQuad(quad).slot;
@@ -545,6 +557,11 @@ int quadFrame(uint64_t owner, const mir_bgfx_plan* plan, const Quad* quads, size
 int mir_bgfx_raster_frame(uint64_t owner, const mir_bgfx_plan* plan,
                           const mir_raster_quad* quads, size_t count) {
     return quadFrame(owner, plan, quads, count);
+}
+
+int mir_bgfx_raster_atlas_frame(uint64_t owner, const mir_bgfx_plan* plan,
+                                const mir_raster_quad* quads, size_t count, uint64_t atlasSlots) {
+    return quadFrame(owner, plan, quads, count, atlasSlots);
 }
 
 int mir_bgfx_marker_frame(uint64_t owner, const mir_bgfx_plan* plan,

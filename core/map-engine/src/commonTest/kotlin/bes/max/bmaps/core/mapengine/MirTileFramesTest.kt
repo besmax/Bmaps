@@ -21,6 +21,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
@@ -387,6 +389,178 @@ class MirTileFramesTest {
             }
         }
     }
+
+    @Test
+    fun portraitSimulatorRefinesPixelsBetweenIntegerLevelsWithoutMagnifyingTheParent() = runTest {
+        val pyramid = TilePyramid(ZoomRange(0, 3))
+        val view = mirCamera(1, 0, RasterMapConfig(pyramid), IntSize(1206, 2622), MapViewport())
+        withFrames(pyramid, listOf(layer("base"))) { frames, events ->
+            val last = frames.loadRefined(flowOf(view)).filter { !it.pending }.toList().last()
+            assertEquals(16, last.frame.draws.size)
+            assertTrue(last.frame.draws.all { it.image.width == 512 && it.image.preview?.width == 256 })
+            assertEquals(64, events.filterIsInstance<MapEvent.TileLoaded>().count { it.key.level == 3 })
+        }
+    }
+
+    @Test
+    fun refinedFlowPublishesTheCoarseFrameThenOneCompleteAtlasFrameAtTheByteLimit() = runTest {
+        val pyramid = TilePyramid(ZoomRange(0, 3))
+        val view = camera(pyramid, IntSize(1920, 3000), MapWindow(0.0, -0.28125, 1.0, 1.28125))
+        val base = layer("base", opacity = 0.7f) { available((it.row * 8 + it.column).toInt()) }
+        withFrames(pyramid, listOf(base), decode = { bytes ->
+            val size = pyramid.tileSize
+            MirPixels(size, size, ByteArray(size * size * 4) { (bytes.last() + it / (4 * size) + it % 4).toByte() })
+        }) { frames, events ->
+            val complete = frames.loadRefined(flowOf(view)).filter { !it.pending }.toList()
+            assertEquals(2, complete.size)
+            val coarse = complete.first().frame.draws
+            val fine = complete.last().frame.draws
+            assertEquals(16, coarse.size)
+            assertEquals(16, fine.size)
+            assertEquals(16 * 1024 * 1024, fine.sumOf { it.image.rgba.size })
+            assertEquals(4 * 1024 * 1024, coarse.sumOf { it.image.rgba.size })
+            fine.forEachIndexed { index, draw ->
+                assertSame(coarse[index].image, draw.image.preview)
+                assertContentEquals(coarse[index].xy, draw.xy)
+                assertEquals(0.7f, draw.opacity)
+                assertEquals(512, draw.image.width)
+                assertEquals(512, draw.image.height)
+                for (y in listOf(0, 255, 256, 511)) for (x in listOf(0, 255, 256, 511)) {
+                    val childTag = (index / 4 * 2 + y / 256) * 8 + index % 4 * 2 + x / 256
+                    for (channel in 0..3) {
+                        assertEquals((childTag + y % 256 + channel).toByte(), draw.image.rgba[(y * 512 + x) * 4 + channel])
+                    }
+                }
+            }
+            assertEquals(64, events.filterIsInstance<MapEvent.TileLoaded>().count { it.key.level == 3 })
+        }
+    }
+
+    @Test
+    fun clippedParentsAndParentsWithMissingChildrenKeepTheirCoarseImages() = runTest {
+        val pyramid = TilePyramid(ZoomRange(0, 3), tileSize = 32)
+        val view = camera(pyramid, IntSize(240, 256), MapWindow(0.0625, 0.0, 1.0, 1.0))
+        val base = layer("base") { if (it == TileKey(3, 7, 7)) TileReadResult.Missing else available() }
+        withFrames(pyramid, listOf(base)) { frames, events ->
+            val complete = frames.loadRefined(flowOf(view)).filter { !it.pending }.toList()
+            assertEquals(2, complete.size)
+            val coarse = complete.first().frame.draws
+            val fine = complete.last().frame.draws
+            assertEquals(16, fine.size)
+            for (index in fine.indices) {
+                if (index % 4 == 0 || index == 15) assertSame(coarse[index].image, fine[index].image)
+                else assertSame(coarse[index].image, fine[index].image.preview)
+            }
+            assertFalse(events.filterIsInstance<MapEvent.TileLoaded>().any { it.key.level == 3 && it.key.column < 2 })
+        }
+    }
+
+    @Test
+    fun refinementSkipsLayerStacksSparseGapsAndOversizedAssemblies() = runTest {
+        suspend fun check(pyramid: TilePyramid, layers: List<RasterLayer>, levels: Set<Int>? = null) {
+            val side = 1 shl (pyramid.levels.max - pyramid.levels.min)
+            val view = camera(pyramid, IntSize(pyramid.columns * side * pyramid.tileSize, pyramid.rows * side * pyramid.tileSize))
+            withFrames(pyramid, layers, levels) { frames, events ->
+                val complete = frames.loadRefined(flowOf(view)).filter { !it.pending }.toList()
+                assertEquals(1, complete.size)
+                assertFalse(events.filterIsInstance<MapEvent.TileLoaded>().any { it.key.level == pyramid.levels.max })
+            }
+        }
+        check(TilePyramid(ZoomRange(0, 3), tileSize = 32), listOf(layer("a"), layer("b")))
+        check(TilePyramid(ZoomRange(0, 3), tileSize = 32), listOf(layer("a")), setOf(1, 3))
+        check(TilePyramid(ZoomRange(3, 5), columns = 5, rows = 1), listOf(layer("a")))
+    }
+
+    @Test
+    fun movementDebouncesRefinementAndCancelsOutstandingChildReads() = runTest {
+        val pyramid = TilePyramid(ZoomRange(0, 3), tileSize = 32)
+        val view = camera(pyramid, IntSize(256, 256))
+        val cameras = MutableStateFlow(view)
+        val started = CompletableDeferred<Unit>()
+        val cancelled = CompletableDeferred<Unit>()
+        val base = layer("base") {
+            if (it.level == 3) {
+                started.complete(Unit)
+                try { awaitCancellation() } finally { cancelled.complete(Unit) }
+            }
+            available()
+        }
+        withFrames(pyramid, listOf(base)) { frames, _ ->
+            val observed = Channel<MirTileFrame>(Channel.UNLIMITED)
+            val load = launch { frames.loadRefined(cameras).collect { observed.send(it) } }
+            try {
+                observed.nextFrame { !it.pending }
+                repeat(3) { step ->
+                    advanceTimeBy(80)
+                    val moved = view.copy(visibleWindow = MapWindow(0.001 * (step + 1), 0.0, 1.0, 1.0))
+                    cameras.value = moved
+                    observed.nextFrame { it.camera == moved && !it.pending }
+                    assertFalse(started.isCompleted)
+                }
+                advanceTimeBy(120)
+                started.await()
+                val outside = view.copy(visibleWindow = MapWindow(1.0, 0.0, 2.0, 1.0))
+                cameras.value = outside
+                assertTrue(observed.nextFrame { it.camera == outside }.frame.draws.isEmpty())
+                cancelled.await()
+            } finally {
+                load.cancelAndJoin()
+            }
+        }
+    }
+
+    @Test
+    fun overlappingPansAndReversalReuseRefinedPagesAndReadOnlyNewChildren() = runTest {
+        val pyramid = TilePyramid(ZoomRange(0, 4))
+        withFrames(pyramid, listOf(layer("base"))) { frames, events ->
+            val first = frames.refinedWindow(pyramid, 0, 0)
+            val moved = frames.loadRefined(flowOf(refinementCamera(pyramid, 2, 0))).filter { !it.pending }.toList()
+            val overlap = listOf(0 to 2, 1 to 3, 4 to 6, 5 to 7)
+            for ((next, old) in overlap) {
+                assertSame(first[old].image, moved.first().frame.draws[next].image)
+                assertSame(first[old].image, moved.last().frame.draws[next].image)
+            }
+            assertEquals(48, events.filterIsInstance<MapEvent.TileLoaded>().count { it.key.level == 4 })
+            val reversed = frames.refinedWindow(pyramid, 0, 0)
+            first.indices.forEach { assertSame(first[it].image, reversed[it].image) }
+            assertEquals(48, events.filterIsInstance<MapEvent.TileLoaded>().count { it.key.level == 4 })
+        }
+    }
+
+    @Test
+    fun refinedCacheEvictsTheLeastRecentlyUsedWindowUnderBytePressure() = runTest {
+        val pyramid = TilePyramid(ZoomRange(0, 4))
+        withFrames(pyramid, listOf(layer("base"))) { frames, events ->
+            val first = frames.refinedWindow(pyramid, 0, 0)
+            frames.refinedWindow(pyramid, 0, 2)
+            frames.refinedWindow(pyramid, 0, 0)
+            frames.refinedWindow(pyramid, 0, 4)
+            val retained = frames.refinedWindow(pyramid, 0, 0)
+            first.indices.forEach { assertSame(first[it].image, retained[it].image) }
+            assertEquals(96, events.filterIsInstance<MapEvent.TileLoaded>().count { it.key.level == 4 })
+            frames.refinedWindow(pyramid, 0, 2)
+            assertEquals(128, events.filterIsInstance<MapEvent.TileLoaded>().count { it.key.level == 4 })
+        }
+    }
+
+    @Test
+    fun singlePageLargerThanTheRasterUploadBudgetNeverReadsChildren() = runTest {
+        val pyramid = TilePyramid(ZoomRange(0, 1), tileSize = 1024)
+        withFrames(pyramid, listOf(layer("base"))) { frames, events ->
+            val view = camera(pyramid, IntSize(2048, 2048))
+            val complete = frames.loadRefined(flowOf(view)).filter { !it.pending }.toList().single()
+            assertEquals(1024, complete.frame.draws.single().image.width)
+            assertEquals(listOf(TileKey(0, 0, 0)), events.filterIsInstance<MapEvent.TileLoaded>().map { it.key })
+        }
+    }
+
+    private fun refinementCamera(pyramid: TilePyramid, column: Int, row: Int) =
+        camera(pyramid, IntSize(2048, 1024), MapWindow(column / 8.0, row / 8.0, (column + 4) / 8.0, (row + 2) / 8.0))
+
+    private suspend fun MirTileFrames.refinedWindow(pyramid: TilePyramid, column: Int, row: Int): List<MirGraphicsQuad> =
+        loadRefined(flowOf(refinementCamera(pyramid, column, row))).first { frame ->
+            !frame.pending && frame.frame.draws.size == 8 && frame.frame.draws.all { it.image.preview != null }
+        }.frame.draws
 
     private suspend fun Channel<MirTileFrame>.nextFrame(matches: (MirTileFrame) -> Boolean): MirTileFrame {
         while (true) {

@@ -198,7 +198,7 @@ class RasterMapRenderer(requestMir: Boolean = mirRequested) {
                         viewport.collect { publish(MirTileFrame(camera(it), frame, pending = false)) }
                     } else {
                         val frames = MirTileFrames(sourceSession, layers, ::decodeMirPixels, config.availableLevels)
-                        frames.load(viewport.map(::camera)).collect { publish(it) }
+                        frames.loadRefined(viewport.map(::camera)).collect { publish(it) }
                     }
                 } finally {
                     commands.cancel()

@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.IntSize
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertSame
 import kotlin.test.assertNull
@@ -27,6 +28,22 @@ class MirGeometryTest {
         MirPixels(1, 1, byteArrayOf(0, 0, 0, -1)),
         floatArrayOf(0f, 0f, 100f, 0f, 100f, 80f, 0f, 80f), 1f,
     )
+
+    @Test
+    fun themeBackgroundAndMarkerSurviveLargeRefinedRaster() {
+        val atlas = List(16) {
+            raster.copy(image = MirPixels(512, 512, ByteArray(512 * 512 * 4),
+                preview = MirPixels(256, 256, ByteArray(256 * 256 * 4))))
+        }
+        val pin = MapMarker("pin", MapPoint(.5, .5), "", Color.Green, "", gpu = true)
+        val out = frame.copy(draws = atlas).withBackground(Color(0xfff5f8fa))
+            .withGeometry(camera, emptyList(), listOf(pin))
+        assertEquals(18, out.frame.draws.size)
+        val background = out.frame.draws.first()
+        assertContentEquals(byteArrayOf(-11, -8, -6, -1), background.image.rgba)
+        assertContentEquals(raster.xy, background.xy)
+        assertEquals(listOf(pin), out.markers)
+    }
 
     @Test
     fun projectsAndClipsCrossingStrokeOverTheRasterWithPremultipliedColor() {

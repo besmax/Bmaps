@@ -59,6 +59,60 @@ class MirSlotCacheTest {
     }
 
     @Test
+    fun refinedFramesKeepAllParentsVisibleWithinTheUploadLimitEvenAfterLoss() {
+        val pages = List(16) {
+            MirPixels(512, 512, ByteArray(512 * 512 * 4), preview = MirPixels(256, 256, ByteArray(256 * 256 * 4)))
+        }
+        val overlay = MirPixels(1024, 512, ByteArray(2 * 1024 * 1024))
+        val frame = MirGraphicsFrame(1920, 3000, (pages + overlay).map(::quad))
+        repeat(2) {
+            cache.reset()
+            slots.fill(null)
+            var submitted = 0
+            var refined = 0
+            do {
+                uploads.clear()
+                val staged = cache.stage(frame)
+                assertTrue(cache.render(staged, ::upload) { indices ->
+                    assertEquals(17, indices.size)
+                    assertSame(overlay, slots[indices.last()])
+                    for ((i, page) in pages.withIndex()) {
+                        val image = slots[indices[i]]
+                        assertTrue(image === page || image === page.preview)
+                    }
+                    val progress = pages.indices.count { slots[indices[it]] === pages[it] }
+                    if (submitted > 0) assertTrue(progress > refined)
+                    refined = progress
+                    true
+                })
+                assertTrue(uploads.sumOf { it.rgba.size } <= 8 * 1024 * 1024)
+                assertTrue(++submitted <= 4)
+                assertEquals(refined < 16, cache.canAdvance(frame, staged))
+            } while (staged !== frame)
+            assertEquals(16, refined)
+        }
+    }
+
+    @Test
+    fun onlyRefinedSlotsAreMarkedForIndependentQuadrantSampling() {
+        val tile = pixel()
+        val atlas = MirPixels(2, 2, ByteArray(16), tile)
+        val frame = MirGraphicsFrame(16, 16, listOf(quad(tile), quad(atlas), quad(atlas), quad(pixel())))
+        assertEquals(Long.MIN_VALUE, frame.atlasMask(intArrayOf(0, 63, 63, 2)))
+    }
+
+    @Test
+    fun pageThatCannotFitOneUploadKeepsItsPreviewWithoutRescheduling() {
+        val preview = MirPixels(1024, 1024, ByteArray(4 * 1024 * 1024))
+        val page = MirPixels(2048, 2048, ByteArray(16 * 1024 * 1024), preview)
+        val frame = MirGraphicsFrame(1920, 3000, listOf(quad(page)))
+        val staged = cache.stage(frame)
+        assertSame(preview, staged.draws.single().image)
+        assertTrue(cache.render(staged, ::upload) { true })
+        assertFalse(cache.canAdvance(frame, staged))
+    }
+
+    @Test
     fun alternatingViewportsAndHealthyResizeKeepResidentImagesUntilResourceLoss() {
         val rgba = ByteArray(256 * 256 * 4)
         val tiles = List(12) { MirPixels(256, 256, rgba) }

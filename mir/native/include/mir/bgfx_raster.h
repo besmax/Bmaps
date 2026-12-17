@@ -49,6 +49,11 @@ int mir_bgfx_raster_release(uint64_t owner, uint64_t generation, uint32_t slot);
 int mir_bgfx_raster_frame(uint64_t owner, const mir_bgfx_plan* plan,
                           const mir_raster_quad* quads, size_t count);
 
+/* As above. Bit i marks slot i as a 2x2 page of independent tiles. Sampling
+ * clamps to texel centers within each quadrant. Both dimensions must be even. */
+int mir_bgfx_raster_atlas_frame(uint64_t owner, const mir_bgfx_plan* plan,
+                                const mir_raster_quad* quads, size_t count, uint64_t atlas_slots);
+
 /* Uses raster slots and frame semantics. Consecutive quads sharing a slot draw
  * together. Marker vertices use at most 4 MiB per frame. Radius must be in
  * [0, min(half_width, half_height)]. */

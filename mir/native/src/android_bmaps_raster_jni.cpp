@@ -146,7 +146,7 @@ Java_bes_max_bmaps_core_mapengine_MirBgfxAndroidNative_upload(
 
 extern "C" JNIEXPORT jint JNICALL
 Java_bes_max_bmaps_core_mapengine_MirBgfxAndroidNative_frame(
-    JNIEnv* env, jobject, jlong owner, jint width, jint height, jintArray slots, jfloatArray vertices) {
+    JNIEnv* env, jobject, jlong owner, jint width, jint height, jintArray slots, jfloatArray vertices, jlong atlasSlots) {
     if (!owns(owner) || width != active->width || height != active->height) return MIR_BGFX_STALE;
     std::vector<mir_raster_quad> quads;
     if (const int status = readQuads(env, slots, vertices, quads)) return status;
@@ -155,7 +155,7 @@ Java_bes_max_bmaps_core_mapengine_MirBgfxAndroidNative_frame(
     plan.camera.version = MIR_CAMERA_SNAPSHOT_VERSION;
     plan.camera.pixels_per_unit = 1.0;
     plan.clip = {0, 0, width, height};
-    return mir_bgfx_raster_frame(active->owner, &plan, quads.data(), quads.size());
+    return mir_bgfx_raster_atlas_frame(active->owner, &plan, quads.data(), quads.size(), static_cast<uint64_t>(atlasSlots));
 }
 
 extern "C" JNIEXPORT jint JNICALL

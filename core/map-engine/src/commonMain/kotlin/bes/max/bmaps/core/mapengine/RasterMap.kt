@@ -10,6 +10,7 @@ package bes.max.bmaps.core.mapengine
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.key
@@ -55,8 +56,11 @@ fun RasterMap(
         Box(modifier.onSizeChanged(renderer::resize)) {
             if (generation != null) key(renderer, generation) {
                 val scene = state.mir?.takeIf { it.camera.generation == generation }
+                val background = MaterialTheme.colorScheme.background
                 val overlays = scene?.let {
-                    remember(it.frame, it.camera, paths, markers) { it.frame.withGeometry(it.camera, paths, markers) }
+                    remember(it.frame, it.camera, paths, markers, background) {
+                        it.frame.withBackground(background).withGeometry(it.camera, paths, markers)
+                    }
                 }
                 MirGraphicsSurface(scene?.camera?.session, overlays?.frame, Modifier.fillMaxSize(), scene?.unavailable ?: {})
                 if (scene != null && overlays != null) {

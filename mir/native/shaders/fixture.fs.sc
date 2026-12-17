@@ -30,5 +30,10 @@ void main()
         float distancePixels = max(maskDistance, imageDistance) * v_radiusScale.y;
         coverage = clamp(0.5 - distancePixels, 0.0, 1.0);
     }
+    else if (v_radiusScale.y < 0.0)
+    {
+        vec2 corner = step(vec2(0.5), uv) * 0.5;
+        uv = clamp(uv, corner + v_uvBounds.xy, corner + 0.5 - v_uvBounds.xy);
+    }
     gl_FragColor = texture2D(s_tex, uv) * v_color0 * coverage;
 }

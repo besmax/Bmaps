@@ -146,7 +146,14 @@ private class MirMetalRasterView(private val unavailable: () -> Unit) : UIView(f
                         MirSurfaceStart.Failed -> return stopSurface(failed = true)
                     }
                 }
-                if (render(frame)) submitted = frame else stopSurface(failed = true)
+                val staged = cache.stage(frame)
+                if (!render(staged)) return stopSurface(failed = true)
+                val more = cache.canAdvance(frame, staged)
+                submitted = if (more) staged else frame
+                // UIKit can coalesce a layout request made during the current pass.
+                if (more) dispatch_async(dispatch_get_main_queue()) {
+                    if (!disposed && pendingFrame === frame && submitted === staged) setNeedsLayout()
+                }
             }
         } finally {
             CATransaction.commit()
@@ -171,7 +178,7 @@ private class MirMetalRasterView(private val unavailable: () -> Unit) : UIView(f
         }, submit = { slots ->
             slots.size == frame.draws.size && raster.submit(frame.draws.mapIndexed { index, draw ->
                 MirIosRasterQuad(slots[index], draw.xy, draw.opacity)
-            })
+            }, frame.atlasMask(slots))
         })
     }
 

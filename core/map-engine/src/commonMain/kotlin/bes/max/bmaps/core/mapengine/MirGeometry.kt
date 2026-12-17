@@ -8,6 +8,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.core.mapengine
 
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import kotlin.math.hypot
 import kotlin.math.roundToInt
@@ -27,6 +28,18 @@ private const val FILL_OPACITY = 0.22f
 internal const val MIR_PIN_SIZE = 16
 private const val PIN_TEXTURE_BYTES = MIR_PIN_SIZE * MIR_PIN_SIZE * 4
 private const val PIN_KEY_FLAG = 1 shl 24
+
+internal fun MirGraphicsFrame.withBackground(color: Color): MirGraphicsFrame {
+    val rgb = color.toArgb() and 0xffffff
+    val image = texturePixels.value[rgb] ?: cachedPixels(rgb) { solid(rgb) }
+    val right = width.toFloat()
+    val bottom = height.toFloat()
+    val quad = MirGraphicsQuad(image, floatArrayOf(0f, 0f, right, 0f, right, bottom, 0f, bottom), 1f)
+    return copy(draws = listOf(quad) + draws)
+}
+
+private fun solid(rgb: Int) =
+    MirPixels(1, 1, byteArrayOf((rgb ushr 16).toByte(), (rgb ushr 8).toByte(), rgb.toByte(), -1))
 
 internal class MirOverlayFrame(
     val frame: MirGraphicsFrame,
@@ -97,7 +110,7 @@ private class MirGeometry(
     private val overlayImages = mutableSetOf<MirPixels>()
     private val admittedTextures = mutableMapOf<Int, MirPixels>()
     private var textureSlots = minOf(MAX_OVERLAY_TEXTURES, MAX_RASTER_TEXTURES - rasterImages.size)
-    private var textureBytes = minOf(MAX_OVERLAY_BYTES, MAX_RASTER_UPLOAD_BYTES - rasterImages.sumOf { it.rgba.size.toLong() })
+    private var textureBytes = minOf(MAX_OVERLAY_BYTES, MAX_RASTER_UPLOAD_BYTES - rasterImages.sumOf { (it.preview ?: it).rgba.size.toLong() })
     private var pointBudget = MAX_PATH_POINTS
     private var fillBudget = MAX_FILL_EDGE_VISITS
 
@@ -149,9 +162,7 @@ private class MirGeometry(
         pointBudget -= path.points.size
         val points = path.points.map(::project)
         if (!hasVisibleBounds(points)) return
-        val image = cached ?: cachedPixels(rgb) {
-            MirPixels(1, 1, byteArrayOf((rgb ushr 16).toByte(), (rgb ushr 8).toByte(), rgb.toByte(), -1))
-        }
+        val image = cached ?: cachedPixels(rgb) { solid(rgb) }
         val repeatedEnd = points.first() != null && points.first() == points.last()
         val ring = if (repeatedEnd) points.subList(0, points.lastIndex) else points
         val start = draws.size

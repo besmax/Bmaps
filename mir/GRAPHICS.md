@@ -213,6 +213,8 @@ Run `sh mir/verification/dense/run.sh` to print a fresh CPU replay. Alternate th
 
 ### Raster transition comparison
 
+For 2×2 texture pages, `mir_bgfx_raster_atlas_frame` accepts a 64-bit slot mask. Mark only even-sized page textures in the current submission. Each quadrant has its own texel-center bounds. The ordinary raster path and marker clipping retain their existing sampling behavior. Page uploads share the 8 MiB submission limit. Host coverage includes the highest slot, odd-size rejection and the half-texel offsets of a non-square page.
+
 After building the simulator framework, run `sh mir/iosApp/link.sh iphonesimulator transitions`. Install `mir/build/iosSimulatorArm64/TransitionBoard.app` on the simulator and launch with `m27 Pan raster`. The comparison build uses the same sample bundle ID. Reinstall MirProbe.app for normal motion runs.
 
 The [Metal comparison](../benchmarks/mir/graphics/raster-transitions.png) shows instant replacement on the left and adaptive replacement on the right. From top to bottom the samples use 0, 24, 60 and 120 ms after arrival. A block-sampled local image gains detail while the label moves four texels. Both columns use the same source PNGs. The board displays fixed time samples and cannot measure animation cadence.

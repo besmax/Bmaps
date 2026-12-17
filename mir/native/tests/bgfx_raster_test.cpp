@@ -302,6 +302,26 @@ void ownershipAndLoss() {
     assert(mir_bgfx_stop(fresh) == MIR_BGFX_OK);
 }
 
+void atlasSampling() {
+    const auto owner = start();
+    auto p = scene(owner);
+    auto page = tile;
+    page.slot = 63;
+    constexpr uint64_t mask = uint64_t{1} << 63;
+    assert(upload(owner, owner, 63) == MIR_BGFX_OK);
+    assert(mir_bgfx_raster_atlas_frame(owner, &p, &page, 1, mask) == MIR_BGFX_INVALID);
+    assert(mir_bgfx_raster_frame(owner, &p, &page, 1) == MIR_BGFX_OK);
+    const std::array<uint8_t, 4 * 8 * 4> pixels{};
+    assert(mir_bgfx_raster_upload(owner, owner, 63, 4, 8, pixels.data(), pixels.size()) == MIR_BGFX_OK);
+    assert(mir_bgfx_raster_atlas_frame(owner, &p, &page, 1, mask) == MIR_BGFX_OK);
+    const auto vertices = mir::raster::vertices(page, 1920, 3000, 4, 8);
+    for (const auto& v : vertices) {
+        assert(v.scale < 0 && v.minU == .125f && v.minV == .0625f);
+        assert(v.a == tile.opacity);
+    }
+    assert(mir_bgfx_stop(owner) == MIR_BGFX_OK);
+}
+
 void uploadAndResidencyLimits() {
     const auto owner = start();
     auto p = scene(owner);
@@ -351,5 +371,6 @@ int main() {
     submissions();
     invalidInputs();
     ownershipAndLoss();
+    atlasSampling();
     uploadAndResidencyLimits();
 }

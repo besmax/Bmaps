@@ -16,7 +16,7 @@ import bes.max.mir.cinterop.MIR_BGFX_OK
 import bes.max.mir.cinterop.MIR_CAMERA_SNAPSHOT_VERSION
 import bes.max.mir.cinterop.mir_bgfx_arm
 import bes.max.mir.cinterop.mir_bgfx_plan
-import bes.max.mir.cinterop.mir_bgfx_raster_frame
+import bes.max.mir.cinterop.mir_bgfx_raster_atlas_frame
 import bes.max.mir.cinterop.mir_bgfx_raster_upload
 import bes.max.mir.cinterop.mir_bgfx_resize
 import bes.max.mir.cinterop.mir_bgfx_start
@@ -92,7 +92,7 @@ class MirIosBgfxRaster(private val layer: CAMetalLayer) {
         }
     }
 
-    fun submit(draws: List<MirIosRasterQuad>): Boolean = memScoped {
+    fun submit(draws: List<MirIosRasterQuad>, atlasSlots: Long = 0L): Boolean = memScoped {
         if (owner == 0uL || !NSThread.isMainThread || draws.any { !it.isValid() }) return false
         val plan = alloc<mir_bgfx_plan>()
         memset(plan.ptr, 0, sizeOf<mir_bgfx_plan>().toULong())
@@ -106,7 +106,7 @@ class MirIosBgfxRaster(private val layer: CAMetalLayer) {
         if (quads != null) {
             draws.forEachIndexed { index, draw -> quads[index].write(draw) }
         }
-        mir_bgfx_raster_frame(owner, plan.ptr, quads, draws.size.toULong()) == 0
+        mir_bgfx_raster_atlas_frame(owner, plan.ptr, quads, draws.size.toULong(), atlasSlots.toULong()) == 0
     }
 
     fun stop(): Boolean {

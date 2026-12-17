@@ -10,11 +10,24 @@ package bes.max.bmaps.core.mapengine
 
 internal data class MirGraphicsFrame(val width: Int, val height: Int, val draws: List<MirGraphicsQuad>)
 
+internal fun MirGraphicsFrame.atlasMask(slots: IntArray): Long {
+    var mask = 0L
+    draws.forEachIndexed { index, draw ->
+        if (draw.image.preview != null) mask = mask or (1L shl slots[index])
+    }
+    return mask
+}
+
 /** Physical pixel coordinates in clockwise order, starting at the top left. */
 internal data class MirGraphicsQuad(val image: MirPixels, val xy: FloatArray, val opacity: Float)
 
 /** Premultiplied RGBA8. Each instance identifies one immutable image for native uploads. */
-internal class MirPixels(val width: Int, val height: Int, val rgba: ByteArray)
+internal class MirPixels(
+    val width: Int,
+    val height: Int,
+    val rgba: ByteArray,
+    val preview: MirPixels? = null,
+)
 
 private const val SLOT_COUNT = 64
 private const val UPLOAD_BUDGET = 8 * 1024 * 1024
@@ -24,6 +37,36 @@ private const val MAX_NATIVE_DIMENSION = 65535
 
 internal class MirSlotCache {
     private val slots = arrayOfNulls<MirPixels>(SLOT_COUNT)
+
+    /** Show exactly one image per placement while the remaining pages await another submission. */
+    fun stage(frame: MirGraphicsFrame): MirGraphicsFrame {
+        if (frame.draws.none { it.image.preview != null }) return frame
+        val resident = slots.filterNotNullTo(mutableSetOf())
+        val pending = frame.draws.mapTo(mutableSetOf()) { it.image } - resident
+        val choices = pending.associateWith { it.preview ?: it }.toMutableMap()
+        fun cost(image: MirPixels) = if (image in resident) 0 else image.rgba.size
+        var remaining = UPLOAD_BUDGET - choices.values.sumOf(::cost)
+        for (page in pending) {
+            val preview = page.preview ?: continue
+            val extra = cost(page) - cost(preview)
+            if (extra <= remaining) {
+                choices[page] = page
+                remaining -= extra
+            }
+        }
+        if (choices.all { (page, selected) -> page === selected }) return frame
+        return frame.copy(draws = frame.draws.map { draw ->
+            val image = choices[draw.image]
+            if (image == null || image === draw.image) draw else draw.copy(image = image)
+        })
+    }
+
+    /** After a successful submission every selected preview is resident. */
+    fun canAdvance(frame: MirGraphicsFrame, staged: MirGraphicsFrame): Boolean =
+        frame !== staged && frame.draws.indices.any { index ->
+            val image = frame.draws[index].image
+            image !== staged.draws[index].image && image.rgba.size <= UPLOAD_BUDGET
+        }
 
     fun render(
         frame: MirGraphicsFrame,
