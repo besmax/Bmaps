@@ -162,7 +162,7 @@ internal fun LabWorkspace(session: LabSession, state: LabWorkspaceState) {
     var error by remember { mutableStateOf(false) }
     var credits by remember { mutableStateOf(false) }
     var options by state.options
-    val scene = remember(options.preset, options.density) { MirLabScene(41, options.preset, options.density) }
+    val scene = remember(options.preset, options.density) { options.liveScene() }
     val animateObjects = options.animated && scene.preset !in listOf(MirLabPreset.DENSE_POINTS, MirLabPreset.RASTER_ONLY)
     var draft by state.draft
     var members by remember(scene, options.cluster) { mutableStateOf<LabGroup?>(null) }

@@ -55,7 +55,7 @@ class MirLabViewModel(private val packages: PackageRepository) : ViewModel() {
     internal suspend fun withMap(source: LabSource, display: suspend (LabMap) -> Unit) {
         if (source.id == null) {
             val world = atlas.await()
-            display(LabMap(RasterMapConfig(MirLabAtlas.pyramid, MapViewport(scale = 1.7), maxScale = 12.0),
+            display(LabMap(RasterMapConfig(MirLabAtlas.pyramid, MapViewport(scale = 2.4), maxScale = 12.0),
                 listOf(RasterLayer("earth", TileSourceFactory { world.open() }))))
             return
         }
@@ -65,7 +65,7 @@ class MirLabViewModel(private val packages: PackageRepository) : ViewModel() {
             require(alignedLayers(layers))
             val first = layers.first()
             val pyramid = offlineAutomaticPyramid(first) ?: error("No common pyramid")
-            val initial = offlineInitialViewport(first, 0, pyramid, 1.0)
+            val initial = offlineInitialViewport(first, 0, pyramid, 1.0).copy(scale = 2.4)
             val config = RasterMapConfig(pyramid, initial, maxScale = 262144.0)
             display(LabMap(config, layers.map { layer ->
                 RasterLayer(layer.id.value, TileSourceFactory {

@@ -66,6 +66,7 @@ import bes.max.bmaps.core.mapengine.MapMarker
 import bes.max.bmaps.core.mapengine.MapMarkerAnchor
 import bmaps.feature.viewer.generated.resources.Res
 import bmaps.feature.viewer.generated.resources.lab_close_selection
+import bmaps.feature.viewer.generated.resources.lab_cards_short
 import bmaps.feature.viewer.generated.resources.lab_selection_id
 import bmaps.feature.viewer.generated.resources.lab_cluster_size
 import bmaps.feature.viewer.generated.resources.mir_lab_art_cluster
@@ -120,6 +121,7 @@ internal fun MirLabArtwork(marker: MapMarker, selected: Boolean, elapsedMillis: 
                 "files/lab/photo3.jpg" -> Res.string.mir_lab_art_yellowstone
                 else -> Res.string.mir_lab_art_photo
             }
+            MirLabArtworkKind.Card -> Res.string.lab_cards_short
             MirLabArtworkKind.Cluster -> Res.string.mir_lab_art_cluster
             MirLabArtworkKind.Gps -> Res.string.mir_lab_art_location
             else -> Res.string.mir_lab_art_marker

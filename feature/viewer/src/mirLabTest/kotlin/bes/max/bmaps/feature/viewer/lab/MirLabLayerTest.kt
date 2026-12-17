@@ -22,6 +22,15 @@ import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class MirLabLayerTest {
+    @Test fun showcaseRetainsFullSizePinsWithProminentPhotoMarkers() {
+        val style = LabLayerMarkerStyle(MirLabNativeArt(emptyList()), unit = 2f)
+        val pin = style.marker(item(40), null, MapMarkerMode.Hybrid, showcase = true)
+        val photo = style.marker(item(4, MirLabKind.PHOTO), null, MapMarkerMode.Hybrid, showcase = true)
+        assertEquals(68f, assertNotNull(pin.artwork).sizePx)
+        assertTrue(assertNotNull(photo.artwork).sizePx > 68f)
+        assertTrue(photo.zIndex > pin.zIndex)
+    }
+
     @Test fun pinsUseSharedArtworkAndBottomAnchorWhilePhotosAndLocationAreCentered() {
         val style = LabLayerMarkerStyle(MirLabNativeArt(emptyList()), unit = 2f)
         val pin = style.marker(item(0), null, MapMarkerMode.Native)

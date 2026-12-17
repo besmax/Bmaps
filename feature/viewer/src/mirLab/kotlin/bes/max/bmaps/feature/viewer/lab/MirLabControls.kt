@@ -36,10 +36,12 @@ internal data class LabClocks(val camera: MirLabPlayback, val animationMillis: L
 
 internal fun LabOptions.choose(value: MirLabPreset) = copy(
     preset = value, cluster = value == MirLabPreset.CLUSTERS,
-    animated = value in setOf(MirLabPreset.HYBRID_SELECTION, MirLabPreset.ANIMATED_CARDS, MirLabPreset.TRACK),
+    mode = if (value == MirLabPreset.SHOWCASE) MapMarkerMode.Hybrid else mode,
+    animated = value in setOf(MirLabPreset.SHOWCASE, MirLabPreset.HYBRID_SELECTION, MirLabPreset.ANIMATED_CARDS, MirLabPreset.TRACK),
 )
 
 private val labels = mapOf(
+    MirLabPreset.SHOWCASE to Res.string.lab_showcase,
     MirLabPreset.RASTER_ONLY to Res.string.lab_raster,
     MirLabPreset.DENSE_POINTS to Res.string.lab_points,
     MirLabPreset.ANIMATED_CARDS to Res.string.lab_cards,

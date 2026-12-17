@@ -13,6 +13,7 @@ import bes.max.bmaps.core.mapengine.MapWindow
 import kotlin.math.abs
 
 enum class MirLabPreset(val id: String) {
+    SHOWCASE("showcase"),
     RASTER_ONLY("raster-only"),
     DENSE_POINTS("dense-points"),
     ANIMATED_CARDS("animated-cards"),
@@ -63,6 +64,7 @@ class MirLabScene(
     val preset: MirLabPreset,
     val density: MirLabDensity,
     route: List<MapPoint> = DEFAULT_ROUTE,
+    val animatePositions: Boolean = true,
 ) {
     val route: List<MapPoint> = route.toList()
     val objectCount = if (preset == MirLabPreset.RASTER_ONLY) 0 else density.count
@@ -71,7 +73,7 @@ class MirLabScene(
     private val baseY = DoubleArray(objectCount)
     private val cellHeads = IntArray(GRID_SIZE * GRID_SIZE) { -1 }
     private val nextInCell = IntArray(objectCount)
-    private val motionRadius = when (preset) {
+    private val motionRadius = if (!animatePositions) 0.0 else when (preset) {
         MirLabPreset.ANIMATED_CARDS, MirLabPreset.HYBRID_SELECTION -> .006
         MirLabPreset.PHOTOS, MirLabPreset.CLUSTERS -> .002
         else -> 0.0
@@ -141,6 +143,11 @@ class MirLabScene(
 
     private fun sample(id: Int, p: MapPoint, phase: Double): MirLabObject {
         val kind = when (preset) {
+            MirLabPreset.SHOWCASE -> when (id) {
+                in 0..6 -> MirLabKind.PHOTO
+                7, 8 -> MirLabKind.CARD
+                else -> MirLabKind.POINT
+            }
             MirLabPreset.RASTER_ONLY, MirLabPreset.DENSE_POINTS -> MirLabKind.POINT
             MirLabPreset.ANIMATED_CARDS -> MirLabKind.CARD
             MirLabPreset.HYBRID_SELECTION -> MirLabKind.HYBRID
@@ -162,6 +169,10 @@ class MirLabScene(
         if (preset == MirLabPreset.TRACK || preset == MirLabPreset.EDITING) {
             if (preset == MirLabPreset.EDITING && id < route.size) return route[id]
             return routePoint(randomUnit(id, 0))
+        }
+        if (preset == MirLabPreset.SHOWCASE && id < SHOWCASE_ANCHORS.size) return SHOWCASE_ANCHORS[id]
+        if (preset == MirLabPreset.PHOTOS && !animatePositions) {
+            return MapPoint(.04 + .92 * randomUnit(id, 0), .04 + .92 * randomUnit(id, 1))
         }
         val group = group(id)
         val anchor = group ?: id
@@ -202,6 +213,11 @@ class MirLabScene(
     companion object {
         const val PERIOD_MILLIS = 24_000L
         private const val GRID_SIZE = 64
+        private val SHOWCASE_ANCHORS = listOf(
+            MapPoint(.36, .38), MapPoint(.64, .38), MapPoint(.36, .62), MapPoint(.64, .62),
+            MapPoint(.36, .50), MapPoint(.64, .50), MapPoint(.50, .50),
+            MapPoint(.50, .42), MapPoint(.50, .65),
+        )
         private val DEFAULT_ROUTE = listOf(MapPoint(.24, .60), MapPoint(.38, .43), MapPoint(.52, .48),
             MapPoint(.61, .34), MapPoint(.75, .40))
         private val CAMERA_TRACK = listOf(MirLabPose(MapPoint(.50, .50), 0.0), MirLabPose(MapPoint(.38, .43), 1.5),

@@ -21,6 +21,44 @@ import kotlin.test.assertTrue
 class MirLabSceneTest {
     private val world = MapWindow(0.0, 0.0, 1.0, 1.0)
 
+    @Test fun livePinsAndTheirCalloutsStayAnchoredAcrossAnimationFrames() {
+        for (preset in listOf(MirLabPreset.HYBRID_SELECTION, MirLabPreset.ANIMATED_CARDS,
+            MirLabPreset.PHOTOS, MirLabPreset.CLUSTERS)) {
+            val scene = LabOptions(preset = preset, density = MirLabDensity.N10K).liveScene()
+            val sample = labLayerQueryScene(scene, LabLayerAdmission.Viewport)
+            for (id in listOf(0, 17, 813)) {
+                val position = assertNotNull(scene.objectById(id, 0)).position
+                for (tick in listOf(900L, 6_000L, 13_900L, 23_999L)) {
+                    assertEquals(position, sample.objectById(id, tick)?.position)
+                    assertEquals(position, labCalloutMarker(scene, MirLabPlayback(expandedId = id), tick)?.position)
+                }
+            }
+        }
+        val track = LabOptions(preset = MirLabPreset.TRACK).liveScene()
+        assertNotEquals(track.objectById(0, 0)?.position, track.objectById(0, 6_000)?.position)
+    }
+
+    @Test fun openingSceneCombinesNativePointsPhotosCollagesAndComposeCards() {
+        val options = LabOptions()
+        val scene = options.liveScene()
+        assertTrue(options.animated && !options.cluster)
+        assertTrue(scene.objectCount >= 1_000)
+        assertTrue(options.useBulk(true))
+        assertFalse(options.useBulk(false))
+        val center = scene.query(MapWindow(.29, .29, .71, .71), 0)
+        val style = LabLayerMarkerStyle(MirLabNativeArt(emptyList()), 1f)
+        val photos = center.filter { it.kind == MirLabKind.PHOTO }
+        assertTrue(photos.any { it.photoIndex!! % 7 < 4 })
+        assertTrue(photos.any { it.photoIndex!! % 7 >= 4 })
+        assertTrue(center.any { it.kind == MirLabKind.CARD })
+        assertTrue(center.count { it.kind == MirLabKind.POINT } > 50)
+        for (item in center) {
+            val marker = style.marker(item, null, options.mode)
+            assertEquals(item.kind != MirLabKind.CARD, marker.gpu)
+            assertEquals(item.position, scene.objectById(item.id, 12_000)?.position)
+        }
+    }
+
     @Test fun replayAndDensityChangesKeepTheSameObjectsForBothConsumers() {
         assertEquals(listOf(100, 1_000, 10_000, 50_000, 100_000), MirLabDensity.entries.map { it.count })
         assertEquals(MirLabPreset.entries.size, MirLabPreset.entries.map { it.id }.distinct().size)

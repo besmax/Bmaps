@@ -27,4 +27,6 @@
     <string name="lab_motion">Animate</string>
     <string name="lab_stats">Stats</string>
     <string name="lab_resume">Resume</string>
+    <string name="lab_showcase">All markers</string>
+    <string name="lab_cards_short">Pulse</string>
 </resources>
