@@ -47,12 +47,20 @@ internal fun LabLayer(
     val layer = remember(renderer) { MapMarkerLayer((80 * unit).roundToInt()) }
     val elapsed = if (options.animated && scene.preset !in listOf(MirLabPreset.DENSE_POINTS, MirLabPreset.RASTER_ONLY))
         time.elapsedMillis else 0L
-    val objects = remember(scene, window, elapsed) {
-        if (window == null) emptyList() else scene.query(window!!, elapsed).take(100)
+    val bulk = renderer.usesMir && options.mode != MapMarkerMode.Compose &&
+        scene.preset == MirLabPreset.DENSE_POINTS && !options.cluster
+    val size = camera?.layout ?: IntSize.Zero
+    val visible = remember(scene, if (bulk) null else window, size, options.cluster, bulk, elapsed) {
+        when {
+            bulk -> MirLabVisible(scene.query(MapWindow(0.0, 0.0, 1.0, 1.0), 0), emptyMap(), scene.objectCount, 0)
+            window == null -> MirLabVisible(emptyList(), emptyMap(), 0, 0)
+            else -> scene.visibleObjects(window, size, elapsed, options.cluster, 160)
+        }
     }
-    val markers = remember(objects, time.selectedId, artwork, unit, options, elapsed) {
-        objects.map { item ->
-            val icon = when (item.kind) {
+    val markers = remember(visible, time.selectedId, artwork, unit, options, elapsed) {
+        visible.objects.map { item ->
+            val count = visible.clusterCounts[item.id]
+            val icon = if (count != null) "cluster" else when (item.kind) {
                 MirLabKind.CARD -> "card"
                 MirLabKind.PHOTO -> "photo"
                 MirLabKind.TRACK_CURSOR -> "gps"
@@ -66,13 +74,13 @@ internal fun LabLayer(
                 MirLabKind.TRACK_CURSOR -> artwork?.icon(MapMarkerIcon.ARROW, 32f * unit)
                 else -> null
             }
-            val native = options.mode != MapMarkerMode.Compose && item.kind != MirLabKind.CARD
-            MapMarker(item.id.toString(), item.position, icon, Color(0xff00a890), "", MapMarkerAnchor.CENTER,
+            val native = count == null && options.mode != MapMarkerMode.Compose && item.kind != MirLabKind.CARD
+            MapMarker(item.id.toString(), item.position, icon, Color(0xff00a890), count?.toString().orEmpty(), MapMarkerAnchor.CENTER,
                 gpu = native, artwork = art).withSelection(time)
         }
     }
     val previous = remember(layer) { mutableSetOf<String>() }
-    SideEffect {
+    LaunchedEffect(layer, markers) {
         val ids = markers.mapTo(mutableSetOf()) { it.id }
         layer.apply(markers, previous - ids)
         previous.clear()
