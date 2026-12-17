@@ -14,7 +14,7 @@ plugins {
 }
 
 val catalog = extensions.getByType<VersionCatalogsExtension>().named("libs")
-val mobile = providers.gradleProperty("mir.mobile").orNull == "true"
+val mobile = mirMobileEnabled
 if (mobile) pluginManager.apply("mir.compose-android")
 
 kotlin {

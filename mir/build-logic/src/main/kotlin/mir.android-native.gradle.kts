@@ -14,7 +14,7 @@ plugins {
 val catalog = extensions.getByType<VersionCatalogsExtension>().named("libs")
 
 val withSamples = providers.gradleProperty("mir.samples").orNull == "true"
-val withRenderer = providers.gradleProperty("mir.renderer").orNull == "true"
+val withRenderer = mirRendererEnabled
 
 val direct = providers.gradleProperty("mir.direct").orNull == "true"
 require(!direct || withSamples) { "mir.direct requires the sample build" }

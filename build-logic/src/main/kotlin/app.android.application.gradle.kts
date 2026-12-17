@@ -14,12 +14,6 @@ plugins {
 
 val libs = extensions.getByType<VersionCatalogsExtension>().named("libs")
 
-if (providers.gradleProperty("mir.renderer").orNull == "true") {
-    androidComponents.beforeVariants { variant ->
-        if (variant.buildType != "debug") variant.enable = false
-    }
-}
-
 android {
     ndkVersion = libs.findVersion("android-ndk").get().requiredVersion
     buildTypes {

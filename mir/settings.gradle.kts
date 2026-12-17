@@ -24,10 +24,12 @@ pluginManagement {
 }
 
 val composeEnabled = listOf("mir.compose", "mir.samples").any { providers.gradleProperty(it).orNull == "true" }
+// The included build has path :mir. A standalone invocation always has path :.
+val mobileEnabled = gradle.buildPath == ":mir" || providers.gradleProperty("mir.mobile").orNull == "true"
 
 dependencyResolutionManagement {
     repositories {
-        if (composeEnabled || providers.gradleProperty("mir.mobile").orNull == "true") {
+        if (composeEnabled || mobileEnabled) {
             google {
                 mavenContent {
                     includeGroupAndSubgroups("androidx")
@@ -44,11 +46,9 @@ rootProject.name = "mir"
 include(":mir-core", ":mir-test-support")
 if (composeEnabled) include(":mir-compose")
 
-if (providers.gradleProperty("mir.mobile").orNull == "true") {
-    include(":mir-android-native")
-}
+if (mobileEnabled) include(":mir-android-native")
 
 if (providers.gradleProperty("mir.samples").orNull == "true") {
-    require(providers.gradleProperty("mir.mobile").orNull == "true")
+    require(mobileEnabled) { "Standalone Mir samples require -Pmir.mobile=true" }
     include(":mir-sample", ":android-sample")
 }

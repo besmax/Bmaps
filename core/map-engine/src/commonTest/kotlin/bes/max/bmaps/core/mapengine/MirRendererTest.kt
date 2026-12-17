@@ -22,13 +22,8 @@ class MirRendererTest {
         assertContentEquals(floatArrayOf(-50f,-50f, 150f,-50f, 150f,150f, -50f,150f), moved.draws.single().xy)
     }
 
-    @Test fun onlyExplicitDebugBuildsSelectMir() {
-        assertFalse(useMir(false, true))
-        assertFalse(useMir(true, false))
-        assertTrue(useMir(true, true))
-        assertEquals(mirRequested, RasterMapRenderer().usesMir)
-        assertFalse(RasterMapRenderer(requestMir = false).usesMir)
-        assertEquals(mirRequested, RasterMapRenderer(requestMir = true).usesMir)
+    @Test fun standardBuildStartsWithMir() {
+        assertTrue(RasterMapRenderer().usesMir)
     }
 
     @Test fun cameraTranslationDoesNotMaterializeThePixelPyramid() {

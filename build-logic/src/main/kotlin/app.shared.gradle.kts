@@ -18,11 +18,9 @@ plugins {
 check(project.path == ":shared") { "Only :shared may generate the application framework" }
 
 val mirLinkSmoke = providers.gradleProperty("mir.linkSmoke").orNull == "true"
-val mirRenderer = providers.gradleProperty("mir.renderer").orNull == "true"
-val mirLab = providers.gradleProperty("mir.lab").orNull == "true"
-require(!mirLab || mirRenderer) { "mir.lab requires -Pmir.renderer=true" }
 val catalog = extensions.getByType<VersionCatalogsExtension>().named("libs")
 val mirCore = catalog.findLibrary("mir-core").get()
+val iosMinimum = catalog.findVersion("mir-ios-minVersion").get().requiredVersion
 
 if (mirLinkSmoke) {
     require(providers.gradleProperty("mir.mobile").orNull == "true" &&
@@ -40,16 +38,11 @@ kotlin {
         }
     }
     targets.withType<KotlinNativeTarget>().configureEach {
-        val appBuildTypes = if (mirRenderer && !mirLab) listOf(NativeBuildType.DEBUG) else
-            listOf(NativeBuildType.DEBUG, NativeBuildType.RELEASE)
-        binaries.framework(buildTypes = appBuildTypes) {
+        binaries.framework {
             baseName = "Shared"
             isStatic = true
-            if (mirRenderer) {
-                val iosMinimum = catalog.findVersion("mir-ios-minVersion").get().requiredVersion
-                linkTaskProvider.configure {
-                    toolOptions.freeCompilerArgs.add("-Xoverride-konan-properties=minVersion.ios=$iosMinimum")
-                }
+            linkTaskProvider.configure {
+                toolOptions.freeCompilerArgs.add("-Xoverride-konan-properties=minVersion.ios=$iosMinimum")
             }
         }
         if (mirLinkSmoke) {
@@ -57,7 +50,6 @@ kotlin {
                 baseName = "SharedMirLinkSmoke"
                 isStatic = false
                 export(mirCore)
-                val iosMinimum = catalog.findVersion("mir-ios-minVersion").get().requiredVersion
                 linkTaskProvider.configure {
                     toolOptions.freeCompilerArgs.add("-Xoverride-konan-properties=minVersion.ios=$iosMinimum")
                 }

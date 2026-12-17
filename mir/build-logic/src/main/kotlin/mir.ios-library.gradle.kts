@@ -12,7 +12,7 @@ val catalog = extensions.getByType<VersionCatalogsExtension>().named("libs")
 val iosMinimum = catalog.findVersion("ios-minVersion").get().requiredVersion
 val mirRoot = rootProject.layout.projectDirectory
 val samplesEnabled = providers.gradleProperty("mir.samples").orNull == "true"
-val rendererEnabled = providers.gradleProperty("mir.renderer").orNull == "true"
+val rendererEnabled = mirRendererEnabled
 val graphicsEnabled = samplesEnabled || rendererEnabled
 
 extensions.configure<KotlinMultiplatformExtension> {

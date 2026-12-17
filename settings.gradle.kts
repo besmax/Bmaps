@@ -59,8 +59,11 @@ dependencyResolutionManagement {
 }
 
 includeBuild("mir") {
+    name = "mir"
     dependencySubstitution {
         substitute(module("bes.max.mir:mir-core")).using(project(":mir-core"))
+        substitute(module("bes.max.mir:mir-android-native")).using(project(":mir-android-native"))
+        substitute(module("bes.max.mir:mir-test-support")).using(project(":mir-test-support"))
     }
 }
 
