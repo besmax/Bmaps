@@ -8,6 +8,8 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.viewer.lab
 
+import bes.max.mir.ClusterLod
+import bes.max.mir.ClusterExpansionMode
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -37,7 +39,7 @@ internal data class LabClocks(val camera: MirLabPlayback, val animationMillis: L
 internal fun LabOptions.choose(value: MirLabPreset) = copy(
     preset = value, cluster = value == MirLabPreset.CLUSTERS,
     mode = if (value == MirLabPreset.SHOWCASE) MapMarkerMode.Hybrid else mode,
-    animated = value in setOf(MirLabPreset.SHOWCASE, MirLabPreset.HYBRID_SELECTION, MirLabPreset.ANIMATED_CARDS, MirLabPreset.TRACK),
+    animated = value in setOf(MirLabPreset.CLUSTERS, MirLabPreset.SHOWCASE, MirLabPreset.HYBRID_SELECTION, MirLabPreset.ANIMATED_CARDS, MirLabPreset.TRACK),
 )
 
 private val labels = mapOf(
@@ -61,6 +63,14 @@ internal fun LabControls(options: LabOptions, update: (LabOptions) -> Unit) {
         }
         LabPicker(options.density, MirLabDensity.entries, { it.count.toString() }) { update(options.copy(density = it)) }
         LabPicker(options.mode, MapMarkerMode.entries, { it.name }) { update(options.copy(mode = it)) }
+        LabPicker(options.lod, listOf(null) + ClusterLod.entries, { level ->
+            stringResource(when (level) {
+                null -> Res.string.lab_lod_auto
+                ClusterLod.DOT -> Res.string.lab_lod_dot
+                ClusterLod.ICON -> Res.string.lab_lod_icon
+                ClusterLod.DETAIL -> Res.string.lab_lod_detail
+            })
+        }) { update(options.copy(lod = it)) }
         LabToggle(Res.string.lab_stats, options.stats) { update(options.copy(stats = !options.stats)) }
         LabToggle(Res.string.lab_motion, options.animated) { update(options.copy(animated = !options.animated)) }
         if (options.preset == MirLabPreset.HYBRID_SELECTION) {
@@ -69,6 +79,16 @@ internal fun LabControls(options: LabOptions, update: (LabOptions) -> Unit) {
             }
         }
         LabToggle(Res.string.lab_clusters, options.cluster) { update(options.copy(cluster = !options.cluster)) }
+        if (options.cluster) {
+            LabPicker(options.expansion, ClusterExpansionMode.entries, { mode ->
+                stringResource(when (mode) {
+                    ClusterExpansionMode.AUTO -> Res.string.lab_group_auto
+                    ClusterExpansionMode.ZOOM -> Res.string.lab_group_zoom
+                    ClusterExpansionMode.SPIDER -> Res.string.lab_group_spider
+                    ClusterExpansionMode.LIST -> Res.string.lab_group_list
+                })
+            }) { update(options.copy(expansion = it)) }
+        }
     }
 }
 

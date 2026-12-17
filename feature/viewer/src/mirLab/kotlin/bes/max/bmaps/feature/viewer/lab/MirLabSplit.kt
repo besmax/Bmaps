@@ -8,6 +8,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.viewer.lab
 
+import bes.max.mir.ClusterExpansion
 import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -169,8 +170,8 @@ internal fun LabWorkspace(session: LabSession, state: LabWorkspaceState) {
     val editing = scene.preset == MirLabPreset.EDITING
     val artwork by produceState<MirLabNativeArt?>(null) { value = MirLabNativeArt.load() }
     val replay = remember { MirLabScene(41, MirLabPreset.RASTER_ONLY, MirLabDensity.N100) }
-    LaunchedEffect(animateObjects, objectsPaused) {
-        if (animateObjects && !objectsPaused) {
+    LaunchedEffect(animateObjects, objectsPaused, scene.preset) {
+        if (animateObjects && !objectsPaused && scene.preset != MirLabPreset.CLUSTERS) {
             labFrameDeltas { delta ->
                 animationTime = LabClocks(host.playback, animationTime)
                     .advanceSplit(delta, replaying = false, animateObjects = true, objectsPaused = objectsPaused)
@@ -270,9 +271,16 @@ internal fun LabWorkspace(session: LabSession, state: LabWorkspaceState) {
                                 }, expand = { group ->
                                     playing = false
                                     host = host.copy(playback = host.playback.dismissSelection())
-                                    val target = group.focus(camera.viewport.scale, limits.reference.endInclusive)
-                                    if (target == null) members = group else buttonMotion.focus(target)
-                                }, onTouch = buttonMotion::cancel, onMove = { center, pan, zoom ->
+                                    members = group
+                                }, zoomGroup = { center, factor ->
+                                    playing = false
+                                    host = host.copy(playback = host.playback.dismissSelection())
+                                    buttonMotion.focus(MapViewport(center, camera.viewport.scale * factor))
+                                }, onTouch = { playing = false; buttonMotion.cancel() }, onExpand = {
+                                    playing = false
+                                    buttonMotion.cancel()
+                                    host = host.copy(playback = host.playback.dismissSelection())
+                                }, onMove = { center, pan, zoom ->
                                 playing = false
                                 buttonMotion.cancel()
                                 camera.gesture(pane, center, center + pan, zoom)
@@ -307,6 +315,12 @@ internal fun LabWorkspace(session: LabSession, state: LabWorkspaceState) {
                     TextButton({ playing = false; buttonMotion.cancel(); camera.setPose(config.initialViewport); publish() }) {
                         Text(stringResource(Res.string.lab_reset))
                     }
+                    MirLabBenchmark(state, failed = error) { elapsed ->
+                        buttonMotion.cancel()
+                        if (elapsed == null) camera.setPose(host.viewport)
+                        else camera.replay(replay.cameraAt(elapsed))
+                        publish()
+                    }
                 }
             }
         }
@@ -330,13 +344,17 @@ internal fun LabWorkspace(session: LabSession, state: LabWorkspaceState) {
 @Composable
 private fun LabPane(session: LabSession, pane: Pane, scaleLimits: ClosedFloatingPointRange<Double>, host: MirLabHost,
     scene: MirLabScene, options: LabOptions, art: MirLabNativeArt?, draft: MirLabEdit?, tap: (MapPoint) -> Unit, select: (Int) -> Unit,
-    expand: (LabGroup) -> Unit, onTouch: () -> Unit, onMove: (Offset, Offset, Float) -> Unit, onError: (Int) -> Unit) {
+    expand: (LabGroup) -> Unit, zoomGroup: (MapPoint, Double) -> Unit, onTouch: () -> Unit, onExpand: () -> Unit, onMove: (Offset, Offset, Float) -> Unit, onError: (Int) -> Unit) {
     val paneSession = remember(session, scaleLimits) {
         LabSession(LabMap(session.map.config.withLabScaleLimits(scaleLimits), session.map.layers), session.scope)
     }
     val renderer = remember(paneSession, pane) { RasterMapRenderer(pane == Pane.Mir) }
     val snapshot by renderer.camera.collectAsStateWithLifecycle()
-    val touch by rememberUpdatedState(onTouch)
+    val unit = LocalDensity.current.density
+    var spider by remember(scene, options.cluster, options.expansion, host.viewport, snapshot?.layout) {
+        mutableStateOf<LabSpider?>(null)
+    }
+    val touch by rememberUpdatedState({ spider = null; onTouch() })
     val move by rememberUpdatedState(onMove)
     var tiles by remember(renderer) { mutableIntStateOf(0) }
     val viewport = host.viewport.copy(scale = host.viewport.scale.coerceIn(scaleLimits))
@@ -365,7 +383,24 @@ private fun LabPane(session: LabSession, pane: Pane, scaleLimits: ClosedFloating
         }
     }
     Box(Modifier.fillMaxSize()) {
-        LabLayer(renderer, scene, art, options, host.playback, draft, tiles, select, expand, gestures)
+        LabLayer(renderer, scene, art, options, host.playback, draft, tiles, select, { group ->
+            val camera = snapshot
+            if (camera != null) {
+                spider = null
+                onExpand()
+                val window = camera.visibleWindow
+                val size = camera.layout
+                when (val choice = group.expansion(options.expansion, window, size, unit,
+                    viewport.scale, scaleLimits.endInclusive)) {
+                    is ClusterExpansion.Zoom -> zoomGroup(group.center, choice.scale / viewport.scale)
+                    is ClusterExpansion.Spider -> spider = LabSpider(group, group.center.screen(window, size), choice.positions)
+                    ClusterExpansion.ListMembers -> expand(group)
+                }
+            }
+        }, gestures)
+        spider?.let { active ->
+            SpiderOverlay(active) { id -> spider = null; select(id) }
+        }
         Surface(Modifier.padding(8.dp), color = Color(0xDB11272C), shape = MaterialTheme.shapes.medium) {
             Text(if (renderer.usesMir) "Mir" else "MapComposeMP", Modifier.padding(10.dp, 5.dp),
                 color = Color.White, style = MaterialTheme.typography.labelLarge)

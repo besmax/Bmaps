@@ -140,6 +140,10 @@ internal fun MirLabArtwork(marker: MapMarker, selected: Boolean, elapsedMillis: 
         .semantics { contentDescription = label }
     val borderColor = if (selected) colors.primary else colors.outlineVariant
     val borderWidth = if (selected) 2.dp else 1.dp
+    if (marker.icon == "dot") {
+        Box(Modifier.size(12.dp).clip(CircleShape).background(accent).then(select))
+        return
+    }
     when (kind) {
         MirLabArtworkKind.Card -> ArtworkCard(label, accent, elapsedMillis, marker.anchor, borderColor, borderWidth, select)
         MirLabArtworkKind.Photo -> PhotoArtwork(photoPath, borderColor, borderWidth, select)

@@ -29,4 +29,12 @@
     <string name="lab_resume">Продолжить</string>
     <string name="lab_showcase">Все метки</string>
     <string name="lab_cards_short">Пульс</string>
+    <string name="lab_lod_auto">Детализация · Авто</string>
+    <string name="lab_lod_dot">Точки</string>
+    <string name="lab_lod_icon">Значки</string>
+    <string name="lab_lod_detail">Подробно</string>
+    <string name="lab_group_auto">Раскрытие · Авто</string>
+    <string name="lab_group_zoom">Приближение</string>
+    <string name="lab_group_spider">Веер</string>
+    <string name="lab_group_list">Список</string>
 </resources>

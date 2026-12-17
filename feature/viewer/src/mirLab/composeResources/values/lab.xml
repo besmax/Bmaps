@@ -29,4 +29,12 @@
     <string name="lab_resume">Resume</string>
     <string name="lab_showcase">All markers</string>
     <string name="lab_cards_short">Pulse</string>
+    <string name="lab_lod_auto">Detail · Auto</string>
+    <string name="lab_lod_dot">Dots</string>
+    <string name="lab_lod_icon">Icons</string>
+    <string name="lab_lod_detail">Full detail</string>
+    <string name="lab_group_auto">Open · Auto</string>
+    <string name="lab_group_zoom">Zoom</string>
+    <string name="lab_group_spider">Fan</string>
+    <string name="lab_group_list">List</string>
 </resources>

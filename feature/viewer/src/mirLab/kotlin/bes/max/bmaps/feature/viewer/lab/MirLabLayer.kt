@@ -8,6 +8,9 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.viewer.lab
 
+import bes.max.mir.ClusterLod
+import bes.max.mir.ClusterExpansionMode
+import bes.max.mir.ClusterLodPolicy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.layout.Layout
@@ -57,6 +60,8 @@ internal data class LabOptions(
     val animated: Boolean = true,
     val cluster: Boolean = false,
     val stats: Boolean = false,
+    val expansion: ClusterExpansionMode = ClusterExpansionMode.AUTO,
+    val lod: ClusterLod? = null,
 )
 
 internal fun LabOptions.liveScene() = MirLabScene(41, preset, density, animatePositions = false)
@@ -104,21 +109,30 @@ internal fun LabLayer(
     val positionTime = if (scene.preset == MirLabPreset.TRACK) elapsed else 0L
     val textureTime = if (scene.preset == MirLabPreset.HYBRID_SELECTION) elapsed else 0L
     val admission = labLayerAdmission(scene.preset, bulk, editing = vertices != null)
-    val queryScene = remember(scene, admission) { labLayerQueryScene(scene, admission) }
+    val cluster = options.cluster && admission == LabLayerAdmission.Viewport
+    val queryScene = remember(scene, admission, cluster) {
+        if (cluster) scene else labLayerQueryScene(scene, admission)
+    }
     val markerLimit = admission.markerLimit
     val window = if (markerLimit != null) camera?.visibleWindow else null
     val size = if (window == null) IntSize.Zero else camera?.layout ?: IntSize.Zero
-    val cluster = window != null && options.cluster
     val retained = remember(queryScene, cluster, admission, size) { mutableSetOf<Int>() }
-    val visible = remember(queryScene, vertices, window, size, unit, cluster, bulk, positionTime, if (cluster) time.selectedId else null) {
+    val visible = if (cluster) {
+        val track = scene.preset == MirLabPreset.TRACK
+        val base = clusteredObjects(scene, window, size, time.selectedId, (56 * unit).roundToInt(),
+            LAB_SCENE_MARKER_LIMIT - if (track) 1 else 0)
+        val groups = if (options.animated && !time.paused) animatedClusters(base, window, size) else base
+        val cursor = if (track) scene.objectById(0, positionTime) else null
+        if (cursor != null && window != null && cursor.position.x in window.left..window.right &&
+            cursor.position.y in window.top..window.bottom) groups.withCursor(cursor) else groups
+    } else remember(queryScene, vertices, window, size, bulk, positionTime) {
         when {
             vertices != null -> MirLabVisible(vertices.map {
                 MirLabObject(it.id, it.position, MirLabKind.EDIT_HANDLE, 0.0, null, null)
             }, emptyMap(), vertices.size, 0)
             bulk -> MirLabVisible(queryScene.query(MapWindow(0.0, 0.0, 1.0, 1.0), 0), emptyMap(), queryScene.objectCount, 0)
             window != null && markerLimit != null -> queryScene.visibleObjects(
-                window, size, positionTime, cluster, markerLimit, retained, time.selectedId,
-                separationPx = if (cluster) (56 * unit).roundToInt().coerceAtLeast(1) else 32,
+                window, size, positionTime, false, markerLimit, retained,
             )
             else -> MirLabVisible(emptyList(), emptyMap(), 0, 0)
         }
@@ -126,10 +140,14 @@ internal fun LabLayer(
     val mode = if (bulk && scene.preset == MirLabPreset.DENSE_POINTS) MapMarkerMode.Native else options.mode
     val motion = if (scene.preset == MirLabPreset.HYBRID_SELECTION) options.motion else MirLabMotionPreset.PULSE
     val editSelection = draft?.selectedId
-    val markers = remember(visible, style, mode, motion, textureTime, editSelection) {
+    val policy = remember { ClusterLodPolicy(1.0, 3.0, .12) }
+    var previous by remember(scene, options.lod) { mutableStateOf<ClusterLod?>(null) }
+    val detail = policy.resolve(kotlin.math.log2(camera?.viewport?.scale ?: 1.0), previous, override = options.lod)
+    SideEffect { previous = detail }
+    val markers = remember(visible, style, mode, motion, textureTime, editSelection, detail, options.lod) {
         visible.objects.map { item ->
             style.marker(item, visible.clusterCounts[item.id], mode, motion, textureTime, editSelection,
-                showcase = scene.preset == MirLabPreset.SHOWCASE)
+                showcase = scene.preset == MirLabPreset.SHOWCASE, overrideIcon = item.detailIcon(detail, options.lod == null))
         }
     }
     val expandedId = time.expandedId.takeIf { draft == null }
@@ -183,7 +201,7 @@ internal fun LabLayer(
             }
             if (options.stats) {
                 MirLabDiagnostics(labLayerDiagnosticStats(stats, queryScene.objectCount, visible.visibleCount, bulk, vertices?.size),
-                    visible.omitted, tiles)
+                    visible.omitted, tiles, renderer = renderer)
             }
         }
     }
@@ -243,8 +261,9 @@ internal class LabLayerMarkerStyle(private val artwork: MirLabNativeArt?, privat
         elapsed: Long = 0L,
         editSelection: Int? = null,
         showcase: Boolean = false,
+        overrideIcon: String? = null,
     ): MapMarker {
-        val icon = if (count != null) "cluster" else when (item.kind) {
+        val icon = if (count != null) "cluster" else overrideIcon ?: when (item.kind) {
             MirLabKind.CARD -> "card"
             MirLabKind.PHOTO -> "photo"
             MirLabKind.TRACK_CURSOR -> "gps"
@@ -254,7 +273,7 @@ internal class LabLayerMarkerStyle(private val artwork: MirLabNativeArt?, privat
         val native = count == null && (mode == MapMarkerMode.Native ||
             (mode == MapMarkerMode.Hybrid && item.kind != MirLabKind.CARD))
         val editStar = item.kind == MirLabKind.EDIT_HANDLE && item.id == editSelection && star != null && native
-        val art = if (!native) null else when (item.kind) {
+        val art = if (!native || icon == "dot") null else if (overrideIcon == "pin") pin else when (item.kind) {
             MirLabKind.EDIT_HANDLE -> if (editStar) star else pin
             MirLabKind.PHOTO -> artwork?.photoMarker(item.photoIndex ?: item.id, 52f * unit)
             MirLabKind.HYBRID -> artwork?.animate(motion, mirLabArtworkPhase(elapsed), 38f * unit)
@@ -262,7 +281,7 @@ internal class LabLayerMarkerStyle(private val artwork: MirLabNativeArt?, privat
             MirLabKind.CARD -> flag
             else -> pin
         }
-        val anchor = if (icon == "cluster" || icon == "photo" || icon == "gps" || editStar) MapMarkerAnchor.CENTER
+        val anchor = if (icon == "dot" || icon == "cluster" || icon == "photo" || icon == "gps" || editStar) MapMarkerAnchor.CENTER
             else MapMarkerAnchor.BOTTOM_CENTER
         return MapMarker(item.id.toString(), item.position, icon, Color(0xff00a890), count?.toString().orEmpty(), anchor,
             zIndex = if (showcase && item.kind != MirLabKind.POINT) 5f else 0f, gpu = native, artwork = art)
