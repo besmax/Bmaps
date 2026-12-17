@@ -25,8 +25,9 @@ constexpr std::array<uint8_t, 4> palette[]{
     {255, 94, 78, 255}, {255, 211, 121, 255}
 };
 
+thread_local uint64_t loadedOwner{}, loadedGeneration{};
+
 int loadPalette(uint64_t owner, uint64_t generation) {
-    static thread_local uint64_t loadedOwner{}, loadedGeneration{};
     if (loadedOwner == owner && loadedGeneration == generation) return MIR_BGFX_OK;
     for (uint32_t i = 0; i < std::size(palette); ++i) {
         const auto& color = palette[i];
@@ -107,7 +108,9 @@ int mir_polygon_sample(uint64_t owner, const mir_bgfx_plan* plan) {
         if (!scene.validPicks(raster)) return MIR_BGFX_INVALID;
         const auto quads = rasterQuads(raster);
         if (int status = loadPalette(owner, plan->generation)) return status;
-        return mir_bgfx_raster_frame(owner, plan, quads.data(), quads.size());
+        const int status = mir_bgfx_raster_frame(owner, plan, quads.data(), quads.size());
+        if (status == MIR_BGFX_RESOURCES) loadedOwner = loadedGeneration = 0;
+        return status;
     } catch (...) {
         return MIR_BGFX_RESOURCES;
     }

@@ -116,6 +116,24 @@ struct TrackStrokeStats {
 
 namespace track_detail {
 
+inline PlaneAxis split(double value) {
+    const auto tile = static_cast<std::int64_t>(std::floor(value));
+    const double part = value - tile;
+    return part >= 1 ? PlaneAxis{tile + 1, 0} : PlaneAxis{tile, part};
+}
+
+// Projection can reject an inexact delta even when a zoomed-out viewport contains it.
+// Cull only if the separation itself proves the bound is beyond the padded viewport.
+inline bool separated(PlaneAxis upper, PlaneAxis lower, double scale, double extent) {
+    if (upper.tile < lower.tile) return false;
+    const auto tiles = std::uint64_t(upper.tile) - std::uint64_t(lower.tile);
+    if (tiles == 0) return (upper.fraction - lower.fraction) * scale > extent;
+    if (tiles == 1) return ((1 - lower.fraction) + upper.fraction) * scale > extent;
+    const double wholeLowerBound = std::nextafter(static_cast<double>(tiles), 0.);
+    const double distance = wholeLowerBound + (upper.fraction - lower.fraction);
+    return std::nextafter(distance, 0.) * scale > extent;
+}
+
 inline LocalPoint add(LocalPoint a, LocalPoint b) { return {a.x + b.x, a.y + b.y}; }
 inline LocalPoint subtract(LocalPoint a, LocalPoint b) { return {a.x - b.x, a.y - b.y}; }
 inline LocalPoint scale(LocalPoint a, double s) { return {a.x * s, a.y * s}; }
@@ -290,8 +308,15 @@ template<class Emit>
     for (std::size_t i = 0; i < track.blockCount(); ++i) {
         const auto& block = *track.block(i);
         const auto low = plane.project(block.low), high = plane.project(block.high);
-        if ((low && (low->x > extent.x || low->y > extent.y)) ||
-            (high && (high->x < -extent.x || high->y < -extent.y))) {
+        const auto& origin = plane.origin;
+        const double scale = plane.pixelsPerTile;
+        const bool beyond = low ? low->x > extent.x || low->y > extent.y :
+            track_detail::separated(block.low.x, origin.x, scale, extent.x) ||
+            track_detail::separated(block.low.y, origin.y, scale, extent.y);
+        const bool before = high ? high->x < -extent.x || high->y < -extent.y :
+            track_detail::separated(origin.x, block.high.x, scale, extent.x) ||
+            track_detail::separated(origin.y, block.high.y, scale, extent.y);
+        if (beyond || before) {
             ++stroke.stats.blocksCulled;
             stroke.finish();
             resume = true;

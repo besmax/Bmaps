@@ -139,6 +139,15 @@ void painterOrder() {
     assert(!mesh.pick({9.9,9.9}));
 }
 
+void roundedBevelKeepsStrokeCoverage() {
+    // Collinear centerline edges of different lengths round their scaled normals differently.
+    const Polygon stroke{2, {{{9695424,9779264}, {10000000,10000000}, {10628188,10455268},
+                              {11752534.424591688,7581817.5335947098}}}, 0, 5972933.4000000004};
+    const LocalPoint probe{9544341.0496061612,10628727.441265374};
+    const auto mesh = meshFor(stroke, {probe.x-1, probe.y-1, probe.x+1, probe.y+1});
+    assert(mesh && mesh->pick(probe) == stroke.id);
+}
+
 void invalidInputs() {
     const Polygon good{1, {rectangle(1,1,9,9)}};
     assert(!meshFor(good, {}) && !meshFor(good, {0,0,INFINITY,10}));
@@ -188,6 +197,7 @@ int main() {
     concaveAndClipped();
     holesAndEdges();
     strokeCoverage();
+    roundedBevelKeepsStrokeCoverage();
     painterOrder();
     invalidInputs();
 }

@@ -162,6 +162,30 @@ void invalidFrames() {
     assert(!strokeTrack(snapshot, invalid, viewport, 1, reject));
 }
 
+void distantBlockDoesNotDiscardVisibleStroke() {
+    auto view = camera;
+    view.center.tile_x = INT64_MAX;
+    TrackBlocks track;
+    for (std::size_t i = 1; i < TrackBlocks::capacity; ++i)
+        append(track, point(INT64_MAX - 10));
+    append(track, point(INT64_MAX));
+    append(track, point(INT64_MIN), true);
+    append(track, point(INT64_MIN + 1));
+    const Mesh mesh(track.snapshot(), view);
+    assert(mesh.stats.blocksCulled == 1 && mesh.stats.pointsVisited == TrackBlocks::capacity);
+    assert(mesh.area == 40);
+
+    // At this scale the unrepresentable block is inside the viewport.
+    view.pixels_per_unit = 0x1p-62;
+    assert(!strokeTrack(track.snapshot(), view, viewport, 4, [](GpuPoint, GpuPoint, GpuPoint) {}));
+
+    TrackBlocks nearby;
+    append(nearby, {{3, 0x1p-60}, {}});
+    view = camera;
+    view.pixels_per_unit = 20;
+    assert(Mesh(nearby.snapshot(), view).stats.blocksCulled == 1);
+}
+
 void millionPoints() {
     constexpr std::size_t count = 1'000'000;
     const auto snapshot = [] {
@@ -207,6 +231,7 @@ int main() {
     blockBoundary(false);
     blockBoundary(true);
     clippingAndCulling();
+    distantBlockDoesNotDiscardVisibleStroke();
     splitCoordinates();
     invalidFrames();
     millionPoints();

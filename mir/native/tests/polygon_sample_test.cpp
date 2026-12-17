@@ -138,11 +138,18 @@ void panAndRecovery() {
     ++currentOwner;
     scene(0);
     assert(uploads == 12);
+    frameResult = MIR_BGFX_RESOURCES;
+    assert(mir_polygon_sample(currentOwner, &plan) == MIR_BGFX_RESOURCES);
+    palette = {};
+    frameResult = MIR_BGFX_OK;
+    assert(mir_polygon_sample(currentOwner, &plan) == MIR_BGFX_OK);
+    assert(uploads == 16);
+    for (const auto& color : palette) assert(color[3] == 255);
     for (int i = 1; i <= 80; ++i) {
         plan.camera.timestamp_nanos += 100'000'000;
         assert(mir_polygon_sample(currentOwner, &plan) == MIR_BGFX_OK);
     }
-    assert(uploads == 12);
+    assert(uploads == 16);
 }
 }
 

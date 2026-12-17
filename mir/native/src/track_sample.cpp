@@ -20,10 +20,7 @@ constexpr uint32_t colorSlot = 63;
 constexpr size_t quadLimit = std::min<size_t>(20'000, 4 * 1024 * 1024 / (6 * 64));
 constexpr int64_t pointCount = 1'000'000;
 
-mir::PlaneAxis split(double value) {
-    const auto tile = std::floor(value);
-    return {int64_t(tile), value - tile};
-}
+using mir::track_detail::split;
 
 std::optional<mir::TrackSnapshot> makeTrack() {
     mir::TrackBlocks track;

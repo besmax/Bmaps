@@ -7,6 +7,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 */
 
 #include <mir/track_sample.h>
+#include <mir/track_blocks.hpp>
 
 #undef NDEBUG
 #include <cassert>
@@ -83,6 +84,8 @@ int mir_bgfx_raster_frame(uint64_t id, const mir_bgfx_plan* frame,
 }
 
 int main() {
+    assert((mir::track_detail::split(-0x1p-56) == mir::PlaneAxis{0, 0}));
+    assert((mir::track_detail::split(-0x1p-52) == mir::PlaneAxis{-1, 1 - 0x1p-52}));
     plan.generation = owner;
     plan.scene_revision = 31;
     plan.camera = {MIR_CAMERA_SNAPSHOT_VERSION, 0, 5, 0, {}, 1, 0};

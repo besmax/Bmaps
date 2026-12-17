@@ -205,9 +205,11 @@ private:
             const bool positive = previous.x*n.y > previous.y*n.x;
             const LocalPoint from = positive ? LocalPoint{a.x-previous.x, a.y-previous.y} : left;
             const LocalPoint to = positive ? right : LocalPoint{a.x+previous.x, a.y+previous.y};
-            add(edges, a, from);
-            add(edges, from, to);
-            add(edges, to, a);
+            if (cross(a, from, to) > 0) {
+                add(edges, a, from);
+                add(edges, from, to);
+                add(edges, to, a);
+            }
             previous = n;
             a = b;
         }
