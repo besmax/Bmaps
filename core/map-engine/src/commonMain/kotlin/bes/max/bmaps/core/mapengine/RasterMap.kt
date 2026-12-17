@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MonotonicFrameClock
 import androidx.compose.runtime.key
 import androidx.compose.runtime.rememberUpdatedState
@@ -51,6 +52,43 @@ fun RasterMap(
     onPan: () -> Unit = {},
     markerContent: @Composable (MapMarker) -> Unit = {},
 ) {
+    RasterMapContent(renderer, modifier, markers, null, MapMarkerMode.Hybrid, {}, paths,
+        onOverlayClick, onGestureStart, onLongPress, onPan, markerContent)
+}
+
+@Composable
+fun RasterMap(
+    renderer: RasterMapRenderer,
+    markerLayer: MapMarkerLayer,
+    modifier: Modifier = Modifier,
+    markerMode: MapMarkerMode = MapMarkerMode.Hybrid,
+    onMarkerStats: (MapMarkerStats) -> Unit = {},
+    paths: List<MapPath> = emptyList(),
+    onOverlayClick: (String, MapPoint) -> Unit = { _, _ -> },
+    onGestureStart: () -> Unit = {},
+    onLongPress: () -> Unit = {},
+    onPan: () -> Unit = {},
+    markerContent: @Composable (MapMarker) -> Unit = {},
+) {
+    RasterMapContent(renderer, modifier, emptyList(), markerLayer, markerMode, onMarkerStats, paths,
+        onOverlayClick, onGestureStart, onLongPress, onPan, markerContent)
+}
+
+@Composable
+private fun RasterMapContent(
+    renderer: RasterMapRenderer,
+    modifier: Modifier,
+    listMarkers: List<MapMarker>,
+    markerLayer: MapMarkerLayer?,
+    markerMode: MapMarkerMode,
+    onMarkerStats: (MapMarkerStats) -> Unit,
+    paths: List<MapPath>,
+    onOverlayClick: (String, MapPoint) -> Unit,
+    onGestureStart: () -> Unit,
+    onLongPress: () -> Unit,
+    onPan: () -> Unit,
+    markerContent: @Composable (MapMarker) -> Unit,
+) {
     val state by renderer.state.collectAsStateWithLifecycle()
     if (renderer.usesMir) {
         val frameClock = rememberCoroutineScope().coroutineContext[MonotonicFrameClock]
@@ -59,15 +97,18 @@ fun RasterMap(
             onDispose { unbind?.invoke() }
         }
         val generation by renderer.mirContentGeneration.collectAsStateWithLifecycle(initialValue = null)
+        val scene = state.mir?.takeIf { it.camera.generation == generation }
+        val selection = markerLayer?.selection(scene?.camera, markerMode, mir = true)
+        val markers = selection?.markers ?: listMarkers
+        val background = MaterialTheme.colorScheme.background
+        val overlays = scene?.let {
+            remember(it.frame, it.camera, paths, markers, background) {
+                it.frame.withBackground(background).withGeometry(it.camera, paths, markers)
+            }
+        }
+        selection?.ReportStats(overlays?.markers.orEmpty(), onMarkerStats)
         Box(modifier.onSizeChanged(renderer::resize)) {
             if (generation != null) key(renderer, generation) {
-                val scene = state.mir?.takeIf { it.camera.generation == generation }
-                val background = MaterialTheme.colorScheme.background
-                val overlays = scene?.let {
-                    remember(it.frame, it.camera, paths, markers, background) {
-                        it.frame.withBackground(background).withGeometry(it.camera, paths, markers)
-                    }
-                }
                 MirGraphicsSurface(scene?.camera?.session, overlays?.frame, Modifier.fillMaxSize(), scene?.unavailable ?: {})
                 if (scene != null && overlays != null) {
                     MirInteraction(
@@ -80,6 +121,12 @@ fun RasterMap(
         }
         return
     }
+    val selection = markerLayer?.let {
+        val camera by renderer.camera.collectAsStateWithLifecycle()
+        it.selection(camera.takeIf { state.engine != null }, markerMode, mir = false)
+    }
+    val markers = selection?.markers ?: listMarkers
+    selection?.ReportStats(markers, onMarkerStats)
     val clicked by rememberUpdatedState(onOverlayClick)
     val marker by rememberUpdatedState(markerContent)
     val markerItems by rememberUpdatedState(markers.associateBy(MapMarker::id))
@@ -171,4 +218,15 @@ fun RasterMap(
     }) {
         state.engine?.let { MapUI(Modifier.fillMaxSize(), it) }
     }
+}
+
+@Composable
+private fun MapMarkerLayer.selection(camera: MapCameraSnapshot?, mode: MapMarkerMode, mir: Boolean) =
+    remember(this, revision, camera, mode, mir) { query(camera, mode, mir) }
+
+@Composable
+private fun MarkerSelection.ReportStats(emitted: List<MapMarker>, report: (MapMarkerStats) -> Unit) {
+    val counts = remember(this, emitted) { stats(emitted) }
+    val latest by rememberUpdatedState(report)
+    LaunchedEffect(counts) { latest(counts) }
 }

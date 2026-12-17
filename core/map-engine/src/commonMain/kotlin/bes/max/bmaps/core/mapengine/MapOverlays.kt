@@ -21,5 +21,6 @@ data class MapMarker(
     val anchor: MapMarkerAnchor = MapMarkerAnchor.BOTTOM_CENTER,
     val zIndex: Float = 0f,
     val gpu: Boolean = false,
+    val artwork: MapMarkerArtwork? = null,
 )
 data class MapPath(val id: String, val points: List<MapPoint>, val color: Color, val filled: Boolean = false, val zIndex: Float = 0f, val clickable: Boolean = true)

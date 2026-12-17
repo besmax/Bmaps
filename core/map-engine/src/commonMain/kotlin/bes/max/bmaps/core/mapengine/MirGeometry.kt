@@ -115,6 +115,13 @@ private class MirGeometry(
     private var fillBudget = MAX_FILL_EDGE_VISITS
 
     fun reservePin(marker: MapMarker): MirGraphicsQuad? {
+        if (marker.artwork != null) {
+            val point = project(marker.position) ?: return null
+            val quad = marker.artworkQuad(point.x.toFloat(), point.y.toFloat(), width, height) ?: return null
+            if (!admit(quad.image)) return null
+            reservedPins++
+            return quad
+        }
         val argb = marker.color.toArgb()
         val opacity = argb.ushr(24) / 255f
         if (opacity == 0f) return null

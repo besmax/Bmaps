@@ -1,0 +1,124 @@
+/*
+SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+Required Notice: Copyright (c) 2026 Maksim Bespalov.
+Required Notice: Bmaps — https://github.com/besmax/Bmaps
+License: https://polyformproject.org/licenses/noncommercial/1.0.0
+Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
+*/
+
+package bes.max.bmaps.core.mapengine
+
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.IntSize
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
+
+class MapMarkerLayerTest {
+    private val camera = MapCameraSnapshot(
+        1, TilePyramid(ZoomRange(0, 0)), MapViewport(scale = 2.0), MapWindow(.25, .25, .75, .75),
+        IntSize(100, 80), fitScale = 1.0, maxScale = 16.0,
+    )
+    private val pin = MapMarker("pin", MapPoint(.5, .5), "", Color.Green, "", MapMarkerAnchor.CENTER, gpu = true)
+
+    @Test
+    fun deltaMovesAcrossCellsRemovesAndPreservesUnchangedIdentity() {
+        val layer = MapMarkerLayer()
+        val outside = pin.copy(id = "moving", position = MapPoint(.99, .99))
+        assertEquals(2, layer.apply(listOf(outside, pin)))
+        val revision = layer.revision
+        assertEquals(0, layer.apply(listOf(pin.copy())))
+        assertEquals(revision, layer.revision)
+        assertSame(pin, layer.query(camera, MapMarkerMode.Native, true).markers.single())
+        assertFailsWith<IllegalArgumentException> { layer.apply(listOf(outside.copy(position = pin.position), pin.copy(zIndex = Float.NaN))) }
+        assertEquals(revision, layer.revision)
+        assertEquals(2, layer.apply(listOf(outside.copy(position = pin.position)), setOf(pin.id)))
+        assertEquals(listOf("moving"), layer.query(camera, MapMarkerMode.Native, true).markers.map { it.id })
+        assertEquals(1, layer.apply(removals = setOf("moving")))
+        assertTrue(layer.query(camera, MapMarkerMode.Native, true).markers.isEmpty())
+    }
+
+    @Test
+    fun labelUpdatePreservesDrawOrderForOverlappingEqualPriorityMarkers() {
+        val layer = MapMarkerLayer()
+        val top = pin.copy(id = "top")
+        layer.apply(listOf(pin, top))
+        layer.apply(listOf(pin.copy(label = "changed")))
+        val selection = layer.query(camera, MapMarkerMode.Native, true)
+        assertSame(top, mirHitMarker(camera, selection.markers, emptyMap(), Offset(50f, 40f)))
+    }
+
+    @Test
+    fun fullLayerAcceptsReplacementAtCapacityAndRejectsOverflowAtomically() {
+        val layer = MapMarkerLayer()
+        val outside = pin.copy(position = MapPoint(.98, .98))
+        layer.apply(List(100_000) { outside.copy(id = "outside-$it") })
+        assertFailsWith<IllegalArgumentException> { layer.apply(listOf(pin)) }
+        assertEquals(2, layer.apply(listOf(pin), setOf("outside-0")))
+        val selection = layer.query(camera, MapMarkerMode.Native, true)
+        assertSame(pin, selection.markers.single())
+        assertEquals(100_000, selection.stats(selection.markers).loaded)
+    }
+
+    @Test
+    fun tinyViewportAvoidsScanningNearbyDenseGroupInSameGridCell() {
+        val layer = MapMarkerLayer()
+        val nearby = pin.copy(position = MapPoint(.51, .51))
+        layer.apply(List(10_000) { nearby.copy(id = "nearby-$it") } + pin)
+        val narrow = camera.copy(visibleWindow = MapWindow(.4999, .4999, .5001, .5001))
+        val selected = layer.query(narrow, MapMarkerMode.Native, true)
+        assertSame(pin, selected.markers.single())
+        assertTrue(selected.examined < 100)
+    }
+
+    @Test
+    fun hybridAndReferenceFallbackUseOneOwnerPerVisibleRecord() {
+        val layer = MapMarkerLayer()
+        layer.apply(listOf(pin, pin.copy(id = "custom", gpu = false), pin.copy(id = "edge", position = MapPoint(.78, .5))))
+        val hybrid = layer.query(camera, MapMarkerMode.Hybrid, true)
+        assertEquals(setOf("pin", "edge"), hybrid.markers.filter { it.gpu }.map { it.id }.toSet())
+        assertEquals("custom", hybrid.markers.single { !it.gpu }.id)
+        for ((mode, mir) in listOf(MapMarkerMode.Compose to true, MapMarkerMode.Native to false)) {
+            val selection = layer.query(camera, mode, mir)
+            assertTrue(selection.markers.none { it.gpu })
+            assertEquals(!mir, selection.stats(selection.markers).nativeFallback)
+        }
+    }
+
+    @Test
+    fun offsetArtworkEntersViewportFromOutsideItsAnchorCellAndLeavesOnPoseChange() {
+        val layer = MapMarkerLayer()
+        val image = checkNotNull(MapMarkerImage.rgba(1, 1, byteArrayOf(-1, -1, -1, -1)))
+        val art = MapMarkerArtwork(image, sizePx = 24f, pose = MapMarkerPose(offsetX = -40f))
+        val moved = pin.copy(position = MapPoint(.90, .5), artwork = art)
+        layer.apply(List(128) { moved.copy(id = "art-$it") })
+        val selected = layer.query(camera, MapMarkerMode.Native, true)
+        assertEquals(128, selected.markers.size)
+        val frame = MirGraphicsFrame(100, 80, emptyList()).withGeometry(camera, emptyList(), selected.markers)
+        assertSame(image.pixels, frame.frame.draws.first().image)
+        layer.apply(selected.markers.map { it.copy(artwork = art.copy(pose = MapMarkerPose(offsetX = 40f))) })
+        assertTrue(layer.query(camera, MapMarkerMode.Native, true).markers.isEmpty())
+    }
+
+    @Test
+    fun nativeOverflowCountsOnlySubmittedPinsAndPickingUsesTheirStableKeys() {
+        val layer = MapMarkerLayer()
+        layer.apply(List(MAX_QUADS + 3) { pin.copy(id = "p$it", gpu = false) })
+        val selection = layer.query(camera, MapMarkerMode.Native, true)
+        assertEquals(MAX_QUADS, selection.markers.size)
+        val frame = MirGraphicsFrame(100, 80, emptyList()).withBackground(Color.White)
+        val overlays = frame.withGeometry(camera, emptyList(), selection.markers)
+        assertTrue(overlays.markers.all { it.gpu })
+        val stats = selection.stats(overlays.markers)
+        assertEquals(MAX_QUADS + 3, stats.loaded)
+        assertEquals(stats.loaded, stats.visible)
+        assertEquals(MAX_QUADS - 1, stats.nativeDrawn)
+        assertEquals(0, stats.composeMarkers)
+        assertEquals(4, stats.overflow)
+        assertEquals(overlays.markers.last().id, mirHitMarker(camera, overlays.markers, emptyMap(), Offset(50f, 40f))?.id)
+        assertEquals(MAX_QUADS, overlays.frame.draws.size)
+    }
+}
