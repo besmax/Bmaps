@@ -80,7 +80,7 @@ public:
         extend(point.y, open_.low.y, open_.high.y);
         if (startsSegment) ++segments_;
         if (open_.points.size() == capacity) {
-            if (sealed_.use_count() > 1) sealed_ = std::make_shared<Directory>(*sealed_);
+            sealed_ = std::make_shared<Directory>(*sealed_);
             sealed_->push_back(std::make_shared<const TrackBlock>(std::move(open_)));
             open_ = {};
         }

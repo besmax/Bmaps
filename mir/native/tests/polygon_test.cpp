@@ -182,6 +182,9 @@ void rasterVisibility() {
 
 int main() {
     rasterVisibility();
+    const Polygon simple{9, {rectangle(0,0,9,9)}, 1, 1, 1};
+    assert(!PolygonMesh::make(std::span(&simple, 1), viewport, 1));
+    assert(PolygonMesh::make(std::span(&simple, 1), viewport, 100000));
     concaveAndClipped();
     holesAndEdges();
     strokeCoverage();

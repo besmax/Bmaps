@@ -62,8 +62,12 @@ void unchangedResidents() {
     const auto swapped = images.frame(7, 4, reordered).value();
     assert(!swapped.reusedBindings && swapped.slots[0] == uploaded.slots[1]);
     assert(images.frame(7, 5, reordered)->reusedBindings);
+    const MarkerImageRequest changed[]{b, revised, b};
+    const auto refresh = images.frame(7, 6, changed).value();
+    assert(!refresh.reusedBindings && !refresh.slots[1] && refresh.jobs.size() == 1);
+    assert(images.decoded(refresh.jobs.front(), Pixels(8)));
     assert(images.complete(7, 4) && images.detach(7) && backend.live.size() == 2);
-    assert(images.attach(8) && images.complete(7, 5) && backend.live.empty());
+    assert(images.attach(8) && images.complete(7, 6) && backend.live.empty());
     assert(images.frame(8, 1, reordered)->jobs.size() == 2);
     assert(images.detach(8));
 }

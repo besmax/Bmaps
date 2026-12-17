@@ -13,6 +13,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 #include <cmath>
 #include <limits>
 #include <vector>
+#include <thread>
 
 namespace {
 using namespace mir;
@@ -188,7 +189,20 @@ void millionPoints() {
 }
 } // namespace
 
+void concurrentSnapshotRelease() {
+    TrackBlocks track;
+    for (int i = 0; i < 32; ++i) {
+        auto snapshot = track.snapshot();
+        std::thread reader([snapshot = std::move(snapshot), i] {
+            for (int j = 0; j < i; ++j) assert(snapshot.block(j)->points.size() == TrackBlock::capacity);
+        });
+        for (int j = 0; j < 512; ++j) append(track, point(i * 512 + j));
+        reader.join();
+    }
+}
+
 int main() {
+    concurrentSnapshotRelease();
     immutableSnapshots();
     blockBoundary(false);
     blockBoundary(true);

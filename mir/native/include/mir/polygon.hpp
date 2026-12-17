@@ -41,11 +41,12 @@ public:
     // a centered bevel stroke. Simple, disjoint boundaries may nest in either
     // winding and repeat the first point once. Invalid or over-budget batches fail atomically.
     [[nodiscard]] static std::optional<PolygonMesh> make(std::span<const Polygon> polygons,
-                                                         SymbolBox viewport) {
+                                                         SymbolBox viewport, std::size_t edgeBudget = 1u << 20) {
         if (!viewport.valid() || !bounded({viewport.left, viewport.top}) ||
             !bounded({viewport.right, viewport.bottom}) || polygons.size() > maxPoints / 3) return {};
 
         PolygonMesh mesh;
+        mesh.remaining_ = edgeBudget;
         std::set<SymbolId> ids;
         std::size_t remaining = maxPoints;
         for (const auto& polygon : polygons) {
@@ -222,7 +223,9 @@ private:
     }
 
     // Between consecutive rows the edge order and all clipping decisions are fixed.
-    static bool splitRows(const std::vector<Edge>& edges, SymbolBox box, bool unionStroke,
+    std::size_t remaining_{};
+
+    bool splitRows(const std::vector<Edge>& edges, SymbolBox box, bool unionStroke,
                           std::vector<double>& rows) {
         rows = {box.top, box.bottom};
         for (std::size_t i = 0; i < edges.size(); ++i) {
@@ -241,6 +244,9 @@ private:
             }
             if (!unionStroke) continue;
             for (std::size_t j = 0; j < i; ++j) {
+                if (!remaining_) return false;
+                --remaining_;
+                if (edges[j].bottom.y <= top || edges[j].top.y >= bottom) continue;
                 splitIntersection(edge, edges[j], top, bottom, rows);
                 if (rows.size() > 4*maxRows) return false;
             }
@@ -307,6 +313,8 @@ private:
         if (!splitRows(edges, box, part == PolygonPart::Stroke, rows)) return false;
         std::vector<Crossing> crossings;
         for (std::size_t i = 1; i < rows.size(); ++i) {
+            if (edges.size() > remaining_) return false;
+            remaining_ -= edges.size();
             if (!band(edges, box, rows[i-1], rows[i], crossings, {polygon.id, part, alpha}))
                 return false;
         }
