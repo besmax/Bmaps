@@ -279,7 +279,6 @@ internal fun rasterConfig(config: ProviderConfig, viewport: MapViewport? = null)
     RasterMapConfig(
         pyramid = TilePyramid(ZoomRange(root, maximum), columns = side, rows = side, tileSize = matrix.tileWidth),
         initialViewport = world,
-        interactions = MapInteractions(rotation = true),
         minScale = config.scaleLimits.minScale ?: 1.0,
         maxScale = config.scaleLimits.maxScale,
         availableLevels = if (root == minimum) null else (minimum..maximum).toSet(),

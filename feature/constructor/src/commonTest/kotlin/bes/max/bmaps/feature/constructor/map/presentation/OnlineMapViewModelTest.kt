@@ -25,7 +25,8 @@ class OnlineMapViewModelTest {
             val session = assertNotNull(rasterConfig(source, world))
             assertEquals(ZoomRange(0, 52), session.pyramid.levels)
             assertEquals(world, session.initialViewport)
-            assertTrue(session.interactions.rotation)
+            assertEquals(false, session.interactions.rotation)
+            assertTrue(session.interactions.zoom && session.interactions.pan)
             val edge = (1L shl 52) - 1
             assertEquals(TileKey(52, edge, edge), session.pyramid.sourceKey(52, edge, edge))
         }

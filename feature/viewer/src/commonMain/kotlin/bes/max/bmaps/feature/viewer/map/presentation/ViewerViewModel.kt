@@ -109,8 +109,7 @@ class ViewerViewModel(private val packages: PackageRepository) : ViewModel() {
         pyramid = next
         viewport = MapViewport()
         mutableState.value = ViewerState(loading = false, annotationPyramid = next, vectorOnly = true)
-        setScene(RasterMapConfig(next, maxScale = 262_144.0,
-            interactions = MapInteractions(rotation = true)), emptyList())
+        setScene(RasterMapConfig(next, maxScale = 262_144.0), emptyList())
         opening = viewModelScope.launch { previous?.join(); runRenderers() }
     }
 
@@ -409,7 +408,7 @@ class ViewerViewModel(private val packages: PackageRepository) : ViewModel() {
             selected == null && it.size < next.levels.max - next.levels.min + 1
         }?.toSet()
         val config = RasterMapConfig(next, initialViewport = initial, minScale = minimumScale, availableLevels = availableLevels,
-            interactions = MapInteractions(rotation = true, expandMirPinTargets = true))
+            interactions = MapInteractions(expandMirPinTargets = true))
         setScene(config, layers.map { item ->
             RasterLayer(item.id.value, TileSourceFactory {
                 when (val result = session.openTiles(item.id)) {

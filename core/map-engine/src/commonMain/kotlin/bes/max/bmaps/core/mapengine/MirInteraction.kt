@@ -195,7 +195,7 @@ internal fun MirInteraction(
                     val primary = event.changes.first()
                     if (event.changes.none { it.pressed }) {
                         val angle = frame.viewport.rotation
-                        if (transforming && angle != 0.0 && (angle < 2 || angle > 358)) {
+                        if (interactions.rotation && transforming && angle != 0.0 && (angle < 2 || angle > 358)) {
                             frame = frame.withViewport(frame.viewport.copy(rotation = 0.0))
                             viewportChanged(frame.viewport)
                         }
