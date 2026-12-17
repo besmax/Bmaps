@@ -123,6 +123,8 @@ class TrackViewModelTest {
                 bes.max.bmaps.core.mapengine.MapWindow(point.x - 0.00001, point.y - 0.00001, point.x + 0.00001, point.y + 0.00001),
                 androidx.compose.ui.unit.IntSize(1000, 1000), 1.0, 16.0)
             model.beginStartPick()
+            model.followPosition()
+            assertFalse(model.state.value.following)
             model.pickStart(point, camera, 1f)
             runCurrent()
             model.await { !it.pickLoading && it.pickOptions.isNotEmpty() }
@@ -180,6 +182,30 @@ class TrackViewModelTest {
             assertEquals(1, session.commands.size)
             model.confirmFinish(false)
             assertEquals(ActivityStatus.PAUSED, record.status)
+        }
+    }
+
+    @Test fun manualInspectionSurvivesScreenReentryAndGpsGapsUntilExplicitFollow() = runTest {
+        fixture { model, session ->
+            model.enterTrackScreen()
+            assertTrue(model.state.value.following)
+            val fix = bes.max.bmaps.core.location.LocationFix(50.0, 30.0, 3.0, 1000,
+                speedMetersPerSecond = 3.0, courseDegrees = 359.0)
+            model.mapLocation(fix, true)
+            model.inspect()
+            val next = fix.copy(timestampMillis = 2000, courseDegrees = 1.0)
+            model.mapLocation(next, true)
+            assertEquals(359.7f, assertNotNull(model.state.value.markerCourse), 0.001f)
+            model.enterTrackScreen()
+            model.mapLocation(next, true)
+            assertEquals(359.7f, assertNotNull(model.state.value.markerCourse), 0.001f)
+            model.mapLocation(null, false)
+            assertNull(model.state.value.markerCourse)
+            model.mapLocation(next.copy(timestampMillis = 3000), true)
+            assertFalse(model.state.value.following)
+            model.followPosition()
+            assertTrue(model.state.value.following)
+            assertTrue(session.commands.isEmpty())
         }
     }
 

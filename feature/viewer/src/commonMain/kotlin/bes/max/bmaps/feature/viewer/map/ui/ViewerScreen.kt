@@ -19,6 +19,7 @@ import bes.max.bmaps.feature.viewer.location.ui.locationMessage
 import bes.max.bmaps.feature.viewer.position.presentation.MapPositionViewModel
 import bes.max.bmaps.feature.viewer.position.ui.MapCrosshair
 import bes.max.bmaps.feature.viewer.map.presentation.ViewerViewModel
+import bes.max.bmaps.feature.viewer.map.presentation.screenCourse
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -224,7 +225,8 @@ fun ViewerScreen(
     val locationLabel = stringResource(Res.string.my_location)
     val nativeMarkers = useViewerNativeMarkers(model.renderer.usesMir, model.renderer.usesMir && viewerAssistiveNavigation())
     val pickDensity = androidx.compose.ui.platform.LocalDensity.current.density
-    val nativeCourse = trackState.markerCourse.takeIf { nativeMarkers && trackScreen && usableLocation }
+    val markerCourse = camera.screenCourse(trackState.markerCourse)
+    val nativeCourse = markerCourse.takeIf { nativeMarkers && trackScreen && usableLocation }
     val coordinate = locationState.fix?.let { GeographicCoordinate(it.latitude, it.longitude) }?.takeIf { fix ->
         state.vectorOnly || state.manifest?.layers?.firstOrNull()?.bounds?.let { bounds ->
             WebMercator.splitBounds(bounds).orEmpty().any {
@@ -258,7 +260,8 @@ fun ViewerScreen(
         if (trackState.pickingStart) { pickPoint(point); true } else false
     }
     val startLabel = stringResource(Res.string.track_start_position)
-    val startCourse = trackState.startBearing.takeIf { nativeMarkers }
+    val startBearing = camera.screenCourse(trackState.startBearing)
+    val startCourse = startBearing.takeIf { nativeMarkers }
     val startMarkers = remember(trackState.startCoordinate, trackState.pickingStart, state.annotationPyramid, startLabel,
         nativeMarkers, startCourse, pickDensity) {
         if (!trackState.pickingStart) emptyList() else trackState.startCoordinate?.let { coordinate ->
@@ -279,10 +282,10 @@ fun ViewerScreen(
             locationOverlays, { location.cancelCenter(); if (!trackScreen) track.inspect(); if (autoDismiss) objects.callout(false) },
             activityPaths = if (activityId == null) trackPaths + objectPaths.takeIf { !trackState.preparing && trackState.metrics == null && objectRoutesVisible }.orEmpty() else reviewPaths,
             activityMarkers = if (activityId == null) startMarkers else reviewMarkers,
-            onStartPick = pickPoint.takeIf { trackState.pickingStart }, startBearing = trackState.startBearing,
+            onStartPick = pickPoint.takeIf { trackState.pickingStart }, startBearing = startBearing,
             onActivityClick = { id, point -> review.selectMap(id, point, state.annotationPyramid) },
             onObjectRouteClick = { id, point -> objects.mapSelect(id, state.annotationPyramid?.coordinateAt(point)); annotations.dismissSelection() },
-            navigatorMarker = trackScreen, markerCourse = trackState.markerCourse,
+            navigatorMarker = trackScreen, markerCourse = markerCourse,
             onMapPan = { track.inspect(); model.cancelLocationMove() },
             onFollow = if (activityId == null && trackState.metrics == null && annotationState.draft == null) { id ->
                 annotationState.source.firstOrNull { it.id == id }?.let { annotation ->

@@ -182,10 +182,7 @@ class ReviewViewModel(private val reader: ActivityReviewReader, private val acti
         selecting?.cancel()
         selecting = viewModelScope.launch {
             val nearest = withContext(Dispatchers.Default) {
-                positions.asSequence().filter { it.segment == segment }.minByOrNull { position ->
-                    val projected = pyramid.positionOf(GeographicCoordinate(position.coordinate.latitude, position.coordinate.longitude))
-                    if (projected == null) Double.POSITIVE_INFINITY else (projected.x - point.x) * (projected.x - point.x) + (projected.y - point.y) * (projected.y - point.y)
-                }
+                nearestReviewPoint(positions, segment, point, pyramid)
             }
             if (token == generation) {
                 selecting = null
@@ -219,4 +216,25 @@ class ReviewViewModel(private val reader: ActivityReviewReader, private val acti
             finally { mutableState.update { it.copy(busy = false) } }
         }
     }
+}
+
+internal fun nearestReviewPoint(
+    positions: List<ReviewPoint>, segment: String, tap: MapPoint, pyramid: TilePyramid,
+): ReviewPoint? {
+    var nearest: ReviewPoint? = null
+    var best = Double.POSITIVE_INFINITY
+    for (position in positions) {
+        if (position.segment != segment) continue
+        val coordinate = position.coordinate
+        val point = pyramid.positionOf(GeographicCoordinate(coordinate.latitude, coordinate.longitude)) ?: continue
+        // Square tile units preserve screen distance ordering at every rotation and zoom.
+        val dx = (point.x - tap.x) * pyramid.columns
+        val dy = (point.y - tap.y) * pyramid.rows
+        val distance = dx * dx + dy * dy
+        if (distance < best) {
+            nearest = position
+            best = distance
+        }
+    }
+    return nearest
 }

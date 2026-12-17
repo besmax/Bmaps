@@ -11,6 +11,7 @@ package bes.max.bmaps.feature.viewer.activity.presentation
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import bes.max.bmaps.core.di.AppScope
+import bes.max.bmaps.core.location.LocationFix
 import bes.max.bmaps.core.mapengine.TilePyramid
 import bes.max.bmaps.core.mapengine.positionOf
 import bes.max.bmaps.domain.activity.recording.ActivityAction
@@ -79,23 +80,29 @@ class TrackViewModel(
     private var workJob: Job? = null
     private var nextRoute: String? = null
     private var sourcePackage: String? = null
+    private var lastCourseFix: LocationFix? = null
     private var markerCourse: Double? = null
     private var displayedCourse = "—"
-    fun mapLocation(fix: bes.max.bmaps.core.location.LocationFix?, usable: Boolean) {
+    fun mapLocation(fix: LocationFix?, usable: Boolean) {
         val course = fix?.courseDegrees?.takeIf { usable && it.isFinite() && it in 0.0..<360.0 &&
             (fix.speedMetersPerSecond ?: 0.0) >= 1.0 && fix.accuracyMeters <= 35.0 }
-        if (course != null) {
+        if (course != null && fix != lastCourseFix) {
+            lastCourseFix = fix
             val previous = markerCourse
             markerCourse = if (previous == null) course else previous + ((course - ((previous % 360.0 + 360.0) % 360.0) + 540.0) % 360.0 - 180.0) * 0.35
         }
         displayedCourse = course?.let { trackNumber(it, 0) + "°" } ?: "—"
-        mutableState.update { it.copy(markerCourse = markerCourse?.takeIf { usable }?.toFloat(),
+        mutableState.update { it.copy(markerCourse = markerCourse?.takeIf { usable && fix != null }?.toFloat(),
             metrics = it.metrics?.copy(course = displayedCourse)) }
     }
     fun context(packageId: String?) { sourcePackage = packageId }
     fun panel() { mutableState.update { it.copy(panelCollapsed = !it.panelCollapsed) } }
     private var trackScreenEntered = false
-    fun enterTrackScreen() { trackScreenEntered = true; mutableState.update { it.copy(following = true) } }
+    fun enterTrackScreen() {
+        if (trackScreenEntered) return
+        trackScreenEntered = true
+        followPosition()
+    }
 
     init {
         session.initialize()
@@ -679,7 +686,7 @@ class TrackViewModel(
     fun selectionCoordinate(): TrackCoordinate? = state.value.startCoordinate
 
     fun followPosition() {
-        mutableState.update { it.copy(following = true) }
+        mutableState.update { if (it.pickingStart) it else it.copy(following = true) }
     }
 
     fun inspect() {

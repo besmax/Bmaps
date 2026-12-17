@@ -109,7 +109,8 @@ class ViewerViewModel(private val packages: PackageRepository) : ViewModel() {
         viewport = MapViewport()
         generation++
         mutableState.value = ViewerState(loading = false, annotationPyramid = next, vectorOnly = true)
-        renderer.setContent(generation, RasterMapConfig(next, maxScale = 262_144.0), emptyList())
+        renderer.setContent(generation, RasterMapConfig(next, maxScale = 262_144.0,
+            interactions = MapInteractions(rotation = renderer.usesMir)), emptyList())
         opening = viewModelScope.launch { previous?.join(); renderer.run() }
     }
 
@@ -124,13 +125,8 @@ class ViewerViewModel(private val packages: PackageRepository) : ViewModel() {
         val camera = renderer.camera.value ?: return false
         val points = coordinates.mapNotNull(camera.pyramid::positionOf)
         if (points.isEmpty()) return false
-        val left = points.minOf { it.x }; val right = points.maxOf { it.x }
-        val top = points.minOf { it.y }; val bottom = points.maxOf { it.y }
-        val visible = camera.visibleWindow
-        val factor = minOf((visible.right - visible.left) / (right - left).coerceAtLeast(1e-6),
-            (visible.bottom - visible.top) / (bottom - top).coerceAtLeast(1e-6)) * 0.8
-        renderer.controller.moveTo(camera.session, locationRequestId++, MapViewport(MapPoint((left + right) / 2, (top + bottom) / 2),
-            (camera.viewport.scale * factor).coerceIn(camera.minScale, camera.maxScale)))
+        cancelLocationMove()
+        renderer.controller.moveTo(camera.session, locationRequestId++, camera.fitRoute(points))
         return true
     }
 
@@ -167,21 +163,16 @@ class ViewerViewModel(private val packages: PackageRepository) : ViewModel() {
     fun followActivityLocation(coordinate: GeographicCoordinate, force: Boolean = false) {
         val camera = renderer.camera.value ?: return
         val point = camera.pyramid.positionOf(coordinate) ?: return
-        val window = camera.visibleWindow
-        val width = window.right - window.left
-        val height = window.bottom - window.top
-        if (width <= 0 || height <= 0) return
-        val x = (point.x - window.left) / width
-        val y = (point.y - window.top) / height
-        if (!force && x in 0.3..0.7 && y in 0.25..0.6) return
+        val target = camera.followCenter(point, force) ?: return
         activityMove?.cancel()
         val start = camera.viewport.center
-        val target = MapPoint(point.x.coerceIn(0.0, 1.0), (point.y + height * 0.08).coerceIn(0.0, 1.0))
+        val owner = renderer
         activityMove = viewModelScope.launch {
             repeat(12) { index ->
+                if (owner !== renderer || owner.camera.value?.session != camera.session) return@launch
                 val t = (index + 1) / 12.0
                 val eased = t * t * (3 - 2 * t)
-                renderer.controller.moveTo(camera.session, locationRequestId++, camera.viewport.copy(center =
+                owner.controller.moveTo(camera.session, locationRequestId++, camera.viewport.copy(center =
                     MapPoint(start.x + (target.x - start.x) * eased, start.y + (target.y - start.y) * eased)))
                 kotlinx.coroutines.delay(25)
             }

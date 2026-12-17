@@ -34,6 +34,25 @@ import kotlinx.coroutines.test.*
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ViewerViewModelTest {
+    @Test fun rotatedNavigationKeepsTheFollowZoneAndCourseInScreenSpace() {
+        val camera = MapCameraSnapshot(
+            1, TilePyramid(ZoomRange(0, 10)), MapViewport(MapPoint(.5, .5), 2.0, 90.0),
+            MapWindow(.25, .375, .75, .625), androidx.compose.ui.unit.IntSize(800, 400), 1.0, 10.0,
+        )
+        val fitted = camera.fitRoute(listOf(MapPoint(.3, .5), MapPoint(.7, .5)))
+        assertEquals(90.0, fitted.rotation)
+        assertEquals(1.0, fitted.scale, 1e-8)
+        assertEquals(camera.viewport.center, fitted.center)
+        assertNull(camera.followCenter(MapPoint(.5, .58), false))
+        val center = assertNotNull(camera.followCenter(MapPoint(.6, .5), false))
+        assertEquals(.62, center.x, 1e-8)
+        assertEquals(.5, center.y, 1e-8)
+        assertEquals(110f, camera.screenCourse(20f))
+        assertNull(camera.screenCourse(null))
+        val north = camera.copy(viewport = camera.viewport.copy(rotation = 0.0))
+        assertEquals(MapPoint(.5, .52), north.followCenter(MapPoint(.5, .5), true))
+    }
+
     @Test fun ordinaryViewerRequiresLabOptInAndReviewKeepsItsConfiguredRenderer() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val owner = ViewModelStore()

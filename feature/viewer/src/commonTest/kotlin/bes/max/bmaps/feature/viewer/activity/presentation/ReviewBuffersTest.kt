@@ -9,6 +9,10 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 package bes.max.bmaps.feature.viewer.activity.presentation
 
 import bes.max.bmaps.core.mapengine.GeographicCoordinate
+import bes.max.bmaps.core.mapengine.MapPoint
+import bes.max.bmaps.core.mapengine.TilePyramid
+import bes.max.bmaps.core.mapengine.ZoomRange
+import bes.max.bmaps.core.mapengine.coordinateAt
 import bes.max.bmaps.domain.activity.model.ActivityTime
 import bes.max.bmaps.domain.activity.model.MeasurementPhase
 import bes.max.bmaps.domain.activity.model.MeasurementSource
@@ -19,6 +23,21 @@ import bmaps.feature.viewer.generated.resources.*
 import kotlin.test.*
 
 class ReviewBuffersTest {
+    @Test fun recordedPathSelectionUsesTileDistancesAndSkipsUnprojectableSamples() {
+        val pyramid = TilePyramid(ZoomRange(2, 2), columns = 4)
+        val tap = MapPoint(0.5, 0.5)
+        fun sampleAt(id: String, point: MapPoint): ReviewPoint {
+            val coordinate = requireNotNull(pyramid.coordinateAt(point))
+            return ReviewPoint(id, 1, TrackCoordinate(coordinate.latitude, coordinate.longitude), "route")
+        }
+        val across = sampleAt("across", MapPoint(0.52, 0.5))
+        val down = sampleAt("down", MapPoint(0.5, 0.54))
+        val other = sampleAt("other", tap).copy(segment = "other")
+        val outside = down.copy(coordinate = TrackCoordinate(-50.0, 0.0))
+        assertEquals(down, nearestReviewPoint(listOf(across, down, other), "route", tap, pyramid))
+        assertNull(nearestReviewPoint(listOf(other, outside), "route", tap, pyramid))
+    }
+
     @Test fun chartStatisticsUseAllSamplesAndDisplayKeepsExtremaWithinItsBudget() {
         val buffer = ReviewSeriesBuffer("speed", Res.string.history_speed, "GPS", "km/h", emptyList())
         repeat(10_000) { buffer.add(sample("s$it", it.toLong()), if (it == 5000) 100.0 else 10.0) }
