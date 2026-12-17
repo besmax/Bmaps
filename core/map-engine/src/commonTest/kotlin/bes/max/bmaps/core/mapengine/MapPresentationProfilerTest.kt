@@ -69,6 +69,25 @@ class MapPresentationProfilerTest {
     }
 
     @Test
+    fun startingAtTheNewRefreshRateDoesNotBridgeTheOldDisplayMode() {
+        val renderer = RasterMapRenderer()
+        val slow = renderer.startPresentationProfiling(50.0)
+        slow.recordActual(MapPresentationSource.MetalDrawable, 1_000_000_000)
+        slow.recordActual(MapPresentationSource.MetalDrawable, 1_020_000_000)
+        assertEquals(0.0, renderer.presentationProfile()?.actualPresentation?.missedDeadlinePercent)
+
+        val fast = renderer.startPresentationProfiling(100.0)
+        slow.recordActual(MapPresentationSource.MetalDrawable, 1_060_000_000)
+        fast.recordActual(MapPresentationSource.MetalDrawable, 1_060_000_000)
+        assertNull(renderer.presentationProfile()?.actualPresentation)
+        fast.recordActual(MapPresentationSource.MetalDrawable, 1_080_000_000)
+        val profile = assertNotNull(renderer.stopPresentationProfiling())
+        assertEquals(100.0, profile.refreshRateHz)
+        assertEquals(1, profile.actualPresentation?.sampleCount)
+        assertEquals(50.0, profile.actualPresentation?.missedDeadlinePercent)
+    }
+
+    @Test
     fun invalidDuplicateAndDifferentClockSamplesDoNotCreateIntervals() {
         val capture = RasterMapRenderer().startPresentationProfiling(null)
         capture.recordActual(MapPresentationSource.MetalDrawable, 0)

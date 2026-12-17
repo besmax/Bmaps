@@ -28,6 +28,7 @@ import platform.Foundation.NSHomeDirectory
 import platform.Foundation.NSNotificationCenter
 import platform.Foundation.NSOperationQueue
 import platform.Foundation.NSProcessInfo
+import platform.QuartzCore.CAMetalDrawableProtocol
 import platform.QuartzCore.CAMetalLayer
 import platform.QuartzCore.CATransaction
 import platform.UIKit.UIApplication
@@ -52,8 +53,21 @@ internal actual fun MirGraphicsSurface(
     )
 }
 
+private class MirPresentationMetalLayer : CAMetalLayer() {
+    val observation = MetalPresentationObservation()
+
+    override fun nextDrawable(): CAMetalDrawableProtocol? {
+        val binding = observation.binding
+        val drawable = super.nextDrawable() ?: return null
+        if (binding != null) observeMetalDrawable(drawable) { hostSeconds ->
+            dispatch_async(dispatch_get_main_queue()) { observation.record(binding, hostSeconds) }
+        }
+        return drawable
+    }
+}
+
 private class MirMetalRasterView(private val unavailable: () -> Unit) : UIView(frame = CGRectMake(0.0, 0.0, 0.0, 0.0)) {
-    private val metal = CAMetalLayer().apply { presentsWithTransaction = true }
+    private val metal = MirPresentationMetalLayer().apply { presentsWithTransaction = true }
     private val raster = MirIosBgfxRaster(metal)
     private val cache = MirSlotCache()
     private val scope = CoroutineScope(Dispatchers.Main)
@@ -97,6 +111,7 @@ private class MirMetalRasterView(private val unavailable: () -> Unit) : UIView(f
                 pendingFrame = null
                 submitted = null
                 capture?.breakSubmissionSeries()
+                metal.observation.bind(null)
                 if (clear && !raster.submit(emptyList())) stopSurface(failed = true)
             }
             MirSurfaceUpdate.Render -> {
@@ -128,6 +143,7 @@ private class MirMetalRasterView(private val unavailable: () -> Unit) : UIView(f
             return
         }
         if (retry != null) return
+        metal.observation.bind(capture)
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         try {
@@ -190,6 +206,7 @@ private class MirMetalRasterView(private val unavailable: () -> Unit) : UIView(f
     }
 
     private fun stopSurface(failed: Boolean = false) {
+        metal.observation.bind(null)
         retry?.cancel()
         retry = null
         val stopped = graphicsHost.stop(raster, failed)
