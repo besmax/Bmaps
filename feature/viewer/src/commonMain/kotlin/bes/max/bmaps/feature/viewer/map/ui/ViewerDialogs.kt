@@ -38,10 +38,9 @@ internal fun ViewerDialogs(
     annotationState: AnnotationEditorState,
     progress: ElevationProgressState,
     onCancelGeneration: () -> Unit,
-    ordinaryOffline: Boolean,
 ) {
     if (annotationState.clusterMembers.isNotEmpty()) ViewerClusterDialog(annotations, annotationState)
-    if (state.layersVisible) ViewerLayersDialog(model, state, progress, onCancelGeneration, ordinaryOffline)
+    if (state.layersVisible) ViewerLayersDialog(model, state, progress, onCancelGeneration)
     if (state.reliefDialogVisible) state.manifest?.let { manifest ->
         ElevationReliefDialog(manifest.id, manifest.layers.firstOrNull { it.elevationRelief != null }?.elevationRelief, model::dismissReliefSettings)
     }

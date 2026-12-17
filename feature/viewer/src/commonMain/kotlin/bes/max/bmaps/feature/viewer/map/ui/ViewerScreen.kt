@@ -135,7 +135,7 @@ fun ViewerScreen(
             }
         }
     }
-    LaunchedEffect(objectState.selection?.id, objectState.fitSelection, camera?.session) {
+    LaunchedEffect(objectState.selection?.id, objectState.fitSelection, camera?.generation, camera?.session) {
         if (objectState.fitSelection) objectState.selection?.lines?.let { lines ->
             if (model.fitCoordinates(lines.flatMap { line -> line.points.map { GeographicCoordinate(it.latitude, it.longitude) } })) objects.fitted()
         }
@@ -178,15 +178,14 @@ fun ViewerScreen(
             } }
         }
     }
-    LaunchedEffect(trackState.preview, trackState.preparing, trackState.recorded, camera?.session, activityId) {
+    LaunchedEffect(trackState.preview, trackState.preparing, trackState.recorded, camera?.generation, camera?.session, activityId) {
         if (activityId == null) model.focusActivityPreview(if (trackState.preparing) trackState.preview else trackState.recorded)
     }
-    LaunchedEffect(reviewState.loading, reviewState.fitPending, camera?.session) {
+    LaunchedEffect(reviewState.loading, reviewState.fitPending, camera?.generation, camera?.session) {
         if (activityId != null && !reviewState.loading && reviewState.fitPending && camera != null) {
             val points = reviewState.positions.map { GeographicCoordinate(it.coordinate.latitude, it.coordinate.longitude) } +
                 reviewState.planned.flatMap { line -> line.points.map { GeographicCoordinate(it.latitude, it.longitude) } }
-            model.fitCoordinates(points)
-            review.fitted()
+            if (model.fitCoordinates(points)) review.fitted()
         }
     }
     LaunchedEffect(reviewState.selectedPosition) {
@@ -216,7 +215,7 @@ fun ViewerScreen(
     val locationState by location.state.collectAsStateWithLifecycle()
     val locationAccess = LocationTracking(location, onStopped = model::cancelLocationMove)
     val usableLocation = locationState.status == LocationStatus.ACTIVE && !locationState.sourceConflict && !locationState.deliveryGap
-    LaunchedEffect(locationState, trackScreen, trackState.following, camera?.session) {
+    LaunchedEffect(locationState, trackScreen, trackState.following, camera?.generation, camera?.session) {
         track.mapLocation(locationState.fix, usableLocation)
         if (trackScreen && !usableLocation) model.cancelLocationMove()
         if (trackScreen && trackState.following && usableLocation) locationState.fix?.let {
@@ -224,7 +223,7 @@ fun ViewerScreen(
         }
     }
     val locationLabel = stringResource(Res.string.my_location)
-    val nativeMarkers = useViewerNativeMarkers(renderer.usesMir, renderer.usesMir && viewerAssistiveNavigation())
+    val nativeMarkers = useViewerNativeMarkers(viewerAssistiveNavigation())
     val pickDensity = androidx.compose.ui.platform.LocalDensity.current.density
     val markerCourse = camera.screenCourse(trackState.markerCourse)
     val nativeCourse = markerCourse.takeIf { nativeMarkers && trackScreen && usableLocation }
@@ -256,8 +255,7 @@ fun ViewerScreen(
     val pickPoint: (bes.max.bmaps.core.mapengine.MapPoint) -> Unit = { point ->
         camera?.let { track.pickStart(point, it, pickDensity) }
     }
-    val ordinaryOffline = !trackScreen && activityId == null
-    ViewerScreenEffects(resolvedPackageId, model, renderer, ordinaryOffline, position, annotations, state.annotationPyramid, camera, snackbar) { point ->
+    ViewerScreenEffects(resolvedPackageId, model, renderer, position, annotations, state.annotationPyramid, camera, snackbar) { point ->
         if (trackState.pickingStart) { pickPoint(point); true } else false
     }
     val startLabel = stringResource(Res.string.track_start_position)
@@ -376,17 +374,19 @@ fun ViewerScreen(
                 },
                 onInteraction = { if (!trackScreen) track.inspect(); location.cancelCenter(); model.cancelLocationMove() },
             )
-            state.error?.let { error ->
-                ViewerError(
-                    error = error,
-                    onRetry = {
-                        model.retry()
-                        resolvedPackageId?.let { position.open(it, model.camera, retry = true) }
-                    },
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                )
-            }
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
+        }
+        state.error?.let { error ->
+            ViewerError(
+                error = error,
+                onRetry = {
+                    model.retry()
+                    if (error != Res.string.viewer_render_error) {
+                        resolvedPackageId?.let { position.open(it, model.camera, retry = true) }
+                    }
+                },
+                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
+            )
         }
     }
     if (!state.immersive && activityId == null) {
@@ -394,5 +394,5 @@ fun ViewerScreen(
         TrackDialogs(trackState, trackActions)
     }
     if (!state.immersive && activityId != null) ReviewDialogs(reviewState, review::selectTime, review::eventList, review::export, { review.exportOptions(false) })
-    if (!state.immersive) ViewerDialogs(model, state, annotations, annotationState, reliefProgress, relief::cancel, ordinaryOffline)
+    if (!state.immersive) ViewerDialogs(model, state, annotations, annotationState, reliefProgress, relief::cancel)
 }

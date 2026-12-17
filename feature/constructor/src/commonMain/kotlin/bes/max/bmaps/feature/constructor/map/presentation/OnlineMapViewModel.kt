@@ -21,17 +21,16 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+
 
 data class MapChoice(val provider: TileProvider, val style: TileStyle) {
     val id get() = ProviderStyleId(provider.id, style.id)
@@ -53,6 +52,7 @@ data class OnlineMapState(
     val sourceMenuExpanded: Boolean = false,
     val linkError: Boolean = false,
     val visibleWindow: MapWindow? = null,
+    val rotation: Double = 0.0,
     val error: StringResource? = null,
 )
 
@@ -65,6 +65,7 @@ class OnlineMapViewModel(private val providers: ProviderRepository, private val 
     private val channel = Channel<StringResource>(Channel.BUFFERED)
     val events = channel.receiveAsFlow()
     private var generation = 0
+    private val recovery = RendererRetryBudget()
     private var failedOpenGeneration: Int? = null
     private var viewport: MapViewport? = null
     private var initialLocationPending = true
@@ -104,41 +105,26 @@ class OnlineMapViewModel(private val providers: ProviderRepository, private val 
         val levelLimits = choice.provider.configFor(choice.style).levelLimits
         val targetZoom = zoom?.let { it.coerceIn(levelLimits.levelMin, levelLimits.levelMax ?: it) }
         val scale = targetZoom?.let(camera::scaleAtZoom) ?: camera.viewport.scale
-        val worldScale = camera.pyramid.worldViewport(camera.viewport.copy(scale = scale)).scale
-        val world = MapViewport(worldCenter, worldScale, camera.viewport.rotation)
-        val desired = rasterConfig(choice.provider.configFor(choice.style), world, session.config.pyramid, mir = renderer.usesMir) ?: run {
-            cancelLocationCenter()
-            channel.trySend(Res.string.location_center_failed)
-            return false
-        }
-        viewport = world
-        if (desired.pyramid != session.config.pyramid) start(choice)
-        else renderer.controller.moveTo(camera.session, locationRequestId++, desired.initialViewport)
+        val destination = camera.viewport.copy(center = worldCenter, scale = scale)
+        viewport = destination
+        renderer.controller.moveTo(camera.session, locationRequestId++, destination)
         return true
     }
 
-    private val renderers = MutableStateFlow(RasterMapRenderer())
-    val activeRenderer = renderers.asStateFlow()
-    val renderer get() = activeRenderer.value
+    val renderer = RasterMapRenderer()
 
     init {
+        viewModelScope.launch { renderer.camera.collect { applyRequestedLocation() } }
         viewModelScope.launch {
-            renderers.collectLatest { owner -> runRenderer(owner) }
-        }
-        loadChoices()
-    }
-
-    private suspend fun runRenderer(owner: RasterMapRenderer) = coroutineScope {
-        launch { owner.camera.collect { if (owner === renderer) applyRequestedLocation() } }
-        launch {
-            owner.controller.results.collect {
-                if (owner === renderer && it.session == owner.camera.value?.session &&
+            renderer.controller.results.collect {
+                if (it.session == renderer.camera.value?.takeIf { camera -> camera.generation == state.value.session?.generation }?.session &&
                     it.requestId < 0 && it.outcome == CameraMoveOutcome.REJECTED
                 ) channel.trySend(Res.string.location_center_failed)
             }
         }
-        launch { owner.events.collect { if (owner === renderer) onEvent(it.generation, it.event) } }
-        owner.run()
+        viewModelScope.launch { renderer.events.collect { onEvent(it.generation, it.event) } }
+        viewModelScope.launch { renderer.run() }
+        loadChoices()
     }
 
     fun sourceMenu(expanded: Boolean) { mutableState.update { it.copy(sourceMenuExpanded = expanded) } }
@@ -161,7 +147,7 @@ class OnlineMapViewModel(private val providers: ProviderRepository, private val 
 
     fun select(choice: MapChoice) {
         if (choice !in state.value.choices) return
-        mutableState.update { it.copy(sourceMenuExpanded = false, linkError = false, visibleWindow = null) }
+        mutableState.update { it.copy(sourceMenuExpanded = false, linkError = false) }
         start(choice)
     }
 
@@ -170,10 +156,13 @@ class OnlineMapViewModel(private val providers: ProviderRepository, private val 
         if (choice == null) loadChoices() else start(choice)
     }
 
-    private fun start(choice: MapChoice, fixture: Boolean = state.value.fixture, fallback: Boolean = false) {
+    private fun start(choice: MapChoice, fixture: Boolean = state.value.fixture, recovering: Boolean = false) {
+        if (!recovering) recovery.reset()
+        renderer.camera.value?.takeIf { it.generation == state.value.session?.generation }?.let {
+            recordViewport(it.viewport, it.visibleWindow)
+        }
         val token = ++generation
-        val previous = if (fallback || choice != state.value.selected) null else state.value.session?.config?.pyramid
-        val config = rasterConfig(choice.provider.configFor(choice.style), viewport, previous, mir = renderer.usesMir && !fallback)
+        val config = rasterConfig(choice.provider.configFor(choice.style), viewport)
         val reason = choice.unavailableReason ?: if (config == null) Res.string.unsupported_source_configuration else null
         if (reason != null) {
             mutableState.update {
@@ -184,12 +173,9 @@ class OnlineMapViewModel(private val providers: ProviderRepository, private val 
         }
         val layer = mapLayer(choice, fixture, token)
         val session = OnlineMapSession(token, checkNotNull(config), listOf(layer))
-        if (fallback) {
-            renderer.clearContent()
-            renderers.value = RasterMapRenderer(requestMir = false)
-        }
         mutableState.update {
-            it.copy(selected = choice, fixture = fixture, session = session, loading = true, error = null, visibleWindow = null)
+            it.copy(selected = choice, fixture = fixture, session = session, loading = true, error = null,
+                rotation = session.config.initialViewport.rotation)
         }
         renderer.setContent(token, session.config, session.layers)
     }
@@ -240,18 +226,22 @@ class OnlineMapViewModel(private val providers: ProviderRepository, private val 
     fun onEvent(token: Int, event: MapEvent) {
         if (state.value.session?.generation != token) return
         if (event is MapEvent.Unavailable && event.reason == MapUnavailableReason.INITIALIZATION &&
-            renderer.usesMir && token != failedOpenGeneration
+            token != failedOpenGeneration
         ) {
-            start(state.value.selected ?: return, fallback = true)
+            val choice = state.value.selected ?: return
+            renderer.camera.value?.takeIf { it.generation == token }?.let {
+                recordViewport(it.viewport, it.visibleWindow)
+            }
+            if (recovery.tryRestart()) {
+                start(choice, recovering = true)
+            } else {
+                mutableState.update { it.copy(session = null, loading = false, error = Res.string.map_display_error) }
+                renderer.clearContent()
+            }
             return
         }
         if (event is MapEvent.ViewportChanged) {
-            val session = state.value.session ?: return
-            viewport = session.config.pyramid.worldViewport(event.viewport)
-            mutableState.update { it.copy(visibleWindow = event.visibleWindow?.let(session.config.pyramid::worldWindow)) }
-            val choice = state.value.selected ?: return
-            val desired = rasterConfig(choice.provider.configFor(choice.style), viewport, session.config.pyramid, mir = renderer.usesMir)
-            if (desired != null && desired.pyramid != session.config.pyramid) start(choice)
+            recordViewport(event.viewport, event.visibleWindow)
             return
         }
         val error = when (event) {
@@ -267,23 +257,31 @@ class OnlineMapViewModel(private val providers: ProviderRepository, private val 
         }
         mutableState.update { it.copy(loading = false, error = it.error ?: error) }
     }
+
+    private fun recordViewport(position: MapViewport, window: MapWindow?) {
+        viewport = position
+        mutableState.update { it.copy(visibleWindow = window, rotation = position.rotation) }
+    }
 }
 
-internal fun rasterConfig(config: ProviderConfig, viewport: MapViewport? = null, previous: TilePyramid? = null, mir: Boolean = false): RasterMapConfig? = try {
+internal fun rasterConfig(config: ProviderConfig, viewport: MapViewport? = null): RasterMapConfig? = try {
     val matrix = config.tileMatrix
     val levels = config.levelLimits
     require(matrix.coordinateSystem == CoordinateSystemId.WebMercator && matrix.tileWidth == matrix.tileHeight)
     val world = viewport ?: MapViewport(MapPoint(config.initialViewport.scrollX, config.initialViewport.scrollY), config.initialViewport.scale)
-    val range = ZoomRange(levels.levelMin, requireNotNull(levels.levelMax))
-    val pyramid = if (mir) {
-        val coverage = requireNotNull(worldTileCoverage(range, matrix.tileWidth))
-        require(range.min in 0..30 && range.max <= 52)
-        val side = 1 shl range.min
-        TilePyramid(coverage.levels, columns = side, rows = side, tileSize = coverage.tileSize)
-    } else requireNotNull(worldTileWindow(range, matrix.tileWidth, world, previous))
-    val fraction = pyramid.columns.toDouble() / (1L shl pyramid.levels.min)
-    RasterMapConfig(pyramid, pyramid.localViewport(if (mir) world else world.copy(rotation = 0.0)),
-        interactions = MapInteractions(rotation = mir),
-        minScale = (config.scaleLimits.minScale ?: 1.0) * fraction,
-        maxScale = config.scaleLimits.maxScale?.times(fraction))
+    val minimum = levels.levelMin
+    val maximum = requireNotNull(levels.levelMax)
+    require(minimum in 0..52 && maximum in minimum..52)
+    // A full world above level 30 cannot fit its base column count in Int. Keep the
+    // same XYZ coordinates with a level-zero root and restrict reads to the source.
+    val root = if (minimum <= 30) minimum else 0
+    val side = 1 shl root
+    RasterMapConfig(
+        pyramid = TilePyramid(ZoomRange(root, maximum), columns = side, rows = side, tileSize = matrix.tileWidth),
+        initialViewport = world,
+        interactions = MapInteractions(rotation = true),
+        minScale = config.scaleLimits.minScale ?: 1.0,
+        maxScale = config.scaleLimits.maxScale,
+        availableLevels = if (root == minimum) null else (minimum..maximum).toSet(),
+    )
 } catch (_: IllegalArgumentException) { null }

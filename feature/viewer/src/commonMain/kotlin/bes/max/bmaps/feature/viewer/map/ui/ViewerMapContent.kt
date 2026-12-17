@@ -34,7 +34,6 @@ import androidx.compose.animation.core.tween
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.dp
 import bmaps.feature.viewer.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
@@ -100,7 +99,9 @@ internal fun ViewerMapContent(
     }?.overlays ?: remember(renderData, state.annotationPyramid) {
         annotationOverlays(annotationState, state.annotationPyramid)
     }
-    val handleOverlayClick: (String, MapPoint) -> Unit = { id, point ->
+    fun currentMap() = owner === model.renderer && camera?.generation == model.generation
+    val handleOverlayClick: (String, MapPoint) -> Unit = click@{ id, point ->
+        if (!currentMap()) return@click
         if (onStartPick != null) onStartPick(point)
         else if (!state.immersive) {
             if (id.startsWith("track:object-route:")) onObjectRouteClick(id.removePrefix("track:object-route:").substringBefore('~'), point)
@@ -116,11 +117,8 @@ internal fun ViewerMapContent(
     }
     val otherMarkers = remember(location.markers, activityMarkers) { location.markers + activityMarkers }
     val paths = remember(overlays.paths, location.paths, activityPaths) { overlays.paths + location.paths + activityPaths }
-    val mir = owner.usesMir
-    val nativeMarkers = useViewerNativeMarkers(mir, mir && viewerAssistiveNavigation())
-    val openCluster = remember(mir, annotationState.clusterMembers) {
-        if (mir) annotationState.openClusterId() else null
-    }
+    val nativeMarkers = useViewerNativeMarkers(viewerAssistiveNavigation())
+    val openCluster = remember(annotationState.clusterMembers) { annotationState.openClusterId() }
     val photos = remember(model, state.manifest?.id) { ViewerPhotoSession() }
     LaunchedEffect(photos, annotationState.catalogReady, annotationState.catalog) {
         photos.reconcile(annotationState)
@@ -133,20 +131,20 @@ internal fun ViewerMapContent(
     RasterMap(
         owner,
         Modifier.fillMaxSize()
-            .then(if (state.offlineMir != null) Modifier.onSizeChanged(model::mapLayoutChanged) else Modifier)
             .then(viewerImmersiveGesture(state.immersive, model::toggleImmersive)),
         remember(pins, otherMarkers) { pins + otherMarkers },
         paths,
         handleOverlayClick,
-        onGestureStart = {
+        onGestureStart = gesture@{
+            if (!currentMap()) return@gesture
             onLocationGesture()
             model.cancelLocationMove()
             annotations.cancelExpansion()
             if (autoDismiss && !annotationState.hasMovingObject) annotations.dismissSelection()
         },
-        onPan = onMapPan,
+        onPan = { if (currentMap()) onMapPan() },
         onLongPress = {
-            if (onStartPick == null && !navigatorMarker && !state.immersive && (state.manifest != null || state.vectorOnly) && state.error == null && !annotationState.busy && annotationState.draft == null) {
+            if (currentMap() && onStartPick == null && !navigatorMarker && !state.immersive && (state.manifest != null || state.vectorOnly) && state.error == null && !annotationState.busy && annotationState.draft == null) {
                 annotations.panel(true)
             }
         }
@@ -267,9 +265,9 @@ private fun ViewerObjectCallout(
     }
     // Keep the picker registered when surface recreation temporarily hides the callout.
     val actions = if (photos == null || photoMarker == null) null else {
-        key(photos, photoMarker.id, owner) {
+        key(photos, photoMarker.id) {
             rememberViewerPhotoActions(photos, photoMarker.id) {
-                owner === model.renderer && model.state.value.manifest?.id == manifest?.id &&
+                model.state.value.manifest?.id == manifest?.id &&
                     annotations.state.value.acceptsPhoto(photoMarker.id)
             }
         }

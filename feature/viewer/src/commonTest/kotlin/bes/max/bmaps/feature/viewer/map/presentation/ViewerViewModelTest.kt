@@ -53,7 +53,76 @@ class ViewerViewModelTest {
         assertEquals(MapPoint(.5, .52), north.followCenter(MapPoint(.5, .5), true))
     }
 
-    @Test fun ordinaryViewerRequiresLabOptInAndReviewKeepsItsConfiguredRenderer() = runTest {
+    private fun ViewerViewModel.failRenderer() {
+        handleEvent(renderer, RasterRendererEvent(generation, MapEvent.Unavailable(MapUnavailableReason.INITIALIZATION)))
+    }
+
+    @Test fun offlineRestartsKeepPackageRegionDraftAndPoseUntilManualRetry() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val owner = ViewModelStore()
+        try {
+            val repository = LocalOnlyRepository()
+            val layer = repository.manifest.layers.single().copy(
+                bounds = BoundingBox(179.0, -1.0, -179.0, 1.0), zoomRange = ZoomRange(8, 12), zoomLevels = setOf(8, 12))
+            repository.manifest = repository.manifest.copy(layers = listOf(layer))
+            val model = ViewerViewModel(repository)
+            owner.put("viewer", model)
+            model.open(repository.id)
+            runCurrent()
+            assertEquals(setOf(8, 12), model.rendererConfig?.availableLevels)
+            model.selectRegion(1)
+            model.selectLevel(12)
+            model.showLayers()
+            model.layerAppearance(layer.id, true, .35)
+            model.previewLayers()
+            model.toggleImmersive()
+            val before = model.state.value
+            val pose = MapViewport(MapPoint(.31, .49), 16.0, 73.0)
+            model.handleEvent(model.renderer, RasterRendererEvent(model.generation, MapEvent.ViewportChanged(pose)))
+
+            repeat(2) {
+                val retired = model.renderer
+                val oldGeneration = model.generation
+                model.failRenderer()
+                runCurrent()
+                assertNotSame(retired, model.renderer)
+                assertEquals(oldGeneration + 1, model.generation)
+                assertEquals(before, model.state.value)
+                assertEquals(pose, model.rendererConfig?.initialViewport)
+                assertTrue(assertNotNull(model.rendererConfig).interactions.rotation)
+                model.handleEvent(retired, RasterRendererEvent(model.generation, MapEvent.Unavailable(MapUnavailableReason.INITIALIZATION)))
+                model.handleEvent(model.renderer, RasterRendererEvent(oldGeneration, MapEvent.ViewportChanged(MapViewport())))
+                assertEquals(oldGeneration + 1, model.generation)
+            }
+
+            val exhausted = model.renderer
+            model.failRenderer()
+            runCurrent()
+            assertEquals(Res.string.viewer_render_error, model.state.value.error)
+            assertFalse(model.state.value.loading)
+            assertTrue(model.state.value.immersive)
+            assertEquals(before.layerDraft, model.state.value.layerDraft)
+            val stopped = model.generation
+            model.failRenderer()
+            model.open(repository.id)
+            assertSame(exhausted, model.renderer)
+            assertEquals(stopped, model.generation)
+            model.retry()
+            runCurrent()
+            assertNotSame(exhausted, model.renderer)
+            assertEquals(before, model.state.value)
+            assertEquals(pose, model.rendererConfig?.initialViewport)
+            model.failRenderer()
+            runCurrent()
+            assertNull(model.state.value.error)
+            assertEquals(listOf("open"), repository.operations)
+            owner.clear()
+            runCurrent()
+            assertEquals(listOf("open", "close"), repository.operations)
+        } finally { owner.clear(); runCurrent(); Dispatchers.resetMain() }
+    }
+
+    @Test fun tileProgressCannotResetRecoveryBudgetAndRetiredWarningsCannotReplaceError() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val owner = ViewModelStore()
         try {
@@ -62,29 +131,52 @@ class ViewerViewModelTest {
             owner.put("viewer", model)
             model.open(repository.id)
             runCurrent()
-            val original = model.renderer
-            model.setOfflineMir(!original.usesMir)
-            assertSame(original, model.renderer)
-            assertNull(model.state.value.offlineMir)
-            model.openOfflineViewer(repository.id)
-            runCurrent()
-            if (bes.max.bmaps.feature.viewer.lab.mirLabEnabled) {
-                assertEquals(false, model.state.value.offlineMir)
-                assertFalse(model.renderer.usesMir)
-            } else {
-                model.setOfflineMir(!original.usesMir)
-                assertSame(original, model.renderer)
-                assertNull(model.state.value.offlineMir)
+            val key = TileKey(0, 0, 0)
+            repeat(3) {
+                val renderer = model.renderer
+                val generation = model.generation
+                model.handleEvent(renderer, RasterRendererEvent(generation, MapEvent.TileLoaded("base", key)))
+                assertFalse(model.state.value.loading)
+                model.failRenderer()
+                runCurrent()
+                model.handleEvent(renderer, RasterRendererEvent(generation, MapEvent.TileMissing("base", key)))
+                assertNull(model.state.value.tileWarning)
             }
+            assertEquals(Res.string.viewer_render_error, model.state.value.error)
+            assertEquals(listOf("open"), repository.operations)
         } finally { owner.clear(); runCurrent(); Dispatchers.resetMain() }
     }
 
-    @Test fun referenceHandoffLimitsZoomAndRejectsAnUnrepresentableMinimum() {
-        val pyramid = TilePyramid(ZoomRange(0, 0))
-        val layout = androidx.compose.ui.unit.IntSize(256, 256)
-        assertEquals(2.0, pyramid.referenceHandoffMax(layout, 1.0))
-        val wide = TilePyramid(ZoomRange(22, 22), columns = 4_000_000)
-        assertNull(wide.referenceHandoffMax(layout, 1e12))
+    @Test fun packageFreeReviewRestoresRotationWithoutSourcesAndDropsQueuedRetiredTaps() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val owner = ViewModelStore()
+        try {
+            val repository = LocalOnlyRepository()
+            val model = ViewerViewModel(repository)
+            owner.put("viewer", model)
+            model.openActivityMap()
+            runCurrent()
+            val pose = MapViewport(MapPoint(.3, .7), 12_345.0, 315.0)
+            model.handleEvent(model.renderer, RasterRendererEvent(model.generation, MapEvent.ViewportChanged(pose)))
+            model.handleEvent(model.renderer, RasterRendererEvent(model.generation, MapEvent.Tap(MapPoint(.1, .2))))
+            repeat(2) {
+                model.failRenderer()
+                runCurrent()
+                assertTrue(model.state.value.vectorOnly)
+                assertEquals(pose, model.rendererConfig?.initialViewport)
+                assertFalse(model.state.value.loading)
+            }
+            val fresh = MapEvent.Tap(MapPoint(.4, .5))
+            model.handleEvent(model.renderer, RasterRendererEvent(model.generation, fresh))
+            assertEquals(fresh, model.annotationEvents.first().second)
+            model.failRenderer()
+            assertEquals(Res.string.viewer_render_error, model.state.value.error)
+            model.retry()
+            runCurrent()
+            assertNull(model.state.value.error)
+            assertEquals(pose, model.rendererConfig?.initialViewport)
+            assertTrue(repository.operations.isEmpty())
+        } finally { owner.clear(); runCurrent(); Dispatchers.resetMain() }
     }
 
     @Test fun rendererPosePreservesGeographicCenterAndPixelsAcrossDifferentFitAxes() {
@@ -99,11 +191,11 @@ class ViewerViewModelTest {
         assertEquals(4.0 * 400 / 4 * 4, retained.scale * fittedTile * 8, 1e-8)
     }
 
-    @Test fun onlyPackageFreeMirReviewUsesTheSynchronizedPin() {
+    @Test fun onlyPackageFreeReviewUsesTheSynchronizedPin() {
         val point = bes.max.bmaps.core.mapengine.MapPoint(.1, .2)
-        for (mir in listOf(false, true)) for (vector in listOf(false, true)) {
-            val pin = bes.max.bmaps.feature.viewer.activity.ui.reviewMarker(point, "selected", mir, vector)
-            assertEquals(mir && vector, pin.gpu)
+        for (vector in listOf(false, true)) {
+            val pin = bes.max.bmaps.feature.viewer.activity.ui.reviewMarker(point, "selected", vector)
+            assertEquals(vector, pin.gpu)
             assertEquals(point, pin.position)
             assertEquals("review:selected", pin.id)
             assertEquals("selected", pin.label)

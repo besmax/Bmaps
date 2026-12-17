@@ -11,20 +11,32 @@ import androidx.lifecycle.ViewModelStore
 import bmaps.feature.constructor.generated.resources.*
 import bes.max.bmaps.core.mapengine.*
 import bes.max.bmaps.domain.providers.*
+import bes.max.bmaps.feature.constructor.selection.presentation.AreaSelectionViewModel
 import kotlinx.coroutines.*
 import kotlinx.coroutines.test.*
 import kotlin.test.*
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class OnlineMapViewModelTest {
-    @Test fun mirKeepsFullWorldLevelsAtInitialScale() {
-        val source = BuiltInProviders.osm.config.copy(levelLimits = LevelLimitsConfig(0, 27))
-        val world = MapViewport(MapPoint(.77, .12), 1.0)
-        val session = assertNotNull(rasterConfig(source, world, mir = true))
-        assertEquals(ZoomRange(0, 27), session.pyramid.levels)
-        assertEquals(world, session.pyramid.worldViewport(session.initialViewport))
-        assertNull(session.pyramid.engineSize())
-        assertNotNull(rasterConfig(source, world)?.pyramid?.engineSize())
+    @Test fun fullWorldNeverChangesSourceLevelsWhenZoomingOrRotating() {
+        val source = BuiltInProviders.osm.config.copy(levelLimits = LevelLimitsConfig(0, 52))
+        for (scale in listOf(1.0, 65_536.0)) {
+            val world = MapViewport(MapPoint(.77, .12), scale, 37.0)
+            val session = assertNotNull(rasterConfig(source, world))
+            assertEquals(ZoomRange(0, 52), session.pyramid.levels)
+            assertEquals(world, session.initialViewport)
+            assertTrue(session.interactions.rotation)
+            val edge = (1L shl 52) - 1
+            assertEquals(TileKey(52, edge, edge), session.pyramid.sourceKey(52, edge, edge))
+        }
+        assertNull(rasterConfig(source.copy(levelLimits = LevelLimitsConfig(0, 53))))
+    }
+
+    @Test fun highMinimumUsesOnlyDeclaredLevelsWithoutOverflowingWorldDimensions() {
+        val config = assertNotNull(rasterConfig(ProviderConfig(levelLimits = LevelLimitsConfig(45, 52))))
+        assertEquals((45..52).toSet(), config.availableLevels)
+        val edge = (1L shl 45) - 1
+        assertEquals(TileKey(45, edge, edge), config.pyramid.sourceKey(45 - config.pyramid.levels.min, edge, edge))
     }
 
     @Test fun fixtureReplacesOnlineContentAndRetiresItsFactory() = withMap {
@@ -56,46 +68,108 @@ class OnlineMapViewModelTest {
         assertFailsWith<CancellationException> { retry.layers.single().source.open() }
     }
 
-    @Test fun initializationFallsBackOnceAndKeepsFixtureAndCamera() = withMap {
+    @Test fun boundedFixtureRecoveryKeepsRotationSelectionWindowAndManualRetry() = withMap {
         val choice = checkNotNull(state.value.selected)
         display(choice.provider.id.value, choice.style.id.value, true)
-        val original = renderer
-        val first = checkNotNull(state.value.session)
-        val position = MapViewport(MapPoint(.23, .42), 4.0)
-        onEvent(first.generation, MapEvent.ViewportChanged(position))
+        val position = MapViewport(MapPoint(.23, .42), 4.0, -47.0)
+        val window = MapWindow(.12, .31, .34, .53)
         val failure = MapEvent.Unavailable(MapUnavailableReason.INITIALIZATION)
-        onEvent(first.generation, failure)
-        val reference = checkNotNull(state.value.session)
-        assertFalse(renderer.usesMir)
-        if (original.usesMir) {
-            assertTrue(reference.generation > first.generation)
-            assertEquals(position, reference.config.initialViewport)
-            assertEquals("fixture", reference.layers.single().id)
-            onEvent(first.generation, failure)
+        val original = checkNotNull(state.value.session)
+        onEvent(original.generation, MapEvent.ViewportChanged(position, window))
+        val area = AreaSelectionViewModel()
+        area.updateWindow(window, position.rotation)
+        area.choose()
+        area.startDrawing(.2f, .3f)
+        area.draw(.6f, .7f)
+        val drawing = area.state.value
+        assertTrue(drawing.drawing)
+        repeat(2) {
+            val before = checkNotNull(state.value.session)
+            onEvent(before.generation, failure)
+            val recovered = checkNotNull(state.value.session)
+            assertTrue(recovered.generation > before.generation)
+            assertEquals(position, recovered.config.initialViewport)
+            assertEquals("fixture", recovered.layers.single().id)
+            assertEquals(choice, state.value.selected)
+            assertEquals(window, state.value.visibleWindow)
+            assertEquals(position.rotation, state.value.rotation)
+            area.updateWindow(state.value.visibleWindow, state.value.rotation)
+            assertEquals(drawing, area.state.value)
             assertNull(state.value.error)
-            onEvent(reference.generation, failure)
+            assertFailsWith<CancellationException> { before.layers.single().source.open() }
+            onEvent(before.generation, failure)
+            onEvent(before.generation, MapEvent.ViewportChanged(MapViewport()))
+            assertSame(recovered, state.value.session)
+            onEvent(recovered.generation, MapEvent.TileLoaded("fixture", TileKey(0, 0, 0)))
         }
-        assertSame(reference, state.value.session)
-        assertNotNull(state.value.error)
+        val last = checkNotNull(state.value.session)
+        onEvent(last.generation, failure)
+        assertFalse(state.value.loading)
+        assertEquals(Res.string.map_display_error, state.value.error)
+        assertEquals(window, state.value.visibleWindow)
+        onEvent(last.generation, MapEvent.ViewportChanged(MapViewport()))
+        assertFailsWith<CancellationException> { last.layers.single().source.open() }
+        retry()
+        val manual = checkNotNull(state.value.session)
+        assertEquals(position, manual.config.initialViewport)
+        area.updateWindow(state.value.visibleWindow, state.value.rotation)
+        assertEquals(drawing, area.state.value)
+        area.finishDrawing()
+        assertNotNull(area.state.value.bounds)
+        assertEquals("fixture", manual.layers.single().id)
+        assertNull(state.value.error)
+        onEvent(manual.generation, failure)
+        assertTrue(checkNotNull(state.value.session).generation > manual.generation)
     }
 
-    @Test fun onlineFallbackPreservesStyleAfterTileWarning() = withMap {
-        val first = checkNotNull(state.value.session)
+    @Test fun sourceReplacementRestoresRecoveryBudgetAndKeepsOnlineStyle() = withMap {
+        val failure = MapEvent.Unavailable(MapUnavailableReason.INITIALIZATION)
+        repeat(2) { onEvent(checkNotNull(state.value.session).generation, failure) }
+        val old = checkNotNull(state.value.session)
+        val editorWindow = MapWindow(.2, .2, .6, .6)
+        onEvent(old.generation, MapEvent.ViewportChanged(MapViewport(), editorWindow))
         val choice = state.value.choices.first { it.provider.id.value == "thunderforest" }
         select(choice)
+        assertEquals(editorWindow, state.value.visibleWindow)
         val selected = checkNotNull(state.value.session)
         val id = selected.layers.single().id
-        assertNotEquals(first.layers.single().id, id)
-        val original = renderer
+        assertNotEquals(old.layers.single().id, id)
+        onEvent(old.generation, failure)
         onEvent(selected.generation, MapEvent.TileMissing(id, TileKey(0, 0, 0)))
-        assertSame(original, renderer)
-        onEvent(selected.generation, MapEvent.Unavailable(MapUnavailableReason.INITIALIZATION))
-        assertFalse(renderer.usesMir)
+        assertSame(selected, state.value.session)
+        onEvent(selected.generation, failure)
+        val recovered = checkNotNull(state.value.session)
+        assertTrue(recovered.generation > selected.generation)
         assertEquals(choice, state.value.selected)
-        assertEquals(id, state.value.session?.layers?.single()?.id)
-        retry()
-        assertFalse(renderer.usesMir)
-        assertEquals(id, state.value.session?.layers?.single()?.id)
+        assertEquals(id, recovered.layers.single().id)
+        assertNull(state.value.error)
+    }
+
+    @Test fun standaloneSampleRetiresFailedGenerationsAndCanRetry() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val owner = ViewModelStore()
+        try {
+            val model = FixtureViewModel()
+            owner.put("fixture", model)
+            runCurrent()
+            val failure = MapEvent.Unavailable(MapUnavailableReason.INITIALIZATION)
+            model.onEvent(0, failure)
+            model.onEvent(0, failure)
+            model.onEvent(1, failure)
+            assertNull(model.state.value.error)
+            model.onEvent(2, failure)
+            assertEquals(Res.string.sample_map_unavailable, model.state.value.error)
+            model.retry()
+            model.onEvent(2, failure)
+            assertNull(model.state.value.error)
+            model.onEvent(3, MapEvent.TileFailed("sample", TileKey(0, 0, 0), TileReadFailure.IO))
+            assertEquals(Res.string.sample_tile_unavailable, model.state.value.error)
+        } finally {
+            try {
+                owner.clear()
+                runCurrent()
+            } finally { Dispatchers.resetMain() }
+        }
     }
 
     @Test fun delayedOnlineOpenClosesAfterFixtureReplacement() = runTest {
@@ -160,7 +234,7 @@ class OnlineMapViewModelTest {
             assertEquals(0, opens)
             select(state.value.choices.first { it.provider.id.value == "thunderforest" })
             val keyed = assertNotNull(state.value.session)
-            assertEquals(viewport, keyed.config.pyramid.worldViewport(keyed.config.initialViewport))
+            assertEquals(viewport, keyed.config.initialViewport)
             assertFailsWith<IllegalStateException> { keyed.layers.single().source.open() }
             onEvent(keyed.generation, MapEvent.Unavailable(MapUnavailableReason.INITIALIZATION))
             assertSame(keyed, state.value.session)

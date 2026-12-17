@@ -78,10 +78,12 @@ private class MirRasterView(context: Context, private val unavailable: () -> Uni
             if (graphics == null) return fail(AndroidMirStatus.OK)
             when (val result = graphics.start(holder.surface, width, height)) {
                 is MirSurfaceStart.Started -> {
+                    sessionState.acquired()
                     host = graphics
                     owner = result.owner
                 }
                 is MirSurfaceStart.Busy -> {
+                    if (!sessionState.allowRetry(result)) return fail(AndroidMirStatus.OK)
                     retry = graphics.availability.retry(scope, result) {
                         retry = null
                         resizeSurface(holder, widthPixels, heightPixels)

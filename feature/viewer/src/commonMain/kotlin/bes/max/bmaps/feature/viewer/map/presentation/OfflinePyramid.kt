@@ -39,12 +39,8 @@ internal fun offlineCoverage(layer: PackageLayer): OfflineCoverage? {
     return OfflineCoverage(levels, regions, layer.tileWidth, layer.tileHeight)
 }
 
-internal fun offlineAutomaticPyramid(layer: PackageLayer, region: Int = 0): TilePyramid? {
-    val levels = layer.zoomLevels.ifEmpty { (layer.zoomRange.min..layer.zoomRange.max).toSet() }.sorted()
-    if (levels.isEmpty() || levels.zipWithNext().any { (a, b) -> b != a + 1 }) return null
-    return offlinePyramid(layer, levels.first(), region)?.copy(levels = ZoomRange(levels.first(), levels.last()))
-        ?.takeIf { it.engineSize() != null }
-}
+internal fun offlineAutomaticPyramid(layer: PackageLayer, region: Int = 0): TilePyramid? =
+    offlineCoverage(layer)?.mirPyramid(region = region)
 
 internal fun OfflineCoverage.mirPyramid(level: Int? = null, region: Int = 0): TilePyramid? {
     if (tileWidth != tileHeight) return null
@@ -52,13 +48,8 @@ internal fun OfflineCoverage.mirPyramid(level: Int? = null, region: Int = 0): Ti
     return tileWindow(base, region)?.pyramid(ZoomRange(base, level ?: levels.last()), tileWidth)
 }
 
-internal fun offlinePyramid(layer: PackageLayer, level: Int, region: Int = 0): TilePyramid? {
-    if (level !in 0..52 || level !in layer.zoomRange.min..layer.zoomRange.max ||
-        (layer.zoomLevels.isNotEmpty() && level !in layer.zoomLevels) ||
-        layer.coordinateSystem != CoordinateSystemId.WebMercator || layer.tileWidth != layer.tileHeight) return null
-    val bounds = WebMercator.splitBounds(layer.bounds)?.getOrNull(region) ?: return null
-    return bounds.tileWindow(level)?.pyramid(ZoomRange(level, level), layer.tileWidth)?.takeIf { it.engineSize() != null }
-}
+internal fun offlinePyramid(layer: PackageLayer, level: Int, region: Int = 0): TilePyramid? =
+    offlineCoverage(layer)?.mirPyramid(level, region)
 
 private fun OfflineTileWindow.pyramid(levels: ZoomRange, tileSize: Int): TilePyramid? {
     val width = columns.last - columns.first + 1
@@ -116,38 +107,6 @@ internal fun TilePyramid.offlineRendererViewport(camera: MapCameraSnapshot, mini
 }
 
 internal fun TilePyramid.explicitMinimumScale(): Double = maxOf(1.0, maxOf(columns, rows) / 8.0)
-
-internal fun referenceLevelForHandoff(
-    layer: PackageLayer,
-    region: Int,
-    levels: List<Int>,
-    layout: androidx.compose.ui.unit.IntSize,
-    wantedScale: (TilePyramid) -> Double,
-): Int? {
-    var nearest: Int? = null
-    var bestRatio = Double.POSITIVE_INFINITY
-    for (level in levels) {
-        val candidate = offlinePyramid(layer, level, region) ?: continue
-        val minimum = candidate.explicitMinimumScale()
-        val maximum = candidate.referenceHandoffMax(layout, minimum) ?: continue
-        val wanted = wantedScale(candidate)
-        val ratio = maxOf(minimum / wanted, wanted / maximum, 1.0)
-        if (ratio == 1.0) return level
-        if (ratio < bestRatio) {
-            nearest = level
-            bestRatio = ratio
-        }
-    }
-    return nearest
-}
-
-internal fun TilePyramid.referenceHandoffMax(layout: androidx.compose.ui.unit.IntSize, minimum: Double): Double? {
-    val (width, height) = engineSize() ?: return null
-    val fit = minOf(layout.width.toDouble() / width, layout.height.toDouble() / height)
-    val safe = (Int.MAX_VALUE.toDouble() - maxOf(layout.width, layout.height)) / maxOf(width, height)
-    val maximum = minOf(maxOf(2.0, minimum * fit), safe)
-    return (maximum / fit).takeIf { minimum * fit <= maximum }
-}
 
 internal fun alignedLayers(layers: List<PackageLayer>): Boolean {
     val root = layers.firstOrNull() ?: return false

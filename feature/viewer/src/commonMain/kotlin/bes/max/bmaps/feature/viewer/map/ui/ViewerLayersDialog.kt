@@ -30,7 +30,7 @@ import androidx.compose.ui.semantics.contentDescription
 import bes.max.bmaps.domain.mapbuilder.model.PackageLayer
 
 @Composable
-internal fun ViewerLayersDialog(model: ViewerViewModel, state: ViewerState, progress: ElevationProgressState, onCancelGeneration: () -> Unit, ordinaryOffline: Boolean) {
+internal fun ViewerLayersDialog(model: ViewerViewModel, state: ViewerState, progress: ElevationProgressState, onCancelGeneration: () -> Unit) {
     AlertDialog(
         onDismissRequest = model::dismissLayers,
         title = { Text(stringResource(Res.string.layers_title)) },
@@ -46,7 +46,6 @@ internal fun ViewerLayersDialog(model: ViewerViewModel, state: ViewerState, prog
                     }
                     ElevationGenerationControls(progress.job, progress.error, onCancelGeneration)
                 }
-                if (ordinaryOffline) state.offlineMir?.let { OfflineRendererControl(it, model::setOfflineMir) }
                 ViewerLevelSelector(model, state)
                 if (state.regionCount > 1) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     repeat(state.regionCount) { region ->

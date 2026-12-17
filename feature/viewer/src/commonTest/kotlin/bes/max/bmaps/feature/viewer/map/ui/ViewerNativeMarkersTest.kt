@@ -157,10 +157,9 @@ class ViewerNativeMarkersTest {
     }
 
     @Test
-    fun onlyMirWithoutAssistiveNavigationMigratesLiveSemantics() {
-        assertTrue(useViewerNativeMarkers(mir = true, assistiveNavigation = false))
-        assertFalse(useViewerNativeMarkers(mir = false, assistiveNavigation = false))
-        assertFalse(useViewerNativeMarkers(mir = true, assistiveNavigation = true))
+    fun assistiveNavigationRetainsLiveSemantics() {
+        assertTrue(useViewerNativeMarkers(assistiveNavigation = false))
+        assertFalse(useViewerNativeMarkers(assistiveNavigation = true))
     }
 
     @Test

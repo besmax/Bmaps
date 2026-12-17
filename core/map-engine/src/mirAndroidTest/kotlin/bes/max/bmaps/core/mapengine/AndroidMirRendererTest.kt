@@ -25,6 +25,20 @@ import kotlin.test.assertNull
 import kotlinx.coroutines.test.runTest
 
 class AndroidMirRendererTest {
+    @Test fun foreignOwnerRetriesAreFiniteAndResetOnSuccessfulAcquireOrSessionChange() {
+        val surface = MirSurfaceSession()
+        surface.update(1)
+        val busy = MirSurfaceStart.Busy(false)
+        repeat(8) { assertTrue(surface.allowRetry(busy)) }
+        assertFalse(surface.allowRetry(busy))
+        assertTrue(surface.allowRetry(MirSurfaceStart.Busy(true)))
+        surface.acquired()
+        repeat(8) { assertTrue(surface.allowRetry(busy)) }
+        assertFalse(surface.allowRetry(busy))
+        surface.update(2)
+        assertTrue(surface.allowRetry(busy))
+    }
+
     @Test fun idleFramesSleepButStagingReplacementAndLifecycleWakeTheSurface() {
         val surface = MirSurfaceSession()
         val frame = MirGraphicsFrame(40, 30, emptyList())

@@ -8,11 +8,17 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.constructor.map.ui
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import bes.max.bmaps.core.mapengine.RasterMap
 import bes.max.bmaps.feature.constructor.map.presentation.FixtureViewModel
+import bmaps.feature.constructor.generated.resources.Res
+import bmaps.feature.constructor.generated.resources.retry
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import org.jetbrains.compose.resources.ExperimentalResourceApi
 import org.jetbrains.compose.resources.stringResource
@@ -22,8 +28,13 @@ import org.jetbrains.compose.resources.stringResource
 internal fun FixtureMap(modifier: Modifier = Modifier) {
     val model = metroViewModel<FixtureViewModel>()
     val state by model.state.collectAsStateWithLifecycle()
-    androidx.compose.foundation.layout.Box(modifier) {
+    Box(modifier) {
         RasterMap(model.renderer, Modifier.matchParentSize())
-        state.error?.let { androidx.compose.material3.Text(stringResource(it)) }
+        state.error?.let { error ->
+            Column {
+                Text(stringResource(error))
+                TextButton(onClick = model::retry) { Text(stringResource(Res.string.retry)) }
+            }
+        }
     }
 }

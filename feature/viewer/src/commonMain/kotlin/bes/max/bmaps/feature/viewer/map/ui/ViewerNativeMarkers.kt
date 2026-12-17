@@ -130,7 +130,7 @@ internal fun viewerArtworkBudget(paths: List<MapPath>, others: List<MapMarker>):
         2L * 1024 * 1024 - 4 - strokes.size * 4L - pins.size * 1024L - images.sumOf { it.width * it.height * 4L })
 }
 
-internal fun useViewerNativeMarkers(mir: Boolean, assistiveNavigation: Boolean) = mir && !assistiveNavigation
+internal fun useViewerNativeMarkers(assistiveNavigation: Boolean) = !assistiveNavigation
 
 @Composable
 internal expect fun viewerAssistiveNavigation(): Boolean

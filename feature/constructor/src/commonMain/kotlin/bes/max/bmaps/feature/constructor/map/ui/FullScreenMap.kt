@@ -57,18 +57,18 @@ fun FullScreenMap(
     val location = metroViewModel<LocationViewModel>()
     val locationState by location.state.collectAsStateWithLifecycle()
     val locationAccess = LocationTracking(location, enabled = !showFixture, onStopped = model::cancelLocationCenter)
-    val renderer by model.activeRenderer.collectAsStateWithLifecycle()
+    val renderer = model.renderer
+    val state by model.state.collectAsStateWithLifecycle()
     val camera by renderer.camera.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val locationLabel = stringResource(Res.string.my_location)
     val coordinate = locationState.fix?.let { GeographicCoordinate(it.latitude, it.longitude) }
-    val nativeMarkers = renderer.usesMir
     val density = LocalDensity.current.density
-    val locationOverlays = remember(coordinate, locationState.fix?.accuracyMeters, camera?.pyramid, locationLabel, nativeMarkers, density) {
-        currentLocationOverlays(coordinate, locationState.fix?.accuracyMeters, camera?.pyramid, locationLabel,
-            native = nativeMarkers, density = density)
+    val current = camera?.takeIf { it.generation == state.session?.generation }
+    val locationOverlays = remember(coordinate, locationState.fix?.accuracyMeters, current?.pyramid, locationLabel, density) {
+        currentLocationOverlays(coordinate, locationState.fix?.accuracyMeters, current?.pyramid, locationLabel,
+            native = true, density = density)
     }
-    val state by model.state.collectAsStateWithLifecycle()
     val selection by area.state.collectAsStateWithLifecycle()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val controls = renderer.controller
@@ -82,10 +82,9 @@ fun FullScreenMap(
     LaunchedEffect(area, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { area.events.collect { settings() } }
     }
-    LaunchedEffect(camera, state.visibleWindow) {
-        val current = camera?.takeIf { it.generation == state.session?.generation }
-        area.updateWindow(current?.pyramid?.worldWindow(current.visibleWindow) ?: state.visibleWindow,
-            current?.viewport?.rotation ?: 0.0)
+    LaunchedEffect(camera, state.visibleWindow, state.rotation, state.session?.generation) {
+        area.updateWindow(current?.visibleWindow ?: state.visibleWindow,
+            current?.viewport?.rotation ?: state.rotation)
     }
     LaunchedEffect(model, locationState.fix, camera, ready, showFixture) {
         if (ready && !showFixture) locationState.fix?.let {
@@ -112,7 +111,7 @@ fun FullScreenMap(
     val interacted = { model.interacted(); location.cancelCenter() }
     BoxWithConstraints(Modifier.fillMaxSize().testTag("full-screen-map")) {
         val margin = if (maxWidth < 600.dp) 16.dp else 24.dp
-        if (ready && state.session != null) key(renderer) {
+        if (ready && state.session != null) {
             RasterMap(
                 renderer,
                 Modifier.fillMaxSize().testTag(if (showFixture) "sample-map" else "online-map"),

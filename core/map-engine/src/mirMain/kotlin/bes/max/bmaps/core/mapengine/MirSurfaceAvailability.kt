@@ -26,6 +26,18 @@ internal enum class MirSurfaceUpdate { Render, Clear, Ignore }
 internal class MirSurfaceSession {
     private class Failure(val session: Long, var pending: Boolean = true)
 
+    private var foreignRetries = 0
+
+    // Known owners signal teardown. Only foreign owners require polling at 250 ms intervals.
+    fun allowRetry(busy: MirSurfaceStart.Busy): Boolean {
+        if (busy.waitForOwner) return true
+        if (foreignRetries >= 8) return false
+        foreignRetries++
+        return true
+    }
+
+    fun acquired() { foreignRetries = 0 }
+
     private var current: Long? = null
     private var failure: Failure? = null
     val canRender: Boolean get() = current != null && current != failure?.session
@@ -41,6 +53,7 @@ internal class MirSurfaceSession {
 
     fun update(session: Long?): MirSurfaceUpdate {
         val previous = current
+        if (previous != session) foreignRetries = 0
         current = session
         if (session == null) {
             cancelFailureReport()

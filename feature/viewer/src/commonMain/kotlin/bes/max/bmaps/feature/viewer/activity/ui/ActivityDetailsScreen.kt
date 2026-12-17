@@ -47,7 +47,10 @@ fun ActivityDetailsScreen(activityId: String, onBack: () -> Unit, packageId: Pac
     val state by review.state.collectAsStateWithLifecycle()
     val map = metroViewModel<ViewerViewModel>()
     val mapState by map.state.collectAsStateWithLifecycle()
-    val camera by map.renderer.camera.collectAsStateWithLifecycle()
+    val renderer = map.activeRenderer.collectAsStateWithLifecycle().value
+    val camera by map.camera.collectAsStateWithLifecycle()
+    val generation = camera?.generation
+    fun currentMap() = renderer === map.renderer && generation == map.generation
     val documents = rememberNativeDocuments({ it.dispose() }, review::nativeFailure)
     val snackbar = remember { SnackbarHostState() }
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -67,13 +70,15 @@ fun ActivityDetailsScreen(activityId: String, onBack: () -> Unit, packageId: Pac
         }
     }
     LaunchedEffect(mapState.error) {
-        if (mapState.error != null && !mapState.vectorOnly) map.openActivityMap()
+        if (mapState.error != null && mapState.error != Res.string.viewer_render_error && !mapState.vectorOnly) map.openActivityMap()
     }
-    LaunchedEffect(state.loading, state.recorded, state.planned, camera?.session) {
-        if (!state.loading && state.error == null && camera != null) {
-            map.fitCoordinates((state.recorded + state.planned).flatMap { line ->
+    LaunchedEffect(state.loading, state.recorded, state.planned, generation, camera?.session, mapState.vectorOnly) {
+        if (!state.loading && state.error == null && currentMap()) {
+            val lines = state.recorded + state.planned
+            if (mapState.vectorOnly) map.focusActivityPreview(lines)
+            else if (state.fitPending && map.fitCoordinates(lines.flatMap { line ->
                 line.points.map { GeographicCoordinate(it.latitude, it.longitude) }
-            })
+            })) review.fitted()
         }
     }
     LaunchedEffect(state.selectedPosition) {
@@ -85,10 +90,10 @@ fun ActivityDetailsScreen(activityId: String, onBack: () -> Unit, packageId: Pac
             .map { it.copy(clickable = it.id.startsWith("track:recorded:")) }
     }
     val markerLabel = stringResource(Res.string.history_selected_position)
-    val markers = remember(state.selectedPosition, mapState.annotationPyramid, markerLabel, mapState.vectorOnly, map.renderer.usesMir) {
+    val markers = remember(state.selectedPosition, mapState.annotationPyramid, markerLabel, mapState.vectorOnly) {
         state.selectedPosition?.let { coordinate ->
             mapState.annotationPyramid?.positionOf(GeographicCoordinate(coordinate.latitude, coordinate.longitude))?.let {
-                listOf(reviewMarker(it, markerLabel, map.renderer.usesMir, mapState.vectorOnly))
+                listOf(reviewMarker(it, markerLabel, mapState.vectorOnly))
             }
         }.orEmpty()
     }
@@ -116,10 +121,11 @@ fun ActivityDetailsScreen(activityId: String, onBack: () -> Unit, packageId: Pac
                 TextButton(review::retry) { Text(stringResource(Res.string.viewer_retry)) }
             } else {
                 val mapContent: @Composable (Modifier) -> Unit = { modifier ->
-                    ActivityDetailsMap(map.renderer, paths, markers, mapState.vectorOnly, mapState.error, mapState.tileWarning,
-                        { id, point -> review.selectMap(id, point, mapState.annotationPyramid) }, map::cancelLocationMove,
-                        { map.renderer.controller.zoomIn() }, { map.renderer.controller.zoomOut() },
-                        { map.openActivityMap(force = true) }, modifier)
+                    ActivityDetailsMap(renderer, paths, markers, mapState.vectorOnly, mapState.error, mapState.tileWarning,
+                        { id, point -> if (currentMap()) review.selectMap(id, point, mapState.annotationPyramid) },
+                        { if (currentMap()) map.cancelLocationMove() },
+                        { renderer.controller.zoomIn() }, { renderer.controller.zoomOut() },
+                        map::retry, { map.openActivityMap(force = true) }, modifier)
                 }
                 if (maxWidth > maxHeight && maxWidth >= 700.dp) Row(Modifier.fillMaxSize()) {
                     mapContent(Modifier.weight(1f).fillMaxHeight())
@@ -137,15 +143,15 @@ fun ActivityDetailsScreen(activityId: String, onBack: () -> Unit, packageId: Pac
     ReviewDialogs(state, review::selectTime, review::eventList, review::export, { review.exportOptions(false) })
 }
 
-internal fun reviewMarker(position: MapPoint, label: String, mir: Boolean, vectorOnly: Boolean) =
+internal fun reviewMarker(position: MapPoint, label: String, vectorOnly: Boolean) =
     MapMarker("review:selected", position, "place", Color(0xFF00A878), label, MapMarkerAnchor.CENTER, 10f,
-        gpu = mir && vectorOnly)
+        gpu = vectorOnly)
 
 @Composable
 private fun ActivityDetailsMap(renderer: RasterMapRenderer, paths: List<MapPath>, markers: List<MapMarker>,
     vectorOnly: Boolean, error: org.jetbrains.compose.resources.StringResource?, warning: org.jetbrains.compose.resources.StringResource?,
     onSelect: (String, MapPoint) -> Unit, onPan: () -> Unit, onZoomIn: () -> Unit, onZoomOut: () -> Unit,
-    onFullPath: () -> Unit, modifier: Modifier) {
+    onRetry: () -> Unit, onFullPath: () -> Unit, modifier: Modifier) {
     Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant)) {
         RasterMap(renderer, Modifier.fillMaxSize(), markers, paths, onSelect, onPan = onPan) { marker ->
             CurrentLocationMarker(marker.label)
@@ -154,6 +160,7 @@ private fun ActivityDetailsMap(renderer: RasterMapRenderer, paths: List<MapPath>
             Text(stringResource(Res.string.history_map_legend), style = MaterialTheme.typography.labelSmall)
             if (vectorOnly) Text(stringResource(Res.string.history_neutral_map), style = MaterialTheme.typography.labelSmall)
             (error ?: warning)?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+            if (error != null) TextButton(onRetry) { Text(stringResource(Res.string.viewer_retry)) }
             TextButton(onFullPath) { Text(stringResource(Res.string.history_show_full_path)) }
         }
         Column(Modifier.align(Alignment.BottomEnd).padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {

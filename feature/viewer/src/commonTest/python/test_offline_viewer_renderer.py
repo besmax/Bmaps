@@ -12,20 +12,20 @@ SRC = Path(__file__).resolve().parents[2]
 
 
 class OfflineViewerWiringTest(unittest.TestCase):
-    def test_only_acceptance_source_set_has_renderer_selector(self):
-        def selector(flavor):
-            return next((SRC / flavor).rglob("OfflineRendererControl.kt")).read_text()
+    def test_every_viewer_uses_the_default_renderer_without_a_selector(self):
+        sources = list((SRC / "commonMain").rglob("*.kt")) + list((SRC / "noLab").rglob("*.kt"))
+        text = "\n".join(source.read_text() for source in sources)
+        self.assertIn("RasterMapRenderer()", text)
+        for source in sources:
+            self.assertNotRegex(source.read_text(), r"RasterMapRenderer\(\s*[^)\s]", str(source))
+        for obsolete in ("OfflineRendererControl", "setOfflineMir", "offlineFallbackMessage", "referenceHandoffMax"):
+            self.assertFalse(obsolete in text, obsolete)
 
-        self.assertIn("FilterChip", selector("mirLab"))
-        self.assertNotIn("FilterChip", selector("noLab"))
-        dialog = next((SRC / "commonMain").rglob("ViewerLayersDialog.kt")).read_text()
-        self.assertIn("OfflineRendererControl(", dialog)
-
-    def test_fallback_receives_view_size_before_a_camera_and_selector_is_offline_only(self):
-        content = next((SRC / "commonMain").rglob("ViewerMapContent.kt")).read_text()
-        self.assertIn("onSizeChanged(model::mapLayoutChanged)", content)
-        dialog = next((SRC / "commonMain").rglob("ViewerLayersDialog.kt")).read_text()
-        self.assertIn("if (ordinaryOffline)", dialog)
+    def test_review_observes_replacement_and_offers_map_retry(self):
+        screen = next((SRC / "commonMain").rglob("ActivityDetailsScreen.kt")).read_text()
+        self.assertIn("map.activeRenderer.collectAsStateWithLifecycle()", screen)
+        self.assertIn("map::retry", screen)
+        self.assertIn("ActivityDetailsMap(renderer,", screen)
 
     def test_location_and_navigation_join_the_real_annotations_after_clustering(self):
         content = next((SRC / "commonMain").rglob("ViewerMapContent.kt")).read_text()

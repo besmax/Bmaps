@@ -29,7 +29,6 @@ internal fun ViewerScreenEffects(
     packageId: PackageId?,
     model: ViewerViewModel,
     renderer: RasterMapRenderer,
-    ordinaryOffline: Boolean,
     position: MapPositionViewModel,
     annotations: AnnotationEditorViewModel,
     pyramid: TilePyramid?,
@@ -49,6 +48,7 @@ internal fun ViewerScreenEffects(
     }
     LaunchedEffect(annotations, renderer) {
         renderer.controller.results.collect {
+            if (renderer !== model.renderer) return@collect
             annotations.cameraResult(it)
             model.locationCameraResult(it)
         }
@@ -61,11 +61,11 @@ internal fun ViewerScreenEffects(
     }
 
     LaunchedEffect(packageId, position, model) { packageId?.let { position.open(it, model.camera) } }
-    LaunchedEffect(packageId, model, annotations, ordinaryOffline) {
+    LaunchedEffect(packageId, model, annotations) {
         if (packageId == null) model.openActivityMap()
         else {
             annotations.open(packageId)
-            if (ordinaryOffline) model.openOfflineViewer(packageId) else model.open(packageId)
+            model.open(packageId)
         }
     }
     LaunchedEffect(model, annotations) {

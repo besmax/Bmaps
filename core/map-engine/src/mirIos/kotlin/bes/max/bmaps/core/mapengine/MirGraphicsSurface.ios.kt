@@ -171,8 +171,12 @@ private class MirMetalRasterView(private val unavailable: () -> Unit) : UIView(f
                 }
                 if (!started) {
                     when (val result = graphicsHost.start(raster, frame.width, frame.height)) {
-                        is MirSurfaceStart.Started -> started = true
+                        is MirSurfaceStart.Started -> {
+                            sessionState.acquired()
+                            started = true
+                        }
                         is MirSurfaceStart.Busy -> {
+                            if (!sessionState.allowRetry(result)) return stopSurface(failed = true)
                             retry = graphicsHost.availability.retry(scope, result) {
                                 retry = null
                                 setNeedsLayout()

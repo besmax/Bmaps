@@ -32,16 +32,43 @@ class FixtureViewModel : ViewModel() {
     val state = mutableState.asStateFlow()
     val renderer = RasterMapRenderer()
 
+    private var generation = -1
+    private val recovery = RendererRetryBudget()
+    private var retired = false
+    private var viewport = MapViewport()
+
     init {
+        viewModelScope.launch { renderer.events.collect { onEvent(it.generation, it.event) } }
         viewModelScope.launch { renderer.run() }
-        renderer.setContent(0, RasterMapConfig(TilePyramid(ZoomRange(0, 3))),
-            listOf(RasterLayer("sample", TileSourceFactory { openFixtureTileSource() })))
-        viewModelScope.launch { renderer.events.collect { onEvent(it.event) } }
+        start()
     }
 
-    private fun onEvent(event: MapEvent) {
+    internal fun retry() {
+        recovery.reset()
+        start()
+    }
+
+    private fun start() {
+        renderer.camera.value?.takeIf { it.generation == generation }?.let { viewport = it.viewport }
+        retired = false
+        mutableState.value = FixtureState()
+        renderer.setContent(++generation, RasterMapConfig(TilePyramid(ZoomRange(0, 3)), viewport),
+            listOf(RasterLayer("sample", TileSourceFactory { openFixtureTileSource() })))
+    }
+
+    internal fun onEvent(token: Int, event: MapEvent) {
+        if (token != generation || retired) return
         when (event) {
-            is MapEvent.Unavailable -> mutableState.value = FixtureState(Res.string.sample_map_unavailable)
+            is MapEvent.ViewportChanged -> viewport = event.viewport
+            is MapEvent.Unavailable -> {
+                if (event.reason == MapUnavailableReason.INITIALIZATION && recovery.tryRestart()) {
+                    start()
+                } else {
+                    retired = true
+                    renderer.clearContent()
+                    mutableState.value = FixtureState(Res.string.sample_map_unavailable)
+                }
+            }
             is MapEvent.TileFailed -> mutableState.value = FixtureState(Res.string.sample_tile_unavailable)
             else -> Unit
         }
