@@ -11,9 +11,16 @@ import androidx.compose.ui.graphics.Color
 import bes.max.bmaps.core.mapengine.*
 import bes.max.bmaps.domain.mapbuilder.annotations.Annotation
 import bes.max.bmaps.domain.mapbuilder.annotations.AnnotationKind
+import kotlin.math.PI
+import kotlin.math.asinh
+import kotlin.math.atanh
+import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.math.pow
+import kotlin.math.sin
+import kotlin.math.tan
 
 internal const val MAX_CLUSTER_OBJECTS = 1000
 private const val CLUSTER_DISTANCE_DP = 64.0
@@ -35,23 +42,33 @@ internal data class ProjectedAnnotation(
     val path: MapPath? = null,
 )
 
+private fun TilePyramid.annotationPosition(coordinate: GeographicCoordinate): MapPoint {
+    val side = (1L shl levels.min).toDouble()
+    // Subtract the tile origin before adding fractional offsets around the prime meridian and equator.
+    val west = (originColumn - side / 2) * (360.0 / side)
+    val latitude = coordinate.latitude.coerceIn(-WebMercator.MAX_LATITUDE, WebMercator.MAX_LATITUDE)
+    val row = when (latitude) {
+        WebMercator.MAX_LATITUDE -> -originRow.toDouble()
+        -WebMercator.MAX_LATITUDE -> side - originRow
+        else -> (side / 2 - originRow) - asinh(tan(latitude * (PI / 180))) * (side / (2 * PI))
+    }
+    return MapPoint((coordinate.longitude - west) / 360 * side / columns, row / rows)
+}
+
 internal fun projectAnnotation(value: Annotation, pyramid: TilePyramid, selected: Boolean = false): ProjectedAnnotation? {
     if (pyramid.levels.min > 52 || value.coordinates.isEmpty()) return null
     val color = Color((0xFF000000L or value.color.removePrefix("#").toLong(16)).toInt())
     val id = objectOverlayId(value.id)
     val z = if (selected) 2f else 0f
     if (value.kind == AnnotationKind.MARKER) {
-        val point = pyramid.positionOf(value.coordinates.first()) ?: return null
+        val coordinate = value.coordinates.first()
+        if (coordinate.latitude !in -WebMercator.MAX_LATITUDE..WebMercator.MAX_LATITUDE ||
+            coordinate.longitude !in -180.0..180.0) return null
+        val point = pyramid.annotationPosition(coordinate).takeIf { it.isValid } ?: return null
         return ProjectedAnnotation(value, point, MapWindow(point.x, point.y, point.x, point.y),
             marker = MapMarker(id, point, value.icon, color, value.name, anchor = MapMarkerAnchor.CENTER, zIndex = z))
     }
-    val side = (1L shl pyramid.levels.min).toDouble()
-    val points = value.coordinates.map { point ->
-        val y = WebMercator.normalized(point.copy(longitude = 0.0,
-            latitude = point.latitude.coerceIn(-WebMercator.MAX_LATITUDE, WebMercator.MAX_LATITUDE)))?.y ?: return null
-        MapPoint(((point.longitude + 180) / 360 * side - pyramid.originColumn) / pyramid.columns,
-            (y * side - pyramid.originRow) / pyramid.rows)
-    }
+    val points = value.coordinates.map(pyramid::annotationPosition)
     if (points.any { !it.x.isFinite() || !it.y.isFinite() }) return null
     val bounds = MapWindow(points.minOf { it.x }, points.minOf { it.y }, points.maxOf { it.x }, points.maxOf { it.y })
     if (!bounds.intersects(MapWindow(0.0, 0.0, 1.0, 1.0))) return null
@@ -64,6 +81,25 @@ internal data class AnnotationGroup(val members: List<ProjectedAnnotation>) {
     val ids = members.map { it.value.id }
 }
 
+private data class GeographicExtent(val west: Double, val east: Double, val south: Double, val north: Double) {
+    companion object {
+        fun of(item: ProjectedAnnotation): GeographicExtent {
+            val points = item.value.coordinates
+            if (item.marker != null) {
+                val (latitude, longitude) = points.first()
+                return GeographicExtent(longitude, longitude, latitude, latitude)
+            }
+            return GeographicExtent(points.minOf { it.longitude }, points.maxOf { it.longitude },
+                points.minOf { it.latitude }.coerceIn(-WebMercator.MAX_LATITUDE, WebMercator.MAX_LATITUDE),
+                points.maxOf { it.latitude }.coerceIn(-WebMercator.MAX_LATITUDE, WebMercator.MAX_LATITUDE))
+        }
+    }
+}
+
+// Difference of Mercator northings in world units, retaining closely spaced latitudes.
+private fun mercatorSpan(south: Double, north: Double): Double =
+    atanh(sin((north - south) * (PI / 360)) / cos((north + south) * (PI / 360))) / PI
+
 internal class AnnotationClusterer(
     values: List<Annotation>,
     private val pyramid: TilePyramid,
@@ -73,21 +109,31 @@ internal class AnnotationClusterer(
     private val projected = values.filter { it.kind in visibleKinds }.sortedBy { it.id }
         .mapNotNull { projectAnnotation(it, pyramid, it.id == selectedId) }
 
-    private class Node(val members: List<ProjectedAnnotation>, width: Double, height: Double) {
-        val bounds = MapWindow(members.minOf { it.bounds.left }, members.minOf { it.bounds.top },
-            members.maxOf { it.bounds.right }, members.maxOf { it.bounds.bottom })
+    private inner class Node(val members: List<ProjectedAnnotation>) {
+        private val west = members.minOf { extents.getValue(it.value.id).west }
+        private val north = members.maxOf { extents.getValue(it.value.id).north }
+        val width = (members.maxOf { extents.getValue(it.value.id).east } - west) / 360
+        val height = mercatorSpan(members.minOf { extents.getValue(it.value.id).south }, north)
+
         val children: List<Node> = if (members.size == 1) emptyList() else {
-            val horizontal = (members.maxOf { it.anchor.x } - members.minOf { it.anchor.x }) * width >=
-                (members.maxOf { it.anchor.y } - members.minOf { it.anchor.y }) * height
-            val ordered = members.sortedWith(compareBy<ProjectedAnnotation> {
-                if (horizontal) it.anchor.x else it.anchor.y
-            }.thenBy { it.value.id })
-            val middle = ordered.size / 2
+            val centers = members.associate { item ->
+                val extent = extents.getValue(item.value.id)
+                item.value.id to MapPoint(((extent.west - west) + (extent.east - west)) / 720,
+                    (mercatorSpan(extent.north, north) + mercatorSpan(extent.south, north)) / 2)
+            }
+            val horizontal = centers.values.maxOf { it.x } - centers.values.minOf { it.x } >=
+                centers.values.maxOf { it.y } - centers.values.minOf { it.y }
+            fun axis(item: ProjectedAnnotation): Double {
+                val center = centers.getValue(item.value.id)
+                return if (horizontal) center.x else center.y
+            }
+            val ordered = members.sortedWith(compareBy<ProjectedAnnotation>(::axis).thenBy { it.value.id })
+            // Equally balanced cuts can separate different neighbors. Prefer the wider gap.
             val split = (1 until ordered.size).filter { index ->
-                if (horizontal) ordered[index - 1].anchor.x != ordered[index].anchor.x
-                else ordered[index - 1].anchor.y != ordered[index].anchor.y
-            }.minByOrNull { kotlin.math.abs(it - middle) } ?: middle
-            listOf(Node(ordered.take(split), width, height), Node(ordered.drop(split), width, height))
+                axis(ordered[index - 1]) != axis(ordered[index])
+            }.minWithOrNull(compareBy<Int> { kotlin.math.abs(ordered.size - 2 * it) }
+                .thenByDescending { axis(ordered[it]) - axis(ordered[it - 1]) }) ?: ordered.size / 2
+            listOf(Node(ordered.take(split)), Node(ordered.drop(split)))
         }
     }
 
@@ -95,9 +141,8 @@ internal class AnnotationClusterer(
         it.bounds.left >= 0 && it.bounds.top >= 0 && it.bounds.right <= 1 && it.bounds.bottom <= 1 }
     private val candidateIds = candidates.map { it.value.id }.toSet()
     private val ungrouped = projected.filter { it.value.id !in candidateIds }
-    private val tree = pyramid.engineSize()?.let { (width, height) ->
-        candidates.takeIf { it.isNotEmpty() }?.let { Node(it, width.toDouble(), height.toDouble()) }
-    }
+    private val extents = candidates.associate { it.value.id to GeographicExtent.of(it) }
+    private val tree = candidates.takeIf { it.isNotEmpty() }?.let { Node(it) }
 
     fun groups(camera: MapCameraSnapshot, density: Float, checkActive: () -> Unit = {}): List<AnnotationGroup> {
         val pixels = pixels(camera) ?: return projected.map { AnnotationGroup(listOf(it)) }
@@ -106,8 +151,7 @@ internal class AnnotationClusterer(
         val result = ungrouped.mapTo(mutableListOf()) { AnnotationGroup(listOf(it)) }
         fun collect(node: Node) {
             checkActive()
-            val diagonal = hypot((node.bounds.right - node.bounds.left) * pixels.x,
-                (node.bounds.bottom - node.bounds.top) * pixels.y)
+            val diagonal = hypot(node.width * pixels, node.height * pixels)
             if (node.children.isEmpty() || diagonal <= threshold) {
                 result += AnnotationGroup(node.members.sortedBy { it.value.id })
             } else {
@@ -129,7 +173,9 @@ internal class AnnotationClusterer(
                 }
                 continue
             }
-            val anchor = MapPoint(group.members.map { it.anchor.x }.average(), group.members.map { it.anchor.y }.average())
+            val origin = group.members.first().anchor
+            val anchor = MapPoint(origin.x + group.members.sumOf { it.anchor.x - origin.x } / group.members.size,
+                origin.y + group.members.sumOf { it.anchor.y - origin.y } / group.members.size)
             val id = clusterOverlayId(group.ids)
             markers += MapMarker(id, anchor, "", Color.Unspecified, group.ids.size.toString(), MapMarkerAnchor.CENTER, 1f)
             targets[id] = AnnotationHit.Cluster(group.ids)
@@ -157,17 +203,16 @@ internal class AnnotationClusterer(
     }
 
     fun focus(ids: List<String>, badge: MapPoint, camera: MapCameraSnapshot): MapPoint {
-        val pixels = pixels(camera) ?: return badge
+        if (pixels(camera) == null) return badge
         return projected.filter { it.value.id in ids }.minByOrNull {
-            hypot((it.anchor.x - badge.x) * pixels.x, (it.anchor.y - badge.y) * pixels.y)
+            hypot((it.anchor.x - badge.x) * pyramid.columns, (it.anchor.y - badge.y) * pyramid.rows)
         }?.anchor ?: badge
     }
 
-    private fun pixels(camera: MapCameraSnapshot): MapPoint? {
+    private fun pixels(camera: MapCameraSnapshot): Double? {
         if (camera.pyramid != pyramid) return null
-        val (width, height) = pyramid.engineSize() ?: return null
         val scale = camera.fitScale * camera.viewport.scale
-        return MapPoint(width * scale, height * scale).takeIf { it.x.isFinite() && it.y.isFinite() && it.x > 0 && it.y > 0 }
+        return (2.0.pow(pyramid.levels.max) * pyramid.tileSize * scale).takeIf { it.isFinite() && it > 0 }
     }
 }
 
