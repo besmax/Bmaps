@@ -1,6 +1,6 @@
 <resources>
     <string name="offline_viewer_renderer">Движок карты</string>
     <string name="offline_viewer_renderer_fallback">Mir недоступен. Карта переключена на MapComposeMP.</string>
-    <string name="offline_viewer_renderer_reference">MapComposeMP</string>
-    <string name="offline_viewer_renderer_mir">Mir</string>
+    <string name="offline_viewer_renderer_reference">Основной · MapComposeMP</string>
+    <string name="offline_viewer_renderer_mir">Тестовый · Mir</string>
 </resources>

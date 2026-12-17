@@ -15,9 +15,9 @@
     <string name="lab_diag_p99">p99 (мс)</string>
     <string name="lab_diag_max_millis">Макс. (мс)</string>
     <string name="lab_diag_missed_slots">Пропуски обновлений экрана (%)</string>
-    <string name="lab_diag_source_surface_flinger">SurfaceFlinger</string>
+    <string name="lab_diag_source_surface_flinger">системный SurfaceFlinger</string>
     <string name="lab_diag_source_metal_drawable">Кадр Metal</string>
-    <string name="lab_diag_metric_source">%1$s · %2$s</string>
+    <string name="lab_diag_metric_source">%1$s · источник — %2$s</string>
     <string name="lab_diag_loaded">Загружено меток</string>
     <string name="lab_diag_visible">Меток в области просмотра</string>
     <string name="lab_diag_native_planned">Запланировано для нативной отрисовки</string>

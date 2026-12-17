@@ -26,6 +26,6 @@
     <string name="lab_benchmark_empty">Ни один замер не завершён.</string>
     <string name="lab_benchmark_track">Трек в движении</string>
     <string name="lab_benchmark_geometry">Правка маршрута · 5 вершин</string>
-    <string name="lab_benchmark_count">%1$s · %2$d</string>
+    <string name="lab_benchmark_count">%1$s · объектов %2$d</string>
     <string name="lab_benchmark_intervals">Замеров %1$d · P50 %2$s · P95 %3$s · макс. %4$s</string>
 </resources>
