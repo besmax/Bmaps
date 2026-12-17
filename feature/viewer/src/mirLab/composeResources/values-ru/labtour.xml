@@ -14,4 +14,18 @@
     <string name="lab_tour_limits">У встроенной карты мира пять уровней масштаба. При высокой плотности часть меток может объединяться в группы или не попадать на экран. Нажмите «Статистика», чтобы увидеть счётчики и узнать, используется ли резервная отрисовка через Compose. Показатель FPS отражает частоту вызовов Compose. Время вывода кадров на экран, расход памяти и загрузка текстур недоступны. Сравнивайте скорость в режиме «Одна карта». В режиме «Две карты» оба движка используют ресурсы одного устройства.</string>
     <string name="lab_tour_feedback_title">Что вы заметили?</string>
     <string name="lab_tour_feedback">Пропал фрагмент карты, сбился выбор метки или разошлось положение карт? В отзыве укажите устройство, версию ОС, сборку приложения, карту, движок, сценарий и число объектов. Опишите жест, ожидаемый результат и то, что появилось на экране. Скриншот с открытой статистикой поможет найти расхождение.</string>
+    <string name="lab_benchmark_start">Запуск · 50 с</string>
+    <string name="lab_benchmark_stop">Стоп %1$d/%2$d</string>
+    <string name="lab_benchmark_complete">Диагностика повтора</string>
+    <string name="lab_benchmark_stopped">Повтор остановлен</string>
+    <string name="lab_benchmark_interrupted">Повтор прерван</string>
+    <string name="lab_benchmark_shared">Mir + MapComposeMP · общий таймер</string>
+    <string name="lab_benchmark_mir">Mir · одна карта</string>
+    <string name="lab_benchmark_legacy">MapComposeMP · одна карта</string>
+    <string name="lab_benchmark_scope">Интервалы вызовов Compose в мс. На каждом этапе после 1 с прогрева идёт замер 4 с. Указано запрошенное число объектов. Фактическая нагрузка может различаться. Данных о показе кадров и сравнений при равной нагрузке нет.</string>
+    <string name="lab_benchmark_empty">Ни один замер не завершён.</string>
+    <string name="lab_benchmark_track">Трек в движении</string>
+    <string name="lab_benchmark_geometry">Правка маршрута · 5 вершин</string>
+    <string name="lab_benchmark_count">%1$s · %2$d</string>
+    <string name="lab_benchmark_intervals">Замеров %1$d · P50 %2$s · P95 %3$s · макс. %4$s</string>
 </resources>

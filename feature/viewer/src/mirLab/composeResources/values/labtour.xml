@@ -14,4 +14,18 @@
     <string name="lab_tour_limits">The bundled world map has five tile levels. At high densities, some markers may be grouped or omitted. Open Stats to see the counts and any Compose fallback. Clock FPS measures Compose callbacks. Display timing, memory use and texture uploads are unavailable. Use Single for timing comparisons because both maps share the device in Split.</string>
     <string name="lab_tour_feedback_title">What did you see?</string>
     <string name="lab_tour_feedback">Did a tile disappear, a marker selection change, or the two maps drift apart? Include the device, OS, app build, map, renderer, scenario and object count in your feedback. Describe the gesture, what you expected and what appeared. A screenshot with Stats open helps locate the difference.</string>
+    <string name="lab_benchmark_start">Run · 50 s</string>
+    <string name="lab_benchmark_stop">Stop %1$d/%2$d</string>
+    <string name="lab_benchmark_complete">Replay diagnostics</string>
+    <string name="lab_benchmark_stopped">Replay stopped</string>
+    <string name="lab_benchmark_interrupted">Replay interrupted</string>
+    <string name="lab_benchmark_shared">Mir + MapComposeMP · one shared clock</string>
+    <string name="lab_benchmark_mir">Mir · single pane</string>
+    <string name="lab_benchmark_legacy">MapComposeMP · single pane</string>
+    <string name="lab_benchmark_scope">Compose callback intervals in ms. Each stage samples 4 s after 1 s of warm-up. Counts are requested objects. Actual workloads may differ. Display timing and matched comparisons are unavailable.</string>
+    <string name="lab_benchmark_empty">No stage finished sampling.</string>
+    <string name="lab_benchmark_track">Live track</string>
+    <string name="lab_benchmark_geometry">Route edits · 5 vertices</string>
+    <string name="lab_benchmark_count">%1$s · %2$d</string>
+    <string name="lab_benchmark_intervals">%1$d samples · P50 %2$s · P95 %3$s · max %4$s</string>
 </resources>
