@@ -11,6 +11,8 @@ package bes.max.bmaps.core.mapengine
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.IntSize
+import kotlinx.coroutines.CancellationException
+import kotlin.test.assertFailsWith
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -28,6 +30,130 @@ class MirGeometryTest {
         MirPixels(1, 1, byteArrayOf(0, 0, 0, -1)),
         floatArrayOf(0f, 0f, 100f, 0f, 100f, 80f, 0f, 80f), 1f,
     )
+
+    private val cache = MirGeometryCache()
+
+    private fun MirGraphicsFrame.retained(view: MapCameraSnapshot, paths: List<MapPath>, markers: List<MapMarker>) =
+        cache.render(this, view, paths, markers)
+
+    @Test
+    fun concurrentViewersNeverDisplaceOrShareProjectionStorage() {
+        val pin = marker("pin", MapPoint(.5, .5), MapMarkerAnchor.CENTER)
+        val first = frame.retained(camera, emptyList(), listOf(pin)).frame.draws.single().xy
+        val second = MirGeometryCache().render(frame, camera, emptyList(), listOf(pin))
+        assertTrue(first !== second.frame.draws.single().xy)
+        assertSame(first, frame.retained(camera, emptyList(), listOf(pin)).frame.draws.single().xy)
+    }
+
+    @Test
+    fun retainedGeometryMatchesColdFramesAndNeverPublishesCancelledEdits() {
+        val points = mutableListOf(MapPoint(.35, .50), MapPoint(.65, .50))
+        val line = MapPath("line", points, Color.Red)
+        val pin = marker("pin", MapPoint(.5, .5), MapMarkerAnchor.CENTER)
+        val start = frame.retained(camera, listOf(line), listOf(pin))
+        val updated = line.copy(color = Color.Blue, clickable = false)
+        val moved = pin.copy(position = MapPoint(.7, .7))
+        val base = frame.copy(draws = listOf(raster))
+        val edited = base.retained(camera, listOf(updated), listOf(moved))
+        assertSame(start.frame.draws.first().xy, edited.frame.draws[1].xy)
+        assertNull(mirHitPath(edited, Offset(50f, 40f), 1f))
+        assertNull(mirHitMarker(camera, edited.markers, emptyMap(), Offset(50f, 40f)))
+        val cancelled = object : AbstractList<MapPoint>() {
+            override val size = 2
+            override fun get(index: Int): MapPoint = throw CancellationException("retired")
+        }
+        assertFailsWith<CancellationException> {
+            frame.retained(camera, listOf(line.copy(points = cancelled)), listOf(pin))
+        }
+        points[0] = MapPoint(.35, .3)
+        points[1] = MapPoint(.65, .3)
+        val next = frame.retained(camera, listOf(line), listOf(moved))
+        assertSame(edited.frame.draws.last().xy, next.frame.draws.last().xy)
+        assertNull(mirHitPath(next, Offset(50f, 40f), 1f))
+        assertSame(line, mirHitPath(next, Offset(50f, 8f), 1f))
+        assertEquivalent(next, frame.retained(camera.copy(session = 42), listOf(line), listOf(moved)))
+        val rotated = camera.copy(viewport = camera.viewport.copy(rotation = 90.0))
+        val rotatedFrame = frame.retained(rotated, listOf(line), listOf(moved))
+        assertSame(line, mirHitPath(rotatedFrame, Offset(82f, 40f), 1f))
+        assertEquivalent(rotatedFrame, frame.retained(rotated.copy(session = 43), listOf(line), listOf(moved)))
+    }
+
+    @Test
+    fun layerGeometryRetainsUnchangedPinsAndRechecksArtworkAndRasterCapacity() {
+        val layer = MapMarkerLayer()
+        val image = checkNotNull(MapMarkerImage.rgba(1, 1, byteArrayOf(-1, -1, -1, -1)))
+        val art = MapMarkerArtwork(image, sizePx = 10f)
+        val pins = List(512) { marker("p$it", MapPoint(.5, .5), MapMarkerAnchor.CENTER).copy(artwork = art) }
+        layer.apply(pins)
+        fun render(base: MirGraphicsFrame) =
+            base.retained(camera, emptyList(), layer.query(camera, MapMarkerMode.Native, true).markers)
+        val first = render(frame)
+        val changed = pins.last().copy(artwork = art.copy(pose = MapMarkerPose(offsetX = 25f)))
+        layer.apply(listOf(changed), setOf("p0"))
+        val next = render(frame)
+        assertEquals(510, next.frame.draws.indices.count { first.frame.draws[it + 1].xy === next.frame.draws[it].xy })
+        assertSame(changed, mirHitMarker(camera, next.markers, emptyMap(), Offset(75f, 40f)))
+        assertSame(pins[510], mirHitMarker(camera, next.markers, emptyMap(), Offset(50f, 40f)))
+        val full = render(frame.copy(draws = List(64) { raster.copy(image = MirPixels(1, 1, ByteArray(4))) }))
+        assertTrue(full.markers.isEmpty())
+        assertNull(mirHitMarker(camera, full.markers, emptyMap(), Offset(75f, 40f)))
+        assertEquivalent(next, frame.retained(camera.copy(session = 52), emptyList(), pins.drop(1).dropLast(1) + changed))
+    }
+
+    @Test
+    fun retainedFillRebasesPickingAndRecoversAfterTemporaryQuadPressure() {
+        val shape = MapPath("area", listOf(MapPoint(.3, .3), MapPoint(.7, .3),
+            MapPoint(.7, .7), MapPoint(.3, .7)), Color.Red, filled = true)
+        val first = frame.retained(camera, listOf(shape), emptyList())
+        val styled = shape.copy(color = Color.Blue.copy(alpha = .4f), zIndex = 5f)
+        val base = frame.copy(draws = listOf(raster))
+        val next = base.retained(camera, listOf(styled), emptyList())
+        assertSame(first.frame.draws.first().xy, next.frame.draws[1].xy)
+        assertSame(styled, mirHitPath(next, Offset(50f, 40f), 1f))
+        assertEquivalent(next, base.retained(camera.copy(session = 72), listOf(styled), emptyList()))
+        val tight = frame.copy(draws = List(MAX_QUADS - 1) { raster })
+        val clipped = tight.retained(camera.copy(session = 72), listOf(styled), emptyList())
+        assertEquals(MAX_QUADS, clipped.frame.draws.size)
+        val restored = base.retained(camera.copy(session = 72), listOf(styled), emptyList())
+        assertEquivalent(restored, next)
+        val outline = styled.copy(filled = false)
+        val changed = base.retained(camera.copy(session = 72), listOf(outline), emptyList())
+        assertNull(mirHitPath(changed, Offset(50f, 40f), 1f))
+        assertEquivalent(changed, base.retained(camera.copy(session = 73), listOf(outline), emptyList()))
+    }
+
+    @Test
+    fun replacementImageKeepsVerticesButChangesPixelPickingAndVisibility() {
+        fun image(left: Byte, right: Byte) =
+            checkNotNull(MapMarkerImage.rgba(2, 1, byteArrayOf(0, 0, 0, left, 0, 0, 0, right)))
+        val art = MapMarkerArtwork(image(-1, 0), sizePx = 20f)
+        val pin = marker("art", MapPoint(.5, .5), MapMarkerAnchor.CENTER).copy(artwork = art)
+        val before = frame.retained(camera, emptyList(), listOf(pin))
+        val replacement = pin.copy(artwork = art.copy(image = image(0, -1)))
+        val after = frame.retained(camera, emptyList(), listOf(replacement))
+        assertSame(before.frame.draws.single().xy, after.frame.draws.single().xy)
+        assertSame(pin, mirHitMarker(camera, before.markers, emptyMap(), Offset(45f, 40f)))
+        assertNull(mirHitMarker(camera, after.markers, emptyMap(), Offset(45f, 40f)))
+        assertSame(replacement, mirHitMarker(camera, after.markers, emptyMap(), Offset(55f, 40f)))
+        val hidden = pin.copy(artwork = art.copy(image = image(0, 0)))
+        val empty = frame.retained(camera, emptyList(), listOf(hidden))
+        assertTrue(empty.markers.isEmpty())
+        assertTrue(empty.frame.draws.isEmpty())
+    }
+
+    private fun assertEquivalent(actual: MirOverlayFrame, cold: MirOverlayFrame) {
+        assertEquals(cold.markers, actual.markers)
+        assertEquals(cold.paths.map { it.path }, actual.paths.map { it.path })
+        assertEquals(cold.paths.map { Triple(it.first, it.strokeStart, it.end) },
+            actual.paths.map { Triple(it.first, it.strokeStart, it.end) })
+        assertEquals(cold.frame.draws.size, actual.frame.draws.size)
+        cold.frame.draws.forEachIndexed { index, expected ->
+            val quad = actual.frame.draws[index]
+            assertContentEquals(expected.xy, quad.xy)
+            assertContentEquals(expected.image.rgba, quad.image.rgba)
+            assertEquals(expected.opacity, quad.opacity)
+        }
+    }
 
     @Test
     fun themeBackgroundAndMarkerSurviveLargeRefinedRaster() {

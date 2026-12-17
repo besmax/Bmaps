@@ -25,6 +25,59 @@ class MapMarkerLayerTest {
     private val pin = MapMarker("pin", MapPoint(.5, .5), "", Color.Green, "", MapMarkerAnchor.CENTER, gpu = true)
 
     @Test
+    fun retainedQueryExaminesOnlyChangedIdsAndMatchesFreshLayerAcrossEditsAndCameraChanges() {
+        val layer = MapMarkerLayer()
+        val values = List(4096) { i ->
+            pin.copy(id = "p$i", position = MapPoint((i % 64 + .5) / 64, (i / 64 + .5) / 64),
+                zIndex = (i % 5).toFloat(), gpu = i % 3 != 0)
+        }.associateBy { it.id }.toMutableMap()
+        layer.apply(values.values.toList())
+        fun compare(view: MapCameraSnapshot, mode: MapMarkerMode = MapMarkerMode.Hybrid, mir: Boolean = true): MarkerSelection {
+            val fresh = MapMarkerLayer().apply { apply(values.values.toList()) }.query(view, mode, mir)
+            val actual = layer.query(view, mode, mir)
+            assertEquals(fresh.markers, actual.markers)
+            assertEquals(fresh.stats(fresh.markers), actual.stats(actual.markers))
+            return actual
+        }
+        val rotated = camera.copy(viewport = camera.viewport.copy(rotation = 32.0))
+        val first = compare(rotated)
+        assertTrue(first.examined > 1000)
+        assertSame(first.markers, compare(rotated).markers)
+        assertEquals(0, compare(rotated).examined)
+        val edits = listOf(
+            values.getValue("p0").copy(position = pin.position, zIndex = 99f),
+            values.getValue("p2016").copy(position = MapPoint(.98, .98)),
+            values.getValue("p2017").copy(color = Color.Transparent, gpu = true),
+            values.getValue("p2018").copy(gpu = false, label = "live"),
+        )
+        layer.apply(edits.take(2), setOf("p2019"))
+        layer.apply(edits.drop(2))
+        values.remove("p2019")
+        edits.forEach { values[it.id] = it }
+        assertEquals(4, compare(rotated).examined)
+        assertTrue(first.markers.any { it.id == "p2019" })
+        layer.apply(removals = setOf("p0"))
+        values.remove("p0")
+        assertEquals(0, compare(rotated).examined)
+        compare(camera)
+        compare(camera, MapMarkerMode.Native)
+        compare(camera, MapMarkerMode.Native, mir = false)
+        compare(camera.copy(generation = 4, visibleWindow = MapWindow(.0, .0, .4, .4)))
+    }
+
+    @Test
+    fun rotatedDenseInteriorPrunesRanksWithoutLosingVisibleCounts() {
+        val layer = MapMarkerLayer()
+        val crowd = List(30_000) { pin.copy(id = "p$it") }
+        layer.apply(crowd)
+        val rotated = camera.copy(viewport = camera.viewport.copy(rotation = 41.0))
+        val result = layer.query(rotated, MapMarkerMode.Native, true)
+        assertEquals(crowd.size, result.visible)
+        assertEquals(crowd.takeLast(MAX_QUADS), result.markers)
+        assertEquals(MAX_QUADS, result.examined)
+    }
+
+    @Test
     fun deltaMovesAcrossCellsRemovesAndPreservesUnchangedIdentity() {
         val layer = MapMarkerLayer()
         val outside = pin.copy(id = "moving", position = MapPoint(.99, .99))

@@ -34,6 +34,8 @@ class MapMarkerLayer(val composeOverscanPx: Int = 0) {
     private val artworkMargins = mutableMapOf<Int, Int>()
     private var largestArtworkMargin = 0
     private val root = Cell(0.0, 0.0, 1.0)
+    private var retained: Query? = null
+    private val changedIds = mutableSetOf<String>()
     internal var revision by mutableLongStateOf(0L)
         private set
 
@@ -52,6 +54,7 @@ class MapMarkerLayer(val composeOverscanPx: Int = 0) {
         var changes = 0
         for (id in removals) {
             val old = records.remove(id) ?: continue
+            recordChange(id)
             root.remove(old)
             removeMargin(old.margin)
             changes++
@@ -59,6 +62,7 @@ class MapMarkerLayer(val composeOverscanPx: Int = 0) {
         for (marker in upserts) {
             val old = records[marker.id]
             if (old?.marker == marker) continue
+            recordChange(marker.id)
             val entry = Entry(marker, old?.order ?: nextOrder++)
             if (old != null && old.marker.position != marker.position) {
                 root.remove(old)
@@ -83,6 +87,22 @@ class MapMarkerLayer(val composeOverscanPx: Int = 0) {
         return changes
     }
 
+    private fun recordChange(id: String) {
+        if (retained == null) return
+        changedIds.add(id)
+        if (changedIds.size > LEAF_CAPACITY) {
+            retained = null
+            changedIds.clear()
+        }
+    }
+
+    private class Query(
+        val camera: MapCameraSnapshot,
+        val mode: MapMarkerMode,
+        val mir: Boolean,
+        val selection: MarkerSelection,
+    )
+
     private fun removeMargin(margin: Int) {
         if (margin == 0) return
         val count = artworkMargins.getValue(margin)
@@ -91,27 +111,76 @@ class MapMarkerLayer(val composeOverscanPx: Int = 0) {
 
     internal fun query(camera: MapCameraSnapshot?, mode: MapMarkerMode, mir: Boolean): MarkerSelection {
         val fallback = !mir && mode != MapMarkerMode.Compose
-        if (camera == null || records.isEmpty()) return MarkerSelection(records.size, fallback)
+        if (camera == null || records.isEmpty()) {
+            retained = null
+            changedIds.clear()
+            return MarkerSelection(records.size, fallback)
+        }
         val window = camera.visibleWindow
         val dx = (window.right - window.left) / camera.layout.width
         val dy = (window.bottom - window.top) / camera.layout.height
         if (!dx.isFinite() || !dy.isFinite() || dx <= 0 || dy <= 0) return MarkerSelection(records.size, fallback)
 
         val effectiveMode = if (mir) mode else MapMarkerMode.Compose
+        val previous = retained
+        if (previous != null && previous.camera == camera && previous.mode == mode && previous.mir == mir) {
+            val selection = previous.selection
+            if (changedIds.isEmpty()) return MarkerSelection(records.size, fallback, selection.markers, selection.visible)
+            // Overflow may promote a previously omitted rank. Only patch a complete selection.
+            if (selection.visible == selection.markers.size) {
+                val patched = patch(selection, effectiveMode, camera, dx, dy, fallback)
+                if (patched != null) return remember(camera, mode, mir, patched)
+            }
+        }
         val artMargin = if (effectiveMode == MapMarkerMode.Compose) 0 else largestArtworkMargin
         val margin = maxOf(MIR_PIN_SIZE, composeOverscanPx, artMargin)
-        val interior = MapWindow(window.left + artMargin * dx, window.top + artMargin * dy,
-            window.right - artMargin * dx, window.bottom - artMargin * dy)
+        // The central square stays inside the viewport at any rotation, including the artwork margin.
+        val inset = (minOf(camera.layout.width, camera.layout.height) * 0.35 - artMargin).coerceAtLeast(0.0)
+        val interior = if (camera.viewport.rotation == 0.0) {
+            MapWindow(window.left + artMargin * dx, window.top + artMargin * dy,
+                window.right - artMargin * dx, window.bottom - artMargin * dy)
+        } else {
+            val x = (window.left + window.right) / 2
+            val y = (window.top + window.bottom) / 2
+            MapWindow(x - inset * dx, y - inset * dy, x + inset * dx, y + inset * dy)
+        }
         val coverage = camera.coverageWindow
         val padding = if (camera.viewport.rotation == 0.0) margin.toDouble() else margin * 1.415
         val search = MapWindow(coverage.left - padding * dx, coverage.top - padding * dy,
             coverage.right + padding * dx, coverage.bottom + padding * dy)
         val admission = Admission(effectiveMode, records.size > MAX_QUADS)
-        root.visit(if (camera.viewport.rotation == 0.0) interior else MapWindow(0.0, 0.0, 0.0, 0.0), search, admission) { entry ->
+        root.visit(interior, search, admission) { entry ->
             val native = admission.isNative(entry)
             if (inView(entry, native, camera, dx, dy)) admission.offer(entry, native)
         }
-        return admission.selection(records.size, fallback)
+        return remember(camera, mode, mir, admission.selection(records.size, fallback))
+    }
+
+    private fun remember(camera: MapCameraSnapshot, mode: MapMarkerMode, mir: Boolean, selection: MarkerSelection): MarkerSelection {
+        retained = Query(camera, mode, mir, selection)
+        changedIds.clear()
+        return selection
+    }
+
+    private fun patch(
+        previous: MarkerSelection, mode: MapMarkerMode, camera: MapCameraSnapshot, dx: Double, dy: Double, fallback: Boolean,
+    ): MarkerSelection? {
+        val updated = ArrayList<MapMarker>(previous.markers.size + changedIds.size)
+        previous.markers.filterTo(updated) { it.id !in changedIds }
+        var examined = 0
+        for (id in changedIds) {
+            val entry = records[id] ?: continue
+            examined++
+            val native = mode == MapMarkerMode.Native || mode == MapMarkerMode.Hybrid && entry.marker.gpu
+            if (!inView(entry, native, camera, dx, dy)) continue
+            val index = updated.binarySearch { records.getValue(it.id).compareTo(entry) }
+            updated.add(-index - 1, entry.withOwner(native))
+        }
+        if (updated.size > MAX_QUADS) {
+            val native = updated.count { it.gpu }
+            if (native > MAX_QUADS || updated.size - native > MAX_QUADS) return null
+        }
+        return MarkerSelection(records.size, fallback, updated, updated.size, examined)
     }
 
     private fun inView(entry: Entry, native: Boolean, camera: MapCameraSnapshot, dx: Double, dy: Double): Boolean {

@@ -49,10 +49,56 @@ internal class MirOverlayFrame(
 
 internal class MirDrawnPath(val path: MapPath, val first: Int, val strokeStart: Int, val end: Int)
 
+// Keep only the last completed projection. Hit owners, textures and admission belong to the new frame.
+internal class MirGeometryCache {
+    private val lastProjection = MutableStateFlow<Projection?>(null)
+
+    fun render(frame: MirGraphicsFrame, camera: MapCameraSnapshot, paths: List<MapPath>, markers: List<MapMarker>) =
+        frame.projectGeometry(camera, paths, markers, lastProjection)
+}
+
+private class Projection(val camera: MapCameraSnapshot, val width: Int, val height: Int) {
+    val pins = HashMap<String, PinMesh>()
+    val paths = HashMap<String, PathMesh>()
+}
+
+private class PinMesh(marker: MapMarker, val xy: FloatArray) {
+    private val point = marker.position
+    private val anchor = marker.anchor
+    private val pose = marker.artwork?.pose
+    private val alpha = marker.color.alpha
+    private val size = marker.artwork?.sizePx
+    private val width = marker.artwork?.image?.width
+    private val height = marker.artwork?.image?.height
+
+    fun matches(marker: MapMarker): Boolean {
+        val art = marker.artwork
+        if (point != marker.position || anchor != marker.anchor) return false
+        if (art == null) return pose == null
+        return pose == art.pose && alpha == marker.color.alpha && size == art.sizePx &&
+            width == art.image.width && height == art.image.height && art.image.visible
+    }
+}
+
+private class PathMesh(
+    val points: List<MapPoint>,
+    val filled: Boolean,
+    val vertices: List<FloatArray>,
+    val strokeOffset: Int,
+    val fillVisits: Long,
+)
+
 internal fun MirGraphicsFrame.withGeometry(
     camera: MapCameraSnapshot,
     paths: List<MapPath>,
     markers: List<MapMarker>,
+): MirOverlayFrame = MirGeometryCache().render(this, camera, paths, markers)
+
+private fun MirGraphicsFrame.projectGeometry(
+    camera: MapCameraSnapshot,
+    paths: List<MapPath>,
+    markers: List<MapMarker>,
+    lastProjection: MutableStateFlow<Projection?>,
 ): MirOverlayFrame {
     val base = if (draws.size > MAX_QUADS) copy(draws = draws.take(MAX_QUADS)) else this
     val window = camera.visibleWindow
@@ -65,13 +111,19 @@ internal fun MirGraphicsFrame.withGeometry(
 
     val count = minOf(markers.size, MAX_OVERLAY_INPUTS)
     val ordered = paths.isEmpty() && markers.inDrawOrder(count)
-    val geometry = MirGeometry(width.toDouble(), height.toDouble(), window, camera.viewport.rotation, draws, if (ordered) count else 0)
+    val last = lastProjection.value
+    val previous = last?.takeIf { it.camera == camera && it.width == width && it.height == height }
+    val projection = Projection(camera, width, height)
+    val geometry = MirGeometry(width.toDouble(), height.toDouble(), window, camera.viewport.rotation,
+        draws, if (ordered) count else 0, previous, projection,
+        retainPins = count <= 1024 || previous != null)
     val admitted = BooleanArray(count)
     if (ordered) geometry.addOrderedPins(markers, admitted) else geometry.addOverlays(paths, markers, admitted)
     val frame = if (geometry.draws.size == draws.size) this else copy(draws = geometry.draws)
     val visible = markers.filterIndexedTo(ArrayList(minOf(count, MAX_QUADS))) { index, marker ->
         !marker.gpu || index < count && admitted[index]
     }
+    lastProjection.compareAndSet(last, projection)
     return MirOverlayFrame(frame, visible, geometry.paths)
 }
 
@@ -141,6 +193,10 @@ private class MirGeometry(
     degrees: Double,
     raster: List<MirGraphicsQuad>,
     expectedPins: Int,
+    private val previous: Projection?,
+    private val projection: Projection,
+    // Large moving scenes would rebuild a full ID table on every tick. Wait for a repeated camera.
+    private val retainPins: Boolean,
 ) {
     val draws = ArrayList<MirGraphicsQuad>(minOf(MAX_QUADS, raster.size + expectedPins)).apply { addAll(raster) }
     private val rotation = if (degrees == 0.0) null else MirGestureRotation(degrees)
@@ -157,24 +213,23 @@ private class MirGeometry(
     private var fillBudget = MAX_FILL_EDGE_VISITS
 
     fun reservePin(marker: MapMarker): MirGraphicsQuad? {
-        if (marker.artwork != null) {
-            val quad = project(marker.position) { x, y ->
+        val mesh = previous?.pins?.get(marker.id)?.takeIf { it.matches(marker) }
+        val artwork = marker.artwork
+        if (artwork != null) {
+            val quad = if (mesh != null) {
+                MirGraphicsQuad(artwork.image.pixels, mesh.xy, marker.color.alpha * artwork.pose.opacity)
+            } else project(marker.position) { x, y ->
                 marker.artworkQuad(x.toFloat(), y.toFloat(), width, height)
             } ?: return null
             if (!admit(quad.image)) return null
+            if (retainPins) projection.pins[marker.id] = mesh ?: PinMesh(marker, quad.xy)
             reservedPins++
             return quad
         }
         val argb = marker.color.toArgb()
         val opacity = argb.ushr(24) / 255f
         if (opacity == 0f) return null
-        val center = project(marker.position) ?: return null
-        val radius = MIR_PIN_SIZE / 2.0
-        val left = center.x - radius
-        val right = center.x + radius
-        val bottom = center.y + if (marker.anchor == MapMarkerAnchor.CENTER) radius else 0.0
-        val top = bottom - MIR_PIN_SIZE
-        if (right <= 0 || left >= width || bottom <= 0 || top >= height) return null
+        val xy = mesh?.xy ?: pinVertices(marker) ?: return null
         val rgb = argb and 0xffffff
         val key = PIN_KEY_FLAG or rgb
         val cached = admittedTextures[key] ?: texturePixels.value[key]
@@ -183,12 +238,24 @@ private class MirGeometry(
         if (!admit(image)) return null
         admittedTextures[key] = image
 
-        // The native scissor clips partial pins without changing the full-texture UVs.
+        if (retainPins) projection.pins[marker.id] = mesh ?: PinMesh(marker, xy)
         reservedPins++
-        return MirGraphicsQuad(image, floatArrayOf(
+        return MirGraphicsQuad(image, xy, opacity)
+    }
+
+    private fun pinVertices(marker: MapMarker): FloatArray? {
+        val center = project(marker.position) ?: return null
+        val radius = MIR_PIN_SIZE / 2.0
+        val left = center.x - radius
+        val right = center.x + radius
+        val bottom = center.y + if (marker.anchor == MapMarkerAnchor.CENTER) radius else 0.0
+        val top = bottom - MIR_PIN_SIZE
+        if (right <= 0 || left >= width || bottom <= 0 || top >= height) return null
+        // The native scissor clips partial pins without changing the full-texture UVs.
+        return floatArrayOf(
             left.toFloat(), top.toFloat(), right.toFloat(), top.toFloat(),
             right.toFloat(), bottom.toFloat(), left.toFloat(), bottom.toFloat(),
-        ), opacity)
+        )
     }
 
     fun appendReservedPin(quad: MirGraphicsQuad) {
@@ -210,17 +277,39 @@ private class MirGeometry(
         }
 
         pointBudget -= path.points.size
-        val points = path.points.map(::project)
-        if (!hasVisibleBounds(points)) return
-        val image = cached ?: cachedPixels(rgb) { solid(rgb) }
-        val repeatedEnd = points.first() != null && points.first() == points.last()
-        val ring = if (repeatedEnd) points.subList(0, points.lastIndex) else points
         val start = draws.size
-        if (path.filled && ring.size >= 3 && ring.none { it == null }) {
-            if (!addFill(ring.filterNotNull(), image, opacity * FILL_OPACITY)) draws.subList(start, draws.size).clear()
+        val mesh = previous?.paths?.get(path.id)?.takeIf {
+            it.filled == path.filled && it.vertices.size <= remaining && it.fillVisits <= fillBudget &&
+                it.points == path.points
         }
-        val strokeStart = draws.size
-        addStroke(simplifyStroke(ring), path.filled || repeatedEnd, image, opacity)
+        val image: MirPixels
+        val strokeStart: Int
+        if (mesh != null) {
+            image = cached ?: cachedPixels(rgb) { solid(rgb) }
+            fillBudget -= mesh.fillVisits
+            strokeStart = start + mesh.strokeOffset
+            for (xy in mesh.vertices) {
+                draws.add(MirGraphicsQuad(image, xy, if (draws.size < strokeStart) opacity * FILL_OPACITY else opacity))
+            }
+            projection.paths[path.id] = mesh
+        } else {
+            val points = path.points.map(::project)
+            if (!hasVisibleBounds(points)) return
+            image = cached ?: cachedPixels(rgb) { solid(rgb) }
+            val repeatedEnd = points.first() != null && points.first() == points.last()
+            val ring = if (repeatedEnd) points.subList(0, points.lastIndex) else points
+            val before = fillBudget
+            val complete = !path.filled || ring.size < 3 || ring.any { it == null } ||
+                addFill(ring.filterNotNull(), image, opacity * FILL_OPACITY)
+            if (!complete) draws.subList(start, draws.size).clear()
+            strokeStart = draws.size
+            addStroke(simplifyStroke(ring), path.filled || repeatedEnd, image, opacity)
+            // A truncated stroke or rejected fill must be retried if the next frame has more room.
+            if (complete && remaining > 0 && draws.size > start) {
+                projection.paths[path.id] = PathMesh(path.points.toList(), path.filled,
+                    draws.subList(start, draws.size).map { it.xy }, strokeStart - start, before - fillBudget)
+            }
+        }
         if (draws.size > start) {
             if (path.clickable) paths.add(MirDrawnPath(path, start, strokeStart, draws.size))
             admit(image)

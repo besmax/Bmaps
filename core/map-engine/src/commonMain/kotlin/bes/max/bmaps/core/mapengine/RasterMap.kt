@@ -103,9 +103,10 @@ private fun RasterMapContent(
         val selection = markerLayer?.selection(scene?.camera, markerMode, mir = true)
         val markers = selection?.markers ?: listMarkers
         val background = MaterialTheme.colorScheme.background
+        val geometry = remember(renderer, generation) { MirGeometryCache() }
         val overlays = scene?.let {
             remember(it.frame, it.camera, paths, markers, background) {
-                it.frame.rotateRaster(it.camera).withBackground(background).withGeometry(it.camera, paths, markers)
+                geometry.render(it.frame.rotateRaster(it.camera).withBackground(background), it.camera, paths, markers)
             }
         }
         selection?.ReportStats(overlays?.markers.orEmpty(), onMarkerStats)
