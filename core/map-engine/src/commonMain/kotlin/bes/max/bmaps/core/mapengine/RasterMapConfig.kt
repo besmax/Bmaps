@@ -37,11 +37,15 @@ data class TilePyramid(
         return (width * factor).toInt() to (height * factor).toInt()
     }
 
-    fun sourceKey(localLevel: Int, row: Int, column: Int): TileKey? {
-        if (engineSize() == null || localLevel !in 0..(levels.max - levels.min) || row < 0 || column < 0) return null
-        val factor = 1L shl localLevel
-        if (row >= rows * factor || column >= columns * factor) return null
-        return TileKey(levels.min + localLevel, originColumn * factor + column, originRow * factor + row)
+    fun sourceKey(localLevel: Int, row: Int, column: Int): TileKey? =
+        sourceKey(localLevel, row.toLong(), column.toLong())
+
+    fun sourceKey(localLevel: Int, row: Long, column: Long): TileKey? {
+        if (localLevel !in 0..(levels.max - levels.min) || row < 0 || column < 0) return null
+        // Check the parent offsets because a full level-63 axis has 2^63 tiles.
+        if ((row shr localLevel) >= rows || (column shr localLevel) >= columns) return null
+        return TileKey(levels.min + localLevel, (originColumn shl localLevel) + column,
+            (originRow shl localLevel) + row)
     }
 }
 
