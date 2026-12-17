@@ -176,6 +176,49 @@ class MirGeometryTest {
     }
 
     @Test
+    fun tenThousandSharedIconsKeepRasterOrderAndPickOnlyAdmittedOccurrences() {
+        val art = MapMarkerArtwork(MapMarkerImage(raster.image), sizePx = 8f)
+        val pin = marker("icon", MapPoint(.5, .5), MapMarkerAnchor.CENTER).copy(artwork = art)
+        val icons = List(10_000) { index ->
+            when (index) {
+                0, 9_999 -> pin
+                else -> pin.copy(id = "icon-$index", position = MapPoint(.25 + index % 100 / 200.0, .5))
+            }
+        }
+        val result = frame.copy(draws = listOf(raster)).withGeometry(camera, emptyList(), icons)
+        assertEquals(10_000, result.frame.draws.size)
+        assertSame(raster, result.frame.draws.first())
+        assertEquals(9_999, result.markers.size)
+        for (i in 1 until icons.size) {
+            assertSame(icons[i], result.markers[i - 1])
+            assertSame(art.image.pixels, result.frame.draws[i].image)
+        }
+        assertEquals(-3f, result.frame.draws[1].xy.first())
+        assertEquals(46f, result.frame.draws.last().xy.first())
+        assertSame(pin, mirHitMarker(camera, result.markers, emptyMap(), Offset(50f, 40f)))
+    }
+
+    @Test
+    fun sharedIconsRespectClippingPoseAndStablePriorityWithOrWithoutSortedInput() {
+        val art = MapMarkerArtwork(MapMarkerImage(raster.image), sizePx = 8f)
+        val pin = marker("edge", MapPoint(.24, .5), MapMarkerAnchor.CENTER).copy(artwork = art)
+        val behind = pin.copy(id = "behind", zIndex = -1f)
+        val shifted = pin.copy(id = "shifted", artwork = art.copy(pose = MapMarkerPose(offsetX = 2f, opacity = .5f)))
+        val outside = pin.copy(id = "outside", position = MapPoint(.2, .5))
+        val compose = pin.copy(id = "compose", gpu = false)
+        val invalid = pin.copy(id = "invalid", zIndex = Float.NaN)
+        val source = frame.copy(draws = List(9_998) { raster })
+        for (order in listOf(listOf(behind, pin, compose, shifted), listOf(pin, compose, shifted, behind))) {
+            val result = source.withGeometry(camera, emptyList(), order + outside + invalid)
+            assertEquals(listOf(pin, compose, shifted), result.markers)
+            assertEquals(-6f, result.frame.draws[9_998].xy.first())
+            assertEquals(-4f, result.frame.draws.last().xy.first())
+            assertEquals(.5f, result.frame.draws.last().opacity)
+            assertSame(shifted, mirHitMarker(camera, result.markers, emptyMap(), Offset(1f, 40f)))
+        }
+    }
+
+    @Test
     fun leavesRoomForRasterAndBoundsTotalQuads() {
         val source = frame.copy(draws = List(9_999) { raster })
         val pins = List(3) { marker("pin-$it", MapPoint(0.5, 0.5)) }

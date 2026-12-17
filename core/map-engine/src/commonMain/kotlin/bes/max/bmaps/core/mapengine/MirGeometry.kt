@@ -63,34 +63,72 @@ internal fun MirGraphicsFrame.withGeometry(
         return MirOverlayFrame(base, markers.filterNot { it.gpu }, emptyList())
     }
 
-    val geometry = MirGeometry(width.toDouble(), height.toDouble(), window, draws)
+    val count = minOf(markers.size, MAX_OVERLAY_INPUTS)
+    val ordered = paths.isEmpty() && markers.inDrawOrder(count)
+    val geometry = MirGeometry(width.toDouble(), height.toDouble(), window, draws, if (ordered) count else 0)
+    val admitted = BooleanArray(count)
+    if (ordered) geometry.addOrderedPins(markers, admitted) else geometry.addOverlays(paths, markers, admitted)
+    val frame = if (geometry.draws.size == draws.size) this else copy(draws = geometry.draws)
+    val visible = markers.filterIndexedTo(ArrayList(minOf(count, MAX_QUADS))) { index, marker ->
+        !marker.gpu || index < count && admitted[index]
+    }
+    return MirOverlayFrame(frame, visible, geometry.paths)
+}
+
+private fun List<MapMarker>.inDrawOrder(count: Int): Boolean {
+    val input = iterator()
+    var previous = Float.NEGATIVE_INFINITY
+    repeat(count) {
+        val marker = input.next()
+        if (marker.gpu && marker.zIndex.isFinite()) {
+            if (marker.zIndex.compareTo(previous) < 0) return false
+            previous = marker.zIndex
+        }
+    }
+    return true
+}
+
+private fun MirGeometry.addOrderedPins(markers: List<MapMarker>, admitted: BooleanArray) {
+    val first = draws.size
+    val input = markers.listIterator(admitted.size)
+    // Reserve front to back so higher z and later ties survive both texture and quad limits.
+    while (input.hasPrevious() && remaining > 0) {
+        val marker = input.previous()
+        if (!marker.gpu || !marker.zIndex.isFinite()) continue
+        val quad = reservePin(marker) ?: continue
+        admitted[input.nextIndex()] = true
+        appendReservedPin(quad)
+    }
+    draws.subList(first, draws.size).reverse()
+}
+
+private fun MirGeometry.addOverlays(paths: List<MapPath>, markers: List<MapMarker>, admitted: BooleanArray) {
     val overlays = buildList<Overlay> {
         paths.asSequence().take(MAX_OVERLAY_INPUTS).filter { it.zIndex.isFinite() }.forEach { add(Overlay.Path(it)) }
-        markers.asSequence().take(MAX_OVERLAY_INPUTS).filter { it.gpu && it.zIndex.isFinite() }.forEach { add(Overlay.Pin(it)) }
+        markers.asSequence().take(admitted.size).forEachIndexed { index, marker ->
+            if (marker.gpu && marker.zIndex.isFinite()) add(Overlay.Pin(marker, index))
+        }
     }.sortedBy { it.zIndex }
-    val pins = mutableSetOf<MapMarker>()
     for (overlay in overlays.asReversed()) {
-        if (geometry.remaining == 0) break
+        if (remaining == 0) break
         if (overlay is Overlay.Pin) {
-            overlay.quad = geometry.reservePin(overlay.marker)
-            if (overlay.quad != null) pins.add(overlay.marker)
+            overlay.quad = reservePin(overlay.marker)
+            admitted[overlay.index] = overlay.quad != null
         }
     }
     for (overlay in overlays) {
         when (overlay) {
-            is Overlay.Path -> if (geometry.remaining > 0) geometry.addPath(overlay.path)
-            is Overlay.Pin -> overlay.quad?.let(geometry::appendReservedPin)
+            is Overlay.Path -> if (remaining > 0) addPath(overlay.path)
+            is Overlay.Pin -> overlay.quad?.let(::appendReservedPin)
         }
     }
-    val frame = if (geometry.draws.size == draws.size) this else copy(draws = geometry.draws)
-    return MirOverlayFrame(frame, markers.filter { !it.gpu || it in pins }, geometry.paths)
 }
 
 private sealed interface Overlay {
     val zIndex: Float
 
     class Path(val path: MapPath) : Overlay { override val zIndex get() = path.zIndex }
-    class Pin(val marker: MapMarker) : Overlay {
+    class Pin(val marker: MapMarker, val index: Int) : Overlay {
         override val zIndex get() = marker.zIndex
         var quad: MirGraphicsQuad? = null
     }
@@ -101,13 +139,15 @@ private class MirGeometry(
     private val height: Double,
     private val window: MapWindow,
     raster: List<MirGraphicsQuad>,
+    expectedPins: Int,
 ) {
-    val draws = raster.toMutableList()
+    val draws = ArrayList<MirGraphicsQuad>(minOf(MAX_QUADS, raster.size + expectedPins)).apply { addAll(raster) }
     val paths = mutableListOf<MirDrawnPath>()
     private var reservedPins = 0
     val remaining get() = MAX_QUADS - draws.size - reservedPins
     private val rasterImages = raster.mapTo(mutableSetOf()) { it.image }
     private val overlayImages = mutableSetOf<MirPixels>()
+    private var lastAdmitted: MirPixels? = null
     private val admittedTextures = mutableMapOf<Int, MirPixels>()
     private var textureSlots = minOf(MAX_OVERLAY_TEXTURES, MAX_RASTER_TEXTURES - rasterImages.size)
     private var textureBytes = minOf(MAX_OVERLAY_BYTES, MAX_RASTER_UPLOAD_BYTES - rasterImages.sumOf { (it.preview ?: it).rgba.size.toLong() })
@@ -116,8 +156,9 @@ private class MirGeometry(
 
     fun reservePin(marker: MapMarker): MirGraphicsQuad? {
         if (marker.artwork != null) {
-            val point = project(marker.position) ?: return null
-            val quad = marker.artworkQuad(point.x.toFloat(), point.y.toFloat(), width, height) ?: return null
+            val quad = project(marker.position) { x, y ->
+                marker.artworkQuad(x.toFloat(), y.toFloat(), width, height)
+            } ?: return null
             if (!admit(quad.image)) return null
             reservedPins++
             return quad
@@ -201,22 +242,26 @@ private class MirGeometry(
             top - MIR_STROKE_RADIUS < height && bottom + MIR_STROKE_RADIUS > 0.0
     }
 
-    private fun project(point: MapPoint): Pixel? {
+    private fun project(point: MapPoint): Pixel? = project(point, ::Pixel)
+
+    private inline fun <T> project(point: MapPoint, result: (Double, Double) -> T): T? {
         val x = (point.x - window.left) / (window.right - window.left) * width
         val y = (point.y - window.top) / (window.bottom - window.top) * height
         // Preserve room for differences and products used in clipping and intersection tests.
-        return if (x in -1e100..1e100 && y in -1e100..1e100) Pixel(x, y) else null
+        return if (x in -1e100..1e100 && y in -1e100..1e100) result(x, y) else null
     }
 
     private fun canAdmit(image: MirPixels) = image in rasterImages || image in overlayImages ||
         (textureSlots > 0 && image.rgba.size <= textureBytes)
 
     private fun admit(image: MirPixels): Boolean {
+        if (lastAdmitted === image) return true
         if (!canAdmit(image)) return false
         if (image !in rasterImages && overlayImages.add(image)) {
             textureSlots--
             textureBytes -= image.rgba.size
         }
+        lastAdmitted = image
         return true
     }
 
