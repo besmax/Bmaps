@@ -28,6 +28,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.Constraints
@@ -50,6 +51,9 @@ internal fun LabWorkspace(session: LabSession) {
     var playing by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(false) }
     var credits by remember { mutableStateOf(false) }
+    var options by remember { mutableStateOf(LabOptions()) }
+    val scene = remember(options.preset, options.density) { MirLabScene(41, options.preset, options.density) }
+    val artwork by produceState<MirLabNativeArt?>(null) { value = MirLabNativeArt.load() }
     val replay = remember { MirLabScene(41, MirLabPreset.RASTER_ONLY, MirLabDensity.N100) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val landscape = maxWidth > maxHeight
@@ -79,14 +83,14 @@ internal fun LabWorkspace(session: LabSession) {
                     }
                 }
                 fun publish() { host = host.copy(viewport = camera.viewport) }
-                LaunchedEffect(camera, playing) {
-                    if (playing) {
+                LaunchedEffect(camera, playing, options) {
+                    if (playing || (options.animated && scene.preset !in listOf(MirLabPreset.DENSE_POINTS, MirLabPreset.RASTER_ONLY))) {
                         var last = withFrameNanos { it }
                         while (isActive) {
                             val now = withFrameNanos { it }
                             val time = host.playback.copy(paused = false).advanceBy((now - last) / 1_000_000L)
                             last = now
-                            camera.replay(replay.cameraAt(time.elapsedMillis))
+                            if (playing) camera.replay(replay.cameraAt(time.elapsedMillis))
                             host = host.copy(viewport = camera.viewport, playback = time)
                         }
                     }
@@ -94,7 +98,9 @@ internal fun LabWorkspace(session: LabSession) {
                 Layout(content = {
                     panes.forEach { pane ->
                         key(pane) {
-                            LabPane(session, pane, host, onMove = { center, pan, zoom ->
+                            LabPane(session, pane, host, scene, options, artwork, select = { id ->
+                                host = host.copy(playback = host.playback.select(id))
+                            }, onMove = { center, pan, zoom ->
                                 playing = false
                                 camera.gesture(pane, center, center + pan, zoom)
                                 publish()
@@ -138,6 +144,7 @@ internal fun LabWorkspace(session: LabSession) {
 
 @Composable
 private fun LabPane(session: LabSession, pane: Pane, host: MirLabHost,
+    scene: MirLabScene, options: LabOptions, art: MirLabNativeArt?, select: (Int) -> Unit,
     onMove: (Offset, Offset, Float) -> Unit, onError: (Int) -> Unit) {
     val renderer = remember { RasterMapRenderer(pane == Pane.Mir) }
     val snapshot by renderer.camera.collectAsStateWithLifecycle()
@@ -146,11 +153,26 @@ private fun LabPane(session: LabSession, pane: Pane, host: MirLabHost,
     LaunchedEffect(snapshot?.session, host.viewport) {
         snapshot?.let { renderer.controller.seek(it.session, host.viewport) }
     }
-    Box(Modifier.fillMaxSize()) {
-        RasterMap(renderer, Modifier.fillMaxSize())
-        Box(Modifier.fillMaxSize().pointerInput(pane) {
-            detectTransformGestures { center, pan, zoom, _ -> move(center, pan, zoom) }
-        })
+    Box(Modifier.fillMaxSize().pointerInput(pane) {
+        awaitEachGesture {
+            val down = awaitFirstDown(false, PointerEventPass.Initial)
+            var moving = false
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                val primary = event.changes.firstOrNull { it.pressed } ?: break
+                val multi = event.changes.count { it.pressed } > 1
+                if (!moving && !multi && (primary.position - down.position).getDistance() <= viewConfiguration.touchSlop) continue
+                val previous = if (!moving && !multi) down.position else event.calculateCentroid(false)
+                val current = event.calculateCentroid(true)
+                if (previous != Offset.Unspecified && current != Offset.Unspecified) {
+                    move(previous, current - previous, event.calculateZoom())
+                    moving = true
+                }
+                event.changes.forEach { it.consume() }
+            }
+        }
+    }) {
+        LabLayer(renderer, scene, art, options, host.playback, select)
         Surface(Modifier.padding(8.dp), color = Color(0xDB11272C), shape = MaterialTheme.shapes.medium) {
             Text(if (renderer.usesMir) "Mir" else "MapComposeMP", Modifier.padding(10.dp, 5.dp),
                 color = Color.White, style = MaterialTheme.typography.labelLarge)
