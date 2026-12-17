@@ -387,12 +387,13 @@ internal class MirTileFrames(
             it in candidates && abs(it - ideal) <= abs(nearest - ideal) + 2 * LEVEL_HYSTERESIS
         } ?: nearest
         val window = camera.visibleWindow
+        val coverage = camera.coverageWindow
         for (absolute in candidates) {
             if (absolute > preferred) continue
             val level = absolute - pyramid.levels.min
             val factor = 2.0.pow(level)
-            val x = axis(window.left, window.right, pyramid.columns * factor, camera.layout.width) ?: continue
-            val y = axis(window.top, window.bottom, pyramid.rows * factor, camera.layout.height) ?: continue
+            val x = axis(window.left, window.right, coverage.left, coverage.right, pyramid.columns * factor, camera.layout.width) ?: continue
+            val y = axis(window.top, window.bottom, coverage.top, coverage.bottom, pyramid.rows * factor, camera.layout.height) ?: continue
             if (x.last - x.first >= limit || y.last - y.first >= limit) continue
             // A pan can add a boundary tile. Leave headroom when promoting to a finer level.
             val admissionLimit = if (previous != null && absolute > previous) limit - limit / 8 else limit
@@ -411,8 +412,8 @@ internal class MirTileFrames(
             }
         }
         if (pyramid.levels.min !in candidates) return emptyList()
-        val x = axis(window.left, window.right, pyramid.columns.toDouble(), camera.layout.width) ?: return emptyList()
-        val y = axis(window.top, window.bottom, pyramid.rows.toDouble(), camera.layout.height) ?: return emptyList()
+        val x = axis(window.left, window.right, coverage.left, coverage.right, pyramid.columns.toDouble(), camera.layout.width) ?: return emptyList()
+        val y = axis(window.top, window.bottom, coverage.top, coverage.bottom, pyramid.rows.toDouble(), camera.layout.height) ?: return emptyList()
         // Align pages to the source grid so small pans reuse decoded overviews.
         for (stride in listOf(2, 4, 8)) {
             if (pyramid.tileSize % stride != 0) continue
@@ -470,11 +471,11 @@ internal class MirTileFrames(
         fun pixel(tile: Long, edge: Int) = ((offset + (tile - first) + edge) * pixelsPerTile).toFloat()
     }
 
-    private fun axis(start: Double, end: Double, count: Double, pixels: Int): Axis? {
-        if (!start.isFinite() || !end.isFinite() || end <= start || end <= 0.0 || start >= 1.0) return null
+    private fun axis(start: Double, end: Double, low: Double, high: Double, count: Double, pixels: Int): Axis? {
+        if (!start.isFinite() || !end.isFinite() || end <= start || high <= 0.0 || low >= 1.0) return null
         val origin = start * count
-        val first = floor(origin.coerceAtLeast(0.0)).toLong()
-        val exclusive = ceil(end.coerceAtMost(1.0) * count)
+        val first = floor(low.coerceAtLeast(0.0) * count).toLong()
+        val exclusive = ceil(high.coerceAtMost(1.0) * count)
         // 2^63 is a valid exclusive edge but cannot be represented as a Long.
         val last = if (exclusive >= Long.MAX_VALUE.toDouble()) Long.MAX_VALUE else exclusive.toLong() - 1
         if (last < first) return null

@@ -82,7 +82,11 @@ fun FullScreenMap(
     LaunchedEffect(area, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { area.events.collect { settings() } }
     }
-    LaunchedEffect(state.visibleWindow) { area.updateWindow(state.visibleWindow) }
+    LaunchedEffect(camera, state.visibleWindow) {
+        val current = camera?.takeIf { it.generation == state.session?.generation }
+        area.updateWindow(current?.pyramid?.worldWindow(current.visibleWindow) ?: state.visibleWindow,
+            current?.viewport?.rotation ?: 0.0)
+    }
     LaunchedEffect(model, locationState.fix, camera, ready, showFixture) {
         if (ready && !showFixture) locationState.fix?.let {
             model.focusInitially(GeographicCoordinate(it.latitude, it.longitude), it.accuracyMeters)

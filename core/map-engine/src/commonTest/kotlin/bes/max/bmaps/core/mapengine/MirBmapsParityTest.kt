@@ -39,4 +39,27 @@ class MirBmapsParityTest {
             assertNull(seekDestination(camera, 2, viewport))
         }
     }
+
+    @Test
+    fun rotatedScreenAndInverseAgreeAtTheDateLineAndNativePinsStayUpright() {
+        val pyramid = TilePyramid(ZoomRange(2, 4), 3, 1)
+        val viewport = MapViewport(MapPoint(.5, .5), 2.0, 90.0)
+        val camera = mirCamera(2, 8, RasterMapConfig(pyramid), IntSize(800, 400), viewport)
+        val point = MapPoint(.5, .125)
+        val anchor = camera.screenPosition(point)
+        assertEquals(700f, anchor.x, .001f)
+        assertEquals(200f, anchor.y, .001f)
+        assertEquals(point.x, camera.mapPosition(anchor)!!.x, 1e-8)
+        assertEquals(point.y, camera.mapPosition(anchor)!!.y, 1e-8)
+        assertEquals(viewport, pyramid.localViewport(pyramid.worldViewport(viewport)))
+        assertEquals(0.0, camera.coverageWindow.top, 1e-8)
+        val pin = MapMarker("pin", point, "", Color.Green, "", MapMarkerAnchor.CENTER, gpu = true)
+        val layer = MapMarkerLayer()
+        layer.apply(listOf(pin))
+        assertEquals(pin, layer.query(camera, MapMarkerMode.Native, true).markers.single())
+        val quad = MirGraphicsFrame(800, 400, emptyList()).withGeometry(camera, emptyList(), listOf(pin)).frame.draws.single()
+        assertEquals(700f, (quad.xy[0] + quad.xy[4]) / 2, .001f)
+        assertEquals(quad.xy[1], quad.xy[3])
+        assertNull(cameraDestination(camera, viewport.copy(rotation = Double.NaN)))
+    }
 }

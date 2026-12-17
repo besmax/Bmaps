@@ -105,7 +105,7 @@ class OnlineMapViewModel(private val providers: ProviderRepository, private val 
         val targetZoom = zoom?.let { it.coerceIn(levelLimits.levelMin, levelLimits.levelMax ?: it) }
         val scale = targetZoom?.let(camera::scaleAtZoom) ?: camera.viewport.scale
         val worldScale = camera.pyramid.worldViewport(camera.viewport.copy(scale = scale)).scale
-        val world = MapViewport(worldCenter, worldScale)
+        val world = MapViewport(worldCenter, worldScale, camera.viewport.rotation)
         val desired = rasterConfig(choice.provider.configFor(choice.style), world, session.config.pyramid, mir = renderer.usesMir) ?: run {
             cancelLocationCenter()
             channel.trySend(Res.string.location_center_failed)
@@ -282,7 +282,8 @@ internal fun rasterConfig(config: ProviderConfig, viewport: MapViewport? = null,
         TilePyramid(coverage.levels, columns = side, rows = side, tileSize = coverage.tileSize)
     } else requireNotNull(worldTileWindow(range, matrix.tileWidth, world, previous))
     val fraction = pyramid.columns.toDouble() / (1L shl pyramid.levels.min)
-    RasterMapConfig(pyramid, pyramid.localViewport(world),
+    RasterMapConfig(pyramid, pyramid.localViewport(if (mir) world else world.copy(rotation = 0.0)),
+        interactions = MapInteractions(rotation = mir),
         minScale = (config.scaleLimits.minScale ?: 1.0) * fraction,
         maxScale = config.scaleLimits.maxScale?.times(fraction))
 } catch (_: IllegalArgumentException) { null }

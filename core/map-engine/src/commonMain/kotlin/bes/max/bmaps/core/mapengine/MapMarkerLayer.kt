@@ -102,10 +102,12 @@ class MapMarkerLayer(val composeOverscanPx: Int = 0) {
         val margin = maxOf(MIR_PIN_SIZE, composeOverscanPx, artMargin)
         val interior = MapWindow(window.left + artMargin * dx, window.top + artMargin * dy,
             window.right - artMargin * dx, window.bottom - artMargin * dy)
-        val search = MapWindow(window.left - margin * dx, window.top - margin * dy,
-            window.right + margin * dx, window.bottom + margin * dy)
+        val coverage = camera.coverageWindow
+        val padding = if (camera.viewport.rotation == 0.0) margin.toDouble() else margin * 1.415
+        val search = MapWindow(coverage.left - padding * dx, coverage.top - padding * dy,
+            coverage.right + padding * dx, coverage.bottom + padding * dy)
         val admission = Admission(effectiveMode, records.size > MAX_QUADS)
-        root.visit(interior, search, admission) { entry ->
+        root.visit(if (camera.viewport.rotation == 0.0) interior else MapWindow(0.0, 0.0, 0.0, 0.0), search, admission) { entry ->
             val native = admission.isNative(entry)
             if (inView(entry, native, camera, dx, dy)) admission.offer(entry, native)
         }
@@ -115,6 +117,17 @@ class MapMarkerLayer(val composeOverscanPx: Int = 0) {
     private fun inView(entry: Entry, native: Boolean, camera: MapCameraSnapshot, dx: Double, dy: Double): Boolean {
         val window = camera.visibleWindow
         val marker = entry.marker
+        if (camera.viewport.rotation != 0.0) {
+            val anchor = camera.screenPosition(marker.position)
+            val w = camera.layout.width
+            val h = camera.layout.height
+            if (!native) return anchor.x >= -composeOverscanPx && anchor.x <= w + composeOverscanPx &&
+                anchor.y >= -composeOverscanPx && anchor.y <= h + composeOverscanPx
+            if (marker.artwork != null) return marker.artworkVisible(anchor, w, h)
+            val radius = MIR_PIN_SIZE / 2f
+            val bottom = anchor.y + if (marker.anchor == MapMarkerAnchor.CENTER) radius else 0f
+            return !entry.transparent && anchor.x > -radius && anchor.x < w + radius && bottom > 0 && bottom < h + MIR_PIN_SIZE
+        }
         val (x, y) = marker.position
         if (!native) {
             return x >= window.left - composeOverscanPx * dx && x <= window.right + composeOverscanPx * dx &&

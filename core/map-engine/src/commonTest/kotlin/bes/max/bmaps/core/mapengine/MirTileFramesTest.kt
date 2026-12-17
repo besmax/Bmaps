@@ -30,6 +30,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.io.bytestring.ByteString
 import kotlin.coroutines.ContinuationInterceptor
 import kotlin.math.pow
+import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
@@ -690,4 +691,17 @@ class MirTileFramesTest {
 
     private suspend fun MirTileFrames.load(camera: MapCameraSnapshot): MirGraphicsFrame =
         load(flowOf(camera)).first { !it.pending }.frame
+
+    @Test
+    fun quarterTurnLoadsTheNewlyExposedRowsWithoutStretchingPixels() = runTest {
+        val pyramid = TilePyramid(ZoomRange(2, 2), columns = 4, rows = 4)
+        val snapshot = camera(pyramid, IntSize(1024, 512), MapWindow(0.0, .25, 1.0, .75))
+        val rotated = snapshot.copy(viewport = snapshot.viewport.copy(rotation = 90.0))
+        withFrames(pyramid, listOf(layer("offline"))) { frames, events ->
+            val raster = frames.load(rotated).rotateRaster(rotated)
+            val keys = events.filterIsInstance<MapEvent.TileLoaded>().map { it.key }.toSet()
+            assertTrue(TileKey(2, 1, 0) in keys && TileKey(2, 2, 3) in keys)
+            assertTrue(raster.draws.any { abs(it.xy[0] - 1024f) < .001f && abs(it.xy[1]) < .001f })
+        }
+    }
 }

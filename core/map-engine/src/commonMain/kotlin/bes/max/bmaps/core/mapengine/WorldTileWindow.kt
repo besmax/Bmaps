@@ -26,13 +26,13 @@ fun worldTileCoverage(levels: ZoomRange, tileSize: Int): WorldTileCoverage? {
 fun TilePyramid.worldViewport(viewport: MapViewport): MapViewport {
     val side = (1L shl levels.min).toDouble()
     return MapViewport(MapPoint((originColumn + viewport.center.x * columns) / side,
-        (originRow + viewport.center.y * rows) / side), viewport.scale * side / columns)
+        (originRow + viewport.center.y * rows) / side), viewport.scale * side / columns, viewport.rotation)
 }
 
 fun TilePyramid.localViewport(world: MapViewport): MapViewport {
     val side = (1L shl levels.min).toDouble()
     return MapViewport(MapPoint((world.center.x * side - originColumn) / columns,
-        (world.center.y * side - originRow) / rows), world.scale * columns / side)
+        (world.center.y * side - originRow) / rows), world.scale * columns / side, world.rotation)
 }
 
 fun TilePyramid.worldWindow(window: MapWindow): MapWindow {

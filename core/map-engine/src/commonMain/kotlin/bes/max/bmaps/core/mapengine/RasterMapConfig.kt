@@ -52,8 +52,8 @@ data class TilePyramid(
     }
 }
 
-data class MapViewport(val center: MapPoint = MapPoint(0.5, 0.5), val scale: Double = 1.0)
-data class MapInteractions(val pan: Boolean = true, val zoom: Boolean = true, val expandMirPinTargets: Boolean = false)
+data class MapViewport(val center: MapPoint = MapPoint(0.5, 0.5), val scale: Double = 1.0, val rotation: Double = 0.0)
+data class MapInteractions(val pan: Boolean = true, val zoom: Boolean = true, val expandMirPinTargets: Boolean = false, val rotation: Boolean = false)
 data class RasterMapConfig(
     val pyramid: TilePyramid,
     val initialViewport: MapViewport = MapViewport(),
@@ -65,6 +65,7 @@ data class RasterMapConfig(
     init {
         require(availableLevels == null || (availableLevels.isNotEmpty() &&
             availableLevels.all { it in pyramid.levels.min..pyramid.levels.max }))
+        require(initialViewport.rotation.isFinite())
         require(initialViewport.center.isValid && initialViewport.scale.isFinite() && initialViewport.scale > 0)
         require(minScale.isFinite() && minScale > 0)
         require(maxScale == null || (maxScale.isFinite() && maxScale >= minScale))
@@ -93,6 +94,8 @@ data class MapWindow(val left: Double, val top: Double, val right: Double, val b
 class RasterMapController {
     private data class Commands(val current: CameraCommand? = null, val queued: List<CameraCommand> = emptyList())
 
+    private val submitted = MutableStateFlow(0L)
+    internal val inputRevision get() = submitted.value
     private val commandState = MutableStateFlow(Commands())
     private val wakeUp = Channel<Unit>(Channel.CONFLATED)
     internal val commands = flow<CameraCommand> {
@@ -124,6 +127,7 @@ class RasterMapController {
                 previous.queued + command
             } else listOf(command)
             if (commandState.compareAndSet(previous, Commands(command, queued))) {
+                submitted.value++
                 report(previous.current, CameraMoveOutcome.CANCELLED, null)
                 wakeUp.trySend(Unit)
                 return

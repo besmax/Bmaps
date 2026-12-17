@@ -1,0 +1,111 @@
+/*
+SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+Required Notice: Copyright (c) 2026 Maksim Bespalov.
+Required Notice: Bmaps — https://github.com/besmax/Bmaps
+License: https://polyformproject.org/licenses/noncommercial/1.0.0
+Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
+*/
+
+package bes.max.bmaps.core.mapengine
+
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.IntSize
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+class MirGestureTest {
+    @Test fun accidentalTwistsStayNorthAndCommandsRetireMomentum() {
+        val twist = MirTwist()
+        repeat(5) { assertEquals(0f, twist.delta(.5f)) }
+        assertTrue(twist.delta(5f) > 0f)
+        assertEquals(-1f, twist.delta(-1f))
+        val controller = RasterMapController()
+        val before = controller.inputRevision
+        controller.zoomIn()
+        assertTrue(before != controller.inputRevision)
+        val zoom = controller.inputRevision
+        controller.moveTo(1, 2, MapViewport())
+        assertTrue(zoom != controller.inputRevision)
+    }
+
+    private val camera = MapCameraSnapshot(
+        session = 1,
+        pyramid = TilePyramid(ZoomRange(0, 20)),
+        viewport = MapViewport(scale = 2.0),
+        visibleWindow = MapWindow(0.25, 0.4375, 0.75, 0.5625),
+        layout = IntSize(800, 200),
+        fitScale = 1e-8,
+        maxScale = 4.0,
+    )
+    private val enabled = MapInteractions(rotation = true)
+    private val center = Offset(400f, 100f)
+
+    @Test fun clockwiseProjectionAndPanUseScreenAxes() {
+        val rotated = camera.withViewport(camera.viewport.copy(rotation = 90.0))
+        assertEquals(Offset(400f, 150f), mirScreenPosition(rotated, MapPoint(0.53125, 0.5)))
+        val moved = mirGestureViewport(rotated, MapInteractions(), center, Offset(480f, 100f), 1f)
+        assertEquals(0.5, moved.center.x, 1e-12)
+        assertEquals(0.55, moved.center.y, 1e-12)
+        assertEquals(90.0, moved.rotation)
+    }
+
+    @Test fun movingPinchAndTwistPreserveFocusAcrossNorthAndScaleLimit() {
+        var frame = camera.withViewport(camera.viewport.copy(rotation = 359.0))
+        val anchor = MapPoint(0.525, 0.48)
+        var previous = mirScreenPosition(frame, anchor)
+        for (i in 1..16) {
+            val current = previous + Offset(2f, -1f)
+            val next = mirGestureViewport(frame, enabled, previous, current, 1.2f, 3f)
+            frame = frame.withViewport(next)
+            assertTrue((mirScreenPosition(frame, anchor) - current).getDistance() < 0.001f)
+            previous = current
+        }
+        assertEquals(4.0, frame.viewport.scale)
+        assertEquals(47.0, frame.viewport.rotation)
+    }
+
+    @Test fun disabledAxesIgnoreTheirDeltas() {
+        val locked = MapInteractions(pan = false, zoom = false)
+        val start = Offset(440f, 100f)
+        assertEquals(camera.viewport, mirGestureViewport(camera, locked, start, center, 2f, -90f))
+        val next = mirGestureViewport(camera, locked.copy(rotation = true), start, center, 2f, -90f)
+        assertEquals(270.0, next.rotation)
+        assertEquals(2.0, next.scale)
+        assertEquals(start, mirScreenPosition(camera.withViewport(next), MapPoint(0.525, 0.5)))
+    }
+
+    @Test fun flingSlowsAndCancellationStopsFurtherUpdates() = runTest {
+        val frames = Channel<Long>()
+        val updates = mutableListOf<MapViewport>()
+        val fling = launch {
+            mirGestureFling(camera, enabled, Offset(1000f, 0f), { frames.receive() }, updates::add)
+        }
+        for (i in 0..3) frames.send(i * 16_000_000L)
+        fling.cancel()
+        fling.join()
+        assertTrue(updates.size in 2..3)
+        val first = camera.viewport.center.x - updates[0].center.x
+        val second = updates[0].center.x - updates[1].center.x
+        assertTrue(first > second && second > 0)
+    }
+
+    @Test fun rotatedFlingStopsAtTheProjectedEdge() = runTest {
+        val rotated = camera.withViewport(camera.viewport.copy(rotation = 90.0))
+        var now = 0L
+        var last = rotated.viewport
+        mirGestureFling(rotated, enabled, Offset(4000f, 0f), { now += 16_000_000L; now }) { last = it }
+        assertEquals(0.5, last.center.x, 1e-12)
+        assertEquals(0.75, last.center.y, 1e-12)
+        assertEquals(90.0, last.rotation)
+        assertTrue(now < 500_000_000L)
+    }
+
+    @Test fun disabledPanNeverStartsInertia() = runTest {
+        mirGestureFling(camera, enabled.copy(pan = false), Offset(1000f, 0f),
+            { error("Unexpected frame") }, { error("Unexpected move") })
+    }
+}

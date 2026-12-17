@@ -104,7 +104,7 @@ internal fun TilePyramid.retainOfflineViewport(previous: TilePyramid, viewport: 
     return MapViewport(MapPoint(
         axis(viewport.center.x, previous.originColumn, originColumn, previous.columns, columns),
         axis(viewport.center.y, previous.originRow, originRow, previous.rows, rows),
-    ), (viewport.scale * (columns * nextUnit) / (previous.columns * previousUnit)).coerceAtLeast(minimumScale))
+    ), (viewport.scale * (columns * nextUnit) / (previous.columns * previousUnit)).coerceAtLeast(minimumScale), viewport.rotation)
 }
 
 internal fun TilePyramid.offlineRendererViewport(camera: MapCameraSnapshot, minimumScale: Double): MapViewport {

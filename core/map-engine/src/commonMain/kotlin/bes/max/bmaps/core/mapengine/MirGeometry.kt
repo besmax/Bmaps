@@ -65,7 +65,7 @@ internal fun MirGraphicsFrame.withGeometry(
 
     val count = minOf(markers.size, MAX_OVERLAY_INPUTS)
     val ordered = paths.isEmpty() && markers.inDrawOrder(count)
-    val geometry = MirGeometry(width.toDouble(), height.toDouble(), window, draws, if (ordered) count else 0)
+    val geometry = MirGeometry(width.toDouble(), height.toDouble(), window, camera.viewport.rotation, draws, if (ordered) count else 0)
     val admitted = BooleanArray(count)
     if (ordered) geometry.addOrderedPins(markers, admitted) else geometry.addOverlays(paths, markers, admitted)
     val frame = if (geometry.draws.size == draws.size) this else copy(draws = geometry.draws)
@@ -138,10 +138,12 @@ private class MirGeometry(
     private val width: Double,
     private val height: Double,
     private val window: MapWindow,
+    degrees: Double,
     raster: List<MirGraphicsQuad>,
     expectedPins: Int,
 ) {
     val draws = ArrayList<MirGraphicsQuad>(minOf(MAX_QUADS, raster.size + expectedPins)).apply { addAll(raster) }
+    private val rotation = if (degrees == 0.0) null else MirGestureRotation(degrees)
     val paths = mutableListOf<MirDrawnPath>()
     private var reservedPins = 0
     val remaining get() = MAX_QUADS - draws.size - reservedPins
@@ -247,6 +249,13 @@ private class MirGeometry(
     private inline fun <T> project(point: MapPoint, result: (Double, Double) -> T): T? {
         val x = (point.x - window.left) / (window.right - window.left) * width
         val y = (point.y - window.top) / (window.bottom - window.top) * height
+        if (rotation != null) {
+            val dx = x - width / 2
+            val dy = y - height / 2
+            val px = width / 2 + rotation.c * dx - rotation.s * dy
+            val py = height / 2 + rotation.s * dx + rotation.c * dy
+            return if (px in -1e100..1e100 && py in -1e100..1e100) result(px, py) else null
+        }
         // Preserve room for differences and products used in clipping and intersection tests.
         return if (x in -1e100..1e100 && y in -1e100..1e100) result(x, y) else null
     }

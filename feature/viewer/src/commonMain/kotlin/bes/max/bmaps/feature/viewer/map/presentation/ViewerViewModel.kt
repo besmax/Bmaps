@@ -421,7 +421,7 @@ class ViewerViewModel(private val packages: PackageRepository) : ViewModel() {
             // Before the first layout there is no displayed zoom to preserve.
             val maximum = if (layout == null) minimumScale else next.referenceHandoffMax(layout, minimumScale) ?: return false
             if (!fallback && wanted.scale > maximum * (1.0 + 1e-9)) return false
-            wanted.copy(scale = minOf(wanted.scale, maximum))
+            wanted.copy(scale = minOf(wanted.scale, maximum), rotation = 0.0)
         } else wanted
         if (!switching) lastMeasured = null
         if (switching) {
@@ -444,7 +444,8 @@ class ViewerViewModel(private val packages: PackageRepository) : ViewModel() {
         val availableLevels = coverage?.levels?.takeIf {
             selected == null && it.size < next.levels.max - next.levels.min + 1
         }?.toSet()
-        val config = RasterMapConfig(next, initialViewport = initial, minScale = minimumScale, availableLevels = availableLevels)
+        val config = RasterMapConfig(next, initialViewport = initial, minScale = minimumScale, availableLevels = availableLevels,
+            interactions = MapInteractions(rotation = target.usesMir, expandMirPinTargets = target.usesMir))
         target.setContent(generation, config, layers.map { item ->
             RasterLayer(item.id.value, TileSourceFactory {
                 when (val result = session.openTiles(item.id)) {

@@ -40,8 +40,11 @@ class AreaSelectionViewModel : ViewModel() {
     val events = eventChannel.receiveAsFlow()
     private var window: MapWindow? = null
 
-    fun updateWindow(value: MapWindow?) {
-        if (state.value.drawing && value != window) cancelDrawing()
+    private var angle = 0.0
+
+    fun updateWindow(value: MapWindow?, rotation: Double = 0.0) {
+        if (state.value.drawing && (value != window || angle != rotation)) cancelDrawing()
+        angle = rotation
         window = value
         updateBounds()
     }
@@ -89,11 +92,27 @@ class AreaSelectionViewModel : ViewModel() {
     }
     private fun updateBounds() {
         if (!state.value.selecting) return
-        mutableState.value = state.value.copy(bounds = if (state.value.drawing) null else state.value.frame?.let { window?.selectionBounds(it) })
+        mutableState.value = state.value.copy(bounds = if (state.value.drawing) null else state.value.frame?.let { window?.selectionBounds(it, angle) })
     }
 }
 
-internal fun MapWindow.selectionBounds(frame: SelectionRectangle): BoundingBox? {
+internal fun MapWindow.selectionBounds(frame: SelectionRectangle, rotation: Double = 0.0): BoundingBox? {
+    if (rotation != 0.0) {
+        if (frame.left >= frame.right || frame.top >= frame.bottom) return null
+        val radians = rotation * kotlin.math.PI / 180
+        val c = kotlin.math.cos(radians)
+        val s = kotlin.math.sin(radians)
+        val corners = listOf(frame.left, frame.right).flatMap { x ->
+            listOf(frame.top, frame.bottom).map { y ->
+                val dx = (x - .5) * (right - left)
+                val dy = (y - .5) * (bottom - top)
+                MapPoint((left + right) / 2 + c*dx + s*dy, (top + bottom) / 2 - s*dx + c*dy)
+            }
+        }
+        val bounds = MapWindow(corners.minOf { it.x }, corners.minOf { it.y },
+            corners.maxOf { it.x }, corners.maxOf { it.y })
+        return bounds.selectionBounds(SelectionRectangle(0f, 0f, 1f, 1f))
+    }
     val west = (left + (right - left) * frame.left).coerceAtLeast(0.0)
     val east = (left + (right - left) * frame.right).coerceAtMost(1.0)
     val north = (top + (bottom - top) * frame.top).coerceAtLeast(0.0)

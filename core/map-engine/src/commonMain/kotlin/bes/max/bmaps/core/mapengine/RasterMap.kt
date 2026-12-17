@@ -105,7 +105,7 @@ private fun RasterMapContent(
         val background = MaterialTheme.colorScheme.background
         val overlays = scene?.let {
             remember(it.frame, it.camera, paths, markers, background) {
-                it.frame.withBackground(background).withGeometry(it.camera, paths, markers)
+                it.frame.rotateRaster(it.camera).withBackground(background).withGeometry(it.camera, paths, markers)
             }
         }
         selection?.ReportStats(overlays?.markers.orEmpty(), onMarkerStats)
@@ -116,7 +116,7 @@ private fun RasterMapContent(
                 )
                 if (scene != null && overlays != null) {
                     MirInteraction(
-                        scene.camera, scene.interactions, overlays, onOverlayClick,
+                        scene.camera, scene.interactions, overlays, onOverlayClick, renderer.controller,
                         { renderer.controller.cancelMove(); onGestureStart() }, onLongPress, onPan,
                         scene.move, scene.tap, markerContent, Modifier.fillMaxSize(),
                     )
