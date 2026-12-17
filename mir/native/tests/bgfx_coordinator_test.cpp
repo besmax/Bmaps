@@ -7,6 +7,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 */
 
 #include <mir/bgfx_coordinator.h>
+#include <mir/bgfx_raster.h>
 #include "../src/bgfx_plan.hpp"
 #include <bgfx/bgfx.h>
 
@@ -242,6 +243,138 @@ void windows() {
     CHECK(mir_bgfx_stop(owner) == 0);
 }
 
+struct ResourceCounts {
+    uint16_t textures, frameBuffers, vertexBuffers, indexBuffers, dynamicVertexBuffers, dynamicIndexBuffers;
+    bool operator==(const ResourceCounts&) const = default;
+};
+
+ResourceCounts activeResources() {
+    const auto& stats = *bgfx::getStats();
+    return {stats.numTextures, stats.numFrameBuffers, stats.numVertexBuffers, stats.numIndexBuffers,
+            stats.numDynamicVertexBuffers, stats.numDynamicIndexBuffers};
+}
+
+void reportResources(const char* stage, const ResourceCounts& counts) {
+    std::printf("  %s: textures=%hu framebuffers=%hu vertex=%hu index=%hu dynamicVertex=%hu dynamicIndex=%hu\n",
+                stage, counts.textures, counts.frameBuffers, counts.vertexBuffers, counts.indexBuffers,
+                counts.dynamicVertexBuffers, counts.dynamicIndexBuffers);
+}
+
+void sustainedLifecycle() {
+    constexpr int cycles = 100;
+    constexpr int repeatedFrames = 8;
+    constexpr uint32_t tileCount = 8;
+    constexpr uint8_t pixel[]{32, 64, 128, 255};
+    constexpr mir_raster_quad tile{0, {0, 0, 16, 0, 16, 16, 0, 16}, {0, 0, 1, 0, 1, 1, 0, 1}, 255};
+    std::array<mir_raster_quad, tileCount> tiles;
+    for (uint32_t slot = 0; slot < tileCount; ++slot) {
+        tiles[slot] = tile;
+        tiles[slot].slot = slot;
+    }
+
+    int surfaces[4]{};
+    uint64_t retiredOwner = 0;
+    mir_bgfx_plan retiredPlan{};
+    ResourceCounts baseline{}, resident{}, concurrent{};
+    for (int cycle = 0; cycle < cycles; ++cycle) {
+        auto* primary = &surfaces[cycle % 2];
+        uint64_t owner = retiredOwner;
+        CHECK(mir_bgfx_start(MIR_BGFX_NOOP, primary, 0, 80, &owner) == MIR_BGFX_INVALID);
+        CHECK(owner == retiredOwner);
+        CHECK(mir_bgfx_start(MIR_BGFX_NOOP, primary, 128, 80, &owner) == MIR_BGFX_OK);
+        CHECK(owner > retiredOwner && owner > retiredPlan.generation);
+        if (retiredOwner) {
+            CHECK(mir_bgfx_stop(retiredOwner) == MIR_BGFX_STALE);
+            CHECK(mir_bgfx_frame(owner, &retiredPlan, 1) == MIR_BGFX_STALE);
+        }
+
+        auto plan = scene(owner);
+        CHECK(mir_bgfx_raster_frame(owner, &plan, tiles.data(), tiles.size()) == MIR_BGFX_RESOURCES);
+        CHECK(mir_bgfx_raster_frame(owner, &plan, nullptr, 0) == MIR_BGFX_OK);
+        if (cycle == 0) {
+            baseline = activeResources();
+            CHECK(baseline.textures > 0 && baseline.frameBuffers == 0);
+            resident = baseline;
+            resident.textures += tileCount;
+            concurrent = resident;
+            concurrent.frameBuffers += 2;
+        }
+        CHECK(activeResources() == baseline);
+
+        for (uint32_t slot = 0; slot < tileCount; ++slot)
+            CHECK(mir_bgfx_raster_upload(owner, owner, slot, 1, 1, pixel, sizeof pixel) == MIR_BGFX_OK);
+        for (int frame = 0; frame < repeatedFrames; ++frame) {
+            ++plan.camera.revision;
+            CHECK(mir_bgfx_raster_frame(owner, &plan, tiles.data(), tiles.size()) == MIR_BGFX_OK);
+            CHECK(activeResources() == resident);
+        }
+
+        uint64_t second = 0, third = 0;
+        CHECK(mir_bgfx_add(owner, &surfaces[2], 64, 64, &second) == MIR_BGFX_OK);
+        CHECK(mir_bgfx_add(owner, &surfaces[3], 96, 80, &third) == MIR_BGFX_OK);
+        CHECK(mir_bgfx_raster_frame(owner, &plan, tiles.data(), tiles.size()) == MIR_BGFX_UNSUPPORTED);
+        std::array batch{scene(third), plan, scene(second)};
+        for (int frame = 0; frame < repeatedFrames; ++frame) {
+            ++batch[0].camera.revision;
+            ++batch[1].scene_revision;
+            CHECK(mir_bgfx_frame(owner, batch.data(), batch.size()) == MIR_BGFX_OK);
+            CHECK(activeResources() == concurrent);
+        }
+
+        uint64_t resizedSecond = 0, resizedPrimary = 0;
+        CHECK(mir_bgfx_resize(owner, second, 0, 64, &resizedSecond) == MIR_BGFX_INVALID);
+        CHECK(resizedSecond == 0);
+        CHECK(mir_bgfx_resize(owner, second, 104, 80, &resizedSecond) == MIR_BGFX_OK);
+        ++batch[0].scene_revision;
+        CHECK(mir_bgfx_frame(owner, batch.data(), batch.size()) == MIR_BGFX_STALE);
+        --batch[0].scene_revision;
+        batch[2] = scene(resizedSecond);
+        CHECK(mir_bgfx_frame(owner, batch.data(), batch.size()) == MIR_BGFX_OK);
+        CHECK(activeResources() == concurrent);
+
+        CHECK(mir_bgfx_resize(owner, owner, 160 + cycle, 96, &resizedPrimary) == MIR_BGFX_OK);
+        CHECK(mir_bgfx_frame(owner, batch.data(), batch.size()) == MIR_BGFX_STALE);
+        batch[1] = scene(resizedPrimary);
+        auto resized = baseline;
+        resized.frameBuffers += 2;
+        for (int frame = 0; frame < repeatedFrames; ++frame) {
+            ++batch[2].camera.revision;
+            CHECK(mir_bgfx_frame(owner, batch.data(), batch.size()) == MIR_BGFX_OK);
+            CHECK(activeResources() == resized);
+        }
+        CHECK(bgfx::getStats()->width == 160 + cycle && bgfx::getStats()->height == 96);
+
+        CHECK(mir_bgfx_remove(owner, second) == MIR_BGFX_STALE);
+        CHECK(mir_bgfx_remove(owner, resizedSecond) == MIR_BGFX_OK);
+        CHECK(mir_bgfx_frame(owner, batch.data(), batch.size()) == MIR_BGFX_STALE);
+        CHECK(mir_bgfx_frame(owner, batch.data(), 2) == MIR_BGFX_OK);
+        --resized.frameBuffers;
+        CHECK(activeResources() == resized);
+        CHECK(mir_bgfx_remove(owner, third) == MIR_BGFX_OK);
+        plan = batch[1];
+        CHECK(mir_bgfx_raster_frame(owner, &plan, tiles.data(), tiles.size()) == MIR_BGFX_RESOURCES);
+        for (uint32_t slot = 0; slot < tileCount; ++slot)
+            CHECK(mir_bgfx_raster_upload(owner, resizedPrimary, slot, 1, 1, pixel, sizeof pixel) == MIR_BGFX_OK);
+        CHECK(mir_bgfx_raster_frame(owner, &plan, tiles.data(), tiles.size()) == MIR_BGFX_OK);
+        CHECK(activeResources() == resident);
+        CHECK(mir_bgfx_raster_release(owner, resizedPrimary, tileCount - 1) == MIR_BGFX_OK);
+        CHECK(mir_bgfx_raster_frame(owner, &plan, tiles.data(), tiles.size()) == MIR_BGFX_RESOURCES);
+        for (int frame = 0; frame < repeatedFrames; ++frame)
+            CHECK(mir_bgfx_raster_frame(owner, &plan, tiles.data(), tiles.size() - 1) == MIR_BGFX_OK);
+        auto released = resident;
+        --released.textures;
+        CHECK(activeResources() == released);
+        CHECK(mir_bgfx_stop(owner) == MIR_BGFX_OK);
+        CHECK(mir_bgfx_frame(owner, &plan, 1) == MIR_BGFX_STALE);
+        retiredOwner = owner;
+        retiredPlan = plan;
+    }
+    std::printf("bgfx Noop lifecycle: %d cycles\n", cycles);
+    reportResources("reopen baseline", baseline);
+    reportResources("raster resident", resident);
+    reportResources("three surfaces", concurrent);
+}
+
 } // namespace
 
 int main() {
@@ -252,4 +385,5 @@ int main() {
     ownership();
     limits();
     windows();
+    sustainedLifecycle();
 }

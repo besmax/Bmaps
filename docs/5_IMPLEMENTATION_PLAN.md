@@ -175,6 +175,15 @@ for test in $tests; do set -- "$@" --tests "*$test*"; done
 ./gradlew :feature:viewer:testAndroidHostTest --tests '*OfflinePyramidTest*' --tests '*ViewerViewModelTest*' --tests '*AnnotationClustererTest*' $opts
 ```
 
+M55 ran 100 bgfx Noop lifecycles in Debug and Release. Each cycle reopened at five textures, two vertex buffers, two index buffers and zero framebuffers. Eight single-pixel uploads raised the texture count to 13. Three simultaneous diagnostic surfaces used two extra framebuffers. Raster submission during concurrent ownership returned unsupported as expected. The replay rejected stale generations, resized both surface types, removed secondary surfaces and recovered raster content by uploading again. All four focused tests passed in both configurations. Resource counts do not measure retained bytes, OS suspension, crash recovery or presentation.
+
+```sh
+for b in "$debug" "$release"; do
+    cmake --build "$b" --target mir_bgfx_raster_test mir_bgfx_coordinator_test mir_bgfx_revision_patch_test mir_bgfx_exclusion_test --parallel 4
+    ctest --test-dir "$b" --output-on-failure -R '^mir_bgfx_(raster|coordinator|revision_patch|exclusion)_test$'
+done
+```
+
 ### Mir marker evidence
 
 M41a adds [native symbol batches](../mir/README.md#native-symbol-batches). The focused test compares 400 seeded batches to full rebuilds, checks rejected batches and changes one record in a 10,000-symbol store. This tests CPU state only.
