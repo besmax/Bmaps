@@ -30,6 +30,8 @@ Deletion requires an explicit confirmation naming the map. Existing jobs go thro
 
 The [comparison build](9_MAP_ENGINE.md#mir-lab-offline-comparison) exposes an optional renderer switch for ordinary offline packages. The standard build retains its existing renderer.
 
+In the comparison build, a saved pin’s Mir callout can preview up to four local images as a single photo or grid. Each input is limited to 4 MiB and the viewer holds up to 24 previews. Previews survive renderer switches within the same viewer and disappear when the map session ends. The annotation and package formats store no photos. MapComposeMP and accessible Compose markers retain the original artwork.
+
 `ViewerViewModel` injects only `PackageRepository`. It opens a verified `OpenedPackage` and supplies its local MBTiles tile sources to `RasterMapRenderer`; no online source, provider credentials, HTTP cache, or download executor participates in viewer tile reads. Existing queued downloads remain independently managed by Phase 5 and must be stopped when measuring viewer-only network activity.
 
 The renderer runs inside the package-owning coroutine. Retry cancels and joins that coroutine before opening its replacement. Renderer cancellation joins tile reads and closes tile sources before the enclosing package session closes. The navigation entry owns the ViewModel, preserving the renderer and viewport across ordinary recreation and background/foreground transitions. Leaving the entry releases the session. Viewport persistence across process death or reopening a popped viewer is not promised.

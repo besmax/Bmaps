@@ -34,27 +34,37 @@ import androidx.compose.ui.unit.dp
 import bes.max.bmaps.core.mapengine.*
 import bes.max.bmaps.feature.viewer.annotations.presentation.AnnotationEditorState
 import bes.max.bmaps.feature.viewer.annotations.presentation.AnnotationHit
+import bes.max.bmaps.feature.viewer.annotations.presentation.clusterOverlayId
 import bes.max.bmaps.feature.viewer.annotations.ui.AnnotationClusterBadge
 import bes.max.bmaps.feature.viewer.annotations.ui.icons.MarkerIcons
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.ceil
+import kotlin.math.sqrt
 
 internal sealed interface ViewerMarkerStyle {
     data class Place(val tint: Color) : ViewerMarkerStyle
     data class Cluster(val count: Int) : ViewerMarkerStyle
+    data class Photo(val image: MapMarkerImage, val selected: Boolean) : ViewerMarkerStyle
 }
 
-internal fun viewerMarkerStyle(marker: MapMarker, target: AnnotationHit?, state: AnnotationEditorState): ViewerMarkerStyle? {
+internal fun AnnotationEditorState.openClusterId(): String? =
+    clusterMembers.takeIf { it.isNotEmpty() }?.let { members -> clusterOverlayId(members.map { it.id }) }
+
+internal fun viewerMarkerStyle(
+    marker: MapMarker, target: AnnotationHit?, state: AnnotationEditorState, openCluster: String? = state.openClusterId(),
+    photos: Map<String, ViewerPhotoPreview> = emptyMap(),
+): ViewerMarkerStyle? {
     if (marker.anchor != MapMarkerAnchor.CENTER) return null
     return when (target) {
-        is AnnotationHit.Cluster -> ViewerMarkerStyle.Cluster(target.ids.size)
+        is AnnotationHit.Cluster -> if (marker.id == openCluster) null else ViewerMarkerStyle.Cluster(target.ids.size)
         is AnnotationHit.Object -> {
             val ui = state.objectUi(target.id)
+            if (state.draft?.id == target.id || ui?.moving == true || ui?.deleteConfirmation == true) return null
+            photos[target.id]?.let { return ViewerMarkerStyle.Photo(it.image, ui?.calloutOpen == true) }
             val definition = MarkerIcons.entries.firstOrNull { it.id == marker.icon } ?: MarkerIcons.entries.first()
-            if (state.draft?.id == target.id || ui?.moving == true || ui?.calloutOpen == true ||
-                ui?.deleteConfirmation == true || definition.id != "place") null
+            if (ui?.calloutOpen == true || definition.id != "place") null
             else ViewerMarkerStyle.Place(marker.color.copy(alpha = 1f))
         }
         else -> null
@@ -63,7 +73,16 @@ internal fun viewerMarkerStyle(marker: MapMarker, target: AnnotationHit?, state:
 
 internal fun viewerNativeMarker(marker: MapMarker, style: ViewerMarkerStyle?, art: MapMarkerArtwork?): MapMarker {
     if (style == null || art == null) return marker
-    return marker.copy(gpu = true, artwork = art, color = if (style is ViewerMarkerStyle.Cluster) Color.White else marker.color)
+    return marker.copy(gpu = true, artwork = art, color = if (style is ViewerMarkerStyle.Place) marker.color else Color.White)
+}
+
+internal fun viewerArtworkRequests(markers: List<MapMarker>, styles: List<ViewerMarkerStyle?>): List<ViewerMarkerStyle> {
+    // A live node also owns the stack above it, regardless of the catalog iteration order.
+    val requests = linkedSetOf<ViewerMarkerStyle>()
+    for (index in markers.indices.sortedBy { markers[it].zIndex }) {
+        requests.add(styles[index] ?: break)
+    }
+    return requests.toList()
 }
 
 internal fun viewerMarkerOwners(
@@ -83,6 +102,15 @@ internal fun viewerPlaceArtwork(image: MapMarkerImage, side: Float, viewport: Fl
     MapMarkerArtwork(image, side, MapMarkerPose(offsetY = (viewport * .5f - tipY) * side / viewport))
 
 internal data class ViewerArtworkBudget(var slots: Int, private var bytes: Long) {
+    fun acceptPlace(pixels: Int, remaining: Int): Int? {
+        val count = minOf(slots, remaining)
+        if (count <= 0 || bytes <= 0) return null
+        // Share the remaining texture budget without reducing the 36 dp pin on screen.
+        val side = minOf(pixels, 512, sqrt(bytes / (4.0 * count)).toInt())
+        if (side < minOf(36, pixels) || !accept(side, side)) return null
+        return side
+    }
+
     fun accept(width: Int, height: Int): Boolean {
         if (width !in 1..512 || height !in 1..512 || slots <= 0) return false
         val cost = width * height * 4L
@@ -109,19 +137,20 @@ internal expect fun viewerAssistiveNavigation(): Boolean
 
 @Composable
 internal fun viewerNativeMarkers(
-    mir: Boolean, markers: List<MapMarker>, targets: Map<String, AnnotationHit>, editor: AnnotationEditorState,
-    paths: List<MapPath>, otherMarkers: List<MapMarker>,
+    enabled: Boolean, markers: List<MapMarker>, targets: Map<String, AnnotationHit>, editor: AnnotationEditorState,
+    paths: List<MapPath>, otherMarkers: List<MapMarker>, openCluster: String?,
+    photos: Map<String, ViewerPhotoPreview>,
 ): List<MapMarker> {
-    if (markers.isEmpty() || !useViewerNativeMarkers(mir, mir && viewerAssistiveNavigation())) return markers
+    if (!enabled || markers.isEmpty()) return markers
     val lowestLiveExternal = remember(otherMarkers) {
         otherMarkers.asSequence().filterNot { it.gpu }.minOfOrNull { it.zIndex } ?: Float.POSITIVE_INFINITY
     }
-    val styles = remember(markers, targets, editor.layers, editor.draft?.id, lowestLiveExternal) {
+    val styles = remember(markers, targets, editor.layers, editor.draft?.id, openCluster, photos, lowestLiveExternal) {
         markers.map {
-            if (it.zIndex > lowestLiveExternal) null else viewerMarkerStyle(it, targets[it.id], editor)
+            if (it.zIndex > lowestLiveExternal) null else viewerMarkerStyle(it, targets[it.id], editor, openCluster, photos)
         }
     }
-    val requests = remember(styles) { styles.filterNotNull().distinct() }
+    val requests = remember(markers, styles) { viewerArtworkRequests(markers, styles) }
     if (requests.isEmpty()) return markers
     val capacity = remember(paths, otherMarkers) { viewerArtworkBudget(paths, otherMarkers) }
     val budget = capacity.copy()
@@ -129,14 +158,18 @@ internal fun viewerNativeMarkers(
     val prepared = mutableMapOf<ViewerMarkerStyle, MapMarkerArtwork>()
     val measurer = rememberTextMeasurer()
     val labelStyle = MaterialTheme.typography.labelLarge
-    for (style in requests) {
+    for ((index, style) in requests.withIndex()) {
         if (budget.slots <= 0) break
         val artwork = key(style, density) {
             when (style) {
                 is ViewerMarkerStyle.Place -> {
                     val side = with(density) { 48.dp.roundToPx() } * .75f
-                    val pixels = ceil(side).toInt()
-                    if (budget.accept(pixels, pixels)) rememberPlace(style.tint, side, pixels) else null
+                    val pixels = budget.acceptPlace(ceil(side).toInt(), requests.size - index)
+                    if (pixels != null) key(pixels) { rememberPlace(style.tint, side, pixels) } else null
+                }
+                is ViewerMarkerStyle.Photo -> {
+                    val side = with(density) { (if (style.selected) 68.dp else 52.dp).toPx() }
+                    if (budget.accept(style.image.width, style.image.height)) MapMarkerArtwork(style.image, side) else null
                 }
                 is ViewerMarkerStyle.Cluster -> {
                     val measured = measurer.measure(style.count.toString(), labelStyle)

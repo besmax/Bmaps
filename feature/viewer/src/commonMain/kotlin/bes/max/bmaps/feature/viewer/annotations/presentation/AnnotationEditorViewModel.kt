@@ -45,6 +45,7 @@ internal data class AnnotationEditorState(
     val catalogFailed: Boolean = false,
     val clusteringEnabled: Boolean = true,
     val presentation: AnnotationPresentation? = null,
+    val overlayRevision: Long = 0,
     val layers: List<AnnotationLayerState> = AnnotationKind.entries.map { AnnotationLayerState(it) },
     val panel: Boolean = false,
     val draft: Annotation? = null,

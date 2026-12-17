@@ -1,0 +1,6 @@
+<resources>
+    <string name="viewer_photo_add">Добавить фото только на этот сеанс (%1$d/%2$d)</string>
+    <string name="viewer_photo_clear">Убрать временные фото (%1$d)</string>
+    <string name="viewer_photo_error">Не удалось показать фото. Выберите PNG или JPEG до 4 МиБ и 2 мегапикселей.</string>
+    <string name="viewer_photo_limit">Временные фото доступны для %1$d меток. Сначала уберите фото с другой метки.</string>
+</resources>
