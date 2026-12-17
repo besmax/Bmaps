@@ -59,3 +59,69 @@ internal fun MirGraphicsFrame.reproject(previous: MapWindow, next: MapWindow): M
         draw.copy(xy = xy).takeIf { xy.all(Float::isFinite) }
     })
 }
+
+/** One settled grid and one incoming grid, always projected from their original cameras. */
+internal class MirZoomBlend {
+    private var stable: MirTileFrame? = null
+    private var incoming: MirTileFrame? = null
+    private var outgoing: MirTileFrame? = null
+    private var elapsed = 0L
+    val animating get() = outgoing != null && incoming?.pending == false
+
+    fun update(next: MirTileFrame) {
+        val old = stable
+        incoming = next
+        if (!next.opaque() || old == null || !old.opaque()) {
+            outgoing = null
+        } else if (old.changedGrid(next)) {
+            val previous = outgoing
+            if (previous !== old) {
+                val reversal = previous != null && previous.frame.draws.any { draw ->
+                    next.frame.draws.any { it.image === draw.image }
+                }
+                elapsed = if (reversal) DURATION - elapsed else 0
+            }
+            outgoing = old
+        } else if (outgoing === old) {
+            // A reversed pinch returned to the grid we were holding.
+            outgoing = null
+        }
+        if (!next.pending) stable = next.takeIf { it.frame.draws.isNotEmpty() }
+    }
+
+    fun advance(nanos: Long) {
+        if (!animating) return
+        elapsed += nanos.coerceAtLeast(0)
+        if (elapsed >= DURATION) outgoing = null
+    }
+
+    fun project(camera: MapCameraSnapshot): MirGraphicsFrame? {
+        val next = incoming ?: return null
+        val current = next.at(camera)
+        val old = outgoing ?: return current
+        val fraction = elapsed.toFloat() / DURATION
+        val alpha = 1f - fraction * fraction * (3f - 2f * fraction)
+        return current.copy(rasterEnd = current.draws.size, outgoing = old.at(camera).draws.map { it.copy(opacity = alpha) })
+    }
+
+    private fun MirTileFrame.at(target: MapCameraSnapshot) =
+        if (camera.visibleWindow == target.visibleWindow) frame else frame.reproject(camera.visibleWindow, target.visibleWindow)
+
+    private fun MirTileFrame.opaque() = frame.draws.all { it.opacity == 1f && it.image.opaque }
+
+    private fun MirTileFrame.changedGrid(next: MirTileFrame): Boolean {
+        if (next.frame.draws.isEmpty()) return next.pending
+        fun MirTileFrame.span(): Double {
+            val xy = frame.draws.first().xy
+            return (xy[2] - xy[0]) * (camera.visibleWindow.right - camera.visibleWindow.left)
+        }
+        val ratio = span() / next.span()
+        return ratio !in 0.75..1.5 || next.frame.draws.any { draw ->
+            draw.image.preview != null && frame.draws.any { it.image === draw.image.preview }
+        }
+    }
+
+    private companion object {
+        const val DURATION = 120_000_000L
+    }
+}

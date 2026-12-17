@@ -11,6 +11,7 @@ package bes.max.bmaps.core.mapengine
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.animation.core.tween
+import androidx.compose.runtime.MonotonicFrameClock
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
@@ -20,6 +21,8 @@ import kotlinx.coroutines.sync.withLock
 import ovh.plrapps.mapcompose.api.*
 import ovh.plrapps.mapcompose.ui.layout.Forced
 import ovh.plrapps.mapcompose.ui.state.MapState
+import kotlin.math.exp
+import kotlin.math.ln
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.time.Duration.Companion.milliseconds
@@ -37,6 +40,52 @@ internal data class MirPresentation(
 
 internal data class RasterRendererState(val engine: MapState? = null, val mir: MirPresentation? = null)
 data class RasterRendererEvent(val generation: Int, val event: MapEvent)
+
+private const val MIR_BUTTON_ZOOM_NANOS = 240_000_000L
+private const val MIR_FALLBACK_FRAME_MILLIS = 16L
+private const val NANOS_PER_MILLI = 1_000_000L
+
+/** A replacement button tap inherits the pending target. Other camera input calls [cancel]. */
+internal class MirButtonZoom(private val nextFrameNanos: suspend () -> Long) {
+    private var target: MapViewport? = null
+
+    fun cancel() {
+        target = null
+    }
+
+    suspend fun animate(camera: MapCameraSnapshot, factor: Double, move: (MapViewport) -> Unit): Boolean {
+        val start = camera.viewport
+        val requested = start.copy(scale = (target?.scale ?: start.scale) * factor)
+        val destination = cameraDestination(camera, requested)
+        target = destination
+        if (destination == null) return false
+        if (destination == start) {
+            target = null
+            return true
+        }
+
+        val startTime = nextFrameNanos()
+        val logScale = ln(start.scale)
+        val logDelta = ln(destination.scale) - logScale
+        while (target === destination) {
+            val now = nextFrameNanos()
+            currentCoroutineContext().ensureActive()
+            if (target !== destination) return false
+            val elapsed = now - startTime
+            if (elapsed >= MIR_BUTTON_ZOOM_NANOS) {
+                move(destination)
+                if (target === destination) target = null
+                return true
+            }
+            if (elapsed > 0) {
+                val progress = elapsed.toDouble() / MIR_BUTTON_ZOOM_NANOS
+                val eased = progress * progress * (3 - 2 * progress)
+                move(start.copy(scale = exp(logScale + eased * logDelta)))
+            }
+        }
+        return false
+    }
+}
 
 internal class MirTileTransition(private val clock: TimeSource = TimeSource.Monotonic) {
     private var displayed: MirTileFrame? = null
@@ -92,6 +141,11 @@ class RasterMapRenderer(requestMir: Boolean = mirRequested) {
     val usesMir: Boolean = useMir(mirRequested, requestMir)
 
     private data class Content(val generation: Int, val config: RasterMapConfig, val layers: List<RasterLayer>)
+    private class FrameClockBinding(val clock: MonotonicFrameClock) {
+        val identity = Any()
+    }
+    private data class FrameTime(val nanos: Long, val clockIdentity: Any?, val suppliedNanos: Long)
+
     private val content = MutableStateFlow<Content?>(null)
     internal val mirContentGeneration: Flow<Int?> = content.map { it?.generation }.distinctUntilChanged()
     private val size = MutableStateFlow(IntSize.Zero)
@@ -107,6 +161,43 @@ class RasterMapRenderer(requestMir: Boolean = mirRequested) {
     private var retainedContent: Content? = null
     private var retainedViewport = MapViewport()
     private var sessionCounter = 0L
+    private val frameClocks = MutableStateFlow<List<FrameClockBinding>>(emptyList())
+    private val frameEpoch = TimeSource.Monotonic.markNow()
+    private val lastFrameTime = MutableStateFlow(FrameTime(0L, null, 0L))
+
+    internal fun bindFrameClock(clock: MonotonicFrameClock): () -> Unit {
+        val binding = FrameClockBinding(clock)
+        frameClocks.update { it + binding }
+        return { frameClocks.update { it - binding } }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    internal suspend fun nextFrameNanos(): Long = frameClocks.map { it.lastOrNull() }.distinctUntilChanged()
+        .transformLatest { binding ->
+            val requestedAfter = lastFrameTime.value.nanos
+            val supplied = if (binding == null) {
+                delay(MIR_FALLBACK_FRAME_MILLIS)
+                0L
+            } else {
+                binding.clock.withFrameNanos { it }
+            }
+            emit(recordFrameTime(binding, supplied, requestedAfter))
+        }.first()
+
+    private fun recordFrameTime(binding: FrameClockBinding?, supplied: Long, requestedAfter: Long): Long {
+        val elapsed = frameEpoch.elapsedNow().inWholeNanoseconds
+        val identity = binding?.identity
+        return lastFrameTime.updateAndGet { previous ->
+            when {
+                identity == null -> FrameTime(
+                    maxOf(elapsed, previous.nanos, requestedAfter + MIR_FALLBACK_FRAME_MILLIS * NANOS_PER_MILLI), null, 0L,
+                )
+                previous.clockIdentity !== identity -> FrameTime(maxOf(elapsed, previous.nanos), identity, supplied)
+                supplied <= previous.suppliedNanos -> previous
+                else -> FrameTime(previous.nanos + (supplied - previous.suppliedNanos), identity, supplied)
+            }
+        }.nanos
+    }
 
     fun setContent(generation: Int, config: RasterMapConfig, layers: List<RasterLayer>) {
         require(layers.map { it.id }.distinct().size == layers.size)
@@ -148,9 +239,16 @@ class RasterMapRenderer(requestMir: Boolean = mirRequested) {
             if (active()) eventChannel.trySend(RasterRendererEvent(scene.generation, event))
         }
         fun camera(value: MapViewport) = mirCamera(session, scene.generation, config, bounds, value)
+        val blend = MirZoomBlend()
         fun move(value: MapViewport) {
             if (!active()) return
             val next = camera(value)
+            val visible = mutableState.value.mir
+            if (visible?.camera?.session == session) {
+                blend.project(next)?.let { frame ->
+                    mutableState.value = RasterRendererState(mir = visible.copy(camera = next, frame = frame))
+                }
+            }
             retainedViewport = next.viewport
             viewport.value = next.viewport
             mutableCamera.value = next
@@ -164,15 +262,21 @@ class RasterMapRenderer(requestMir: Boolean = mirRequested) {
             move(retainedViewport)
             coroutineScope {
                 val commands = launch {
+                    val zoom = MirButtonZoom(::nextFrameNanos)
                     controller.commands.collectLatest { command ->
-                        if (!controller.isCurrent(command)) return@collectLatest
+                        if (!controller.isCurrent(command) || !active()) return@collectLatest
                         val current = camera(viewport.value)
-                        val target = when (command) {
-                            is CameraCommand.Cancel -> null
-                            is CameraCommand.Zoom -> current.viewport.copy(scale = current.viewport.scale * command.factor)
-                            is CameraCommand.Move -> command.viewport.takeIf { session == command.session }
-                        }?.let { cameraDestination(current, it) }
-                        if (target == null || !active()) {
+                        if (command is CameraCommand.Zoom) {
+                            val completed = zoom.animate(current, command.factor) {
+                                if (controller.isCurrent(command)) move(it)
+                            }
+                            controller.finish(command, if (completed) CameraMoveOutcome.COMPLETED else CameraMoveOutcome.REJECTED)
+                            return@collectLatest
+                        }
+                        zoom.cancel()
+                        val target = (command as? CameraCommand.Move)?.takeIf { it.session == session }
+                            ?.let { cameraDestination(current, it.viewport) }
+                        if (target == null) {
                             controller.finish(command, CameraMoveOutcome.REJECTED)
                         } else {
                             move(target)
@@ -181,16 +285,31 @@ class RasterMapRenderer(requestMir: Boolean = mirRequested) {
                     }
                 }
                 val transition = MirTileTransition()
-                fun publish(update: MirTileFrame) {
+                var fading: Job? = null
+                fun present(snapshot: MapCameraSnapshot) {
                     if (!active()) return
-                    val latest = viewport.value
-                    val snapshot = if (update.camera.viewport == latest) update.camera else camera(latest)
-                    val frame = transition.frame(update, snapshot)
+                    val frame = blend.project(snapshot) ?: return
                     mutableState.value = RasterRendererState(mir = MirPresentation(
                         snapshot, frame, config.interactions, ::move,
                         { emit(MapEvent.Tap(it)) },
                         { emit(MapEvent.Unavailable(MapUnavailableReason.INITIALIZATION)) },
                     ))
+                }
+                fun publish(update: MirTileFrame) {
+                    if (!active()) return
+                    val snapshot = camera(viewport.value)
+                    val selected = transition.frame(update, snapshot)
+                    blend.update(if (selected === update.frame) update else MirTileFrame(snapshot, selected, update.pending))
+                    present(snapshot)
+                    if (blend.animating && fading?.isActive != true) fading = launch {
+                        var last = nextFrameNanos()
+                        while (active() && blend.animating) {
+                            val now = nextFrameNanos()
+                            blend.advance(now - last)
+                            last = now
+                            present(camera(viewport.value))
+                        }
+                    }
                 }
                 try {
                     if (layers.isEmpty()) {

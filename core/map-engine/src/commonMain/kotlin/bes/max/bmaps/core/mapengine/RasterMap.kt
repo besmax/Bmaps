@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.MonotonicFrameClock
 import androidx.compose.runtime.key
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
@@ -52,6 +53,11 @@ fun RasterMap(
 ) {
     val state by renderer.state.collectAsStateWithLifecycle()
     if (renderer.usesMir) {
+        val frameClock = rememberCoroutineScope().coroutineContext[MonotonicFrameClock]
+        DisposableEffect(renderer, frameClock) {
+            val unbind = frameClock?.let(renderer::bindFrameClock)
+            onDispose { unbind?.invoke() }
+        }
         val generation by renderer.mirContentGeneration.collectAsStateWithLifecycle(initialValue = null)
         Box(modifier.onSizeChanged(renderer::resize)) {
             if (generation != null) key(renderer, generation) {

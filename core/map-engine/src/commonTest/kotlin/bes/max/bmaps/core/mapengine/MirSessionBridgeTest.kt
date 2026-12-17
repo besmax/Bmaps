@@ -25,6 +25,79 @@ class MirSessionBridgeTest {
         floatArrayOf(left, top, right, top, right, bottom, left, bottom), opacity,
     )
 
+    @Test fun zoomReprojectsResidentPixelsAcrossDelayedReplacementAndFadesOnlyTheOutgoingRaster() {
+        val initial = mirCamera(1, 1, zoomConfig, layout, MapViewport())
+        val zoomed = mirCamera(1, 1, zoomConfig, layout, MapViewport(scale = 2.0))
+        val old = MirGraphicsFrame(256, 256, listOf(quad(0f, 0f, 256f, 256f, 1f)))
+        val fresh = old.copy(draws = listOf(quad(0f, 0f, 256f, 256f, 1f)))
+        val transition = MirZoomBlend()
+        val cache = MirSlotCache()
+        transition.update(MirTileFrame(initial, old, false))
+        assertTrue(cache.render(old, { _, _ -> true }, { true }))
+        val projected = assertNotNull(transition.project(zoomed))
+        assertEquals(-128f, projected.draws.single().xy[0])
+        transition.update(MirTileFrame(zoomed, fresh.copy(draws = emptyList()), true))
+        assertSame(old.draws.single().image, cache.stage(transition.project(zoomed)!!).draws.single().image)
+        transition.update(MirTileFrame(zoomed, fresh, false))
+        assertTrue(transition.animating)
+        transition.advance(60_000_000L)
+        val pin = quad(10f, 10f, 20f, 20f, 1f)
+        val base = transition.project(zoomed)!!.withBackground(Color.Black)
+        val scene = base.copy(draws = base.draws + pin)
+        val staged = cache.stage(scene)
+        assertEquals(listOf(1f, 1f, .5f, 1f), staged.draws.map { it.opacity })
+        assertSame(old.draws.single().image, staged.draws[2].image)
+        assertSame(pin, staged.draws.last())
+        assertFalse(cache.canAdvance(scene, staged))
+        cache.reset()
+        assertEquals(scene.draws, cache.stage(scene).draws)
+        transition.advance(60_000_000L)
+        assertFalse(transition.animating)
+        assertSame(fresh, transition.project(zoomed))
+    }
+
+    @Test fun reversingAfterAQuarterFadePreservesTheDisplayedMix() {
+        val camera = mirCamera(1, 1, zoomConfig, layout, MapViewport())
+        val zoomed = mirCamera(1, 1, zoomConfig, layout, MapViewport(scale = 2.0))
+        val old = MirGraphicsFrame(256, 256, listOf(quad(0f, 0f, 256f, 256f, 1f)))
+        val fresh = old.copy(draws = listOf(quad(0f, 0f, 256f, 256f, 1f)))
+        val blend = MirZoomBlend()
+        blend.update(MirTileFrame(camera, old, false))
+        blend.update(MirTileFrame(zoomed, fresh, false))
+        blend.advance(30_000_000)
+        val before = blend.project(zoomed)!!.outgoing.single().opacity
+        blend.update(MirTileFrame(camera, old, false))
+        val after = blend.project(camera)!!.outgoing.single()
+        assertSame(fresh.draws.single().image, after.image)
+        assertEquals(1f - before, after.opacity, 0.00001f)
+        blend.advance(30_000_000)
+        assertFalse(blend.animating)
+    }
+
+    @Test fun reversingZoomWhileWaitingCancelsTheOutgoingPass() {
+        val camera = mirCamera(1, 1, zoomConfig, layout, MapViewport())
+        val zoomed = mirCamera(1, 1, zoomConfig, layout, MapViewport(scale = 2.0))
+        val old = MirGraphicsFrame(256, 256, listOf(quad(0f, 0f, 256f, 256f, 1f)))
+        val blend = MirZoomBlend()
+        blend.update(MirTileFrame(camera, old, false))
+        blend.update(MirTileFrame(zoomed, old.copy(draws = emptyList()), true))
+        blend.update(MirTileFrame(camera, old, false))
+        assertFalse(blend.animating)
+        assertSame(old, blend.project(camera))
+    }
+
+    @Test fun transparentPixelDoesNotAccumulateOverThePreviousZoom() {
+        val initial = mirCamera(1, 1, zoomConfig, layout, MapViewport())
+        val zoomed = mirCamera(1, 1, zoomConfig, layout, MapViewport(scale = 2.0))
+        val old = MirGraphicsFrame(256, 256, listOf(quad(0f, 0f, 256f, 256f, 1f)))
+        val fresh = old.copy(draws = listOf(old.draws.single().copy(image = MirPixels(1, 1, byteArrayOf(0,0,0,0)))))
+        val blend = MirZoomBlend()
+        blend.update(MirTileFrame(initial, old, false))
+        blend.update(MirTileFrame(zoomed, fresh, false))
+        assertFalse(blend.animating)
+        assertSame(fresh, blend.project(zoomed))
+    }
+
     @Test fun zoomRetainsCompleteTranslucentCoverageUntilReplacementSettles() {
         val initial = mirCamera(1, 1, zoomConfig, layout, MapViewport())
         val zoomed = mirCamera(1, 1, zoomConfig, layout, MapViewport(scale = 2.0))
@@ -72,6 +145,29 @@ class MirSessionBridgeTest {
         val transition = MirTileTransition()
         transition.frame(MirTileFrame(initial, old, false), initial)
         assertSame(current, transition.frame(MirTileFrame(zoomed, current, true), zoomed))
+    }
+
+    @Test fun cameraAndPresentationAdvanceTogetherAndGestureInterruptsButtonZoom() = runTest {
+        val renderer = RasterMapRenderer()
+        renderer.setContent(1, zoomConfig, emptyList())
+        renderer.resize(layout)
+        val job = launch { renderer.runMir() }
+        try {
+            runCurrent()
+            renderer.controller.zoomIn()
+            advanceTimeBy(130)
+            val scene = assertNotNull(renderer.state.value.mir)
+            assertTrue(scene.camera.viewport.scale > 1.0 && scene.camera.viewport.scale < 2.0)
+            assertEquals(renderer.camera.value, scene.camera)
+            renderer.controller.cancelMove()
+            val manual = MapViewport(scale = 1.15)
+            scene.move(manual)
+            assertEquals(manual, renderer.state.value.mir?.camera?.viewport)
+            advanceUntilIdle()
+            assertEquals(manual, renderer.camera.value?.viewport)
+        } finally {
+            job.cancelAndJoin()
+        }
     }
 
     @Test fun retainsViewportAcrossResizeAndDropsRetiredCommands() = runTest {

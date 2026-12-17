@@ -8,14 +8,27 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.core.mapengine
 
+import androidx.compose.runtime.MonotonicFrameClock
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.IntSize
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlin.math.sqrt
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class MirInteractionTest {
     private val camera = MapCameraSnapshot(
         session = 1,
@@ -162,5 +175,93 @@ class MirInteractionTest {
         assertEquals(polygon, mirHitPath(geometry(listOf(polygon)), inside, 3f))
         assertNull(mirHitPath(geometry(listOf(polygon.copy(filled = false))), inside, 3f))
         assertNull(mirHitPath(geometry(listOf(polygon)), Offset(210f, 140f), 3f))
+    }
+
+    @Test fun buttonZoomInterpolatesInLogSpaceAndKeepsTheCenter() = runTest {
+        val frames = Channel<Long>(Channel.UNLIMITED)
+        val zoom = MirButtonZoom { frames.receive() }
+        val start = camera.viewport.copy(scale = 1.0)
+        val displayed = mutableListOf<MapViewport>()
+        val animation = launch { zoom.animate(camera.copy(viewport = start), 2.0, displayed::add) }
+        frames.send(0L)
+        frames.send(120_000_000L)
+        runCurrent()
+        assertEquals(sqrt(2.0), displayed.single().scale, 1e-12)
+        assertEquals(start.center, displayed.single().center)
+        assertFalse(animation.isCompleted)
+        frames.send(240_000_000L)
+        animation.join()
+        assertEquals(start.copy(scale = 2.0), displayed.last())
+    }
+
+    @Test fun rapidButtonTapsAccumulateFromThePendingTargetAndClamp() = runTest {
+        val frames = Channel<Long>(Channel.UNLIMITED)
+        val zoom = MirButtonZoom { frames.receive() }
+        val start = camera.copy(viewport = camera.viewport.copy(scale = 1.0), maxScale = 3.0)
+        var displayed = start.viewport
+        val first = launch { zoom.animate(start, 2.0) { displayed = it } }
+        frames.send(0L)
+        frames.send(120_000_000L)
+        runCurrent()
+        first.cancelAndJoin()
+        val midpoint = displayed
+
+        val second = launch { zoom.animate(start.copy(viewport = midpoint), 2.0) { displayed = it } }
+        frames.send(140_000_000L)
+        frames.send(260_000_000L)
+        runCurrent()
+        assertEquals(sqrt(midpoint.scale * 3.0), displayed.scale, 1e-12)
+        frames.send(380_000_000L)
+        second.join()
+        assertEquals(start.viewport.copy(scale = 3.0), displayed)
+    }
+
+    @Test fun cancellingButtonZoomDropsItsTargetBeforeTheNextTap() = runTest {
+        val frames = Channel<Long>(Channel.UNLIMITED)
+        val zoom = MirButtonZoom { frames.receive() }
+        val start = camera.copy(viewport = camera.viewport.copy(scale = 1.0))
+        val displayed = mutableListOf<MapViewport>()
+        val interrupted = launch { zoom.animate(start, 2.0, displayed::add) }
+        frames.send(0L)
+        frames.send(120_000_000L)
+        runCurrent()
+        zoom.cancel()
+        frames.send(240_000_000L)
+        interrupted.join()
+        assertEquals(1, displayed.size)
+
+        val moved = start.viewport.copy(center = MapPoint(0.3, 0.6), scale = 1.25)
+        val next = launch { zoom.animate(start.copy(viewport = moved), 2.0, displayed::add) }
+        frames.send(260_000_000L)
+        frames.send(500_000_000L)
+        next.join()
+        assertEquals(moved.copy(scale = 2.5), displayed.last())
+    }
+
+    @Test fun frameWaitUsesTheBoundClockAndFallsBackWhenItDetaches() = runTest {
+        val renderer = RasterMapRenderer()
+        val frames = Channel<Long>(Channel.UNLIMITED)
+        val detach = renderer.bindFrameClock(object : MonotonicFrameClock {
+            override suspend fun <R> withFrameNanos(onFrame: (Long) -> R): R = onFrame(frames.receive())
+        })
+
+        val first = async { renderer.nextFrameNanos() }
+        runCurrent()
+        assertFalse(first.isCompleted)
+        frames.send(1_000_000_000L)
+        val start = first.await()
+        val second = async { renderer.nextFrameNanos() }
+        frames.send(1_020_000_000L)
+        val next = second.await()
+        assertEquals(20_000_000L, next - start)
+
+        val waiting = async { renderer.nextFrameNanos() }
+        runCurrent()
+        detach()
+        runCurrent()
+        assertFalse(waiting.isCompleted)
+        advanceTimeBy(16)
+        runCurrent()
+        assertTrue(waiting.await() > next)
     }
 }

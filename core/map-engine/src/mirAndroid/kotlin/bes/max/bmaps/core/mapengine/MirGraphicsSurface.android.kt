@@ -140,8 +140,8 @@ private class MirRasterView(context: Context, private val unavailable: () -> Uni
             result = MirBgfxAndroidNative.upload(owner, slot, pixels.width, pixels.height, pixels.rgba)
             result == AndroidMirStatus.OK
         }, submit = { indices ->
-            val vertices = FloatArray(frame.draws.size * 9)
-            frame.draws.forEachIndexed { index, draw ->
+            val vertices = FloatArray(staged.draws.size * 9)
+            staged.draws.forEachIndexed { index, draw ->
                 val offset = index * 9
                 draw.xy.copyInto(vertices, destinationOffset = offset)
                 vertices[offset + 8] = draw.opacity

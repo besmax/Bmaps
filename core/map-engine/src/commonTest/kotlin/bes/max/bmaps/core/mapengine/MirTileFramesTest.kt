@@ -554,6 +554,82 @@ class MirTileFramesTest {
         }
     }
 
+    @Test
+    fun zoomJitterKeepsTheLevelUntilScaleMovesPastTheTransition() = runTest {
+        val pyramid = TilePyramid(ZoomRange(0, 4), tileSize = 32)
+        val steps = listOf(1.49 to 1, 1.51 to 1, 1.48 to 1, 1.8 to 2, 1.49 to 2, 1.2 to 1)
+        val snapshots = steps.map { (zoom, level) ->
+            mirCamera(1, 0, RasterMapConfig(pyramid), IntSize(32, 32), MapViewport(scale = 2.0.pow(zoom))) to level
+        }
+        assertSourceLevels(pyramid, snapshots)
+    }
+
+    @Test
+    fun panningAcrossTheByteLimitDemotesImmediatelyAndWaitsForHeadroomBeforePromoting() = runTest {
+        val pyramid = TilePyramid(ZoomRange(0, 3))
+        fun view(left: Double, right: Double) =
+            camera(pyramid, IntSize(1536, 1024), MapWindow(left, 0.0, right, 0.5))
+        val exact = view(0.0, 0.75)
+        val over = view(0.001, 0.751)
+        assertSourceLevels(pyramid, listOf(exact to 3, over to 2, exact to 2, over to 2, view(0.0, 0.5) to 3))
+    }
+
+    private suspend fun assertSourceLevels(pyramid: TilePyramid, snapshots: List<Pair<MapCameraSnapshot, Int>>) =
+        kotlinx.coroutines.coroutineScope {
+            val cameras = MutableStateFlow(snapshots.first().first)
+            val observed = Channel<MirTileFrame>(Channel.UNLIMITED)
+            withFrames(pyramid, listOf(layer("level") { available(it.level) })) { frames, _ ->
+                val collector = launch { frames.load(cameras).collect { observed.send(it) } }
+                try {
+                    for ((view, level) in snapshots) {
+                        cameras.value = view
+                        val draws = observed.nextFrame { it.camera == view && !it.pending }.frame.draws
+                        assertEquals(setOf(level), draws.map { it.image.rgba.first().toInt() }.toSet())
+                        assertTrue(draws.size <= 48 && draws.sumOf { it.image.rgba.size } <= 6 * 1024 * 1024)
+                    }
+                } finally {
+                    collector.cancelAndJoin()
+                }
+            }
+        }
+
+    @Test
+    fun partiallyClippedCachedPagesStaySharpWhileNewEdgeTilesStayCoarse() = runTest {
+        val pyramid = TilePyramid(ZoomRange(0, 4))
+        withFrames(pyramid, listOf(layer("base"))) { frames, events ->
+            val original = frames.refinedWindow(pyramid, 0, 0)
+            val shifted = camera(pyramid, IntSize(2048, 1024), MapWindow(0.001, 0.0, 0.501, 0.25))
+            val draws = frames.loadRefined(flowOf(shifted)).filter { !it.pending }.toList().last().frame.draws
+            assertEquals(10, draws.size)
+            for (row in 0..1) {
+                for (column in 0..3) assertSame(original[row * 4 + column].image, draws[row * 5 + column].image)
+                assertEquals(null, draws[row * 5 + 4].image.preview)
+            }
+            assertEquals(32, events.filterIsInstance<MapEvent.TileLoaded>().count { it.key.level == 4 })
+        }
+    }
+
+    @Test
+    fun fullyVisibleReplacementsDisplaceClippedHitsAtThePageLimit() = runTest {
+        val pyramid = TilePyramid(ZoomRange(0, 4))
+        val size = IntSize(2048, 2048)
+        withFrames(pyramid, listOf(layer("base"))) { frames, events ->
+            val initial = camera(pyramid, size, MapWindow(0.0, 0.0, 0.5, 0.5))
+            val before = frames.loadRefined(flowOf(initial)).toList().last().frame.draws
+            assertEquals(16, before.count { it.image.preview != null })
+
+            val shifted = camera(pyramid, size, MapWindow(0.0625, 0.0, 0.625, 0.5))
+            val after = frames.loadRefined(flowOf(shifted)).toList().last().frame.draws
+            assertEquals(20, after.size)
+            for (row in 0 until 4) {
+                assertEquals(null, after[row * 5].image.preview)
+                for (column in 1..3) assertSame(before[row * 4 + column].image, after[row * 5 + column].image)
+                assertTrue(after[row * 5 + 4].image.preview != null)
+            }
+            assertEquals(80, events.filterIsInstance<MapEvent.TileLoaded>().count { it.key.level == 4 })
+        }
+    }
+
     private fun refinementCamera(pyramid: TilePyramid, column: Int, row: Int) =
         camera(pyramid, IntSize(2048, 1024), MapWindow(column / 8.0, row / 8.0, (column + 4) / 8.0, (row + 2) / 8.0))
 

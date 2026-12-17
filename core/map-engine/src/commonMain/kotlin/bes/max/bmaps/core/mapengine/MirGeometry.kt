@@ -15,7 +15,7 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.updateAndGet
 
-private const val MAX_QUADS = 10_000
+internal const val MAX_QUADS = 10_000
 private const val MAX_OVERLAY_TEXTURES = 16
 private const val MAX_OVERLAY_BYTES = 2 * 1024 * 1024L
 private const val MAX_RASTER_TEXTURES = 64
@@ -35,7 +35,7 @@ internal fun MirGraphicsFrame.withBackground(color: Color): MirGraphicsFrame {
     val right = width.toFloat()
     val bottom = height.toFloat()
     val quad = MirGraphicsQuad(image, floatArrayOf(0f, 0f, right, 0f, right, bottom, 0f, bottom), 1f)
-    return copy(draws = listOf(quad) + draws)
+    return copy(draws = listOf(quad) + draws, rasterEnd = rasterEnd + 1)
 }
 
 private fun solid(rgb: Int) =
