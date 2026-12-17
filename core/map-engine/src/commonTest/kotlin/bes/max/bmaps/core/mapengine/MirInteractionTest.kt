@@ -47,6 +47,58 @@ class MirInteractionTest {
         assertEquals(camera.viewport, mirGestureViewport(camera, MapInteractions(pan = false), start, end, 1f))
     }
 
+    @Test fun honorFitPanKeepsWidthCenteredWhileMovingVertically() {
+        val fit = portraitCamera()
+        val start = Offset(1000f, 1500f)
+        val result = mirGestureViewport(fit, MapInteractions(), start, start + Offset(-692f, 180f), 1f)
+
+        assertEquals(0.5, result.center.x, 1e-12)
+        assertEquals(0.40625, result.center.y, 1e-12)
+        assertEquals(1.0, result.scale)
+        val moved = portraitCamera(result).visibleWindow
+        assertEquals(0.0, moved.left, 1e-12)
+        assertEquals(1.0, moved.right, 1e-12)
+    }
+
+    @Test fun purelyVerticalDragPreservesAProgrammaticHorizontalCenter() {
+        val fit = portraitCamera(MapViewport(MapPoint(0.65, 0.5)))
+        val next = mirGestureViewport(fit, MapInteractions(), Offset(960f, 1500f), Offset(960f, 1680f), 1f)
+        assertEquals(MapPoint(0.65, 0.40625), next.center)
+    }
+
+    @Test fun dragStopsAtLetterboxAndContentEdgesOnEitherSide() {
+        val start = Offset(960f, 1500f)
+        val downRight = Offset(3000f, 3000f)
+        val upLeft = Offset(-1000f, -1000f)
+        fun drag(camera: MapCameraSnapshot, end: Offset) = mirGestureViewport(camera, MapInteractions(), start, end, 1f).center
+
+        val fit = portraitCamera()
+        assertEquals(MapPoint(0.5, 0.21875), drag(fit, downRight))
+        assertEquals(MapPoint(0.5, 0.78125), drag(fit, upLeft))
+        val zoomed = portraitCamera(MapViewport(scale = 2.0))
+        assertEquals(MapPoint(0.25, 0.390625), drag(zoomed, downRight))
+        assertEquals(MapPoint(0.75, 0.609375), drag(zoomed, upLeft))
+    }
+
+    @Test fun pinchUsesBoundsAtTheResultingScale() {
+        val focalPoint = Offset(1440f, 1500f)
+        val zoomed = mirGestureViewport(portraitCamera(), MapInteractions(), focalPoint, focalPoint, 2f)
+        assertEquals(MapViewport(MapPoint(0.625, 0.5), 2.0), zoomed)
+        assertEquals(MapViewport(), mirGestureViewport(portraitCamera(zoomed), MapInteractions(), focalPoint, focalPoint, 0.5f))
+    }
+
+    @Test fun disabledAndClampedGesturesLeaveProgrammaticCenterAlone() {
+        val requested = MapViewport(MapPoint(0.65, 0.5))
+        val fit = portraitCamera(requested)
+        val start = Offset(1000f, 1500f)
+        val end = Offset(1100f, 1300f)
+        assertEquals(requested, mirGestureViewport(fit, MapInteractions(pan = false, zoom = false), start, end, 2f))
+        assertEquals(requested, mirGestureViewport(fit, MapInteractions(pan = false), start, end, 0.5f))
+    }
+
+    private fun portraitCamera(viewport: MapViewport = MapViewport()): MapCameraSnapshot =
+        mirCamera(1, 0, RasterMapConfig(TilePyramid(ZoomRange(0, 3))), IntSize(1920, 3000), viewport)
+
     @Test fun movingPinchKeepsTheOriginalPointUnderTheNewCentroidAtClampedScale() {
         val previous = Offset(600f, 50f)
         val current = Offset(680f, 30f)

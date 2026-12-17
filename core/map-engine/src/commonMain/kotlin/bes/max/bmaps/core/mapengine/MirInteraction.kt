@@ -53,11 +53,17 @@ internal fun mirGestureViewport(
         (viewport.scale * zoom).coerceIn(camera.minScale, camera.maxScale)
     } else viewport.scale
     val destination = if (interactions.pan) current else previous
+    if (scale == viewport.scale && destination == previous) return viewport
     val ratio = viewport.scale / scale
     val window = camera.visibleWindow
     fun center(origin: Double, span: Double, size: Int, from: Float, to: Float): Double {
+        if (ratio == 1.0 && from == to) return origin
         val half = size / 2.0
-        return (origin + ((from - half) - (to - half) * ratio) * span / size).coerceIn(0.0, 1.0)
+        val target = origin + ((from - half) - (to - half) * ratio) * span / size
+        val halfSpan = span * ratio / 2.0
+        // The smaller extent slides inside the larger one. Bmaps centers remain normalized.
+        val margin = minOf(halfSpan, 1.0 - halfSpan).coerceAtLeast(0.0)
+        return target.coerceIn(margin, 1.0 - margin)
     }
     return MapViewport(MapPoint(
         center(viewport.center.x, window.right - window.left, camera.layout.width, previous.x, destination.x),
