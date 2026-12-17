@@ -58,6 +58,10 @@ class MapPresentationCapture internal constructor(
     private val latency = Samples(capacity)
     private var actualSource: MapPresentationSource? = null
     private var lastCorrelatedInput = 0L
+    private var lastDumpedPresentation = 0L
+    private var lastDumpRefreshPeriod: Long? = null
+    private var dumpCadenceChanged = false
+    private var dumpCoverageIncomplete = false
     private var active = true
 
     /**
@@ -69,18 +73,34 @@ class MapPresentationCapture internal constructor(
 
     /**
      * Imports one layer's SurfaceFlinger latency dump and returns the number of new actual
-     * timestamps. Supply the layer belonging to this pane. Overlapping dumps are accepted.
+     * timestamps. Supply evidence for this pane and capture period. Consecutive dumps need
+     * overlap for complete deadline statistics.
      */
     fun recordAndroidSurfaceFlingerLatency(dump: String): Int {
-        if (!active) return 0
+        if (!active || (actualSource != null && actualSource != MapPresentationSource.AndroidSurfaceFlinger)) return 0
         val lines = dump.lineSequence().map(String::trim).filter(String::isNotEmpty).iterator()
-        if (!lines.hasNext() || (lines.next().toLongOrNull() ?: 0L) <= 0L) return 0
+        if (!lines.hasNext()) return 0
+        val period = lines.next().toLongOrNull()?.takeIf { it > 0L } ?: return 0
+        val previousDumpEnd = lastDumpedPresentation
+        var overlaps = previousDumpEnd == 0L
         var count = 0
         for (line in lines) {
             val columns = line.split(SURFACE_FLINGER_COLUMNS, limit = 4)
             if (columns.size != 3 || columns[0].toLongOrNull() == null || columns[2].toLongOrNull() == null) continue
             val actual = columns[1].toLongOrNull() ?: continue
-            if (recordAndroidSurfaceFlingerPresentation(actual)) count++
+            if (actual == previousDumpEnd) overlaps = true
+            if (actual <= presented.latest || actual == Long.MAX_VALUE) continue
+            if (count == 0) {
+                val changed = lastDumpRefreshPeriod?.let { it != period } == true
+                if (!overlaps || changed) breakActualSeries()
+                dumpCoverageIncomplete = dumpCoverageIncomplete || !overlaps
+                dumpCadenceChanged = dumpCadenceChanged || changed
+                lastDumpRefreshPeriod = period
+            }
+            if (recordAndroidSurfaceFlingerPresentation(actual)) {
+                count++
+                lastDumpedPresentation = actual
+            }
         }
         return count
     }
@@ -113,10 +133,13 @@ class MapPresentationCapture internal constructor(
 
     internal fun snapshot(): MapPresentationProfile {
         val source = actualSource
-        val refreshPeriod = refreshRateHz?.let { (PROFILE_NANOS_PER_SECOND / it).takeIf(Double::isFinite) }
+        val refreshPeriod = lastDumpRefreshPeriod?.toDouble()
+            ?: refreshRateHz?.let { (PROFILE_NANOS_PER_SECOND / it).takeIf(Double::isFinite) }
+        val deadlinePeriod = refreshPeriod.takeUnless { dumpCadenceChanged || dumpCoverageIncomplete }
         return MapPresentationProfile(
-            refreshRateHz = refreshRateHz,
-            actualPresentation = source?.let { presented.samples.timing(it, refreshPeriod) },
+            refreshRateHz = if (dumpCadenceChanged) null else lastDumpRefreshPeriod?.let { PROFILE_NANOS_PER_SECOND / it }
+                ?: refreshRateHz,
+            actualPresentation = source?.let { presented.samples.timing(it, deadlinePeriod) },
             submission = submissions.samples.timing(MapPresentationSource.MirSubmission),
             composeEstimate = draws.samples.timing(MapPresentationSource.ComposeDrawEstimate),
             inputToPresentation = source?.let { latency.timing(it) },
@@ -125,16 +148,19 @@ class MapPresentationCapture internal constructor(
 
     private class Intervals(capacity: Int) {
         val samples = Samples(capacity)
-        private var previous = 0L
+        var latest = 0L
+            private set
+        private var continuous = false
 
         fun record(nanos: Long): Boolean {
-            if (nanos <= previous || nanos == Long.MAX_VALUE) return false
-            if (previous != 0L) samples.add(nanos - previous)
-            previous = nanos
+            if (nanos <= latest || nanos == Long.MAX_VALUE) return false
+            if (continuous) samples.add(nanos - latest)
+            latest = nanos
+            continuous = true
             return true
         }
 
-        fun breakSeries() { previous = 0L }
+        fun breakSeries() { continuous = false }
     }
 
     private class Samples(private val capacity: Int) {

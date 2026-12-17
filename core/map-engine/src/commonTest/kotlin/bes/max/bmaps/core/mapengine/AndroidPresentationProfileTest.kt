@@ -10,6 +10,7 @@ package bes.max.bmaps.core.mapengine
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 
@@ -27,7 +28,7 @@ class AndroidPresentationProfileTest {
 
     @Test
     fun latencyDumpUsesSecondColumnAndSkipsPendingMalformedAndOverlappingRows() {
-        val capture = MapPresentationCapture(100.0)
+        val capture = MapPresentationCapture(null)
         val firstDump = """
             10000000
             0 0 0
@@ -38,13 +39,40 @@ class AndroidPresentationProfileTest {
         """.trimIndent()
         assertEquals(2, capture.recordAndroidSurfaceFlingerLatency(firstDump))
         assertEquals(0, capture.recordAndroidSurfaceFlingerLatency(firstDump))
-        assertEquals(1, capture.recordAndroidSurfaceFlingerLatency("10000000\n120000000\t130000000\t129000000"))
+        assertEquals(1, capture.recordAndroidSurfaceFlingerLatency(
+            "10000000\n110000000\t120000000\t119000000\n120000000\t130000000\t129000000",
+        ))
 
         val snapshot = capture.snapshot()
         assertEquals(MapPresentationSource.AndroidSurfaceFlinger, snapshot.actualPresentation?.source)
         assertEquals(2, snapshot.actualPresentation?.sampleCount)
         assertEquals(20.0, snapshot.actualPresentation?.p99Millis)
+        assertEquals(100.0, snapshot.refreshRateHz)
+        assertEquals(100.0 / 3, assertNotNull(snapshot.actualPresentation?.missedDeadlinePercent), 0.00001)
         assertNull(snapshot.inputToPresentation)
+    }
+
+    @Test
+    fun missingPollOverlapDoesNotTurnLostEvidenceIntoAStall() {
+        val capture = MapPresentationCapture(100.0)
+        capture.recordAndroidSurfaceFlingerLatency("10000000\n1 100000000 2\n3 110000000 4")
+        capture.recordAndroidSurfaceFlingerLatency("10000000\n5 500000000 6\n7 510000000 8")
+
+        assertEquals(2, capture.snapshot().actualPresentation?.sampleCount)
+        assertEquals(10.0, capture.snapshot().actualPresentation?.maxMillis)
+        assertNull(capture.snapshot().actualPresentation?.missedDeadlinePercent)
+    }
+
+    @Test
+    fun aChangedDumpRefreshPeriodLeavesMissedDeadlinePercentageUnavailable() {
+        val capture = MapPresentationCapture(100.0)
+        capture.recordAndroidSurfaceFlingerLatency("10000000\n1 100000000 2\n3 110000000 4")
+        capture.recordAndroidSurfaceFlingerLatency("20000000\n3 110000000 4\n5 130000000 6\n7 150000000 8")
+
+        assertEquals(2, capture.snapshot().actualPresentation?.sampleCount)
+        assertEquals(20.0, capture.snapshot().actualPresentation?.maxMillis)
+        assertNull(capture.snapshot().actualPresentation?.missedDeadlinePercent)
+        assertNull(capture.snapshot().refreshRateHz)
     }
 
     @Test
