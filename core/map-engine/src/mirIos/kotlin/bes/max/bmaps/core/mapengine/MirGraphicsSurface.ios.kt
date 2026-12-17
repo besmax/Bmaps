@@ -39,13 +39,15 @@ import platform.darwin.dispatch_async
 import platform.darwin.dispatch_get_main_queue
 
 @Composable
-internal actual fun MirGraphicsSurface(session: Long?, frame: MirGraphicsFrame?, modifier: Modifier, unavailable: () -> Unit) {
+internal actual fun MirGraphicsSurface(
+    session: Long?, frame: MirGraphicsFrame?, capture: MapPresentationCapture?, modifier: Modifier, unavailable: () -> Unit,
+) {
     val onUnavailable = rememberUpdatedState(unavailable)
     UIKitView(
         factory = { MirMetalRasterView { onUnavailable.value() } },
         modifier = modifier,
         properties = UIKitInteropProperties(interactionMode = null),
-        update = { it.update(session, frame) },
+        update = { it.update(session, frame, capture) },
         onRelease = { it.dispose() },
     )
 }
@@ -58,6 +60,7 @@ private class MirMetalRasterView(private val unavailable: () -> Unit) : UIView(f
     private var retry: Job? = null
     private var pendingFrame: MirGraphicsFrame? = null
     private var submitted: MirGraphicsFrame? = null
+    private var capture: MapPresentationCapture? = null
     private var started = false
     private val sessionState = MirSurfaceSession()
     private var disposed = false
@@ -82,8 +85,9 @@ private class MirMetalRasterView(private val unavailable: () -> Unit) : UIView(f
         layer.addSublayer(metal)
     }
 
-    fun update(session: Long?, frame: MirGraphicsFrame?) {
+    fun update(session: Long?, frame: MirGraphicsFrame?, capture: MapPresentationCapture?) {
         if (disposed) return
+        this.capture = capture
         when (sessionState.update(if (frame == null) null else session)) {
             MirSurfaceUpdate.Ignore -> Unit
             MirSurfaceUpdate.Clear -> {
@@ -92,6 +96,7 @@ private class MirMetalRasterView(private val unavailable: () -> Unit) : UIView(f
                 val clear = started && pendingFrame != null
                 pendingFrame = null
                 submitted = null
+                capture?.breakSubmissionSeries()
                 if (clear && !raster.submit(emptyList())) stopSurface(failed = true)
             }
             MirSurfaceUpdate.Render -> {
@@ -148,6 +153,7 @@ private class MirMetalRasterView(private val unavailable: () -> Unit) : UIView(f
                 }
                 val staged = cache.stage(frame)
                 if (!render(staged)) return stopSurface(failed = true)
+                capture?.recordSubmission()
                 val more = cache.canAdvance(frame, staged)
                 submitted = if (more) staged else frame
                 // UIKit can coalesce a layout request made during the current pass.
@@ -166,6 +172,7 @@ private class MirMetalRasterView(private val unavailable: () -> Unit) : UIView(f
         notifications.removeObserver(pause)
         notifications.removeObserver(resume)
         stopSurface()
+        capture = null
         sessionState.cancelFailureReport()
         pendingFrame = null
         metal.removeFromSuperlayer()
@@ -188,6 +195,7 @@ private class MirMetalRasterView(private val unavailable: () -> Unit) : UIView(f
         val stopped = graphicsHost.stop(raster, failed)
         started = false
         submitted = null
+        capture?.breakSubmissionSeries()
         cache.reset()
         if (failed || !stopped) reportUnavailable()
     }

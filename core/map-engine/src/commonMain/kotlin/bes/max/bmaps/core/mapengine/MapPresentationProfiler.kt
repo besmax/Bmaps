@@ -40,6 +40,7 @@ data class MapPresentationProfile(
 private const val PROFILE_WINDOW_SIZE = 16_384
 private const val PROFILE_NANOS_PER_SECOND = 1_000_000_000.0
 private const val PROFILE_NANOS_PER_MILLI = 1_000_000.0
+private val SURFACE_FLINGER_COLUMNS = Regex("\\s+")
 
 /** One pane's capture. Use the renderer and capture methods on the UI thread. */
 class MapPresentationCapture internal constructor(
@@ -59,16 +60,42 @@ class MapPresentationCapture internal constructor(
     private var lastCorrelatedInput = 0L
     private var active = true
 
-    internal fun recordActual(source: MapPresentationSource, presentedNanos: Long, inputNanos: Long? = null) {
+    /**
+     * Adds verified display evidence for this pane. Pass [inputNanos] only when the trace
+     * correlates that input with its first shown frame and both timestamps share a clock.
+     */
+    fun recordAndroidSurfaceFlingerPresentation(presentedNanos: Long, inputNanos: Long? = null): Boolean =
+        recordActual(MapPresentationSource.AndroidSurfaceFlinger, presentedNanos, inputNanos)
+
+    /**
+     * Imports one layer's SurfaceFlinger latency dump and returns the number of new actual
+     * timestamps. Supply the layer belonging to this pane. Overlapping dumps are accepted.
+     */
+    fun recordAndroidSurfaceFlingerLatency(dump: String): Int {
+        if (!active) return 0
+        val lines = dump.lineSequence().map(String::trim).filter(String::isNotEmpty).iterator()
+        if (!lines.hasNext() || (lines.next().toLongOrNull() ?: 0L) <= 0L) return 0
+        var count = 0
+        for (line in lines) {
+            val columns = line.split(SURFACE_FLINGER_COLUMNS, limit = 4)
+            if (columns.size != 3 || columns[0].toLongOrNull() == null || columns[2].toLongOrNull() == null) continue
+            val actual = columns[1].toLongOrNull() ?: continue
+            if (recordAndroidSurfaceFlingerPresentation(actual)) count++
+        }
+        return count
+    }
+
+    internal fun recordActual(source: MapPresentationSource, presentedNanos: Long, inputNanos: Long? = null): Boolean {
         if (!active || (source != MapPresentationSource.AndroidSurfaceFlinger &&
                 source != MapPresentationSource.MetalDrawable) ||
             (actualSource != null && actualSource != source) || !presented.record(presentedNanos)
-        ) return
+        ) return false
         actualSource = source
         if (inputNanos != null && inputNanos > lastCorrelatedInput && inputNanos <= presentedNanos) {
             latency.add(presentedNanos - inputNanos)
             lastCorrelatedInput = inputNanos
         }
+        return true
     }
 
     internal fun recordSubmission(nanos: Long = epoch.elapsedNow().inWholeNanoseconds) {

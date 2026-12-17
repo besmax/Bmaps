@@ -163,7 +163,7 @@ class RasterMapRenderer(requestMir: Boolean = mirRequested) {
     val events = eventChannel.receiveAsFlow()
     val controller = RasterMapController()
     private val mutablePresentationCapture = MutableStateFlow<MapPresentationCapture?>(null)
-    internal val presentationCapture = mutablePresentationCapture.asStateFlow()
+    val presentationCapture = mutablePresentationCapture.asStateFlow()
     private var stoppedPresentationProfile: MapPresentationProfile? = null
     private val runner = Mutex()
     private var retainedContent: Content? = null
@@ -186,9 +186,10 @@ class RasterMapRenderer(requestMir: Boolean = mirRequested) {
     fun presentationProfile(): MapPresentationProfile? =
         mutablePresentationCapture.value?.snapshot() ?: stoppedPresentationProfile
 
-    /** Stops sampling and keeps the final snapshot available for polling. UI thread only. */
-    fun stopPresentationProfiling(): MapPresentationProfile? {
-        val capture = mutablePresentationCapture.value ?: return stoppedPresentationProfile
+    /** Stops sampling for the specified capture and keeps its final snapshot. UI thread only. */
+    fun stopPresentationProfiling(capture: MapPresentationCapture? = presentationCapture.value): MapPresentationProfile? {
+        if (capture == null) return stoppedPresentationProfile
+        if (capture !== presentationCapture.value) return null
         capture.stop()
         stoppedPresentationProfile = capture.snapshot()
         mutablePresentationCapture.value = null

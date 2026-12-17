@@ -14,7 +14,9 @@ import androidx.compose.ui.Modifier
 internal const val mirRequested = false
 
 @Composable
-internal fun MirGraphicsSurface(session: Long?, frame: MirGraphicsFrame?, modifier: Modifier, unavailable: () -> Unit): Unit =
+internal fun MirGraphicsSurface(
+    session: Long?, frame: MirGraphicsFrame?, capture: MapPresentationCapture?, modifier: Modifier, unavailable: () -> Unit,
+): Unit =
     error("Mir graphics are disabled in this build")
 
 internal fun decodeMirPixels(bytes: ByteArray): MirPixels? = null

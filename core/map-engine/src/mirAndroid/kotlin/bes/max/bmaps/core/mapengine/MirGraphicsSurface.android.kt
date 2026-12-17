@@ -9,6 +9,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 package bes.max.bmaps.core.mapengine
 
 import android.content.Context
+import android.os.Trace
 import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
@@ -23,13 +24,15 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 
 @Composable
-internal actual fun MirGraphicsSurface(session: Long?, frame: MirGraphicsFrame?, modifier: Modifier, unavailable: () -> Unit) {
+internal actual fun MirGraphicsSurface(
+    session: Long?, frame: MirGraphicsFrame?, capture: MapPresentationCapture?, modifier: Modifier, unavailable: () -> Unit,
+) {
     val currentUnavailable = rememberUpdatedState(unavailable)
     AndroidView(
         factory = { MirRasterView(it) { currentUnavailable.value() } },
         modifier = modifier,
         onRelease = MirRasterView::release,
-        update = { it.update(session, frame) },
+        update = { it.update(session, frame, capture) },
     )
 }
 
@@ -47,6 +50,7 @@ private class MirRasterView(context: Context, private val unavailable: () -> Uni
     private var released = false
     private var latest: MirGraphicsFrame? = null
     private var submitted: MirGraphicsFrame? = null
+    private var capture: MapPresentationCapture? = null
 
     init {
         holder.addCallback(this)
@@ -100,8 +104,9 @@ private class MirRasterView(context: Context, private val unavailable: () -> Uni
         super.onDetachedFromWindow()
     }
 
-    fun update(session: Long?, frame: MirGraphicsFrame?) {
+    fun update(session: Long?, frame: MirGraphicsFrame?, capture: MapPresentationCapture?) {
         if (released) return
+        this.capture = capture
         when (sessionState.update(if (frame == null) null else session)) {
             MirSurfaceUpdate.Ignore -> Unit
             MirSurfaceUpdate.Clear -> {
@@ -110,6 +115,7 @@ private class MirRasterView(context: Context, private val unavailable: () -> Uni
                 val clear = owner != 0L && latest != null
                 latest = null
                 submitted = null
+                capture?.breakSubmissionSeries()
                 if (clear) {
                     val status = MirBgfxAndroidNative.frame(owner, widthPixels, heightPixels, IntArray(0), FloatArray(0), 0L)
                     if (status != AndroidMirStatus.OK) fail(status)
@@ -128,6 +134,7 @@ private class MirRasterView(context: Context, private val unavailable: () -> Uni
         scope.cancel()
         holder.removeCallback(this)
         detachSurface()
+        capture = null
         latest = null
     }
 
@@ -146,10 +153,19 @@ private class MirRasterView(context: Context, private val unavailable: () -> Uni
                 draw.xy.copyInto(vertices, destinationOffset = offset)
                 vertices[offset + 8] = draw.opacity
             }
-            result = MirBgfxAndroidNative.frame(owner, frame.width, frame.height, indices, vertices, staged.atlasMask(indices))
+            val trace = capture != null && Trace.isEnabled()
+            if (trace) Trace.beginSection("Bmaps Mir raster submit")
+            try {
+                result = MirBgfxAndroidNative.frame(
+                    owner, frame.width, frame.height, indices, vertices, staged.atlasMask(indices),
+                )
+            } finally {
+                if (trace) Trace.endSection()
+            }
             result == AndroidMirStatus.OK
         })
         if (!rendered) return fail(result)
+        capture?.recordSubmission()
         val more = slots.canAdvance(frame, staged)
         submitted = if (more) staged else frame
         if (more) postOnAnimation {
@@ -178,6 +194,7 @@ private class MirRasterView(context: Context, private val unavailable: () -> Uni
         widthPixels = 0
         heightPixels = 0
         submitted = null
+        capture?.breakSubmissionSeries()
         slots.reset()
     }
 }

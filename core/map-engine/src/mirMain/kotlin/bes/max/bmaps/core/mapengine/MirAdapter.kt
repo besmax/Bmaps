@@ -14,6 +14,8 @@ import androidx.compose.ui.Modifier
 internal const val mirRequested = true
 
 @Composable
-internal expect fun MirGraphicsSurface(session: Long?, frame: MirGraphicsFrame?, modifier: Modifier, unavailable: () -> Unit)
+internal expect fun MirGraphicsSurface(
+    session: Long?, frame: MirGraphicsFrame?, capture: MapPresentationCapture?, modifier: Modifier, unavailable: () -> Unit,
+)
 
 internal expect fun decodeMirPixels(bytes: ByteArray): MirPixels?

@@ -111,7 +111,9 @@ private fun RasterMapContent(
         selection?.ReportStats(overlays?.markers.orEmpty(), onMarkerStats)
         Box(modifier.then(presentationDrawEstimate(capture.takeIf { scene != null })).onSizeChanged(renderer::resize)) {
             if (generation != null) key(renderer, generation) {
-                MirGraphicsSurface(scene?.camera?.session, overlays?.frame, Modifier.fillMaxSize(), scene?.unavailable ?: {})
+                MirGraphicsSurface(
+                    scene?.camera?.session, overlays?.frame, capture, Modifier.fillMaxSize(), scene?.unavailable ?: {},
+                )
                 if (scene != null && overlays != null) {
                     MirInteraction(
                         scene.camera, scene.interactions, overlays, onOverlayClick,
