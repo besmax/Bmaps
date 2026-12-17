@@ -34,6 +34,18 @@ run_gradle() {
         -Pandroid.builder.sdkDownload=false "$@"
 }
 
+if [ "$mobile" = true ]; then
+    # Never touch the user's Maven Local even if the guard regresses.
+    if "${GRADLE:-gradle}" -p "$mir" --offline --no-configuration-cache -Pmir.mobile=true -Pmir.samples=true \
+        "-Dmaven.repo.local=$scratch/negative" :mir-test-support:publishToMavenLocal > "$scratch/guard.log" 2>&1; then
+        echo "Graphics builds must reject Maven Local publication" >&2
+        exit 1
+    fi
+    grep -q "Publish Mir libraries with mir.samples disabled" "$scratch/guard.log" || {
+        tail -20 "$scratch/guard.log"
+        exit 1
+    }
+fi
 run_gradle -p "$mir" -Pmir.samples=false publishAllPublicationsToMirLocalRepository
 
 set -- verifyJvmPublication

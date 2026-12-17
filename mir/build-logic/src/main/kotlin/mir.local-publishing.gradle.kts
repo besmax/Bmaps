@@ -15,15 +15,22 @@ group = "bes.max.mir"
 version = catalog.findVersion("mir").get().requiredVersion
 
 val publicationRepository = providers.gradleProperty("mir.publicationRepository")
+val withGraphics = listOf("mir.samples", "mir.renderer").any { providers.gradleProperty(it).orNull == "true" }
+tasks.withType<org.gradle.api.publish.maven.tasks.AbstractPublishToMaven>().configureEach {
+    doFirst {
+        require(!withGraphics) { "Publish Mir libraries with mir.samples disabled and mir.renderer disabled." }
+    }
+}
+
 publishing {
     if (publicationRepository.isPresent) {
-        require(providers.gradleProperty("mir.samples").orNull != "true") {
+        require(!withGraphics) {
             "Publish Mir libraries with mir.samples disabled to exclude sample native code."
         }
         repositories {
             maven {
                 name = "MirLocal"
-                url = uri(file(publicationRepository.get()))
+                url = uri(rootProject.file(publicationRepository.get()))
             }
         }
     }
