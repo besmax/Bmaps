@@ -254,6 +254,30 @@ Write focused failing tests before each implementation step. Keep each row in on
 | M56u | Verify the final distribution artifacts | Rebuild and validate the final APK and archive including the tour. Record artifact identity, checksums and rollback steps. | Recheck normal release isolation, installation over existing data and final archive contents. | GPT-6.3 Astra High |
 | M56v | Record TestFlight processing and comparison results | Wait for the owner to accept the local candidate before any further upload or distribution change. Upload the accepted build to the existing Bmaps TestFlight record and verify processing and availability. Keep public release and new tester invitations out of scope. | Record actual version, build, status, Android artifact and outstanding device evidence. A local archive or upload receipt alone does not close this step. | GPT-6.3 Astra High |
 
+### Stage 5.2. Measure frame delivery and stabilize large scenes (M56w–M56ak)
+
+Keep the accepted 1.13 (116) comparison as the baseline. A catalog of 100,000 points is required. One million points is exploratory. The M05 symbol workload remains 10,000. Report loaded, queried, grouped, omitted and drawn counts separately. Preserve [M05 thresholds](../../mir/verification/budgets-v1.json) and the [normal viewer contract](../15_ANNOTATIONS_AND_GEOJSON.md#compact-map-object-clustering). Mir must work on a plane without Bmaps or geographic types.
+
+Write the regression or acceptance test before each step. Each row is a separate commit. Use GPT-6.3 Astra High for architecture, risk decisions and review triage where available. Review checkpoints run Claude Opus then Gemini Neon High. Substitute an independent reviewer if unavailable.
+
+| ID | Commit subject | Scope and exit checks | Suggested model |
+|---|---|---|---|
+| M56w | Measure frame delivery by source | Distinguish frame clock, submission and actual presentation. Report percentiles and unavailable counters. Test gaps, stale generations and refresh changes. | Astra High |
+| M56x | Index the complete planar cluster catalog | Build a native spatial hierarchy. Verify deterministic IDs, pan invariance, filters, incremental updates, coincident anchors, outliers and 100k queries. | Astra High |
+| M56y | Expose bulk clustering to mobile clients | Bridge one batch per operation and test ownership, error handling and closure. Support group keys and permanent per-object exclusions. | Astra High |
+| M56z | Plan zoom, spider and list actions | Test overlapping points, edge bounds, scale limits, hit targets and list overflow. | Astra High |
+| M56aa | Animate cluster transitions and marker detail | Test interruptible split and merge, manual override and threshold hysteresis. | Astra High |
+| M56ab | Cluster the entire lab scene off the UI thread | Exclude the navigator and selection before grouping. Test both panes, stale results, counts and picking. Bound displayed UI independently of the catalog. | Astra High |
+| M56ac | Integrate cluster expansion and animated detail | Offer automatic or manual detail, keep real coordinates and callbacks during expansion and reversal. Exercise zoom, spider and list in both panes. | Astra High |
+| M56ad | Expose comparable diagnostics in Mir Lab | Show source and population beside measurements. Avoid collecting when disabled. | Astra High |
+| M56ae | Automate repeatable workload comparisons | Cover raster, dense, animated, photo, cluster, live updates, hybrid, geometry and mixed stress. Reject mismatched workloads and incomplete presentation traces. | Astra High |
+| M56af | Reproduce raster discontinuities and optimize measured bottlenecks | Replay rapid reversals, combined gestures, missing tiles, cold reads, opacity, eviction and pressure. Compare before and after each justified change. | Astra High |
+| M56ag | Switch offline viewer renderers in acceptance builds | Reuse real saved objects. Preserve camera, selection and package lifetime. Keep location independent. Verify fallback and isolation. | Astra High |
+| M56ah | Verify the hybrid viewer with real packages | Run focused device checks, animation, tapping, rotation and recovery. Install the local candidate without deleting offline data. | Astra High |
+| M56ai | Compare isolated release workloads | Three 60-second runs per supported backend, refresh and cache state. Record pacing, input latency, drift, memory, uploads, idle, power and recovery with unavailable evidence explicit. | Astra High |
+| M56aj | Deliver the acceptance candidate | Keep local builds separate from external distribution. Await explicit acceptance before TestFlight or further declarations. | Astra High |
+| M56ak | Record M56 evidence and open limitations | Require owner approval of measured exceptions with reproducers and direct backend checks. Missing evidence leaves M56 open. | Astra High |
+
 ### Stage 6. Build direct graphics and decide production migration (M57–M74)
 
 | ID | Commit subject | Scope | Check or exit evidence | Recommended model |
@@ -320,6 +344,9 @@ Record missing required evidence as pending and keep the gate open. Resolve revi
 | M56l–M56p | M56p | Audit parity, clustering, editor safety and stress controls. | Verify accurate counts and no silent workload changes. |
 | M56q–M56u | M56u, before upload | Verify gesture replays, artifact identity, archive validation and distribution scope. | Block upload on unsafe user-data handling, missing rights, signing or incorrect app identity. |
 | M56v | M56v | Review recorded TestFlight processing and unresolved parity gaps. | Keep M56 and physical iOS acceptance independent of delivery. |
+| M56w–M56aa | M56aa | Review timestamp provenance, native ownership, cluster invariants and animation continuity. | Reject sampled catalogs and synthetic presentation measurements. |
+| M56ab–M56af | M56af | Review live exclusion, gesture arbitration, workloads and raster evidence. | Reject stale cluster taps, hidden omissions and incomparable timings. |
+| M56ag–M56ak | M56ah and M56ak | Review viewer isolation, physical evidence, distribution and M05 decisions. | Preserve installed data and require owner acceptance. |
 | M57–M58 | M58 | Review process-wide backend selection, shader reflection and binding consistency. | Block ambiguous ownership or incompatible resource layouts. |
 | M59–M61 | M61 | Review direct Vulkan synchronization, swapchains and device reconstruction. | Require validation, reference captures and concurrent failure injection. |
 | M62–M65 | M65 | Review direct GLES parity, context recovery and Vulkan fallback. | Require bounded retries and preserved scenes from one APK. |
