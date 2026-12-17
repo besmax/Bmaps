@@ -162,6 +162,9 @@ class RasterMapRenderer(requestMir: Boolean = mirRequested) {
     private val eventChannel = Channel<RasterRendererEvent>(64, BufferOverflow.DROP_OLDEST)
     val events = eventChannel.receiveAsFlow()
     val controller = RasterMapController()
+    private val mutablePresentationCapture = MutableStateFlow<MapPresentationCapture?>(null)
+    internal val presentationCapture = mutablePresentationCapture.asStateFlow()
+    private var stoppedPresentationProfile: MapPresentationProfile? = null
     private val runner = Mutex()
     private var retainedContent: Content? = null
     private var retainedViewport = MapViewport()
@@ -169,6 +172,28 @@ class RasterMapRenderer(requestMir: Boolean = mirRequested) {
     private val frameClocks = MutableStateFlow<List<FrameClockBinding>>(emptyList())
     private val frameEpoch = TimeSource.Monotonic.markNow()
     private val lastFrameTime = MutableStateFlow(FrameTime(0L, null, 0L))
+
+    /** Starts a new per-pane capture. Supply the display refresh rate when known. UI thread only. */
+    fun startPresentationProfiling(refreshRateHz: Double? = null): MapPresentationCapture {
+        val capture = MapPresentationCapture(refreshRateHz)
+        mutablePresentationCapture.value?.stop()
+        stoppedPresentationProfile = null
+        mutablePresentationCapture.value = capture
+        return capture
+    }
+
+    /** Reads the active or most recently stopped capture. UI thread only. */
+    fun presentationProfile(): MapPresentationProfile? =
+        mutablePresentationCapture.value?.snapshot() ?: stoppedPresentationProfile
+
+    /** Stops sampling and keeps the final snapshot available for polling. UI thread only. */
+    fun stopPresentationProfiling(): MapPresentationProfile? {
+        val capture = mutablePresentationCapture.value ?: return stoppedPresentationProfile
+        capture.stop()
+        stoppedPresentationProfile = capture.snapshot()
+        mutablePresentationCapture.value = null
+        return stoppedPresentationProfile
+    }
 
     internal fun bindFrameClock(clock: MonotonicFrameClock): () -> Unit {
         val binding = FrameClockBinding(clock)

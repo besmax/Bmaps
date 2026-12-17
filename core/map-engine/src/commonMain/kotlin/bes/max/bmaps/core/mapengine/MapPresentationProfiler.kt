@@ -1,0 +1,144 @@
+/*
+SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+Required Notice: Copyright (c) 2026 Maksim Bespalov.
+Required Notice: Bmaps — https://github.com/besmax/Bmaps
+License: https://polyformproject.org/licenses/noncommercial/1.0.0
+Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
+*/
+
+package bes.max.bmaps.core.mapengine
+
+import kotlin.math.ceil
+import kotlin.math.floor
+import kotlin.time.TimeSource
+
+enum class MapPresentationSource {
+    AndroidSurfaceFlinger,
+    MetalDrawable,
+    MirSubmission,
+    ComposeDrawEstimate,
+}
+
+/** Duration statistics over the retained samples, with nearest-rank percentiles. */
+data class MapPresentationTiming(
+    val source: MapPresentationSource,
+    val sampleCount: Int,
+    val p95Millis: Double,
+    val p99Millis: Double,
+    val maxMillis: Double,
+    val missedDeadlinePercent: Double?,
+)
+
+data class MapPresentationProfile(
+    val refreshRateHz: Double?,
+    val actualPresentation: MapPresentationTiming?,
+    val submission: MapPresentationTiming?,
+    val composeEstimate: MapPresentationTiming?,
+    val inputToPresentation: MapPresentationTiming?,
+)
+
+private const val PROFILE_WINDOW_SIZE = 16_384
+private const val PROFILE_NANOS_PER_SECOND = 1_000_000_000.0
+private const val PROFILE_NANOS_PER_MILLI = 1_000_000.0
+
+/** One pane's capture. Use the renderer and capture methods on the UI thread. */
+class MapPresentationCapture internal constructor(
+    private val refreshRateHz: Double?,
+    capacity: Int = PROFILE_WINDOW_SIZE,
+) {
+    init {
+        require(refreshRateHz == null || refreshRateHz.isFinite() && refreshRateHz > 0.0)
+    }
+
+    private val epoch = TimeSource.Monotonic.markNow()
+    private val presented = Intervals(capacity)
+    private val submissions = Intervals(capacity)
+    private val draws = Intervals(capacity)
+    private val latency = Samples(capacity)
+    private var actualSource: MapPresentationSource? = null
+    private var lastCorrelatedInput = 0L
+    private var active = true
+
+    internal fun recordActual(source: MapPresentationSource, presentedNanos: Long, inputNanos: Long? = null) {
+        if (!active || (source != MapPresentationSource.AndroidSurfaceFlinger &&
+                source != MapPresentationSource.MetalDrawable) ||
+            (actualSource != null && actualSource != source) || !presented.record(presentedNanos)
+        ) return
+        actualSource = source
+        if (inputNanos != null && inputNanos > lastCorrelatedInput && inputNanos <= presentedNanos) {
+            latency.add(presentedNanos - inputNanos)
+            lastCorrelatedInput = inputNanos
+        }
+    }
+
+    internal fun recordSubmission(nanos: Long = epoch.elapsedNow().inWholeNanoseconds) {
+        if (active) submissions.record(nanos)
+    }
+
+    internal fun recordComposeDraw(nanos: Long = epoch.elapsedNow().inWholeNanoseconds) {
+        if (active) draws.record(nanos)
+    }
+
+    internal fun breakSubmissionSeries() { submissions.breakSeries() }
+    internal fun breakComposeSeries() { draws.breakSeries() }
+    internal fun breakActualSeries() { presented.breakSeries() }
+    internal fun stop() { active = false }
+
+    internal fun snapshot(): MapPresentationProfile {
+        val source = actualSource
+        val refreshPeriod = refreshRateHz?.let { (PROFILE_NANOS_PER_SECOND / it).takeIf(Double::isFinite) }
+        return MapPresentationProfile(
+            refreshRateHz = refreshRateHz,
+            actualPresentation = source?.let { presented.samples.timing(it, refreshPeriod) },
+            submission = submissions.samples.timing(MapPresentationSource.MirSubmission),
+            composeEstimate = draws.samples.timing(MapPresentationSource.ComposeDrawEstimate),
+            inputToPresentation = source?.let { latency.timing(it) },
+        )
+    }
+
+    private class Intervals(capacity: Int) {
+        val samples = Samples(capacity)
+        private var previous = 0L
+
+        fun record(nanos: Long): Boolean {
+            if (nanos <= previous || nanos == Long.MAX_VALUE) return false
+            if (previous != 0L) samples.add(nanos - previous)
+            previous = nanos
+            return true
+        }
+
+        fun breakSeries() { previous = 0L }
+    }
+
+    private class Samples(private val capacity: Int) {
+        private var data: LongArray? = null
+        private var next = 0
+        private var size = 0
+
+        fun add(nanos: Long) {
+            val buffer = data ?: LongArray(capacity).also { data = it }
+            buffer[next] = nanos
+            next = (next + 1) % capacity
+            if (size < capacity) size++
+        }
+
+        fun timing(source: MapPresentationSource, refreshPeriod: Double? = null): MapPresentationTiming? {
+            val sorted = data?.copyOf(size) ?: return null
+            sorted.sort()
+            val missedPercent = refreshPeriod?.let { period ->
+                // Estimate elapsed display slots at the configured refresh rate. A half-period
+                // tolerance keeps normal timestamp variation within the same refresh slot.
+                val slots = sorted.sumOf { floor(it / period + 0.5).coerceAtLeast(1.0) }
+                (slots - size) / slots * 100.0
+            }
+            return MapPresentationTiming(
+                source = source,
+                sampleCount = size,
+                p95Millis = sorted[ceil(size * 0.95).toInt() - 1] / PROFILE_NANOS_PER_MILLI,
+                p99Millis = sorted[ceil(size * 0.99).toInt() - 1] / PROFILE_NANOS_PER_MILLI,
+                maxMillis = sorted.last() / PROFILE_NANOS_PER_MILLI,
+                missedDeadlinePercent = missedPercent,
+            )
+        }
+    }
+}

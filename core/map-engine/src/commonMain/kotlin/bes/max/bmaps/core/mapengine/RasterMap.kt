@@ -31,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -90,6 +91,7 @@ private fun RasterMapContent(
     markerContent: @Composable (MapMarker) -> Unit,
 ) {
     val state by renderer.state.collectAsStateWithLifecycle()
+    val capture by renderer.presentationCapture.collectAsStateWithLifecycle()
     if (renderer.usesMir) {
         val frameClock = rememberCoroutineScope().coroutineContext[MonotonicFrameClock]
         DisposableEffect(renderer, frameClock) {
@@ -107,7 +109,7 @@ private fun RasterMapContent(
             }
         }
         selection?.ReportStats(overlays?.markers.orEmpty(), onMarkerStats)
-        Box(modifier.onSizeChanged(renderer::resize)) {
+        Box(modifier.then(presentationDrawEstimate(capture.takeIf { scene != null })).onSizeChanged(renderer::resize)) {
             if (generation != null) key(renderer, generation) {
                 MirGraphicsSurface(scene?.camera?.session, overlays?.frame, Modifier.fillMaxSize(), scene?.unavailable ?: {})
                 if (scene != null && overlays != null) {
@@ -177,7 +179,8 @@ private fun RasterMapContent(
             engine?.onPathClick { _, _, _ -> }
         }
     }
-    Box(modifier.onSizeChanged(renderer::resize).onGloballyPositioned {
+    Box(modifier.then(presentationDrawEstimate(capture.takeIf { engine != null }))
+        .onSizeChanged(renderer::resize).onGloballyPositioned {
         mapOrigin = it.positionInRoot()
     }.pointerInput(renderer) {
         awaitEachGesture {
@@ -217,6 +220,20 @@ private fun RasterMapContent(
         }
     }) {
         state.engine?.let { MapUI(Modifier.fillMaxSize(), it) }
+    }
+}
+
+@Composable
+private fun presentationDrawEstimate(capture: MapPresentationCapture?): Modifier {
+    if (capture == null) return Modifier
+    DisposableEffect(capture) {
+        onDispose { capture.breakComposeSeries() }
+    }
+    return remember(capture) {
+        Modifier.drawWithContent {
+            drawContent()
+            capture.recordComposeDraw()
+        }
     }
 }
 
