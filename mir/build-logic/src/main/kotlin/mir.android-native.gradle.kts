@@ -16,6 +16,9 @@ val catalog = extensions.getByType<VersionCatalogsExtension>().named("libs")
 val withSamples = providers.gradleProperty("mir.samples").orNull == "true"
 val withRenderer = providers.gradleProperty("mir.renderer").orNull == "true"
 
+val direct = providers.gradleProperty("mir.direct").orNull == "true"
+require(!direct || withSamples) { "mir.direct requires the sample build" }
+
 android {
     namespace = "bes.max.mir.nativecore"
     compileSdk {
@@ -32,8 +35,10 @@ android {
             arguments += "-DMIR_BGFX_PROBE=" + if (withSamples) "ON" else "OFF"
             arguments += "-DMIR_RENDERER=" + if (withRenderer) "ON" else "OFF"
             targets += "mir_core"
+            arguments += "-DMIR_DIRECT_SAMPLE=" + if (direct) "ON" else "OFF"
         }
     }
+    if (direct) buildTypes.getByName("debug").externalNativeBuild.cmake.targets += "mir_direct"
     publishing.singleVariant("release")
     externalNativeBuild.cmake {
         path = rootProject.file("CMakeLists.txt")

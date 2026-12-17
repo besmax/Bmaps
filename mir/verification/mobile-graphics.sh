@@ -14,6 +14,9 @@ ndk=${ANDROID_NDK_HOME:-"${ANDROID_HOME:-$HOME/Library/Android/sdk}/ndk/$(awk -F
 for folder in vulkan vk_video; do
     ln -s "$ndk"/toolchains/llvm/prebuilt/*/sysroot/usr/include/"$folder" "$work/$folder"
 done
+c++ -std=c++20 -Wall -Wextra -Werror -UNDEBUG -Inative/include -Inative/src -I"$work" \
+    native/tests/direct_vulkan_test.cpp -o "$work/direct_vulkan"
+"$work/direct_vulkan"
 for test in backend coordinator dual surface_requirements; do
     c++ -std=c++17 -Wall -Wextra -Werror -UNDEBUG -Inative/include -I"$work" \
         native/tests/android_${test}_test.cpp -o "$work/$test"

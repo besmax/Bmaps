@@ -8,7 +8,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 #pragma once
 
-#include "bgfx_plan.hpp"
+#include "reference_pixels.hpp"
 #include <mir/bgfx_shaders.hpp>
 #include <bgfx/bgfx.h>
 #include <cstring>
@@ -23,42 +23,10 @@ struct Vertex {
     float minU = 0, minV = 0, maxU = 0, maxV = 0;
 };
 
-struct Pixel { uint8_t r, g, b, a; };
-
-inline Pixel gpuMarkerPixel(int x, int y) {
-    const float dx = x + 0.5f - markerAnchorX;
-    const float dy = y + 0.5f - markerAnchorY;
-    // Keep a transparent gap between the pin and ring even under bilinear filtering.
-    if (dy < -20) {
-        const float head = dx * dx + (dy + 32) * (dy + 32);
-        const bool tail = dy > -32 && std::abs(dx) * 12 <= (-20 - dy) * 7;
-        const bool pin = head >= 3 * 3 && (head < 7 * 7 || tail);
-        return {255, 255, 255, uint8_t(pin ? 255 : 0)};
-    }
-    const float radiusSquared = dx * dx + dy * dy;
-    const bool ring = radiusSquared >= 14 * 14 && radiusSquared < 18 * 18;
-    return {255, 0, 255, uint8_t(ring ? 255 : 0)};
-}
-
 inline bgfx::TextureHandle createTexture(Texture kind) {
     std::array<Pixel, textureEdge * textureEdge> pixels;
     const int edge = kind == Texture::White ? 1 : textureEdge;
-    for (int y = 0; y < edge; ++y) {
-        for (int x = 0; x < edge; ++x) {
-            Pixel color{255, 255, 255, 255};
-            if (kind == Texture::Grid) {
-                if (x < 2 || y < 2) color = {125, 165, 190, 255};
-                else if ((x < 32) == (y < 32)) color = {39, 72, 94, 255};
-                else color = {29, 55, 75, 255};
-            } else if (kind == Texture::Disc) {
-                const int dx = 2 * x + 1 - edge, dy = 2 * y + 1 - edge;
-                if (dx * dx + dy * dy > edge * edge) color.a = 0;
-            } else if (kind == Texture::GpuMarker) {
-                color = gpuMarkerPixel(x, y);
-            }
-            pixels[y * edge + x] = color;
-        }
-    }
+    fillTexture(kind, pixels.data(), edge);
     const bool marker = kind == Texture::Disc || kind == Texture::GpuMarker;
     const auto flags = marker ? BGFX_SAMPLER_U_CLAMP | BGFX_SAMPLER_V_CLAMP : BGFX_SAMPLER_POINT;
     return bgfx::createTexture2D(edge, edge, false, 1, bgfx::TextureFormat::RGBA8, flags,

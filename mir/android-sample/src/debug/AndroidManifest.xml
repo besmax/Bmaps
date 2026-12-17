@@ -5,5 +5,9 @@
             android:exported="false"
             android:noHistory="true"
             android:process=":mir_probe" />
+        <activity
+            android:name="bes.max.mir.sample.DirectActivity"
+            android:exported="true"
+            android:process=":mir_direct" />
     </application>
 </manifest>

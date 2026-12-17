@@ -20,6 +20,11 @@ android {
         targetSdk = catalog.findVersion("android-compileSdk").get().requiredVersion.toInt()
     }
     buildFeatures { compose = true }
+    if (providers.gradleProperty("mir.direct").orNull == "true") {
+        providers.gradleProperty("mir.validationDir").orNull?.let {
+            sourceSets.named("debug") { jniLibs.srcDir(it) }
+        }
+    }
     sourceSets.named("main") { assets.srcDir(rootProject.file("sample-assets")) }
 }
 dependencies {

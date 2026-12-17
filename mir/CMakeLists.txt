@@ -91,6 +91,11 @@ if(MIR_BGFX_PROBE OR MIR_RENDERER)
     endif()
 endif()
 
+option(MIR_DIRECT_SAMPLE "Build the isolated Android Vulkan reference scene" OFF)
+if(ANDROID AND MIR_DIRECT_SAMPLE AND CMAKE_BUILD_TYPE STREQUAL "Debug")
+    include(native/Direct.cmake)
+endif()
+
 include(CTest)
 option(MIR_REQUIRE_RASTER_GATE "Require the M40 host replay with exported fixtures" OFF)
 if(MIR_REQUIRE_RASTER_GATE AND (NOT BUILD_TESTING OR CMAKE_CROSSCOMPILING OR

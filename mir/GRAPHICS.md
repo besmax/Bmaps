@@ -103,6 +103,29 @@ build/direct/check-bindings
 
 The generated files in `build/direct` include validated binaries, reflection JSON, GLSL ES, Metal source and `direct_slots.hpp`. The two stages share descriptor set zero. Reserve the reflected camera buffer slot when assigning Metal vertex buffer indices. The camera block is a single column-major 4×4 matrix. The host supplies the correct clip transform for each API. Use normalized unsigned bytes for vertex color. Run `mir::direct::bindLinkedGles` after linking each program, with an active GLES context. Reject the program if binding fails. The helper leaves that program current on success. Metal entry points are `mir_vert` and `mir_frag`. Compile both sources with the Metal toolchain and compare pipeline reflection on device before accepting Metal parity.
 
+## Direct Vulkan reference scene
+
+The Android debug sample can run a single SurfaceView in a dedicated `:mir_direct` process. Its separate `libmir_direct.so` links the Android Vulkan loader and uses the same reference draw plan and texture pixels as bgfx. It owns a Vulkan 1.1 device, one graphics/present queue, a FIFO swapchain and a static pipeline. Uploads use a staging buffer and three image layers. The first implementation waits for the upload once before recording the draw commands. A single fence protects the acquire semaphore. Each swapchain image owns its own presentation semaphore and command buffer. The sample stops scheduling after 120 submissions and releases the scene when the surface is destroyed.
+
+Create the [direct shaders](#direct-graphics-shaders) first. Use the Android NDK version from the Mir catalog. For validation only, unpack the Khronos Vulkan Validation Layers Android library into an external directory containing `arm64-v8a/libVkLayer_khronos_validation.so`. The Honor run used the upstream `android-binaries-1.4.370.0.zip` with SHA-256 `fc64f2a2276d78fbc77b9b35fe186d6ac835ff2585a89305d9b2d2c5eff63bf2`. Keep this debug dependency local. From the repository root with the target tablet selected, JDK 21 and Android SDK CMake on PATH, use the following commands.
+
+```sh
+./gradlew -p mir -Pmir.mobile=true -Pmir.samples=true -Pmir.direct=true \
+  -Pmir.validationDir="$LAYER_DIR" -Pandroid.injected.build.abi=arm64-v8a :android-sample:assembleDebug
+adb install -r -t mir/android-sample/build/intermediates/apk/debug/android-sample-debug.apk
+adb shell am start -W -n bes.max.mir.sample/.DirectActivity --ez validation true --ez capture true
+```
+
+Check the current run in logcat for the loaded Khronos layer, `MirDirect` startup, `submitted=120` and `capture=true` before reading the private PixelCopy capture. Check the same process for `stopped frames=120` after pressing Back and for any `MirValidation` messages during the entire run. The validation option fails startup if the layer is missing. For the portrait Honor capture use the following commands.
+
+```sh
+adb exec-out run-as bes.max.mir.sample cat cache/direct.png > direct.png
+ffmpeg -v error -i direct.png -pix_fmt rgb24 -f rawvideo direct.rgb
+python3 -B mir/verification/check_direct_vulkan.py 1920 3000 direct.rgb
+```
+
+The check samples the grid, translucent rectangle and center disc. Preserve the logical Android viewport while rotating the mesh and swapchain extent to the reported surface transform. Full raster batches, resize recovery and multiple simultaneous surfaces belong to later steps.
+
 ## Reference scene
 
 One `RendererRecovery` belongs to the process graphics host. Its first successfully journaled attempt pins the implementation, backend and automatic fallback policy across surface teardown. Conflicting requests return `RestartRequired` before changing the journal. A new process may request a different implementation. The current mobile builds ship bgfx only. Android logs the actual backend on successful startup. The iOS app uses a single Metal host.
