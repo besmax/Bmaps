@@ -100,7 +100,7 @@ int startSurface(JNIEnv* env, jobject surface, jint width, jint height, jlong& o
 } // namespace
 
 extern "C" JNIEXPORT jint JNICALL
-Java_bes_max_bmaps_core_mapengine_MirDirectAndroidNative_start(
+Java_bes_max_mir_graphics_MirDirectAndroidNative_start(
     JNIEnv* env, jobject, jobject surface, jint width, jint height, jint backend,
     jstring path, jstring token, jlongArray output) {
     if (active) return MIR_BGFX_BUSY;
@@ -115,7 +115,7 @@ Java_bes_max_bmaps_core_mapengine_MirDirectAndroidNative_start(
 }
 
 extern "C" JNIEXPORT jint JNICALL
-Java_bes_max_bmaps_core_mapengine_MirDirectAndroidNative_resize(
+Java_bes_max_mir_graphics_MirDirectAndroidNative_resize(
     JNIEnv*, jobject, jlong owner, jint width, jint height) {
     return withScene(owner, [&](Surface& surface) -> int {
         if (!mir::android::validDimensions(width, height)) return MIR_BGFX_INVALID;
@@ -124,7 +124,7 @@ Java_bes_max_bmaps_core_mapengine_MirDirectAndroidNative_resize(
 }
 
 extern "C" JNIEXPORT jint JNICALL
-Java_bes_max_bmaps_core_mapengine_MirDirectAndroidNative_upload(
+Java_bes_max_mir_graphics_MirDirectAndroidNative_upload(
     JNIEnv* env, jobject, jlong owner, jint slot, jint width, jint height, jbyteArray pixels) {
     return withScene(owner, [&](Surface& surface) -> int {
         if (slot < 0 || !mir::android::validDimensions(width, height) || !pixels) return MIR_BGFX_INVALID;
@@ -145,7 +145,7 @@ Java_bes_max_bmaps_core_mapengine_MirDirectAndroidNative_upload(
 }
 
 extern "C" JNIEXPORT jint JNICALL
-Java_bes_max_bmaps_core_mapengine_MirDirectAndroidNative_frame(
+Java_bes_max_mir_graphics_MirDirectAndroidNative_frame(
     JNIEnv* env, jobject, jlong owner, jint width, jint height, jintArray slots, jfloatArray vertices, jlong atlasSlots) {
     return withScene(owner, [&](Surface& surface) -> int {
         if (width != surface.width || height != surface.height) return MIR_BGFX_STALE;
@@ -166,7 +166,7 @@ Java_bes_max_bmaps_core_mapengine_MirDirectAndroidNative_frame(
 }
 
 extern "C" JNIEXPORT jint JNICALL
-Java_bes_max_bmaps_core_mapengine_MirDirectAndroidNative_stop(JNIEnv*, jobject, jlong owner) {
+Java_bes_max_mir_graphics_MirDirectAndroidNative_stop(JNIEnv*, jobject, jlong owner) {
     if (!owns(owner)) return MIR_BGFX_STALE;
     active.reset();
     return MIR_BGFX_OK;

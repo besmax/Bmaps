@@ -16,8 +16,8 @@ import kotlin.test.assertNull
 class MapPresentationProfilerTest {
     @Test
     fun paneAndCaptureLifetimesKeepMeasurementsIndependent() {
-        val left = RasterMapRenderer(requestMir = false)
-        val right = RasterMapRenderer(requestMir = true)
+        val left = RasterMapRenderer()
+        val right = RasterMapRenderer()
         assertNull(left.presentationProfile())
         val leftCapture = left.startPresentationProfiling(60.0)
         val rightCapture = right.startPresentationProfiling(120.0)

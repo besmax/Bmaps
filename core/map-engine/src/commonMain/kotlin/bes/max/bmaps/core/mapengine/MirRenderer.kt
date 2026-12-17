@@ -13,8 +13,6 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 
-internal fun useMir(debug: Boolean, requested: Boolean) = debug && requested
-
 internal fun mirCamera(
     session: Long,
     generation: Int,

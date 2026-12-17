@@ -17,8 +17,8 @@ import zipfile
 
 ABIS = ("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
 PACKAGES = (b"Lbes/max/bmaps/", b"Lbes/max/mir/")
-BRIDGE = b"Lbes/max/bmaps/core/mapengine/MirBgfxAndroidNative;"
-JNI_PREFIX = b"Java_bes_max_bmaps_core_mapengine_MirBgfxAndroidNative_"
+BRIDGE = b"Lbes/max/mir/graphics/MirBgfxAndroidNative;"
+JNI_PREFIX = b"Java_bes_max_mir_graphics_MirBgfxAndroidNative_"
 METHODS = (b"start", b"resize", b"upload", b"frame", b"stop")
 
 

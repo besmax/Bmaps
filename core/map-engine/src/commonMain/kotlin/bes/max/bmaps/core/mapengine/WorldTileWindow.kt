@@ -8,8 +8,6 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.core.mapengine
 
-import kotlin.math.floor
-
 /** Full canonical XYZ coverage at every source level in [levels]. */
 class WorldTileCoverage internal constructor(val levels: ZoomRange, val tileSize: Int) {
     fun sourceKey(level: Int, row: Long, column: Long): TileKey? {
@@ -39,30 +37,4 @@ fun TilePyramid.worldWindow(window: MapWindow): MapWindow {
     val side = (1L shl levels.min).toDouble()
     return MapWindow((originColumn + window.left * columns) / side, (originRow + window.top * rows) / side,
         (originColumn + window.right * columns) / side, (originRow + window.bottom * rows) / side)
-}
-
-fun worldTileWindow(levels: ZoomRange, tileSize: Int, world: MapViewport, previous: TilePyramid? = null): TilePyramid? {
-    if (levels.min !in 0..30 || levels.max !in levels.min..30 || !world.center.isValid) return null
-    return worldTileCoverage(levels, tileSize)?.fitLegacyWindow(world, previous)
-}
-
-private fun WorldTileCoverage.fitLegacyWindow(world: MapViewport, previous: TilePyramid?): TilePyramid? {
-    val global = TilePyramid(levels, columns = 1 shl levels.min, rows = 1 shl levels.min, tileSize = tileSize)
-    if (global.engineSize() != null) return global
-    if (levels.min > 8) return null
-    val regional = world.scale >= if (previous?.levels?.min == 8) 16_384 else 32_768
-    if (!regional) {
-        val maxGlobal = (levels.max downTo levels.min).firstOrNull {
-            global.copy(levels = ZoomRange(levels.min, it)).engineSize() != null
-        } ?: return null
-        return global.copy(levels = ZoomRange(levels.min, maxGlobal))
-    }
-    if (previous?.levels?.min == 8) {
-        val local = previous.localViewport(world).center
-        if (local.x in 0.25..0.75 && local.y in 0.25..0.75) return previous
-    }
-    return TilePyramid(ZoomRange(8, levels.max),
-        originColumn = (floor(world.center.x * 256).toLong() - 2).coerceIn(0, 252),
-        originRow = (floor(world.center.y * 256).toLong() - 2).coerceIn(0, 252),
-        columns = 4, rows = 4, tileSize = tileSize).takeIf { it.engineSize() != null }
 }

@@ -10,7 +10,6 @@ package bes.max.bmaps.core.mapengine
 
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.animation.core.tween
 import androidx.compose.runtime.MonotonicFrameClock
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.BufferOverflow
@@ -18,32 +17,13 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import ovh.plrapps.mapcompose.api.*
-import ovh.plrapps.mapcompose.ui.layout.Forced
-import ovh.plrapps.mapcompose.ui.state.MapState
 import kotlin.math.exp
 import kotlin.math.ln
-import kotlin.math.max
-import kotlin.math.min
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
 internal fun List<RasterLayer>.drawableLayers() = filter { it.visible && it.opacity > 0f }
-
-internal fun referenceCamera(
-    session: Long, generation: Int, config: RasterMapConfig, size: IntSize, center: MapPoint,
-    scale: Double, fit: Double, maximum: Double,
-): MapCameraSnapshot {
-    val (width, height) = requireNotNull(config.pyramid.engineSize())
-    val dx = size.width / (2.0 * width * scale)
-    val dy = size.height / (2.0 * height * scale)
-    return MapCameraSnapshot(
-        session, config.pyramid, MapViewport(center, scale / fit),
-        MapWindow(center.x - dx, center.y - dy, center.x + dx, center.y + dy),
-        size, fit, maximum / fit, config.minScale, config.interactions.zoom, generation,
-    )
-}
 
 internal data class MirPresentation(
     val camera: MapCameraSnapshot,
@@ -54,7 +34,7 @@ internal data class MirPresentation(
     val unavailable: () -> Unit,
 )
 
-internal data class RasterRendererState(val engine: MapState? = null, val mir: MirPresentation? = null)
+internal data class RasterRendererState(val mir: MirPresentation? = null)
 data class RasterRendererEvent(val generation: Int, val event: MapEvent)
 
 internal fun seekDestination(snapshot: MapCameraSnapshot, session: Long, viewport: MapViewport): MapViewport? {
@@ -158,8 +138,8 @@ internal class MirTileTransition(private val clock: TimeSource = TimeSource.Mono
     }
 }
 
-class RasterMapRenderer(requestMir: Boolean = mirRequested) {
-    val usesMir: Boolean = useMir(mirRequested, requestMir)
+class RasterMapRenderer {
+    val usesMir: Boolean get() = true
 
     private data class Content(val generation: Int, val config: RasterMapConfig, val layers: List<RasterLayer>)
     private class FrameClockBinding(val clock: MonotonicFrameClock) {
@@ -172,7 +152,6 @@ class RasterMapRenderer(requestMir: Boolean = mirRequested) {
     private val size = MutableStateFlow(IntSize.Zero)
     private val mutableState = MutableStateFlow(RasterRendererState())
     internal val state = mutableState.asStateFlow()
-    internal val calloutTouchBounds = mutableMapOf<String, Rect>()
     private val mutableCamera = MutableStateFlow<MapCameraSnapshot?>(null)
     val camera = mutableCamera.asStateFlow()
     private val eventChannel = Channel<RasterRendererEvent>(64, BufferOverflow.DROP_OLDEST)
@@ -259,7 +238,7 @@ class RasterMapRenderer(requestMir: Boolean = mirRequested) {
     }
 
     suspend fun run() {
-        if (usesMir) runMir() else runLegacy()
+        runMir()
     }
 
     internal suspend fun runMir() = runner.withLock {
@@ -392,180 +371,4 @@ class RasterMapRenderer(requestMir: Boolean = mirRequested) {
             tiles?.close()
         }
     }
-
-    private suspend fun runLegacy() = runner.withLock {
-        combine(content, size) { content, size -> content to size }.collectLatest { (content, size) ->
-            if (content != null && size.width > 0 && size.height > 0) {
-                if (retainedContent != content) {
-                    retainedContent = content
-                    retainedViewport = content.config.initialViewport
-                }
-                renderSession(content, size)
-            }
-        }
-    }
-
-    private suspend fun renderSession(content: Content, size: IntSize): Unit = coroutineScope {
-        val config = content.config
-        val layers = content.layers.drawableLayers()
-        fun emit(event: MapEvent) { eventChannel.trySend(RasterRendererEvent(content.generation, event)) }
-        val dimensions = config.pyramid.engineSize()
-        if (dimensions == null) {
-            emit(MapEvent.Unavailable(MapUnavailableReason.PYRAMID_DIMENSIONS))
-            return@coroutineScope
-        }
-        val (width, height) = dimensions
-        val fit = min(size.width.toDouble() / width, size.height.toDouble() / height)
-        val safeMax = (Int.MAX_VALUE.toDouble() - max(size.width, size.height)) / max(width, height)
-        val requestedMax =
-            config.maxScale?.times(fit) ?: min(max(2.0, config.minScale * fit), safeMax)
-        if (requestedMax > safeMax || retainedViewport.scale * fit > safeMax || config.minScale * fit > requestedMax) {
-            emit(MapEvent.Unavailable(MapUnavailableReason.VIEWPORT_PRECISION))
-            return@coroutineScope
-        }
-        var state: MapState? = null
-        val rendererSession = ++sessionCounter
-        var tiles: RasterTileSession? = null
-        try {
-            tiles = RasterTileSession.open(config.pyramid, layers, { emit(it) })
-            val session = tiles
-            state = MapState(
-                config.pyramid.levels.max - config.pyramid.levels.min + 1,
-                width, height, config.pyramid.tileSize, workerCount = 8
-            ) {
-                minimumScaleMode(Forced(config.minScale * fit))
-                maxScale(requestedMax)
-                scale(retainedViewport.scale * fit)
-                scroll(retainedViewport.center.x, retainedViewport.center.y)
-                preloadingPadding(0)
-            }
-            val map = state
-            map.disableRotation()
-            if (!config.interactions.pan) map.disableScrolling()
-            if (!config.interactions.zoom) map.disableZooming()
-            map.onTap { x, y -> emit(MapEvent.Tap(MapPoint(x, y))) }
-            fun snapshot() = referenceCamera(
-                rendererSession, content.generation, config, size, MapPoint(map.centroidX, map.centroidY),
-                map.scale, fit, requestedMax,
-            )
-            var seeking = false
-            fun publishCamera(notify: Boolean) {
-                val actual = snapshot()
-                if (actual.viewport.center.isValid && actual.viewport.scale.isFinite() && actual.viewport.scale > 0) {
-                    retainedViewport = actual.viewport
-                    mutableCamera.value = actual
-                    if (notify) emit(MapEvent.ViewportChanged(actual.viewport, actual.visibleWindow))
-                }
-            }
-            map.setStateChangeListener { if (!seeking) publishCamera(notify = true) }
-            // MapCompose requires a decoded bottom tile and ignores its opacity.
-            val background = withContext(Dispatchers.Default) { transparentTile(config.pyramid.tileSize) }
-            map.addLayer({ _, _, _ -> kotlinx.io.Buffer().apply { write(background) } }, 1f)
-            layers.forEach { layer ->
-                map.addLayer(
-                    { row, col, level -> session.stream(layer.id, row, col, level) },
-                    layer.opacity
-                )
-            }
-            mutableState.value = RasterRendererState(map)
-            mutableCamera.value = snapshot()
-            controller.let { controls ->
-                launch {
-                    var animation: Job? = null
-                    suspend fun animate(command: CameraCommand) {
-                        if (!controls.isCurrent(command)) return
-                        try {
-                            val current = snapshot()
-                            val requested = when (command) {
-                                is CameraCommand.Cancel, is CameraCommand.Seek -> return
-                                is CameraCommand.Zoom -> current.viewport.copy(scale = current.viewport.scale * command.factor)
-                                is CameraCommand.Move -> {
-                                    if (command.session != rendererSession) {
-                                        controls.finish(command, CameraMoveOutcome.REJECTED)
-                                        return
-                                    }
-                                    command.viewport
-                                }
-                            }
-                            val destination = cameraDestination(current, requested)
-                            if (destination == null) {
-                                controls.finish(command, CameraMoveOutcome.REJECTED)
-                                return
-                            }
-                            map.scrollTo(destination.center.x, destination.center.y,
-                                destScale = destination.scale * fit, animationSpec = tween(300))
-                            // MapCompose starts the animation asynchronously. Wait for it to
-                            // settle before reporting the camera used to render the overlays.
-                            if (command is CameraCommand.Move) delay(340)
-                            if (!controls.isCurrent(command)) return
-                            val actual = snapshot()
-                            mutableCamera.value = actual
-                            controls.finish(command, CameraMoveOutcome.COMPLETED, actual)
-                        } catch (cancelled: CancellationException) {
-                            controls.finish(command, CameraMoveOutcome.CANCELLED)
-                            throw cancelled
-                        } catch (_: Exception) {
-                            controls.finish(command, CameraMoveOutcome.REJECTED)
-                        }
-                    }
-                    controls.commands.collect { command ->
-                        if (!controls.isCurrent(command)) return@collect
-                        animation?.cancelAndJoin()
-                        if (!controls.isCurrent(command)) return@collect
-                        if (command !is CameraCommand.Seek) {
-                            animation = launch { animate(command) }
-                            return@collect
-                        }
-
-                        val destination = seekDestination(snapshot(), command.session, command.viewport)
-                        if (destination == null) {
-                            controls.finish(command, CameraMoveOutcome.REJECTED)
-                            return@collect
-                        }
-                        try {
-                            map.getLayoutSize()
-                            if (!controls.isCurrent(command)) return@collect
-                            map.stopAnimations()
-                            if (!controls.isCurrent(command)) return@collect
-                            // MapCompose notifies after each setter. Publish only the settled seek pose.
-                            seeking = true
-                            map.scale = destination.scale * fit
-                            map.snapScrollTo(destination.center.x, destination.center.y)
-                            publishCamera(notify = false)
-                            controls.finish(command, CameraMoveOutcome.COMPLETED)
-                        } catch (cancelled: CancellationException) {
-                            throw cancelled
-                        } catch (_: Exception) {
-                            controls.finish(command, CameraMoveOutcome.REJECTED)
-                        } finally {
-                            seeking = false
-                        }
-                    }
-                }
-            }
-            awaitCancellation()
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (_: Exception) {
-            emit(MapEvent.Unavailable(MapUnavailableReason.INITIALIZATION))
-        } finally {
-            mutableState.value = RasterRendererState()
-            controller.retire(rendererSession)
-            if (mutableCamera.value?.session == rendererSession) mutableCamera.value = null
-            withContext(NonCancellable) {
-                try {
-                    state?.shutdownAndJoin()
-                } finally {
-                    tiles?.close()
-                }
-            }
-        }
-    }
-}
-
-// MapComposeMP 1.1.3 closes its dispatcher without joining the jobs that still use it.
-@Suppress("INVISIBLE_MEMBER", "INVISIBLE_REFERENCE")
-private suspend fun MapState.shutdownAndJoin() {
-    scope.coroutineContext.job.cancelAndJoin()
-    shutdown()
 }

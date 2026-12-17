@@ -11,8 +11,6 @@ package bes.max.bmaps.core.mapengine
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 
-internal const val mirRequested = true
-
 @Composable
 internal expect fun MirGraphicsSurface(
     session: Long?, frame: MirGraphicsFrame?, capture: MapPresentationCapture?, modifier: Modifier, unavailable: () -> Unit,

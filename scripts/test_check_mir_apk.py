@@ -14,10 +14,10 @@ import zipfile
 
 
 SCRIPT = Path(__file__).with_name("check_mir_apk.py")
-BRIDGE = "Lbes/max/bmaps/core/mapengine/MirBgfxAndroidNative;"
+BRIDGE = "Lbes/max/mir/graphics/MirBgfxAndroidNative;"
 APP = "Lbes/max/bmaps/Test;"
 RECOVERY = "Lbes/max/mir/Recovery;"
-JNI = "Java_bes_max_bmaps_core_mapengine_MirBgfxAndroidNative_"
+JNI = "Java_bes_max_mir_graphics_MirBgfxAndroidNative_"
 
 
 def dex(types, definitions):
@@ -57,7 +57,7 @@ class MirApkTest(unittest.TestCase):
                                   text=True, capture_output=True)
 
     def test_definitions_in_other_dex_resolve_array_references(self):
-        entries = {"classes.dex": dex([BRIDGE, "[[" + RECOVERY, "Ljava/lang/Object;"], [0]),
+        entries = {"classes.dex": dex([BRIDGE, "[[" + RECOVERY, "Ljava/lang/Object;", APP], [0, 3]),
                    "classes10.dex": dex([RECOVERY], [0]), **libraries()}
         result = self.check(entries)
         self.assertEqual(result.returncode, 0, result.stderr)

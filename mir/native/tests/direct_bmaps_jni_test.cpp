@@ -79,7 +79,7 @@ struct VulkanScene {
 
 #include "../src/direct_bmaps_jni.cpp"
 
-#define DIRECT(method) Java_bes_max_bmaps_core_mapengine_MirDirectAndroidNative_##method
+#define DIRECT(method) Java_bes_max_mir_graphics_MirDirectAndroidNative_##method
 int main() {
     using Scene = mir::direct::VulkanScene;
     JNIEnv env;

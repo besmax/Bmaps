@@ -29,6 +29,7 @@ kotlin {
         }
     }
     sourceSets.named("androidMain") {
+        if (mirRendererEnabled) kotlin.srcDir("src/mirAndroid/kotlin")
         dependencies {
             implementation(project(":mir-android-native"))
         }

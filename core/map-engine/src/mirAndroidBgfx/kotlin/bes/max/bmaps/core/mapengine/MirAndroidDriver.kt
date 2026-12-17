@@ -11,4 +11,4 @@ package bes.max.bmaps.core.mapengine
 import bes.max.mir.sample.RendererImplementation
 
 internal val mirAndroidDriver: RendererImplementation? = RendererImplementation.Bgfx
-internal typealias MirAndroidNative = MirBgfxAndroidNative
+internal typealias MirAndroidNative = bes.max.mir.graphics.MirBgfxAndroidNative

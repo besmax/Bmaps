@@ -361,7 +361,7 @@ class MirSessionBridgeTest {
         try {
             runCurrent()
             val presentation = assertNotNull(renderer.state.value.mir)
-            assertNull(renderer.state.value.engine)
+            assertEquals(RasterRendererState(mir = presentation), renderer.state.value)
             assertEquals(MirGraphicsFrame(layout.width, layout.height, emptyList()), presentation.frame)
             val path = MapPath("route", listOf(MapPoint(0.3, 0.5), MapPoint(0.7, 0.5)), Color.Blue)
             assertTrue(presentation.frame.withGeometry(presentation.camera, listOf(path), emptyList()).frame.draws.isNotEmpty())

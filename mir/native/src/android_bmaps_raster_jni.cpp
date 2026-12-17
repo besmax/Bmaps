@@ -58,7 +58,7 @@ int startSurface(JNIEnv* env, jobject surface, jint width, jint height, jint bac
 } // namespace
 
 extern "C" JNIEXPORT jint JNICALL
-Java_bes_max_bmaps_core_mapengine_MirBgfxAndroidNative_start(
+Java_bes_max_mir_graphics_MirBgfxAndroidNative_start(
     JNIEnv* env, jobject, jobject surface, jint width, jint height, jint backend,
     jstring path, jstring token, jlongArray output) {
     if (active) return MIR_BGFX_BUSY;
@@ -77,7 +77,7 @@ Java_bes_max_bmaps_core_mapengine_MirBgfxAndroidNative_start(
 }
 
 extern "C" JNIEXPORT jint JNICALL
-Java_bes_max_bmaps_core_mapengine_MirBgfxAndroidNative_resize(
+Java_bes_max_mir_graphics_MirBgfxAndroidNative_resize(
     JNIEnv*, jobject, jlong owner, jint width, jint height) {
     if (!owns(owner)) return MIR_BGFX_STALE;
     if (!mir::android::validDimensions(width, height)) return MIR_BGFX_INVALID;
@@ -92,7 +92,7 @@ Java_bes_max_bmaps_core_mapengine_MirBgfxAndroidNative_resize(
 }
 
 extern "C" JNIEXPORT jint JNICALL
-Java_bes_max_bmaps_core_mapengine_MirBgfxAndroidNative_upload(
+Java_bes_max_mir_graphics_MirBgfxAndroidNative_upload(
     JNIEnv* env, jobject, jlong owner, jint slot, jint width, jint height, jbyteArray pixels) {
     if (!owns(owner)) return MIR_BGFX_STALE;
     if (slot < 0 || !mir::android::validDimensions(width, height) || !pixels) return MIR_BGFX_INVALID;
@@ -107,7 +107,7 @@ Java_bes_max_bmaps_core_mapengine_MirBgfxAndroidNative_upload(
 }
 
 extern "C" JNIEXPORT jint JNICALL
-Java_bes_max_bmaps_core_mapengine_MirBgfxAndroidNative_frame(
+Java_bes_max_mir_graphics_MirBgfxAndroidNative_frame(
     JNIEnv* env, jobject, jlong owner, jint width, jint height, jintArray slots, jfloatArray vertices, jlong atlasSlots) {
     if (!owns(owner) || width != active->width || height != active->height) return MIR_BGFX_STALE;
     if (const int status = active->buffer.read(env, slots, vertices)) return status;
@@ -121,7 +121,7 @@ Java_bes_max_bmaps_core_mapengine_MirBgfxAndroidNative_frame(
 }
 
 extern "C" JNIEXPORT jint JNICALL
-Java_bes_max_bmaps_core_mapengine_MirBgfxAndroidNative_stop(JNIEnv*, jobject, jlong owner) {
+Java_bes_max_mir_graphics_MirBgfxAndroidNative_stop(JNIEnv*, jobject, jlong owner) {
     if (!owns(owner)) return MIR_BGFX_STALE;
     const int status = mir_bgfx_stop(active->owner);
     if (!status) active.reset();

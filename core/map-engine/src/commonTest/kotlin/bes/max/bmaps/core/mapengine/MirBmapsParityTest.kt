@@ -63,3 +63,18 @@ class MirBmapsParityTest {
         assertNull(cameraDestination(camera, viewport.copy(rotation = Double.NaN)))
     }
 }
+
+// Frozen camera oracle for historical viewport comparisons.
+private fun referenceCamera(
+    session: Long, generation: Int, config: RasterMapConfig, size: IntSize, center: MapPoint,
+    scale: Double, fit: Double, maximum: Double,
+): MapCameraSnapshot {
+    val (width, height) = requireNotNull(config.pyramid.engineSize())
+    val dx = size.width / (2.0 * width * scale)
+    val dy = size.height / (2.0 * height * scale)
+    return MapCameraSnapshot(
+        session, config.pyramid, MapViewport(center, scale / fit),
+        MapWindow(center.x - dx, center.y - dy, center.x + dx, center.y + dy),
+        size, fit, maximum / fit, config.minScale, config.interactions.zoom, generation,
+    )
+}

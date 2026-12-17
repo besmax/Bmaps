@@ -13,7 +13,6 @@ import android.os.Trace
 import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
-import androidx.annotation.Keep
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
@@ -254,17 +253,4 @@ private class AndroidMirGraphics(recovery: AndroidMirRecovery) {
             AndroidMirGraphics(it).also { graphics -> instance = graphics }
         }
     }
-}
-
-@Keep
-internal object MirBgfxAndroidNative {
-    init { System.loadLibrary("mir") }
-
-    external fun start(
-        surface: Surface, width: Int, height: Int, backend: Int, path: String, token: String, owner: LongArray,
-    ): Int
-    external fun resize(owner: Long, width: Int, height: Int): Int
-    external fun upload(owner: Long, slot: Int, width: Int, height: Int, pixels: ByteArray): Int
-    external fun frame(owner: Long, width: Int, height: Int, slots: IntArray, vertices: FloatArray, atlasSlots: Long): Int
-    external fun stop(owner: Long): Int
 }
