@@ -25,6 +25,8 @@ private const val MAX_FILL_EDGE_VISITS = 1_048_576L
 internal const val MIR_STROKE_RADIUS = 1.5
 private const val FILL_OPACITY = 0.22f
 internal const val MIR_PIN_SIZE = 16
+private const val PIN_TEXTURE_BYTES = MIR_PIN_SIZE * MIR_PIN_SIZE * 4
+private const val PIN_KEY_FLAG = 1 shl 24
 
 internal class MirOverlayFrame(
     val frame: MirGraphicsFrame,
@@ -93,14 +95,15 @@ private class MirGeometry(
     val remaining get() = MAX_QUADS - draws.size - reservedPins
     private val rasterImages = raster.mapTo(mutableSetOf()) { it.image }
     private val overlayImages = mutableSetOf<MirPixels>()
-    private val admittedColors = mutableMapOf<Int, MirPixels>()
+    private val admittedTextures = mutableMapOf<Int, MirPixels>()
     private var textureSlots = minOf(MAX_OVERLAY_TEXTURES, MAX_RASTER_TEXTURES - rasterImages.size)
     private var textureBytes = minOf(MAX_OVERLAY_BYTES, MAX_RASTER_UPLOAD_BYTES - rasterImages.sumOf { it.rgba.size.toLong() })
     private var pointBudget = MAX_PATH_POINTS
     private var fillBudget = MAX_FILL_EDGE_VISITS
 
     fun reservePin(marker: MapMarker): MirGraphicsQuad? {
-        val opacity = marker.color.toArgb().ushr(24) / 255f
+        val argb = marker.color.toArgb()
+        val opacity = argb.ushr(24) / 255f
         if (opacity == 0f) return null
         val center = project(marker.position) ?: return null
         val radius = MIR_PIN_SIZE / 2.0
@@ -108,11 +111,18 @@ private class MirGeometry(
         val right = center.x + radius
         val bottom = center.y + if (marker.anchor == MapMarkerAnchor.CENTER) radius else 0.0
         val top = bottom - MIR_PIN_SIZE
-        if (right <= 0 || left >= width || bottom <= 0 || top >= height || !admit(pinPixels)) return null
+        if (right <= 0 || left >= width || bottom <= 0 || top >= height) return null
+        val rgb = argb and 0xffffff
+        val key = PIN_KEY_FLAG or rgb
+        val cached = admittedTextures[key] ?: texturePixels.value[key]
+        if (cached == null && (textureSlots <= 0 || textureBytes < PIN_TEXTURE_BYTES)) return null
+        val image = cached ?: cachedPixels(key) { pinPixels(rgb) }
+        if (!admit(image)) return null
+        admittedTextures[key] = image
 
         // The native scissor clips partial pins without changing the full-texture UVs.
         reservedPins++
-        return MirGraphicsQuad(pinPixels, floatArrayOf(
+        return MirGraphicsQuad(image, floatArrayOf(
             left.toFloat(), top.toFloat(), right.toFloat(), top.toFloat(),
             right.toFloat(), bottom.toFloat(), left.toFloat(), bottom.toFloat(),
         ), opacity)
@@ -129,7 +139,7 @@ private class MirGeometry(
         val opacity = argb.ushr(24) / 255f
         if (opacity == 0f) return
         val rgb = argb and 0xffffff
-        val cached = admittedColors[rgb] ?: colorPixels.value[rgb]
+        val cached = admittedTextures[rgb] ?: texturePixels.value[rgb]
         if (cached != null) {
             if (!canAdmit(cached)) return
         } else if (textureSlots <= 0 || textureBytes < 4) {
@@ -139,7 +149,9 @@ private class MirGeometry(
         pointBudget -= path.points.size
         val points = path.points.map(::project)
         if (!hasVisibleBounds(points)) return
-        val image = cached ?: solidPixels(rgb)
+        val image = cached ?: cachedPixels(rgb) {
+            MirPixels(1, 1, byteArrayOf((rgb ushr 16).toByte(), (rgb ushr 8).toByte(), rgb.toByte(), -1))
+        }
         val repeatedEnd = points.first() != null && points.first() == points.last()
         val ring = if (repeatedEnd) points.subList(0, points.lastIndex) else points
         val start = draws.size
@@ -151,7 +163,7 @@ private class MirGeometry(
         if (draws.size > start) {
             if (path.clickable) paths.add(MirDrawnPath(path, start, strokeStart, draws.size))
             admit(image)
-            admittedColors[rgb] = image
+            admittedTextures[rgb] = image
         }
     }
 
@@ -353,26 +365,29 @@ private inline fun List<Pixel>.clip(
     }
 }
 
-private val colorPixels = MutableStateFlow<Map<Int, MirPixels>>(emptyMap())
+private val texturePixels = MutableStateFlow<Map<Int, MirPixels>>(emptyMap())
 
-private fun solidPixels(rgb: Int): MirPixels = colorPixels.value[rgb] ?: colorPixels.updateAndGet { colors ->
-    if (rgb in colors) colors else {
-        val pixels = MirPixels(1, 1, byteArrayOf((rgb ushr 16).toByte(), (rgb ushr 8).toByte(), rgb.toByte(), -1))
-        val retained = if (colors.size < MAX_RASTER_TEXTURES) colors else colors - colors.keys.first()
-        retained + (rgb to pixels)
-    }
-}.getValue(rgb)
-
-private val pinPixels = run {
-    val rgba = ByteArray(MIR_PIN_SIZE * MIR_PIN_SIZE * 4)
-    val radius = MIR_PIN_SIZE / 2.0
-    for (y in 0 until MIR_PIN_SIZE) {
-        for (x in 0 until MIR_PIN_SIZE) {
-            val distance = hypot(x + 0.5 - radius, y + 0.5 - radius)
-            val coverage = (radius - distance).coerceIn(0.0, 1.0)
-            val offset = (y * MIR_PIN_SIZE + x) * 4
-            rgba.fill((coverage * 255).roundToInt().toByte(), offset, offset + 4)
+private fun cachedPixels(key: Int, create: () -> MirPixels): MirPixels {
+    val image = create()
+    return texturePixels.updateAndGet { cached ->
+        if (key in cached) cached else {
+            val retained = if (cached.size < MAX_RASTER_TEXTURES) cached else cached - cached.keys.first()
+            retained + (key to image)
         }
+    }.getValue(key)
+}
+
+private fun pinPixels(rgb: Int): MirPixels {
+    val rgba = ByteArray(PIN_TEXTURE_BYTES)
+    val radius = MIR_PIN_SIZE / 2.0
+    for (y in 0 until MIR_PIN_SIZE) for (x in 0 until MIR_PIN_SIZE) {
+        val distance = hypot(x + 0.5 - radius, y + 0.5 - radius)
+        val alpha = ((radius - distance).coerceIn(0.0, 1.0) * 255).roundToInt()
+        val offset = (y * MIR_PIN_SIZE + x) * 4
+        rgba[offset] = (((rgb ushr 16) * alpha + 127) / 255).toByte()
+        rgba[offset + 1] = ((((rgb ushr 8) and 255) * alpha + 127) / 255).toByte()
+        rgba[offset + 2] = (((rgb and 255) * alpha + 127) / 255).toByte()
+        rgba[offset + 3] = alpha.toByte()
     }
-    MirPixels(MIR_PIN_SIZE, MIR_PIN_SIZE, rgba)
+    return MirPixels(MIR_PIN_SIZE, MIR_PIN_SIZE, rgba)
 }

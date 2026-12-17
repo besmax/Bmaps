@@ -83,11 +83,25 @@ internal fun mirMarkerBounds(camera: MapCameraSnapshot, marker: MapMarker, size:
 
 internal fun mirHitMarker(
     camera: MapCameraSnapshot, markers: List<MapMarker>, sizes: Map<String, IntSize>, pixel: Offset,
-    gpuSize: IntSize = IntSize.Zero,
-): MapMarker? = markers.asReversed().asSequence().filter { marker ->
-    val size = if (marker.gpu) gpuSize else sizes[marker.id] ?: return@filter false
-    mirMarkerBounds(camera, marker, size).contains(pixel)
-}.maxByOrNull { it.zIndex }
+): MapMarker? {
+    val frontToBack = markers.asReversed().asSequence()
+    val compose = frontToBack.filter { marker ->
+        if (marker.gpu) return@filter false
+        val size = sizes[marker.id] ?: return@filter false
+        mirMarkerBounds(camera, marker, size).contains(pixel)
+    }.maxByOrNull { it.zIndex }
+    if (compose != null) return compose
+
+    val radius = MIR_PIN_SIZE / 2f
+    return frontToBack.filter { marker ->
+        if (!marker.gpu) return@filter false
+        val anchor = mirScreenPosition(camera, marker.position)
+        val centerY = if (marker.anchor == MapMarkerAnchor.CENTER) anchor.y else anchor.y - radius
+        val dx = pixel.x - anchor.x
+        val dy = pixel.y - centerY
+        dx * dx + dy * dy < radius * radius
+    }.maxByOrNull { it.zIndex }
+}
 
 internal fun mirHitPath(overlays: MirOverlayFrame, pixel: Offset, tolerance: Float): MapPath? {
     val strokeMargin = (tolerance.toDouble() - MIR_STROKE_RADIUS).coerceAtLeast(0.0)
@@ -144,9 +158,8 @@ internal fun MirInteraction(
     val sizes = remember(camera.session, camera.generation) { mutableMapOf<String, IntSize>() }
     val density = LocalDensity.current
     val pathTolerance = with(density) { 8.dp.toPx() }
-    val gpuDiameter = MIR_PIN_SIZE
     val tap by rememberUpdatedState<(Offset) -> Unit> { pixel ->
-        val marker = mirHitMarker(camera, overlays.markers, sizes, pixel, IntSize(gpuDiameter, gpuDiameter))
+        val marker = mirHitMarker(camera, overlays.markers, sizes, pixel)
         val point = mirTapPosition(camera, pixel)
         val path = if (point != null && (marker == null || marker.gpu)) mirHitPath(overlays, pixel, pathTolerance) else null
         if (marker != null && (path == null || marker.zIndex >= path.zIndex)) {

@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -55,7 +56,9 @@ fun RasterMap(
                 val overlays = remember(scene.frame, scene.camera, paths, markers) {
                     scene.frame.withGeometry(scene.camera, paths, markers)
                 }
-                MirGraphicsSurface(overlays.frame, Modifier.fillMaxSize(), scene.unavailable)
+                key(renderer, scene.camera.session) {
+                    MirGraphicsSurface(overlays.frame, Modifier.fillMaxSize(), scene.unavailable)
+                }
                 MirInteraction(
                     scene.camera, scene.interactions, overlays, onOverlayClick,
                     { renderer.controller.cancelMove(); onGestureStart() }, onLongPress, onPan,

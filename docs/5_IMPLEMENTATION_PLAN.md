@@ -158,7 +158,7 @@ The [comparison build](9_MAP_ENGINE.md#experimental-mir-renderer) keeps MapCompo
 | Callouts | Marker selection and camera projection | Tap overlapping markers and use callout actions during motion | Pending | Pending |
 | Navigation | Camera destination constraints | Follow, interrupt, recenter and switch screens mid-read | Pending | Pending |
 
-Focused Android host runs passed 67 map-engine tests in the default build and 72 in the comparison build, plus 37 viewer and three constructor tests in the default build. The experimental Android debug APK assembled and its four ABI libraries contained the five Mir JNI entry names. The map-engine tests compiled for the iOS arm64 simulator. Neither check exercised Bmaps on screen. The earlier Honor and simulator captures cover the standalone sample.
+Focused Android host runs passed 73 map-engine tests in the default build and 78 in the comparison build, plus 37 viewer and three constructor tests in the default build. A source check verifies the Compose surface key includes the renderer and session. Lifecycle behavior on a failed native view still needs device verification. The experimental Android debug APK assembled and its four ABI libraries contained the five Mir JNI entry names. The map-engine tests compiled for the iOS arm64 simulator. Neither check exercised Bmaps on screen. The earlier Honor and simulator captures cover the standalone sample.
 
 ```sh
 export JAVA_HOME=/opt/homebrew/opt/openjdk@21
@@ -198,6 +198,7 @@ M56 bgfx reference `d9600d6b14925d99119b20cbdece948405895318`.
 Do not attribute gaps in the Kotlin adapter or unavailable measurements to bgfx. Record the owner's disposition for each demonstrated limitation before advancing.
 
 ```sh
+python3 -B -m unittest discover -s scripts -p 'test_mir_surface_session.py'
 python3 -B -m unittest discover -s scripts -p 'test_mir_budgets.py'
 python3 -B mir/verification/check_budgets.py
 ```

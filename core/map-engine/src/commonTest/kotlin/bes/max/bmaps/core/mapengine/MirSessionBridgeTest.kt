@@ -239,6 +239,55 @@ class MirSessionBridgeTest {
         }
     }
 
+    @Test fun failedMirSessionCannotHandleCommandsWhileClosingAndCanBeReplaced() = runTest {
+        val renderer = RasterMapRenderer()
+        val closing = CompletableDeferred<Unit>()
+        val finishClose = CompletableDeferred<Unit>()
+        val levels = setOf(0)
+        var failPlanning = false
+        val fault = object : Set<Int> by levels {
+            override fun iterator(): Iterator<Int> {
+                check(!failPlanning) { "fixture cannot snapshot available levels" }
+                return levels.iterator()
+            }
+        }
+        val failingConfig = config.copy(availableLevels = fault)
+        val layer = testLayer("closing", onClose = {
+            closing.complete(Unit)
+            finishClose.await()
+        }) { TileReadResult.Missing }
+
+        failPlanning = true
+        renderer.setContent(7, failingConfig, listOf(layer))
+        renderer.resize(layout)
+        val job = launch { renderer.runMir() }
+        try {
+            closing.await()
+            assertIs<MapEvent.ViewportChanged>(renderer.events.first().event)
+            assertEquals(RasterRendererEvent(7, MapEvent.Unavailable(MapUnavailableReason.INITIALIZATION)),
+                renderer.events.first())
+
+            val unexpectedEvent = async { renderer.events.first() }
+            try {
+                renderer.controller.zoomIn()
+                runCurrent()
+                assertNull(renderer.camera.value)
+                assertNull(renderer.state.value.mir)
+                assertFalse(unexpectedEvent.isCompleted)
+            } finally {
+                unexpectedEvent.cancelAndJoin()
+            }
+
+            finishClose.complete(Unit)
+            renderer.setContent(8, config, emptyList())
+            val replacement = assertNotNull(renderer.state.first { it.mir?.camera?.generation == 8 }.mir)
+            assertEquals(config.initialViewport, replacement.camera.viewport)
+        } finally {
+            finishClose.complete(Unit)
+            job.cancelAndJoin()
+        }
+    }
+
     private val config = RasterMapConfig(TilePyramid(ZoomRange(0, 0)))
     private val layout = IntSize(256, 256)
 

@@ -73,6 +73,27 @@ class MirInteractionTest {
     private fun geometry(paths: List<MapPath>) = MirGraphicsFrame(camera.layout.width, camera.layout.height, emptyList())
         .withGeometry(camera, paths, emptyList())
 
+    @Test fun composeWinsOverGpuAndLaterEqualZMarkersWinWithinEachLayer() {
+        val badge = MapMarker("badge", MapPoint(.5, .5), "", Color.Red, "", MapMarkerAnchor.CENTER, -2f)
+        val laterBadge = badge.copy(id = "later badge")
+        val pin = badge.copy(id = "pin", gpu = true, zIndex = 99f)
+        val laterPin = pin.copy(id = "later pin")
+        val markers = listOf(badge, pin, laterBadge, laterPin)
+        val sizes = mapOf(badge.id to IntSize(4, 4), laterBadge.id to IntSize(4, 4))
+        assertEquals(laterBadge, mirHitMarker(camera, markers, sizes, Offset(400f, 100f)))
+        assertEquals(laterPin, mirHitMarker(camera, markers, sizes, Offset(405f, 100f)))
+    }
+
+    @Test fun transparentCornersOfCenteredAndBottomPinsMiss() {
+        for (anchor in listOf(MapMarkerAnchor.CENTER, MapMarkerAnchor.BOTTOM_CENTER)) {
+            val pin = MapMarker("pin", MapPoint(.5, .5), "", Color.Red, "", anchor, gpu = true)
+            val y = if (anchor == MapMarkerAnchor.CENTER) 100f else 92f
+            fun hit(x: Float, dy: Float) = mirHitMarker(camera, listOf(pin), emptyMap(), Offset(400f + x, y + dy))
+            for (dx in listOf(-7f, 7f)) for (dy in listOf(-7f, 7f)) assertNull(hit(dx, dy))
+            assertEquals(pin, hit(7f, 0f))
+        }
+    }
+
     @Test fun strokePickingMeasuresScreenPixelsAndStopsAtSegmentEnds() {
         val line = MapPath("line", listOf(MapPoint(0.375, 0.5), MapPoint(0.625, 0.5)), Color.Red)
         val hiddenFromPicking = line.copy(id = "guide", clickable = false, zIndex = 9f)

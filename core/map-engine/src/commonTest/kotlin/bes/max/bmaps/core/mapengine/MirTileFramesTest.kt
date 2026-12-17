@@ -63,15 +63,16 @@ class MirTileFramesTest {
         pyramid: TilePyramid,
         layers: List<RasterLayer>,
         availableLevels: Set<Int>? = null,
+        decode: (ByteArray) -> MirPixels? = { bytes ->
+            if (bytes.last() < 0) null else MirPixels(pyramid.tileSize, pyramid.tileSize,
+                ByteArray(pyramid.tileSize * pyramid.tileSize * 4).apply { this[0] = bytes.last() })
+        },
         block: suspend (MirTileFrames, List<MapEvent>) -> Unit,
     ) {
         val events = mutableListOf<MapEvent>()
         val session = RasterTileSession.open(pyramid, layers, events::add) { _, expected -> expected == pyramid.tileSize }
         try {
-            val frames = MirTileFrames(session, layers, decode = { bytes ->
-                if (bytes.last() < 0) null else MirPixels(pyramid.tileSize, pyramid.tileSize,
-                    ByteArray(pyramid.tileSize * pyramid.tileSize * 4).apply { this[0] = bytes.last() })
-            }, availableLevels = availableLevels)
+            val frames = MirTileFrames(session, layers, decode, availableLevels)
             block(frames, events)
         } finally {
             session.close()
@@ -164,6 +165,20 @@ class MirTileFramesTest {
             assertEquals(setOf<MapEvent>(MapEvent.TileMissing("missing", key),
                 MapEvent.TileFailed("invalid", key, TileReadFailure.CORRUPT_DATA),
                 MapEvent.TileLoaded("undecodable", key)), events.toSet())
+        }
+    }
+
+    @Test
+    fun throwingDecoderSkipsOnlyTheFailingTile() = runTest {
+        val pyramid = TilePyramid(ZoomRange(0, 0), tileSize = 16)
+        val decoded = MirPixels(16, 16, ByteArray(16 * 16 * 4))
+        val layers = listOf(layer("faulty") { available(1) }, layer("valid") { available(2) })
+        withFrames(pyramid, layers, decode = { bytes ->
+            if (bytes.last() == 1.toByte()) error("fixture decoder failure")
+            decoded
+        }) { frames, _ ->
+            val frame = frames.load(camera(pyramid, IntSize(16, 16)))
+            assertSame(decoded, frame.draws.single().image)
         }
     }
 

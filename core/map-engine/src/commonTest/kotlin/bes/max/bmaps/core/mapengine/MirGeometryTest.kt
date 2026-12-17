@@ -90,6 +90,47 @@ class MirGeometryTest {
     }
 
     @Test
+    fun tintedPinsPremultiplyCoverageAndApplyMarkerAlphaOnce() {
+        val opaque = marker("review:selected", MapPoint(.5, .5)).copy(color = Color(0xFF00A878))
+        val faded = opaque.copy(id = "faded", color = Color(0x8000A878))
+        val red = opaque.copy(id = "red", color = Color.Red)
+        val draws = frame.withGeometry(camera, emptyList(), listOf(opaque, faded, red)).frame.draws
+        assertSame(draws[0].image, draws[1].image)
+        assertSame(draws[0].image, frame.withGeometry(camera, emptyList(), listOf(opaque)).frame.draws.single().image)
+        assertTrue(draws[0].image !== draws[2].image)
+        assertEquals(1f, draws[0].opacity)
+        assertEquals(128f / 255, draws[1].opacity)
+        val rgba = draws[1].image.rgba
+        val center = (8 * 16 + 8) * 4
+        assertEquals(listOf(0, 168, 120, 255), (0..3).map { rgba[center + it].toUByte().toInt() })
+        val edge = 7 * 4
+        val coverage = rgba[edge + 3].toUByte().toInt()
+        assertTrue(coverage in 1..254)
+        assertEquals(0, rgba[edge].toInt())
+        assertEquals((168 * coverage + 127) / 255, rgba[edge + 1].toUByte().toInt())
+        assertEquals((120 * coverage + 127) / 255, rgba[edge + 2].toUByte().toInt())
+        assertTrue(rgba.take(4).all { it == 0.toByte() })
+    }
+
+    @Test
+    fun pinColorsShareFrameLimitsWithRasterAndPaths() {
+        val pins = List(17) { marker("pin-$it", MapPoint(.5, .5)).copy(color = Color(0xff000000L + it)) }
+        val path = horizontalPath("path", Color.Blue)
+        val overlays = frame.withGeometry(camera, listOf(path), pins)
+        assertEquals(pins.drop(1), overlays.markers)
+        assertEquals(16, overlays.frame.draws.map { it.image }.distinct().size)
+        assertTrue(overlays.paths.isEmpty())
+
+        val almostFull = MirPixels(256, 8191, ByteArray(256 * 8191 * 4))
+        val slotLimited = List(63) { raster.copy(image = MirPixels(1, 1, ByteArray(4))) }
+        for (rasterDraws in listOf(listOf(raster.copy(image = almostFull)), slotLimited)) {
+            val limited = frame.copy(draws = rasterDraws).withGeometry(camera, listOf(path), pins)
+            assertEquals(listOf(pins.last()), limited.markers)
+            assertEquals(rasterDraws.size + 1, limited.frame.draws.size)
+        }
+    }
+
+    @Test
     fun drawsPathsAndMarkersInZOrderAboveTheRaster() {
         val source = frame.copy(draws = listOf(raster))
         val top = horizontalPath("top", Color.Red).copy(zIndex = 5f)
@@ -137,7 +178,7 @@ class MirGeometryTest {
         assertTrue(draws.size < 1000)
         assertTrue(draws.dropLast(1).any { it.covers(89.98f, 40.1f) })
         assertTrue(draws.last().image.width > 1)
-        assertEquals(pin, mirHitMarker(camera, overlays.markers, emptyMap(), Offset(90f, 40f), IntSize(16, 16)))
+        assertEquals(pin, mirHitMarker(camera, overlays.markers, emptyMap(), Offset(90f, 40f)))
         assertEquals(track, mirHitPath(overlays, Offset(89f, 40f), 3f))
     }
 
@@ -155,7 +196,7 @@ class MirGeometryTest {
         assertNull(mirHitPath(overlays, Offset(50f, 55f), 3f))
         val single = source.copy(draws = source.draws + raster).withGeometry(camera, listOf(path), listOf(other, pin))
         assertEquals(listOf(pin), single.markers)
-        assertNull(mirHitMarker(camera, single.markers, emptyMap(), Offset(70f, 50f), IntSize(16, 16)))
+        assertNull(mirHitMarker(camera, single.markers, emptyMap(), Offset(70f, 50f)))
         assertNull(mirHitPath(single, Offset(25f, 24f), 3f))
     }
 

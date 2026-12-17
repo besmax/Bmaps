@@ -448,7 +448,7 @@ Review vectors preserve segments and use the existing clipping/date-line limits.
 
 Export reads records only when completed/interrupted, verifies the revision at the end and aborts rather than sharing a mixed snapshot when data changes. The UTF-8 output limit is 512 MB per file, writes flush in bounded chunks, invalid XML names fail, and no caller sink is closed. Explicit cancellation cancels the export job; existing share-store cleanup removes partial files. The GPX importer still has its separate 32 MB/200,000-vertex limits, so a large exported recording is not promised to be reimportable as a navigable route. Existing outbound-cache retention remains 24 hours with first-use cleanup, independently of activity deletion; previously shared copies cannot be revoked. Completed outbound files can also be purged by the OS. No active recording stops merely because a review/export UI is closed.
 
-The package-free viewer uses a global Web Mercator pyramid (levels 0–18) with zero raster layers on a themed neutral surface. It installs no tile sources or network providers; package-only layers/annotations/DEM tools are inactive.
+The package-free viewer uses a global Web Mercator pyramid (levels 0–18) with zero raster layers on a themed neutral surface. It installs no tile sources or network providers; package-only layers/annotations/DEM tools are inactive. With the [experimental Mir renderer](9_MAP_ENGINE.md#experimental-mir-renderer), package-free review places the selected position in the same GPU submission as the track. Package-backed review and MapComposeMP use the Compose marker.
 
 ### 8.12 Map-owned route storage
 

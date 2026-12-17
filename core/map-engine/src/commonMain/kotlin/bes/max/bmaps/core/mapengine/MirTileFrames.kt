@@ -144,7 +144,14 @@ internal class MirTileFrames(
     private suspend fun read(address: Address, size: Int): MirPixels? {
         val bytes = session.bytes(address.layer, address.row, address.column, address.level) ?: return null
         currentCoroutineContext().ensureActive()
-        return decode(bytes)?.takeIf { it.width == size && it.height == size && it.rgba.size == size * size * 4 }
+        val image = try {
+            decode(bytes)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            return null
+        }
+        return image?.takeIf { it.width == size && it.height == size && it.rgba.size == size * size * 4 }
     }
 
     private fun retain(address: Address, image: MirPixels) {

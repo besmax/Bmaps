@@ -88,7 +88,8 @@ class RasterMapRenderer(requestMir: Boolean = mirRequested) {
         val session = ++sessionCounter
         val config = scene.config
         val viewport = MutableStateFlow(retainedViewport)
-        fun active() = content.value === scene && session == sessionCounter && isActive
+        var closed = false
+        fun active() = !closed && content.value === scene && session == sessionCounter && isActive
         fun emit(event: MapEvent) {
             if (active()) eventChannel.trySend(RasterRendererEvent(scene.generation, event))
         }
@@ -104,58 +105,66 @@ class RasterMapRenderer(requestMir: Boolean = mirRequested) {
         var tiles: RasterTileSession? = null
         try {
             val layers = scene.layers.filter { it.visible && it.opacity > 0f }
-            tiles = RasterTileSession.open(config.pyramid, layers, ::emit)
+            val sourceSession = RasterTileSession.open(config.pyramid, layers, ::emit)
+            tiles = sourceSession
             move(retainedViewport)
-            launch {
-                controller.commands.collectLatest { command ->
-                    if (!controller.isCurrent(command)) return@collectLatest
-                    val current = camera(viewport.value)
-                    val target = when (command) {
-                        is CameraCommand.Cancel -> null
-                        is CameraCommand.Zoom -> current.viewport.copy(scale = current.viewport.scale * command.factor)
-                        is CameraCommand.Move -> command.viewport.takeIf { session == command.session }
-                    }?.let { cameraDestination(current, it) }
-                    if (target == null || !active()) {
-                        controller.finish(command, CameraMoveOutcome.REJECTED)
-                    } else {
-                        move(target)
-                        controller.finish(command, CameraMoveOutcome.COMPLETED, camera(target))
+            coroutineScope {
+                val commands = launch {
+                    controller.commands.collectLatest { command ->
+                        if (!controller.isCurrent(command)) return@collectLatest
+                        val current = camera(viewport.value)
+                        val target = when (command) {
+                            is CameraCommand.Cancel -> null
+                            is CameraCommand.Zoom -> current.viewport.copy(scale = current.viewport.scale * command.factor)
+                            is CameraCommand.Move -> command.viewport.takeIf { session == command.session }
+                        }?.let { cameraDestination(current, it) }
+                        if (target == null || !active()) {
+                            controller.finish(command, CameraMoveOutcome.REJECTED)
+                        } else {
+                            move(target)
+                            controller.finish(command, CameraMoveOutcome.COMPLETED, camera(target))
+                        }
                     }
                 }
-            }
-            var lastTiles: MirTileFrame? = null
-            fun publish(update: MirTileFrame) {
-                if (!active()) return
-                val latest = viewport.value
-                val snapshot = if (update.camera.viewport == latest) update.camera else camera(latest)
-                val previous = lastTiles
-                val tilesToDraw = if (update.pending && update.frame.draws.isEmpty() && previous != null) {
-                    previous
-                } else {
-                    lastTiles = update
-                    update
+                var lastTiles: MirTileFrame? = null
+                fun publish(update: MirTileFrame) {
+                    if (!active()) return
+                    val latest = viewport.value
+                    val snapshot = if (update.camera.viewport == latest) update.camera else camera(latest)
+                    val previous = lastTiles
+                    val tilesToDraw = if (update.pending && update.frame.draws.isEmpty() && previous != null) {
+                        previous
+                    } else {
+                        lastTiles = update
+                        update
+                    }
+                    val tileWindow = tilesToDraw.camera.visibleWindow
+                    val frame = if (tileWindow == snapshot.visibleWindow) tilesToDraw.frame
+                        else tilesToDraw.frame.reproject(tileWindow, snapshot.visibleWindow)
+                    mutableState.value = RasterRendererState(mir = MirPresentation(
+                        snapshot, frame, config.interactions, ::move,
+                        { emit(MapEvent.Tap(it)) },
+                        { emit(MapEvent.Unavailable(MapUnavailableReason.INITIALIZATION)) },
+                    ))
                 }
-                val tileWindow = tilesToDraw.camera.visibleWindow
-                val frame = if (tileWindow == snapshot.visibleWindow) tilesToDraw.frame
-                    else tilesToDraw.frame.reproject(tileWindow, snapshot.visibleWindow)
-                mutableState.value = RasterRendererState(mir = MirPresentation(
-                    snapshot, frame, config.interactions, ::move,
-                    { emit(MapEvent.Tap(it)) },
-                    { emit(MapEvent.Unavailable(MapUnavailableReason.INITIALIZATION)) },
-                ))
-            }
-            if (layers.isEmpty()) {
-                val frame = MirGraphicsFrame(bounds.width, bounds.height, emptyList())
-                viewport.collect { publish(MirTileFrame(camera(it), frame, pending = false)) }
-            } else {
-                val frames = MirTileFrames(tiles, layers, ::decodeMirPixels, config.availableLevels)
-                frames.load(viewport.map(::camera)).collect { publish(it) }
+                try {
+                    if (layers.isEmpty()) {
+                        val frame = MirGraphicsFrame(bounds.width, bounds.height, emptyList())
+                        viewport.collect { publish(MirTileFrame(camera(it), frame, pending = false)) }
+                    } else {
+                        val frames = MirTileFrames(sourceSession, layers, ::decodeMirPixels, config.availableLevels)
+                        frames.load(viewport.map(::camera)).collect { publish(it) }
+                    }
+                } finally {
+                    commands.cancel()
+                }
             }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
             emit(MapEvent.Unavailable(MapUnavailableReason.INITIALIZATION))
         } finally {
+            closed = true
             mutableState.value = RasterRendererState()
             controller.retire(session)
             if (mutableCamera.value?.session == session) mutableCamera.value = null
