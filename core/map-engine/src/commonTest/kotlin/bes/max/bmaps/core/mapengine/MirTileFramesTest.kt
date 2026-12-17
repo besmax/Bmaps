@@ -1,0 +1,193 @@
+/*
+SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+Required Notice: Copyright (c) 2026 Maksim Bespalov.
+Required Notice: Bmaps — https://github.com/besmax/Bmaps
+License: https://polyformproject.org/licenses/noncommercial/1.0.0
+Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
+*/
+
+package bes.max.bmaps.core.mapengine
+
+import androidx.compose.ui.unit.IntSize
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.test.runTest
+import kotlinx.io.bytestring.ByteString
+import kotlin.coroutines.ContinuationInterceptor
+import kotlin.math.pow
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
+
+class MirTileFramesTest {
+    private val world = MapWindow(0.0, 0.0, 1.0, 1.0)
+
+    private fun available(tag: Int = 0) = TileReadResult.Available(
+        ByteString(byteArrayOf(-119, 80, 78, 71, 13, 10, 26, 10, tag.toByte())), RasterTileFormat.PNG
+    )
+
+    private fun layer(
+        id: String,
+        opacity: Float = 1f,
+        visible: Boolean = true,
+        readTile: suspend (TileKey) -> TileReadResult = { available() },
+    ) = RasterLayer(id, TileSourceFactory {
+        object : TileSource {
+            override suspend fun read(key: TileKey) = readTile(key)
+            override suspend fun close() = Unit
+        }
+    }, opacity, visible)
+
+    private fun camera(pyramid: TilePyramid, layout: IntSize, window: MapWindow = world): MapCameraSnapshot {
+        val side = pyramid.tileSize * 2.0.pow(pyramid.levels.max - pyramid.levels.min)
+        val fit = minOf(layout.width / (pyramid.columns * side), layout.height / (pyramid.rows * side))
+        val scale = layout.width / (pyramid.columns * side * (window.right - window.left)) / fit
+        val center = MapPoint((window.left + window.right) / 2, (window.top + window.bottom) / 2)
+        return MapCameraSnapshot(1, pyramid, MapViewport(center, scale), window, layout, fit, maxOf(1.0, scale))
+    }
+
+    private suspend fun withFrames(
+        pyramid: TilePyramid,
+        layers: List<RasterLayer>,
+        availableLevels: Set<Int>? = null,
+        block: suspend (MirTileFrames, List<MapEvent>) -> Unit,
+    ) {
+        val events = mutableListOf<MapEvent>()
+        val session = RasterTileSession.open(pyramid, layers, events::add) { _, expected -> expected == pyramid.tileSize }
+        try {
+            val frames = MirTileFrames(session, layers, decode = { bytes ->
+                if (bytes.last() < 0) null else MirPixels(pyramid.tileSize, pyramid.tileSize,
+                    ByteArray(pyramid.tileSize * pyramid.tileSize * 4).apply { this[0] = bytes.last() })
+            }, availableLevels = availableLevels)
+            block(frames, events)
+        } finally {
+            session.close()
+        }
+    }
+
+    @Test
+    fun microPanReusesDecodedLayersAndPositionsThemInTheUnclampedWindow() = runTest {
+        val pyramid = TilePyramid(ZoomRange(0, 0), tileSize = 32)
+        val layers = listOf(layer("base") { available(1) }, layer("hidden", visible = false),
+            layer("transparent", opacity = 0f), layer("labels", opacity = 0.4f) { available(2) })
+        withFrames(pyramid, layers) { frames, events ->
+            val first = frames.load(camera(pyramid, IntSize(128, 64), MapWindow(-0.5, 0.0, 1.5, 1.0)))
+            assertEquals(128, first.width)
+            assertEquals(64, first.height)
+            assertEquals(listOf(1f, 0.4f), first.draws.map { it.opacity })
+            assertEquals(listOf(1, 2), first.draws.map { it.image.rgba.first().toInt() })
+            val next = frames.load(camera(pyramid, IntSize(128, 64), MapWindow(-0.484375, 0.0, 1.515625, 1.0)))
+            assertEquals(2, next.draws.size)
+            for (i in first.draws.indices) {
+                assertSame(first.draws[i].image, next.draws[i].image)
+                assertContentEquals(floatArrayOf(32f, 0f, 96f, 0f, 96f, 64f, 32f, 64f), first.draws[i].xy)
+                assertContentEquals(floatArrayOf(31f, 0f, 95f, 0f, 95f, 64f, 31f, 64f), next.draws[i].xy)
+            }
+            assertEquals(listOf("base", "labels"), events.filterIsInstance<MapEvent.TileLoaded>().map { it.layerId }.sorted())
+        }
+    }
+
+    @Test
+    fun exactTileBoundariesAtLongLocalOffsetsFetchOneRegionalTile() = runTest {
+        val pyramid = TilePyramid(ZoomRange(2, 35), originColumn = 2, originRow = 1, tileSize = 32)
+        val side = 1L shl 33
+        val step = 1.0 / side
+        val window = MapWindow(0.75, 0.5, 0.75 + step, 0.5 + step)
+        withFrames(pyramid, listOf(layer("a"))) { frames, events ->
+            val draw = frames.load(camera(pyramid, IntSize(32, 32), window)).draws.single()
+            assertContentEquals(floatArrayOf(0f, 0f, 32f, 0f, 32f, 32f, 0f, 32f), draw.xy)
+            assertEquals(listOf(MapEvent.TileLoaded("a", TileKey(35, 2 * side + 3 * side / 4, side + side / 2))), events)
+        }
+    }
+
+    @Test
+    fun countAndByteBudgetsAllowExactFitsAndCoarsenAllVisibleLayersTogether() = runTest {
+        suspend fun check(columns: Int, rows: Int, size: Int, layerCount: Int, expectedLevel: Int) {
+            val pyramid = TilePyramid(ZoomRange(2, 4), columns = columns, rows = rows, tileSize = size)
+            val layers = List(layerCount) { layer("layer$it") }
+            withFrames(pyramid, layers) { frames, events ->
+                val frame = frames.load(camera(pyramid, IntSize(columns * 4 * size, rows * 4 * size)))
+                val edge = 1 shl (expectedLevel - 2)
+                val expected = layers.flatMap { layer ->
+                    (0 until columns * edge).flatMap { x ->
+                        (0 until rows * edge).map { y -> MapEvent.TileLoaded(layer.id, TileKey(expectedLevel, x.toLong(), y.toLong())) }
+                    }
+                }
+                assertEquals(expected.size, frame.draws.size)
+                assertEquals(expected.size, events.size)
+                assertEquals(expected.toSet(), events.toSet())
+            }
+        }
+        check(3, 1, 128, 1, 4) // 48 tiles.
+        check(4, 1, 128, 1, 3) // 64 tiles exceed the count budget.
+        check(3, 1, 256, 2, 3) // 24 tiles at level 3 use exactly 6 MiB.
+        check(1, 1, 256, 2, 3) // 32 tiles at level 4 exceed only the byte budget.
+    }
+
+    @Test
+    fun sparseAbsoluteLevelsSkipAGapWhenCoarseningForTheFrameBudget() = runTest {
+        val pyramid = TilePyramid(ZoomRange(4, 7), tileSize = 32)
+        withFrames(pyramid, listOf(layer("a")), availableLevels = setOf(4, 5, 7)) { frames, events ->
+            val frame = frames.load(camera(pyramid, IntSize(256, 256)))
+            assertEquals(4, frame.draws.size)
+            assertEquals(setOf(TileKey(5, 0, 0), TileKey(5, 1, 0), TileKey(5, 0, 1), TileKey(5, 1, 1)),
+                events.filterIsInstance<MapEvent.TileLoaded>().map { it.key }.toSet())
+        }
+    }
+
+    @Test
+    fun emptyCoverageAndUnreadableTilesProduceNoQuads() = runTest {
+        val pyramid = TilePyramid(ZoomRange(0, 0), tileSize = 16)
+        val layers = listOf(layer("missing") { TileReadResult.Missing },
+            layer("invalid") { TileReadResult.Available(ByteString(byteArrayOf(0)), RasterTileFormat.PNG) },
+            layer("undecodable") { available(-1) })
+        withFrames(pyramid, layers) { frames, events ->
+            val camera = camera(pyramid, IntSize(16, 16))
+            val outside = frames.load(camera.copy(visibleWindow = MapWindow(1.0, 0.0, 2.0, 1.0)))
+            assertTrue(outside.draws.isEmpty())
+            assertTrue(events.isEmpty())
+            assertTrue(frames.load(camera).draws.isEmpty())
+            val key = TileKey(0, 0, 0)
+            assertEquals(setOf<MapEvent>(MapEvent.TileMissing("missing", key),
+                MapEvent.TileFailed("invalid", key, TileReadFailure.CORRUPT_DATA),
+                MapEvent.TileLoaded("undecodable", key)), events.toSet())
+        }
+    }
+
+    @Test
+    fun concurrentReadsRunOffCallerAndCancellationLeavesNextLoadUsable() = runTest {
+        val pyramid = TilePyramid(ZoomRange(0, 1), tileSize = 16)
+        val started = Channel<ContinuationInterceptor?>(Channel.UNLIMITED)
+        val retry = CompletableDeferred<Unit>()
+        val layers = listOf(layer("a") {
+            if (!retry.isCompleted) {
+                started.send(currentCoroutineContext()[ContinuationInterceptor])
+                awaitCancellation()
+            }
+            available()
+        })
+        val caller = currentCoroutineContext()[ContinuationInterceptor]
+        withFrames(pyramid, layers) { frames, events ->
+            val camera = camera(pyramid, IntSize(32, 32))
+            val old = async { frames.load(camera) }
+            try {
+                repeat(2) { assertNotEquals(caller, started.receive()) }
+            } finally {
+                old.cancelAndJoin()
+            }
+            assertTrue(old.isCancelled)
+            assertTrue(events.isEmpty())
+            retry.complete(Unit)
+            val fresh = frames.load(camera.copy(generation = 1))
+            assertEquals(4, fresh.draws.size)
+            assertEquals(4, events.filterIsInstance<MapEvent.TileLoaded>().size)
+        }
+    }
+}

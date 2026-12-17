@@ -98,7 +98,7 @@ class OnlineMapViewModel(private val providers: ProviderRepository, private val 
         val scale = targetZoom?.let(camera::scaleAtZoom) ?: camera.viewport.scale
         val worldScale = camera.pyramid.worldViewport(camera.viewport.copy(scale = scale)).scale
         val world = MapViewport(worldCenter, worldScale)
-        val desired = rasterConfig(choice.provider.configFor(choice.style), world, session.config.pyramid) ?: run {
+        val desired = rasterConfig(choice.provider.configFor(choice.style), world, session.config.pyramid, mir = renderer.usesMir) ?: run {
             cancelLocationCenter()
             channel.trySend(Res.string.location_center_failed)
             return false
@@ -164,7 +164,7 @@ class OnlineMapViewModel(private val providers: ProviderRepository, private val 
 
     private fun start(choice: MapChoice) {
         val token = ++generation
-        val config = rasterConfig(choice.provider.configFor(choice.style), viewport, state.value.session?.config?.pyramid)
+        val config = rasterConfig(choice.provider.configFor(choice.style), viewport, state.value.session?.config?.pyramid, mir = renderer.usesMir)
         val reason = choice.unavailableReason ?: if (config == null) Res.string.unsupported_source_configuration else null
         if (reason != null) {
             mutableState.update { it.copy(selected = choice, session = null, loading = false, error = reason) }
@@ -196,7 +196,7 @@ class OnlineMapViewModel(private val providers: ProviderRepository, private val 
             viewport = session.config.pyramid.worldViewport(event.viewport)
             mutableState.update { it.copy(visibleWindow = event.visibleWindow?.let(session.config.pyramid::worldWindow)) }
             val choice = state.value.selected ?: return
-            val desired = rasterConfig(choice.provider.configFor(choice.style), viewport, session.config.pyramid)
+            val desired = rasterConfig(choice.provider.configFor(choice.style), viewport, session.config.pyramid, mir = renderer.usesMir)
             if (desired != null && desired.pyramid != session.config.pyramid) start(choice)
             return
         }
@@ -215,12 +215,18 @@ class OnlineMapViewModel(private val providers: ProviderRepository, private val 
     }
 }
 
-internal fun rasterConfig(config: ProviderConfig, viewport: MapViewport? = null, previous: TilePyramid? = null): RasterMapConfig? = try {
+internal fun rasterConfig(config: ProviderConfig, viewport: MapViewport? = null, previous: TilePyramid? = null, mir: Boolean = false): RasterMapConfig? = try {
     val matrix = config.tileMatrix
     val levels = config.levelLimits
     require(matrix.coordinateSystem == CoordinateSystemId.WebMercator && matrix.tileWidth == matrix.tileHeight)
     val world = viewport ?: MapViewport(MapPoint(config.initialViewport.scrollX, config.initialViewport.scrollY), config.initialViewport.scale)
-    val pyramid = requireNotNull(worldTileWindow(ZoomRange(levels.levelMin, requireNotNull(levels.levelMax)), matrix.tileWidth, world, previous))
+    val range = ZoomRange(levels.levelMin, requireNotNull(levels.levelMax))
+    val pyramid = if (mir) {
+        val coverage = requireNotNull(worldTileCoverage(range, matrix.tileWidth))
+        require(range.min in 0..30 && range.max <= 52)
+        val side = 1 shl range.min
+        TilePyramid(coverage.levels, columns = side, rows = side, tileSize = coverage.tileSize)
+    } else requireNotNull(worldTileWindow(range, matrix.tileWidth, world, previous))
     val fraction = pyramid.columns.toDouble() / (1L shl pyramid.levels.min)
     RasterMapConfig(pyramid, pyramid.localViewport(world),
         minScale = (config.scaleLimits.minScale ?: 1.0) * fraction,

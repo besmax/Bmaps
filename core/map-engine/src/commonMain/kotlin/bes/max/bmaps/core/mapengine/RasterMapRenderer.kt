@@ -101,7 +101,11 @@ class RasterMapRenderer {
             mutableCamera.value = next
             emit(MapEvent.ViewportChanged(next.viewport, next.visibleWindow))
         }
+        var tiles: RasterTileSession? = null
         try {
+            val layers = scene.layers.filter { it.visible && it.opacity > 0f }
+            tiles = RasterTileSession.open(config.pyramid, layers, ::emit)
+            val frames = MirTileFrames(tiles, layers, ::decodeMirPixels, config.availableLevels)
             move(retainedViewport)
             launch {
                 controller.commands.collectLatest { command ->
@@ -122,7 +126,9 @@ class RasterMapRenderer {
             }
             viewport.collectLatest { value ->
                 val snapshot = camera(value)
-                val frame = MirGraphicsFrame(bounds.width, bounds.height, emptyList())
+                val frame = if (layers.isEmpty()) MirGraphicsFrame(bounds.width, bounds.height, emptyList())
+                    else frames.load(snapshot)
+                currentCoroutineContext().ensureActive()
                 if (active()) mutableState.value = RasterRendererState(mir = MirPresentation(
                     snapshot, frame, config.interactions, ::move,
                     { emit(MapEvent.Tap(it)) },
@@ -137,6 +143,7 @@ class RasterMapRenderer {
             mutableState.value = RasterRendererState()
             controller.retire(session)
             if (mutableCamera.value?.session == session) mutableCamera.value = null
+            tiles?.close()
         }
     }
 

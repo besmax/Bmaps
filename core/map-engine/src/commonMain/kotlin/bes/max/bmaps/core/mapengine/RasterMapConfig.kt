@@ -57,8 +57,11 @@ data class RasterMapConfig(
     val minScale: Double = 1.0,
     val maxScale: Double? = null,
     val interactions: MapInteractions = MapInteractions(),
+    val availableLevels: Set<Int>? = null,
 ) {
     init {
+        require(availableLevels == null || (availableLevels.isNotEmpty() &&
+            availableLevels.all { it in pyramid.levels.min..pyramid.levels.max }))
         require(initialViewport.center.isValid && initialViewport.scale.isFinite() && initialViewport.scale > 0)
         require(minScale.isFinite() && minScale > 0)
         require(maxScale == null || (maxScale.isFinite() && maxScale >= minScale))

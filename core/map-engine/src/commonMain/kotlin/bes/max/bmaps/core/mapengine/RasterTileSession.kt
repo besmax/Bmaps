@@ -25,28 +25,49 @@ internal class RasterTileSession private constructor(
     private var closed = false
     private val readers = mutableSetOf<Job>()
 
-    suspend fun stream(layer: String, row: Int, column: Int, level: Int): RawSource? = coroutineScope {
+    suspend fun stream(layer: String, row: Int, column: Int, level: Int): RawSource? =
+        bytes(layer, row.toLong(), column.toLong(), level)?.let { payload -> Buffer().apply { write(payload) } }
+
+    suspend fun bytes(layer: String, row: Long, column: Long, level: Int): ByteArray? = coroutineScope {
         val key = pyramid.sourceKey(level, row, column) ?: return@coroutineScope null
         val job = currentCoroutineContext().job
-        if (!lock.withLock { if (closed) false else { readers.add(job); true } }) return@coroutineScope null
+        if (!lock.withLock { !closed && readers.add(job) }) return@coroutineScope null
         try {
             when (val result = sources.getValue(layer).read(key)) {
                 is TileReadResult.Available -> {
-                    val bytes = result.bytes.toByteArray()
-                    if (bytes.size > 2_000_000 || !matchesFormat(bytes, result.format) || !withContext(Dispatchers.Default) { validate(bytes, pyramid.tileSize) }) {
-                        onEvent(MapEvent.TileFailed(layer, key, TileReadFailure.CORRUPT_DATA))
-                        null
+                    val payload = validatedBytes(result)
+                    if (payload == null) {
+                        complete(MapEvent.TileFailed(layer, key, TileReadFailure.CORRUPT_DATA))
                     } else {
-                        onEvent(MapEvent.TileLoaded(layer, key))
-                        Buffer().apply { write(bytes) }
+                        complete(MapEvent.TileLoaded(layer, key), payload)
                     }
                 }
-                TileReadResult.Missing -> { onEvent(MapEvent.TileMissing(layer, key)); null }
-                is TileReadResult.Failed -> { onEvent(MapEvent.TileFailed(layer, key, result.reason)); null }
+                TileReadResult.Missing -> complete(MapEvent.TileMissing(layer, key))
+                is TileReadResult.Failed -> complete(MapEvent.TileFailed(layer, key, result.reason))
             }
-        } catch (cancelled: CancellationException) { throw cancelled }
-        catch (_: Exception) { onEvent(MapEvent.TileFailed(layer, key, TileReadFailure.IO)); null }
-        finally { withContext(NonCancellable) { lock.withLock { readers.remove(job) } } }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            complete(MapEvent.TileFailed(layer, key, TileReadFailure.IO))
+        } finally {
+            withContext(NonCancellable) {
+                lock.withLock { readers.remove(job) }
+            }
+        }
+    }
+
+    private suspend fun validatedBytes(result: TileReadResult.Available): ByteArray? {
+        if (result.bytes.size > 2_000_000) return null
+        val payload = result.bytes.toByteArray()
+        if (!matchesFormat(payload, result.format)) return null
+        return payload.takeIf { withContext(Dispatchers.Default) { validate(payload, pyramid.tileSize) } }
+    }
+
+    private suspend fun complete(event: MapEvent, payload: ByteArray? = null): ByteArray? = lock.withLock {
+        currentCoroutineContext().ensureActive()
+        if (closed) return@withLock null
+        onEvent(event)
+        payload
     }
 
     suspend fun close() = withContext(NonCancellable) {

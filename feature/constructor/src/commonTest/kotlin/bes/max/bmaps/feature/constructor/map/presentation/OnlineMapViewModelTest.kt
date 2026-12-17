@@ -17,6 +17,16 @@ import kotlin.test.*
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class OnlineMapViewModelTest {
+    @Test fun mirKeepsFullWorldLevelsAtInitialScale() {
+        val source = BuiltInProviders.osm.config.copy(levelLimits = LevelLimitsConfig(0, 27))
+        val world = MapViewport(MapPoint(.77, .12), 1.0)
+        val session = assertNotNull(rasterConfig(source, world, mir = true))
+        assertEquals(ZoomRange(0, 27), session.pyramid.levels)
+        assertEquals(world, session.pyramid.worldViewport(session.initialViewport))
+        assertNull(session.pyramid.engineSize())
+        assertNotNull(rasterConfig(source, world)?.pyramid?.engineSize())
+    }
+
     @Test fun selectionRetryPreservesViewportAndIgnoresRetiredEvents() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val owner = ViewModelStore()
