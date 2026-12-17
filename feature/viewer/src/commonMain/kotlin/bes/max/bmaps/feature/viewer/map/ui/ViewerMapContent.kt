@@ -104,14 +104,20 @@ internal fun ViewerMapContent(
             overlays.targets[id]?.let { annotations.clickOverlay(it, point, model.renderer.controller) }
         }
     }
-    RasterMap(
-        model.renderer,
-        Modifier.fillMaxSize().then(viewerImmersiveGesture(state.immersive, model::toggleImmersive)),
+    val annotationMarkers = remember(overlays.markers, overlays.targets, state.immersive, annotationState.draft?.kind) {
         overlays.markers.filterNot {
             overlays.targets[it.id] is AnnotationHit.Vertex &&
                 (state.immersive || annotationState.draft?.kind == AnnotationKind.MARKER)
-        } + location.markers + activityMarkers,
-        overlays.paths + location.paths + activityPaths,
+        }
+    }
+    val otherMarkers = remember(location.markers, activityMarkers) { location.markers + activityMarkers }
+    val paths = remember(overlays.paths, location.paths, activityPaths) { overlays.paths + location.paths + activityPaths }
+    val pins = viewerNativeMarkers(model.renderer.usesMir, annotationMarkers, overlays.targets, annotationState, paths, otherMarkers)
+    RasterMap(
+        model.renderer,
+        Modifier.fillMaxSize().then(viewerImmersiveGesture(state.immersive, model::toggleImmersive)),
+        remember(pins, otherMarkers) { pins + otherMarkers },
+        paths,
         handleOverlayClick,
         onGestureStart = {
             onLocationGesture()
