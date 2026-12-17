@@ -250,6 +250,12 @@ class AnnotationClustererTest {
         assertEquals(values.map { listOf(it.id) }, engine.groups(expanded, 1f).map { it.ids })
     }
 
+    @Test fun easternWorldEdgeRemainsInsideTheLastTile() {
+        val finalTile = TilePyramid(ZoomRange(52, 52), (1L shl 52) - 1, 1L shl 51)
+        val edge = Annotation("edge", AnnotationKind.MARKER, listOf(GeographicCoordinate(0.0, 180.0)))
+        assertEquals(1.0, assertNotNull(projectAnnotation(edge, finalTile)).anchor.x)
+    }
+
     @Test fun subTileOffsetsAtLevel52PreserveClusterCenterAndSplitDistance() {
         val halfWorld = 1L shl 51
         val local = TilePyramid(ZoomRange(52, 52), originColumn = halfWorld, originRow = halfWorld)

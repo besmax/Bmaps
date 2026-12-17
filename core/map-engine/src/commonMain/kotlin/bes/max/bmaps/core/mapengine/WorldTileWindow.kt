@@ -43,7 +43,7 @@ fun TilePyramid.worldWindow(window: MapWindow): MapWindow {
 
 fun worldTileWindow(levels: ZoomRange, tileSize: Int, world: MapViewport, previous: TilePyramid? = null): TilePyramid? {
     if (levels.min !in 0..30 || levels.max !in levels.min..30 || !world.center.isValid) return null
-    return requireNotNull(worldTileCoverage(levels, tileSize)).fitLegacyWindow(world, previous)
+    return worldTileCoverage(levels, tileSize)?.fitLegacyWindow(world, previous)
 }
 
 private fun WorldTileCoverage.fitLegacyWindow(world: MapViewport, previous: TilePyramid?): TilePyramid? {

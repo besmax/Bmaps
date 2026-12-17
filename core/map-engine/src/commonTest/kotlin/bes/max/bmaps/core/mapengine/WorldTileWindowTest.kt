@@ -16,6 +16,10 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class WorldTileWindowTest {
+    @Test fun invalidLegacySizesHaveNoWindow() {
+        for (size in listOf(0, 4097)) assertNull(worldTileWindow(ZoomRange(0, 2), size, MapViewport()))
+    }
+
     @Test
     fun logicalCoveragePreservesFullMirLevelsAboveIntSizedWorlds() {
         val levels = ZoomRange(31, 52)

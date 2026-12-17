@@ -45,14 +45,18 @@ internal data class ProjectedAnnotation(
 private fun TilePyramid.annotationPosition(coordinate: GeographicCoordinate): MapPoint {
     val side = (1L shl levels.min).toDouble()
     // Subtract the tile origin before adding fractional offsets around the prime meridian and equator.
-    val west = (originColumn - side / 2) * (360.0 / side)
+    val step = 360.0 / side
+    val delta = originColumn - side / 2
+    // Each product remains exact through level 52 even at the date line.
+    val high = (delta.toLong() / 64) * 64
+    val column = ((coordinate.longitude - high * step) - (delta - high) * step) / step
     val latitude = coordinate.latitude.coerceIn(-WebMercator.MAX_LATITUDE, WebMercator.MAX_LATITUDE)
     val row = when (latitude) {
         WebMercator.MAX_LATITUDE -> -originRow.toDouble()
         -WebMercator.MAX_LATITUDE -> side - originRow
         else -> (side / 2 - originRow) - asinh(tan(latitude * (PI / 180))) * (side / (2 * PI))
     }
-    return MapPoint((coordinate.longitude - west) / 360 * side / columns, row / rows)
+    return MapPoint(column / columns, row / rows)
 }
 
 internal fun projectAnnotation(value: Annotation, pyramid: TilePyramid, selected: Boolean = false): ProjectedAnnotation? {
