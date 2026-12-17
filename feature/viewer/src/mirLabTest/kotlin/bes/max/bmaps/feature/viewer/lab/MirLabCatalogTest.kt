@@ -68,4 +68,14 @@ class MirLabCatalogTest {
         assertEquals(100000, frame.clusterCounts.values.sum())
         assertEquals(diameter, frame.group(0)?.separationPx)
     }
+
+    @Test fun failedClusterQueriesReportFailureButDoNotSwallowCancellation() = kotlinx.coroutines.runBlocking {
+        var failures = 0
+        guardClusterSession({ failures++ }) { error("Unavailable") }
+        assertEquals(1, failures)
+        assertFailsWith<kotlinx.coroutines.CancellationException> {
+            guardClusterSession({ failures++ }) { throw kotlinx.coroutines.CancellationException() }
+        }
+        assertEquals(1, failures)
+    }
 }

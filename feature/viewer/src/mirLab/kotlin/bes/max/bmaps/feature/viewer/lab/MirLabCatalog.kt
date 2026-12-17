@@ -80,41 +80,55 @@ internal fun adaptiveClusterQuery(
 
 private data class LabQuery(val window: MapWindow, val size: IntSize, val selected: Int?, val separation: Int)
 
+internal suspend fun guardClusterSession(failed: () -> Unit, run: suspend () -> Unit) {
+    try {
+        run()
+    } catch (cancelled: kotlinx.coroutines.CancellationException) {
+        throw cancelled
+    } catch (_: RuntimeException) {
+        currentCoroutineContext().ensureActive()
+        failed()
+    }
+}
+
 @Composable
 internal fun clusteredObjects(
     scene: MirLabScene, window: MapWindow?, size: IntSize, selected: Int?, separation: Int, limit: Int,
+    failed: () -> Unit,
 ): MirLabVisible {
     val request by rememberUpdatedState(window?.takeIf {
         size.width > 0 && size.height > 0 && it.right > it.left && it.bottom > it.top
     }?.let { LabQuery(it, size, selected, separation) })
     var result by remember(scene) { mutableStateOf(MirLabVisible(emptyList(), emptyMap(), 0, 0)) }
     LaunchedEffect(scene, limit) {
-        withContext(Dispatchers.Default) {
-            val index = MirClusterIndex()
-            try {
-                index.replace(scene.clusterCatalog())
-                var cache = emptyMap<Long, LabGroup>()
-                var selection: Int? = null
-                snapshotFlow { request }.conflate().collect { query ->
-                    if (query == null) return@collect
-                    val w = query.window
-                    val (diameter, nodes) = adaptiveClusterQuery(query.separation, limit, query.size.width,
-                        query.size.height, scene.objectCount) { px ->
-                        index.query(w.left, w.top, w.right, w.bottom,
-                            (w.right - w.left) / query.size.width, (w.bottom - w.top) / query.size.height,
-                            px.toDouble(), query.selected?.toLong())
+        guardClusterSession(failed) {
+            withContext(Dispatchers.Default) {
+                val index = MirClusterIndex()
+                try {
+                    index.replace(scene.clusterCatalog())
+                    var cache = emptyMap<Long, LabGroup>()
+                    var selection: Int? = null
+                    snapshotFlow { request }.conflate().collect { query ->
+                        if (query == null) return@collect
+                        val w = query.window
+                        val (diameter, nodes) = adaptiveClusterQuery(query.separation, limit, query.size.width,
+                            query.size.height, scene.objectCount) { px ->
+                            index.query(w.left, w.top, w.right, w.bottom,
+                                (w.right - w.left) / query.size.width, (w.bottom - w.top) / query.size.height,
+                                px.toDouble(), query.selected?.toLong())
+                        }
+                        if (selection != query.selected) cache = emptyMap()
+                        selection = query.selected
+                        val next = scene.clusterFrame(nodes, limit, selection, cache, diameter, index::members)
+                        cache = next.clusterCounts.keys.mapNotNull { next.group(it) }.associateBy { it.key }
+                        currentCoroutineContext().ensureActive()
+                        withContext(Dispatchers.Main.immediate) {
+                            if (request?.selected == selection) result = next
+                        }
                     }
-                    if (selection != query.selected) cache = emptyMap()
-                    selection = query.selected
-                    val next = scene.clusterFrame(nodes, limit, selection, cache, diameter, index::members)
-                    cache = next.clusterCounts.keys.mapNotNull { next.group(it) }.associateBy { it.key }
-                    currentCoroutineContext().ensureActive()
-                    withContext(Dispatchers.Main.immediate) {
-                        if (request?.selected == selection) result = next
-                    }
+                } finally {
+                    index.close()
                 }
-            } finally {
-                index.close()
             }
         }
     }

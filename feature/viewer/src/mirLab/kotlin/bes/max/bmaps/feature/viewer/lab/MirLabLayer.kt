@@ -22,6 +22,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import bmaps.feature.viewer.generated.resources.lab_error
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -117,11 +119,12 @@ internal fun LabLayer(
     val window = if (markerLimit != null) camera?.visibleWindow else null
     val size = if (window == null) IntSize.Zero else camera?.layout ?: IntSize.Zero
     val retained = remember(queryScene, cluster, admission, size) { mutableSetOf<Int>() }
+    var clusterFailed by remember(scene, cluster) { mutableStateOf(false) }
     val visible = if (cluster) {
         val track = scene.preset == MirLabPreset.TRACK
         val base = clusteredObjects(scene, window, size, time.selectedId, (56 * unit).roundToInt(),
-            LAB_SCENE_MARKER_LIMIT - if (track) 1 else 0)
-        val groups = if (options.animated && !time.paused) animatedClusters(base, window, size) else base
+            LAB_SCENE_MARKER_LIMIT - if (track) 1 else 0) { clusterFailed = true }
+        val groups = if (options.animated && !time.paused) key(scene) { animatedClusters(base, window, size) } else base
         val cursor = if (track) scene.objectById(0, positionTime) else null
         if (cursor != null && window != null && cursor.position.x in window.left..window.right &&
             cursor.position.y in window.top..window.bottom) groups.withCursor(cursor) else groups
@@ -196,6 +199,7 @@ internal fun LabLayer(
     val reportBadgeFallback = renderer.usesMir && options.mode == MapMarkerMode.Native && hasComposeBadges
     if (admission != LabLayerAdmission.None || reportBadgeFallback || options.stats) {
         Column(Modifier.padding(top = 42.dp, start = 8.dp, end = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (clusterFailed) Text(stringResource(Res.string.lab_error), color = MaterialTheme.colorScheme.error)
             if (admission != LabLayerAdmission.None || reportBadgeFallback) {
                 LabLayerAdmissionLabel(admission, stats, visible.omitted, queryScene.objectCount, scene.objectCount, reportBadgeFallback)
             }
