@@ -296,9 +296,15 @@ class ViewerViewModel(private val packages: PackageRepository) : ViewModel() {
             return
         }
         val layer = manifest.layers.first()
-        val automatic = offlineAutomaticPyramid(layer, state.value.region)
-        val selected = level ?: if (automatic == null) state.value.levels.first() else null
-        val next = if (selected == null) automatic else offlinePyramid(layer, selected, state.value.region)
+        val region = state.value.region
+        val coverage = if (renderer.usesMir) offlineCoverage(layer) else null
+        val automatic = if (renderer.usesMir) coverage?.mirPyramid(region = region) else offlineAutomaticPyramid(layer, region)
+        val selected = level ?: if (automatic == null) state.value.levels.firstOrNull() else null
+        val next = when {
+            selected == null -> automatic
+            renderer.usesMir -> coverage?.mirPyramid(selected, region)
+            else -> offlinePyramid(layer, selected, region)
+        }
         mutableState.update { it.copy(automaticAvailable = automatic != null) }
         if (next == null) {
             generation++
@@ -308,12 +314,9 @@ class ViewerViewModel(private val packages: PackageRepository) : ViewModel() {
         }
         val minimumScale = if (selected == null) 1.0 else maxOf(1.0, maxOf(next.columns, next.rows) / 8.0)
         val previous = pyramid
-        val initial = if (previous == null) offlineInitialViewport(layer, state.value.region, next, minimumScale) else {
-            val world = previous.worldViewport(viewport)
-            next.localViewport(world).let {
-                it.copy(center = MapPoint(it.center.x.coerceIn(0.0, 1.0), it.center.y.coerceIn(0.0, 1.0)),
-                    scale = it.scale.coerceAtLeast(minimumScale))
-            }
+        val initial = if (previous == null) offlineInitialViewport(layer, region, next, minimumScale) else {
+            val latest = renderer.camera.value?.takeIf { it.generation == generation && it.pyramid == previous }
+            next.retainOfflineViewport(previous, latest?.viewport ?: viewport, minimumScale)
         }
         pyramid = next
         mutableState.update { it.copy(annotationPyramid = next) }
@@ -321,7 +324,11 @@ class ViewerViewModel(private val packages: PackageRepository) : ViewModel() {
         viewport = initial
         generation++
         mutableState.update { it.copy(selectedLevel = selected, loading = true, error = null, tileWarning = null) }
-        renderer.setContent(generation, RasterMapConfig(next, initialViewport = initial, minScale = minimumScale), layers.map { item ->
+        val availableLevels = coverage?.levels?.takeIf {
+            selected == null && it.size < next.levels.max - next.levels.min + 1
+        }?.toSet()
+        val config = RasterMapConfig(next, initialViewport = initial, minScale = minimumScale, availableLevels = availableLevels)
+        renderer.setContent(generation, config, layers.map { item ->
             RasterLayer(item.id.value, TileSourceFactory {
                 when (val result = session.openTiles(item.id)) {
                     is PackageResult.Success -> result.value

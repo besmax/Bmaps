@@ -45,18 +45,25 @@ internal fun offlineAutomaticPyramid(layer: PackageLayer, region: Int = 0): Tile
         ?.takeIf { it.engineSize() != null }
 }
 
+internal fun OfflineCoverage.mirPyramid(level: Int? = null, region: Int = 0): TilePyramid? {
+    if (tileWidth != tileHeight) return null
+    val base = level ?: levels.firstOrNull() ?: return null
+    return tileWindow(base, region)?.pyramid(ZoomRange(base, level ?: levels.last()), tileWidth)
+}
+
 internal fun offlinePyramid(layer: PackageLayer, level: Int, region: Int = 0): TilePyramid? {
     if (level !in 0..52 || level !in layer.zoomRange.min..layer.zoomRange.max ||
         (layer.zoomLevels.isNotEmpty() && level !in layer.zoomLevels) ||
         layer.coordinateSystem != CoordinateSystemId.WebMercator || layer.tileWidth != layer.tileHeight) return null
     val bounds = WebMercator.splitBounds(layer.bounds)?.getOrNull(region) ?: return null
-    val window = bounds.tileWindow(level) ?: return null
-    val columns = window.columns.last - window.columns.first + 1
-    val rows = window.rows.last - window.rows.first + 1
-    if (columns > Int.MAX_VALUE || rows > Int.MAX_VALUE) return null
-    return TilePyramid(
-        ZoomRange(level, level), window.columns.first, window.rows.first, columns.toInt(), rows.toInt(), layer.tileWidth,
-    ).takeIf { it.engineSize() != null }
+    return bounds.tileWindow(level)?.pyramid(ZoomRange(level, level), layer.tileWidth)?.takeIf { it.engineSize() != null }
+}
+
+private fun OfflineTileWindow.pyramid(levels: ZoomRange, tileSize: Int): TilePyramid? {
+    val width = columns.last - columns.first + 1
+    val height = rows.last - rows.first + 1
+    if (width > Int.MAX_VALUE || height > Int.MAX_VALUE || tileSize !in 1..4096) return null
+    return TilePyramid(levels, columns.first, rows.first, width.toInt(), height.toInt(), tileSize)
 }
 
 private fun BoundingBox.tileWindow(level: Int): OfflineTileWindow? {
@@ -80,6 +87,23 @@ internal fun offlineInitialViewport(layer: PackageLayer, region: Int, pyramid: T
         (southEast.y - northWest.y) * side / pyramid.rows)
     val detailScale = maxOf(1.0, (1L shl (pyramid.levels.max - pyramid.levels.min)) * maxOf(pyramid.columns, pyramid.rows) / 4.0)
     return MapViewport(center, (1.0 / extent).coerceIn(minimumScale, maxOf(minimumScale, detailScale)))
+}
+
+internal fun TilePyramid.retainOfflineViewport(previous: TilePyramid, viewport: MapViewport, minimumScale: Double): MapViewport {
+    // At high source levels adding a sub-tile center to an absolute XYZ origin can round it away.
+    val commonLevel = maxOf(previous.levels.min, levels.min)
+    val previousShift = commonLevel - previous.levels.min
+    val nextShift = commonLevel - levels.min
+    val previousUnit = (1L shl previousShift).toDouble()
+    val nextUnit = (1L shl nextShift).toDouble()
+    fun axis(center: Double, oldOrigin: Long, newOrigin: Long, oldSize: Int, newSize: Int): Double {
+        val offset = (oldOrigin shl previousShift) - (newOrigin shl nextShift)
+        return ((offset + center * oldSize * previousUnit) / (newSize * nextUnit)).coerceIn(0.0, 1.0)
+    }
+    return MapViewport(MapPoint(
+        axis(viewport.center.x, previous.originColumn, originColumn, previous.columns, columns),
+        axis(viewport.center.y, previous.originRow, originRow, previous.rows, rows),
+    ), (viewport.scale * (columns * nextUnit) / (previous.columns * previousUnit)).coerceAtLeast(minimumScale))
 }
 
 internal fun alignedLayers(layers: List<PackageLayer>): Boolean {

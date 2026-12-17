@@ -133,6 +133,47 @@ class OfflinePyramidTest {
         assertTrue(alignedLayers(listOf(base.copy(zoomLevels = setOf(0, 2)), overlay.copy(zoomLevels = setOf(0, 2)))))
     }
 
+    @Test fun mirAutomaticUsesTheFirstDownloadedLevelsRegionAndKeepsSparseDetail() {
+        val source = layer(BoundingBox(179.0, -1.0, -179.0, 1.0), ZoomRange(0, 52))
+            .copy(zoomLevels = setOf(10, 23, 52))
+        val coverage = assertNotNull(offlineCoverage(source))
+        val west = assertNotNull(coverage.mirPyramid(region = 0))
+        assertEquals(TilePyramid(ZoomRange(10, 52), 1021, 509, 3, 6), west)
+        val east = assertNotNull(coverage.mirPyramid(region = 1))
+        assertEquals(west.copy(originColumn = 0), east)
+        assertNull(coverage.mirPyramid(region = 2))
+        assertNull(coverage.mirPyramid(level = 11))
+        val manual = assertNotNull(coverage.mirPyramid(level = 23, region = 1))
+        val window = assertNotNull(coverage.tileWindow(23, 1))
+        assertEquals(ZoomRange(23, 23), manual.levels)
+        assertEquals(TileKey(23, window.columns.first, window.rows.first), manual.sourceKey(0, 0, 0))
+        assertNull(offlineAutomaticPyramid(source))
+    }
+
+    @Test fun mirExplicitLevelCanExceedLegacyPixelDimensionsUntilTileCountsOverflow() {
+        val world = BoundingBox(-180.0, -WebMercator.MAX_LATITUDE, 180.0, WebMercator.MAX_LATITUDE)
+        val source = layer(world, ZoomRange(30, 52)).copy(zoomLevels = setOf(30, 31, 52))
+        val coverage = assertNotNull(offlineCoverage(source))
+        val manual = assertNotNull(coverage.mirPyramid(level = 30))
+        assertEquals(1 shl 30, manual.columns)
+        assertEquals(manual.columns, manual.rows)
+        assertNull(manual.engineSize())
+        assertNull(coverage.mirPyramid(level = 31))
+        assertEquals(manual.copy(levels = ZoomRange(30, 52)), coverage.mirPyramid())
+    }
+
+    @Test fun switchingToAnExplicitLevelRetainsSubTileUserViewportAtHighOrigins() {
+        val origin = 1L shl 50
+        val automatic = TilePyramid(ZoomRange(51, 52), origin, origin, 2, 2)
+        val explicit = TilePyramid(ZoomRange(52, 52), origin * 2 + 1, origin * 2, 3, 4)
+        val viewport = MapViewport(MapPoint(0.28125, 0.53125), 8.0)
+        val adjusted = explicit.retainOfflineViewport(automatic, viewport, 1.0)
+        assertEquals(0.125 / 3, adjusted.center.x, 1e-14)
+        assertEquals(0.53125, adjusted.center.y)
+        assertEquals(6.0, adjusted.scale)
+        assertEquals(viewport, automatic.retainOfflineViewport(explicit, adjusted, 1.0))
+    }
+
     private fun layer(bounds: BoundingBox, range: ZoomRange) = PackageLayer(
         LayerId("base"), "Map", null, PackageAsset("map_data.mbtiles", 0), bounds, range,
     )
