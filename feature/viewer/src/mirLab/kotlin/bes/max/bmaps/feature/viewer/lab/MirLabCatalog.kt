@@ -36,7 +36,7 @@ internal fun MirLabVisible.withCursor(cursor: MirLabObject): MirLabVisible =
 
 internal fun MirLabScene.clusterFrame(
     nodes: List<MirClusterNode>, limit: Int, selected: Int?, previous: Map<Long, LabGroup>,
-    members: (Long) -> LongArray,
+    diameter: Int = 32, members: (Long) -> LongArray,
 ): MirLabVisible {
     val total = nodes.sumOf { it.count }
     val ordered = if (nodes.size <= limit) nodes else nodes.sortedBy {
@@ -56,11 +56,26 @@ internal fun MirLabScene.clusterFrame(
         if (node.count > 1) {
             val ids = previous[node.key]?.ids ?: members(node.key).map { it.toInt() }
             check(ids.size == node.count)
-            groups[id] = LabGroup(ids, center, node.radiusPx.toFloat(), key = node.key)
+            groups[id] = LabGroup(ids, center, node.radiusPx.toFloat(), diameter, key = node.key)
         }
         represented += node.count
     }
     return MirLabVisible(objects, groups.mapValues { it.value.ids.size }, total, total - represented, groups)
+}
+
+internal fun adaptiveClusterQuery(
+    minimum: Int, limit: Int, width: Int, height: Int, count: Int,
+    query: (Int) -> List<MirClusterNode>,
+): Pair<Int, List<MirClusterNode>> {
+    require(limit > 0 && minimum > 0)
+    val spacing = kotlin.math.sqrt(width.toDouble() * height / limit)
+    var diameter = if (count > limit * 8) maxOf(minimum, (2.3 * spacing).toInt()) else minimum
+    val maximum = maxOf(diameter, kotlin.math.ceil(kotlin.math.hypot(width.toDouble(), height.toDouble())).toInt())
+    while (true) {
+        val nodes = query(diameter)
+        if (nodes.size <= limit || diameter >= maximum) return diameter to nodes
+        diameter = minOf(maximum, kotlin.math.ceil(diameter * 1.5).toInt())
+    }
 }
 
 private data class LabQuery(val window: MapWindow, val size: IntSize, val selected: Int?, val separation: Int)
@@ -83,12 +98,15 @@ internal fun clusteredObjects(
                 snapshotFlow { request }.conflate().collect { query ->
                     if (query == null) return@collect
                     val w = query.window
-                    val nodes = index.query(w.left, w.top, w.right, w.bottom,
-                        (w.right - w.left) / query.size.width, (w.bottom - w.top) / query.size.height,
-                        query.separation.toDouble(), query.selected?.toLong())
+                    val (diameter, nodes) = adaptiveClusterQuery(query.separation, limit, query.size.width,
+                        query.size.height, scene.objectCount) { px ->
+                        index.query(w.left, w.top, w.right, w.bottom,
+                            (w.right - w.left) / query.size.width, (w.bottom - w.top) / query.size.height,
+                            px.toDouble(), query.selected?.toLong())
+                    }
                     if (selection != query.selected) cache = emptyMap()
                     selection = query.selected
-                    val next = scene.clusterFrame(nodes, limit, selection, cache, index::members)
+                    val next = scene.clusterFrame(nodes, limit, selection, cache, diameter, index::members)
                     cache = next.clusterCounts.keys.mapNotNull { next.group(it) }.associateBy { it.key }
                     currentCoroutineContext().ensureActive()
                     withContext(Dispatchers.Main.immediate) {

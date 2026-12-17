@@ -53,4 +53,19 @@ class MirLabCatalogTest {
         assertEquals(2, frame.omitted)
         assertTrue(frame.clusterCounts.isEmpty())
     }
+
+    @Test fun crowdedQueriesWidenBeforeApplyingTheDisplayLimit() {
+        val scene = LabOptions(preset = MirLabPreset.CLUSTERS, density = MirLabDensity.N100K).liveScene()
+        val (diameter, nodes) = adaptiveClusterQuery(140, 160, 1920, 2500, scene.objectCount) { px ->
+            val count = if (px < 480) 400 else 100
+            List(count) { n -> MirClusterNode(n.toLong(), n * (100000L / count), .4, .5, 100000 / count, 20.0) }
+        }
+        assertTrue(diameter >= 480)
+        val frame = scene.clusterFrame(nodes, 160, null, emptyMap(), diameter) { key ->
+            LongArray(1000) { key * 1000 + it }
+        }
+        assertEquals(0, frame.omitted)
+        assertEquals(100000, frame.clusterCounts.values.sum())
+        assertEquals(diameter, frame.group(0)?.separationPx)
+    }
 }
