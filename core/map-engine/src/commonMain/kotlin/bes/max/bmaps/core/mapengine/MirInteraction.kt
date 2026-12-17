@@ -102,6 +102,7 @@ internal fun mirHitMarker(
     return frontToBack.filter { marker ->
         if (!marker.gpu) return@filter false
         val anchor = mirScreenPosition(camera, marker.position)
+        if (marker.artwork != null) return@filter marker.hitArtwork(anchor, pixel)
         val centerY = if (marker.anchor == MapMarkerAnchor.CENTER) anchor.y else anchor.y - radius
         val dx = pixel.x - anchor.x
         val dy = pixel.y - centerY

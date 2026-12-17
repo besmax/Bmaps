@@ -138,6 +138,14 @@ class MirInteractionTest {
         assertEquals(camera.viewport, mirGestureViewport(camera, MapInteractions(zoom = false), previous, previous, 8f))
     }
 
+    @Test fun markerPickingUsesTheActualPhotoBounds() {
+        val image = MapMarkerImage.photo(null, MapPhotoShape.CIRCLE)
+        val pin = MapMarker("photo", MapPoint(.5,.5), "", Color.White, "", MapMarkerAnchor.CENTER,
+            gpu = true, artwork = MapMarkerArtwork(image, 100f))
+        assertEquals(pin, mirHitMarker(camera, listOf(pin), emptyMap(), Offset(425f, 100f)))
+        assertNull(mirHitMarker(camera, listOf(pin), emptyMap(), Offset(357f, 57f)))
+    }
+
     @Test fun markerPickingUsesMeasuredAnchorBoundsAndZOrder() {
         val pin = MapMarker("pin", MapPoint(0.5, 0.5), "", Color.Red, "")
         val badge = pin.copy(id = "badge", anchor = MapMarkerAnchor.CENTER, zIndex = 1f)
