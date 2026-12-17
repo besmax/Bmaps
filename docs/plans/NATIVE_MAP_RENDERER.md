@@ -1,6 +1,6 @@
 # Mir native map renderer implementation plan
 
-This proposal describes future work. [Map engine contracts](../9_MAP_ENGINE.md) and [viewer lifetime](../13_LIBRARY_AND_OFFLINE_VIEWER.md#offline-rendering-and-lifetime) remain authoritative. MapComposeMP remains the Bmaps renderer. Review the project rendering rules before introducing an experimental native surface. Keep Compose Multiplatform responsible for UI.
+This proposal describes future work. [Map engine contracts](../9_MAP_ENGINE.md) and [viewer lifetime](../13_LIBRARY_AND_OFFLINE_VIEWER.md#offline-rendering-and-lifetime) remain authoritative. MapComposeMP remains the standard build default until the Stage 6.4 migration. Keep Compose Multiplatform responsible for UI.
 
 ## Agreed scope
 
@@ -95,7 +95,7 @@ Use OpenGL ES 3.0 through EGL as the Android fallback in both implementations. K
 
 ## Delivery sequence
 
-Each step ID represents one atomic commit. Write the focused failing tests first and preserve their assertions. Use the English imperative subject as its commit subject. Within a stage, apply rows in order. Follow stage order, preserving existing IDs for traceability. After M61.1 proceed through 6.1, 6.2 and 6.3, then 7–10. M62–M74 are conditional Stage 11 work. M56 remains open for production acceptance while opt-in development continues. The final extraction row also requires separate owner authorization. Host evidence comes from focused device-free tests run by agents. Owner evidence comes from user-run builds and mobile acceptance. Record missing evidence as pending and keep dependent gates open until it is supplied.
+Each step ID represents one atomic commit. Write the focused failing tests first and preserve their assertions. Use the English imperative subject as its commit subject. Within a stage, apply rows in order. Follow stage order, preserving existing IDs for traceability. After M61.1 proceed through 6.1–6.5, then 7–10. M62–M74 are conditional Stage 11 work. M56 remains open for production acceptance while opt-in development continues. The final extraction row also requires separate owner authorization. Host evidence comes from focused device-free tests run by agents. Owner evidence comes from user-run builds and mobile acceptance. Record missing evidence as pending and keep dependent gates open until it is supplied.
 
 The owner accepted [M40](../5_IMPLEMENTATION_PLAN.md#mir-raster-evidence) for marker work with the [raster transition defaults](../../mir/README.md#raster-replacement-transitions). Carry the outstanding load and matched budget measurements to M56.
 
@@ -337,6 +337,45 @@ Keep the continuous 2D engine independent of cartography. Provide a Kotlin API a
 | M61n | Animate native scene objects | Support scale, fade, movement, rotation, pulse, spring, path reveal and image crossfade on a common clock. | Replay interruption and cancellation without moving fixed anchors or scheduling idle frames. | GPT-6.2 Astra High |
 | M61o | Coordinate hybrid marker transitions | Animate cluster splits, merges and LOD changes. Preserve custom Compose animations and selection through handoff. | Check rapid zoom, reduced motion, stable picking and no duplicate objects. | GPT-6.3 Astra High |
 
+### Stage 6.4. Make Mir the Bmaps renderer
+
+Keep bgfx and Mir Lab. Archive the last dual-renderer revision and its measurements for comparison. Removing MapComposeMP from the application and migrating from bgfx to Direct are independent decisions. Keep M56 release evidence and owner acceptance separate from source migration.
+
+| ID | Commit subject | Scope | Check or exit evidence | Recommended model |
+| --- | --- | --- | --- | --- |
+| M61p | Audit remaining MapComposeMP dependencies | Inventory online, offline, editing, tracking, activity review, fixtures, lab, build variants and CI. Record unsupported inputs and the rollback revision. | Reproduce parity gaps with focused fixtures. | GPT-6.3 Astra High |
+| M61q | Default Bmaps screens to Mir | Wire every map entry point to Mir and retain the reference adapter temporarily for recovery. | Verify camera, package, selection and navigation continuity across reopen and restore. | GPT-6.3 Astra High |
+| M61r | Recover map sessions within Mir | Handle unavailable surfaces, context loss, Android Vulkan to GLES fallback and Metal restart. Bound retries and present a recoverable error on exhaustion. | Inject failures, reject stale callbacks and preserve edits and camera state. | GPT-6.3 Astra High |
+| M61s | Remove the MapComposeMP adapter | Retire switching, legacy fitting and fallback paths, dependency and obsolete packaging rules. Preserve renderer-independent contracts and Mir Lab entry points. | Check dependency graphs, preserved coordinates and all map consumers. | GPT-6.3 Astra High |
+| M61t | Package Mir in standard builds | Simplify flags, CI, SDK linkage, checks and notices. Keep lab assets optional. | Inspect Android ABIs and iOS linkage, verify ordinary builds exclude lab media. | GPT-6.2 Astra High |
+| M61u | Retain Mir Lab for diagnostics | Preserve offline scenes, shared split camera, replay, photos, LOD, clusters, dense datasets and diagnostics. Label actual configurations in each pane. | Verify independent surfaces, shared gestures and accurate backend labels. | GPT-6.2 Astra High |
+| M61v | Verify the Mir migration | Run host regressions and compare matching workloads, memory, frame intervals and artifact sizes with the archived baseline. | Record device, simulator and unavailable measurements separately. | GPT-6.3 Astra High |
+| M61w | Prepare the Mir acceptance candidate | Prepare local candidates and document recovery, rollback and pending acceptance. | Verify launch and map workflows. External distribution requires separate owner approval. | GPT-6.2 Astra High |
+
+### Stage 6.5. Organize Mir and document the layer API
+
+Organize native code by responsibility under `mir/native`. Mirror the relevant domains in `include/mir`, `src` and `tests` only where files exist. Keep private helpers next to their implementation. Group by domain first, then platform or backend where needed.
+
+- `core` owns sessions, scheduling and the C boundary. `camera` owns plane transforms, viewport and motion. `cartography` owns geographic projections.
+- `raster` owns tile planning, requests, decoding, caching and transitions. `geometry` owns paths, tracks and polygons. `markers` owns symbols, images, clustering, picking and motion.
+- `graphics` owns shared rendering contracts, with `graphics/bgfx` and `graphics/direct` for implementations. `platform/android` and `platform/ios` own host bridges. `samples` owns probes and demonstration code.
+- Keep existing public include paths usable through forwarding headers where needed. Preserve ABI symbols, namespaces, JNI names and cinterop imports during moves. Keep vendor code and generated files separate.
+
+Design the API around ordered layers. A layer owns a collection and can expose a scoped custom marker composable. Photographs and stacks are marker artwork. Keep the plane API independent of map projections and Compose. Validate the design with a layered offline map, a live navigator and an image viewer before publishing signatures.
+
+| ID | Commit subject | Scope | Check or exit evidence | Recommended model |
+| --- | --- | --- | --- | --- |
+| M61x | Organize native domain sources | Move domain headers, implementations and corresponding tests. Update build paths and compatibility includes. | Compile existing C and C++ consumers, compare exported symbols and test discovery. | GPT-6.2 Astra High |
+| M61y | Separate graphics and platform sources | Group shared graphics, bgfx, Direct, bridges, probes and samples. Update CMake, Gradle, scripts and linkage checks. | Verify host tests and Android and iOS linkage with unchanged backend behavior. | GPT-6.3 Astra High |
+| M61z | Specify layer workflows with executable examples | Define ownership, stable IDs, ordering, declarative versus mutable state, disposal and interoperability through the three scenarios above. | Compile standalone examples and replay state changes without Bmaps dependencies. | GPT-6.3 Astra High |
+| M61aa | Implement ordered layers and groups | Support raster, image, marker, path and polygon layers, group visibility, opacity and stable draw and hit order. Reserve vector tiles, text, heatmaps and custom drawing for their respective features. | Verify nested groups, removal, reorder, alpha and picking across renderers. | GPT-6.3 Astra High |
+| M61ab | Update marker layers transactionally | Batch inserts, updates and removals. Support clustering exclusions, LOD overrides and stable selection. | Verify atomic failure and single-object edits in a 100,000-object layer without full replacement. | GPT-6.3 Astra High |
+| M61ac | Expose declarative Compose layers | Add a map host and layer state. Support native, Compose and hybrid markers, scoped selected content, badges and callouts. | Verify identity, animation interruption and one hit owner through handoffs. | GPT-6.3 Astra High |
+| M61ad | Publish the Mir API reference | Cover existing public Kotlin APIs with English KDoc, generate Dokka and check documentation coverage. Document public C and C++ contracts in English header comments. | Generate the reference and verify missing documentation is detected. | GPT-6.2 Astra High |
+| M61ae | Ship the Mir developer guide and examples | Link a quick start, architecture, coordinates, camera, raster, layers, gestures, markers, clustering, animation, Compose, performance and troubleshooting from the README. Add a cookbook, standalone samples, API stability policy and links from relevant Mir Lab examples. | Compile examples, check links and run the standalone consumer checks. | GPT-6.2 Astra High |
+
+Every new public Mir Kotlin declaration ships with English KDoc, including public members and properties. Document purpose, parameters, units, coordinate space, ownership, cancellation, errors, defaults and limits where applicable. Each public capability includes a regression test and a working example. Use compiled samples for guide snippets and distinguish stable and experimental APIs. Keep these requirements in force after Stage 6.5.
+
 ### Stage 7. Render vector maps
 
 Decide the supported MapLibre style subset before style implementation. Keep vector inputs optional and reuse raster scheduling and budgets.
@@ -396,9 +435,9 @@ Apply the M61.1 criteria to a representative workload before resuming M62. If th
 | M68 | Recover concurrent direct Metal surfaces | Coordinate drawable recreation and bounded device and resource reconstruction across attached views. | Host faults cover stale submissions. Owner verifies two surfaces, resume and injected recovery. | GPT-6.3 Astra High |
 | M69 | Package isolated release graphics variants | Produce matched bgfx-only and direct-only release artifacts. Include Vulkan and GLES together in each Android variant, Metal on iOS and both implementations in comparison builds. Require 16 KB ELF load-segment alignment for every packaged native dependency, 16 KB ZIP alignment of uncompressed APK libraries and page-size-independent runtime behavior. [Android 16 KB compatibility](https://developer.android.com/guide/practices/page-sizes) | Host artifact checks verify ELF and APK alignment across ABIs. Owner inspects sizes and verifies runtime page-size behavior, variant launch and backend selection in a 16 KB Android environment. | GPT-6.2 Sol High |
 | M70 | Verify direct backend parity with bgfx | Replay raster, geometry, multiple surfaces, overlays and fault cases against the pinned bgfx reference on each corresponding backend. | Host checks verify shared frame semantics. Owner records parity for each backend and verifies the direct acceptance checks from M56. | GPT-6.2 Astra High |
-| M71 | Compare direct graphics with bgfx and MapComposeMP | Run identical workloads on isolated release artifacts from M69 against M05. Retain bgfx in comparison builds and use actual presentation timestamps. Report timing distributions, latency, drift, CPU/GPU peaks, power, size, recovery and maintenance costs by backend. | Owner records builds, devices, traces, images and pass or fail against frozen budgets. | GPT-6.3 Astra High |
+| M71 | Compare direct graphics with bgfx | Run identical workloads on isolated release artifacts from M69 against M05. Retain bgfx in comparison builds and use actual presentation timestamps. Report timing distributions, latency, drift, CPU/GPU peaks, power, size, recovery and maintenance costs by backend. | Owner records builds, devices, traces, images and pass or fail against frozen budgets. | GPT-6.3 Astra High |
 | M72 | Record the Bmaps production migration decision | Decide whether to migrate after direct parity in M70 and the release comparison in M71. Record backend defaults, supported devices, rollout and rollback criteria, or defer with measured reasons. | Owner explicitly accepts the decision and supporting evidence. | GPT-6.3 Astra High |
-| M73 | Apply the approved Bmaps renderer selection | Change defaults only if M72 approves a migration. Exercise rollback to MapComposeMP and keep bgfx selectable only in comparison builds. If deferred, record the retained default in the renderer selection tests. | Host selection tests pass and owner verifies defaults and rollback on Android and iOS. | GPT-6.2 Sol High |
+| M73 | Apply the approved Bmaps renderer selection | Change defaults only if M72 approves a migration. Exercise rollback to bgfx and keep the tested recovery path available in production. If deferred, record the retained default in the renderer selection tests. | Host selection tests pass and owner verifies defaults and rollback on Android and iOS. | GPT-6.2 Sol High |
 | M74 | Verify renderer selection through release candidates | Verify normal startup, fallback and restart behavior with the approved selection in release-equivalent builds. | Owner records device acceptance against the approved rollout criteria, with any rollout blockers still open. | GPT-6.2 Sol Medium |
 
 ## Implementation reviews
@@ -443,6 +482,11 @@ Record missing required evidence as pending and keep the gate open. Resolve revi
 | M61e–M61h | M61h | Review editing, saved objects, navigation and rollback. | Require state preservation and explicit parity gaps. |
 | M61i–M61l | M61l | Review profiling, admission limits and idle behavior. | Compare equivalent workloads without reducing fidelity. |
 | M61m–M61o | M61o | Review API independence, animation clocks and hybrid ownership. | Require standalone use and stable interaction during transitions. |
+| M61p–M61r | M61r | Review parity and recovery before adapter removal. | Require bounded recovery without losing user state. |
+| M61s–M61w | M61w | Review dependency removal, packaging and retained lab workflows. | Separate local regression results from owner acceptance. |
+| M61x–M61y | M61y | Review native ownership and build paths. | Check ABI, consumer imports and test inventory. |
+| M61z–M61ac | M61ac | Review layer ergonomics, ordering, updates and interaction. | Require three independent examples and a 100,000-marker edit. |
+| M61ad–M61ae | M61ae | Review English KDoc coverage, generated reference and guide. | Require compilable samples and checked links. |
 | M75–M78 | M78 | Review bounded MVT decoding, tessellation, glyph atlases and label continuity. | Require malformed fixtures, replay and device evidence. |
 | M78a–M78c | M78c | Review offline and hybrid vector maps. | Require cross-tile continuity and offline replay. |
 | M78d–M78g | M78g | Review visual effects and GPU resource budgets. | Require deterministic images and fallback tests. |
