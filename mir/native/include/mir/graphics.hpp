@@ -8,13 +8,15 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 #pragma once
 
-#include <mir/viewport.hpp>
+#include <mir/camera/viewport.hpp>
 
 namespace mir {
 
+/// Backend interface for applying viewport state. The caller retains the graphics object.
 class Graphics {
 public:
     virtual ~Graphics() = default;
+    /// Installs the drawing extent in physical pixels.
     virtual void setViewport(Viewport viewport) noexcept = 0;
 };
 

@@ -15,7 +15,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 extern "C" {
 #endif
 
-/* Dedicated single-window sample on the coordinator thread. Reserves raster
+/** Dedicated single-window sample on the coordinator thread. Reserves raster
  * slots 4..7 until stop. Camera time drives a repeating eight-second pan. */
 int mir_polygon_sample(uint64_t owner, const mir_bgfx_plan* plan);
 

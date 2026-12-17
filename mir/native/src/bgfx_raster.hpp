@@ -9,7 +9,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 #pragma once
 
 #include <mir/bgfx_raster.h>
-#include <mir/placed_symbol.hpp>
+#include <mir/markers/placed_symbol.hpp>
 #include "bgfx_resources.hpp"
 
 namespace mir::raster {

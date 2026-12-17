@@ -7,7 +7,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 */
 
 #include <mir/track_sample.h>
-#include <mir/track_blocks.hpp>
+#include <mir/geometry/track_blocks.hpp>
 
 #include <algorithm>
 #include <cmath>

@@ -7,8 +7,8 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 */
 
 #include <jni.h>
-#include <mir/clusters.h>
-#include <mir/mir.h>
+#include <mir/markers/clusters.h>
+#include <mir/core/mir.h>
 
 #include <algorithm>
 #include <bit>

@@ -8,18 +8,4 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 #pragma once
 
-#include <cstdint>
-
-namespace mir {
-
-class Graphics;
-
-struct Viewport {
-    std::uint32_t widthPixels;
-    std::uint32_t heightPixels;
-};
-
-// Returns false for a zero dimension and leaves graphics untouched.
-[[nodiscard]] bool applyViewport(Graphics& graphics, Viewport viewport) noexcept;
-
-} // namespace mir
+#include "camera/viewport.hpp"

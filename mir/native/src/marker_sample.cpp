@@ -8,7 +8,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 #include <mir/marker_quad.hpp>
 #include <mir/raster_sample.h>
-#include <mir/tile_decode.hpp>
+#include <mir/raster/tile_decode.hpp>
 
 #include <array>
 #if defined(MIR_RASTER_SAMPLE)

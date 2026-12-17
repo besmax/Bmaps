@@ -8,9 +8,9 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 #include <mir/bgfx_raster.h>
 #include <mir/raster_sample.h>
-#include <mir/raster.hpp>
-#include <mir/tile_border.hpp>
-#include <mir/tile_decode.hpp>
+#include <mir/raster/raster.hpp>
+#include <mir/raster/tile_border.hpp>
+#include <mir/raster/tile_decode.hpp>
 
 #include <array>
 #include <cmath>

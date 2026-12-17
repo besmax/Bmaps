@@ -15,13 +15,14 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 extern "C" {
 #endif
 
+/// Per-submission counters and the reference symbol position for capture comparison.
 typedef struct mir_dense_stats {
     uint32_t visible, animated, placeholders, batches, uploads, resident_textures;
     uint64_t upload_bytes, resident_bytes, decoded_bytes, frame_ns;
     double anchor_x_px, anchor_y_px;
 } mir_dense_stats;
 
-/* Coordinator thread. Modes 3 (shared) and 4 (unique) reserve raster slots
+/** Coordinator thread. Modes 3 (shared) and 4 (unique) reserve raster slots
  * 12..63 for this owner's lifetime. On success write per-call submissions,
  * texture residency including the placeholder, currently reserved decoded
  * bytes, and elapsed native time through submission in nanoseconds. The

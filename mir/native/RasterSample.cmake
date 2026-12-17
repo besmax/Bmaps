@@ -17,7 +17,7 @@ set(images
 set(data "")
 set(views "")
 foreach(image IN LISTS images)
-    set(file "${CMAKE_CURRENT_LIST_DIR}/tests/png/${image}.png")
+    set(file "${CMAKE_CURRENT_LIST_DIR}/tests/raster/png/${image}.png")
     set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${file}")
     file(READ "${file}" hex HEX)
     string(REGEX REPLACE "(..)" "0x\\1," pixels "${hex}")

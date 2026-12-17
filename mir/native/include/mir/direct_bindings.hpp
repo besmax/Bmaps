@@ -12,7 +12,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 namespace mir::direct {
 
-// Run after each successful link. The adapter supplies the GLES 3 calls for the current context.
+/// Run after each successful link. The adapter supplies the GLES 3 calls for the current context.
 template<class Driver>
 bool bindGles(Driver& driver, unsigned program) {
     if (!driver.ok()) return false;

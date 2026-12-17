@@ -34,6 +34,9 @@ extensions.configure<KotlinMultiplatformExtension> {
                 sources.from(cache.map { "$it/host/shaderc" }, cache.map { "$it/bgfx-src/.lock-sha256" })
             }
             sources.from(mirRoot.file("CMakeLists.txt"), mirRoot.dir("native/include"), mirRoot.dir("native/src"))
+            if (samplesEnabled) {
+                sources.from(mirRoot.file("native/RasterSample.cmake"), mirRoot.dir("native/tests/raster/png"))
+            }
             sdkPath.set(providers.exec {
                 commandLine("xcrun", "--sdk", sdk, "--show-sdk-path")
             }.standardOutput.asText.map(String::trim))

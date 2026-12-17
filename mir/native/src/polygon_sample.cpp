@@ -8,7 +8,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 #include <mir/polygon_sample.h>
 #include <mir/bgfx_raster.h>
-#include <mir/polygon.hpp>
+#include <mir/geometry/polygon.hpp>
 
 #include <algorithm>
 #include <array>

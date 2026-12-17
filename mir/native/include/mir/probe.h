@@ -22,7 +22,7 @@ enum {
     MIR_PROBE_UNSUPPORTED = 6
 };
 
-/*
+/**
  * Sample only. Serialize calls on one thread. Keep native windows alive until
  * stop. Replacement drops the secondary swapchain.
  * Backends: 0 Noop (nullable window), 1 Vulkan, 2 GLES, 3 Metal.
@@ -30,12 +30,19 @@ enum {
  * until manually deleted while stopped. mir-probe.init marks pending startup.
  */
 int mir_probe_start(const char* files_dir, int backend, void* window, int width, int height);
+/// Attaches one distinct secondary window for the sample when swap chains are supported.
+/// Keep its handle valid until replacement or stop. Width and height are physical pixels.
 int mir_probe_add(void* window, int width, int height);
+/// Restarts the probe on the replacement primary surface, dropping any secondary.
+/// The previous renderer is shut down before attempting initialization.
 int mir_probe_replace(void* window, int width, int height);
+/// Submits a diagnostic frame on the owning thread. Returns zero after verifying the
+/// backend and clearing the startup marker; this does not confirm display presentation.
 int mir_probe_frame(void);
+/// Stops an owned probe on its thread, drains resources and closes its evidence files.
 void mir_probe_stop(void);
 
-/* Inject a fatal device loss in a disposable process only. */
+/** Inject a fatal device loss in a disposable process only. */
 void mir_probe_loss(void);
 
 #ifdef __cplusplus

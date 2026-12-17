@@ -14,7 +14,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 extern "C" {
 #endif
 
-/* Single primary window on the coordinator thread. Reserve raster slot 63 until stop.
+/** Single primary window on the coordinator thread. Reserve raster slot 63 until stop.
  * The sample derives its pan and zoom from the camera timestamp and clip size. */
 int mir_track_sample(uint64_t owner, const mir_bgfx_plan* plan);
 

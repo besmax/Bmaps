@@ -7,7 +7,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 */
 
 #include <mir/dense_sample.h>
-#include <mir/marker_images.hpp>
+#include <mir/markers/marker_images.hpp>
 #include <mir/marker_quad.hpp>
 
 #include <array>

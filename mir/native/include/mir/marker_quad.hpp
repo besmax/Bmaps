@@ -9,10 +9,11 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 #pragma once
 
 #include <mir/bgfx_raster.h>
-#include <mir/symbol_frame.hpp>
+#include <mir/markers/symbol_frame.hpp>
 
 namespace mir {
 
+/// Builds the draw quad for a placed marker using its clip’s local mask geometry and atlas sampling bounds.
 [[nodiscard]] inline mir_marker_quad markerQuad(const PlacedSymbol& placed, const MarkerClip& clip,
                                                 std::uint32_t slot) {
     mir_marker_quad result{};

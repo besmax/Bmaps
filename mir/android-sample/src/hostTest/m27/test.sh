@@ -21,7 +21,7 @@ cp "$t/platform.hpp" "$out/android/native_window_jni.h"
 for name in KHR EGL GLES3; do ln -s "$headers/$name" "$out/$name"; done
 c++ -std=c++20 -DMIR_RASTER_SAMPLE=1 -Wall -Wextra -Werror -dynamiclib -I"$out" -Inative/include \
     -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/darwin" native/src/android_backend_jni.cpp \
-    native/src/camera.cpp native/src/plane.cpp "$t/Fixture.cpp" -o "$out/libmir.dylib"
+    native/src/camera/camera.cpp native/src/camera/plane.cpp "$t/Fixture.cpp" -o "$out/libmir.dylib"
 "$k/bin/kotlinc" "$recovery"/RendererRecovery*.kt "$c/ProbeMotion.kt" \
     "$s"/BackendSurfaceController.kt "$s"/DualController.kt "$s"/AndroidRendererHost.kt "$s"/SurfaceDriver.kt \
     "${RUN_SOURCE:-$s/M27Run.kt}" "$a/Surface.kt" "$t/M27Test.kt" -d "$out/checks.jar"

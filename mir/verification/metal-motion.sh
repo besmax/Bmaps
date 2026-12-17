@@ -19,7 +19,7 @@ for test in Playback Replay; do
         "bes.max.mir.sample.MetalMotion${test}TestKt" > "$build/$test"
 done
 for unit in camera plane; do
-    xcrun --sdk macosx clang++ -std=c++20 -Inative/include -c "native/src/$unit.cpp" -o "$build/$unit.o"
+    xcrun --sdk macosx clang++ -std=c++20 -Inative/include -c "native/src/camera/$unit.cpp" -o "$build/$unit.o"
 done
 compile() {
     xcrun --sdk macosx clang -fobjc-arc -Wall -Werror -Inative/include -DMIR_M24=1 -DMIR_M27=1 \
