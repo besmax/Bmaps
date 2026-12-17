@@ -344,7 +344,7 @@ private fun LabPane(session: LabSession, pane: Pane, scaleLimits: ClosedFloating
     LaunchedEffect(renderer, snapshot?.session, viewport) {
         snapshot?.let { renderer.controller.seek(it.session, viewport) }
     }
-    Box(Modifier.fillMaxSize().pointerInput(pane) {
+    val gestures = Modifier.pointerInput(pane) {
         awaitEachGesture {
             val down = awaitFirstDown(false, PointerEventPass.Initial)
             touch()
@@ -363,8 +363,9 @@ private fun LabPane(session: LabSession, pane: Pane, scaleLimits: ClosedFloating
                 event.changes.forEach { it.consume() }
             }
         }
-    }) {
-        LabLayer(renderer, scene, art, options, host.playback, draft, tiles, select, expand)
+    }
+    Box(Modifier.fillMaxSize()) {
+        LabLayer(renderer, scene, art, options, host.playback, draft, tiles, select, expand, gestures)
         Surface(Modifier.padding(8.dp), color = Color(0xDB11272C), shape = MaterialTheme.shapes.medium) {
             Text(if (renderer.usesMir) "Mir" else "MapComposeMP", Modifier.padding(10.dp, 5.dp),
                 color = Color.White, style = MaterialTheme.typography.labelLarge)

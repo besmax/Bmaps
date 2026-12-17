@@ -12,6 +12,16 @@ import bes.max.bmaps.core.mapengine.*
 import kotlin.test.*
 
 class MirLabPhotoTest {
+    @Test fun galleryOpensOnlyForCompositePhotosAndMatchesTheFourSourceImages() {
+        for (index in 0 until 28) {
+            val pages = labPhotoPages(index.toString())
+            if (index % 7 < 4) assertEquals(listOf("files/lab/photo${index % 4}.jpg"), pages)
+            else assertEquals(List(4) { "files/lab/photo$it.jpg" }, pages)
+        }
+        assertTrue(labPhotoPages("invalid").isEmpty())
+    }
+
+
     @Test fun allShapesAndGroupsAreUsedWithStableTextures() {
         val art = MirLabNativeArt(emptyList())
         val photos = List(7) { art.photoMarker(it, 92f) }

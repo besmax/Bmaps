@@ -11,6 +11,14 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 package bes.max.bmaps.feature.viewer.lab
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
+import bmaps.feature.viewer.generated.resources.lab_previous_photo
+import bmaps.feature.viewer.generated.resources.lab_next_photo
+import bmaps.feature.viewer.generated.resources.lab_photo_index
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.Image
@@ -142,7 +150,12 @@ internal fun MirLabArtwork(marker: MapMarker, selected: Boolean, elapsedMillis: 
 
 @Composable
 internal fun LabCallout(marker: MapMarker, onDismiss: () -> Unit) {
-    val photo = if (marker.icon == "photo") mirLabPhotoPath(marker.id) else null
+    val pages = remember(marker.icon, marker.id) {
+        if (marker.icon == "photo") labPhotoPages(marker.id) else emptyList()
+    }
+    val gallery = pages.size > 1
+    val pager = if (gallery) key(marker.id) { rememberPagerState { pages.size } } else null
+    val photo = pages.getOrNull(pager?.currentPage ?: 0)
     val title = when (marker.icon) {
         "cluster" -> stringResource(Res.string.lab_cluster_size, marker.label)
         "gps" -> stringResource(Res.string.mir_lab_art_location)
@@ -158,22 +171,42 @@ internal fun LabCallout(marker: MapMarker, onDismiss: () -> Unit) {
     val shape = RoundedCornerShape(16.dp)
     val dismiss = stringResource(Res.string.lab_close_selection)
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Row(
-            Modifier.width(if (photo == null) 158.dp else 218.dp).shadow(4.dp, shape)
+        Column(
+            Modifier.width(if (gallery) 260.dp else if (photo == null) 158.dp else 218.dp).shadow(4.dp, shape)
                 .clip(shape).background(colors.surfaceContainerHigh).border(1.dp, colors.primary, shape)
-                .pointerInput(Unit) { detectTapGestures(onTap = {}) }
-                .padding(start = 10.dp, top = 6.dp, bottom = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
+                .pointerInput(Unit) { detectTapGestures(onTap = {}) },
         ) {
-            if (photo != null) PhotoArtwork(photo, colors.outlineVariant, 1.dp, Modifier)
-            Column(Modifier.weight(1f).padding(start = 4.dp)) {
-                Text(title, style = MaterialTheme.typography.labelLarge, color = colors.onSurface,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(stringResource(Res.string.lab_selection_id, marker.id), color = colors.primary,
-                    style = MaterialTheme.typography.labelMedium)
+            if (pager != null) {
+                val scope = rememberCoroutineScope()
+                HorizontalPager(pager, Modifier.fillMaxWidth().height(132.dp)) { page ->
+                    LabGalleryImage(pages[page])
+                }
+                val previous = stringResource(Res.string.lab_previous_photo)
+                val next = stringResource(Res.string.lab_next_photo)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween) {
+                    IconButton(onClick = { scope.launch { pager.animateScrollToPage(pager.currentPage - 1) } },
+                        enabled = pager.currentPage > 0 && !pager.isScrollInProgress,
+                        modifier = Modifier.semantics { contentDescription = previous }) { Text("‹") }
+                    Text(stringResource(Res.string.lab_photo_index, (pager.currentPage + 1).toString(), pages.size.toString()),
+                        style = MaterialTheme.typography.labelLarge)
+                    IconButton(onClick = { scope.launch { pager.animateScrollToPage(pager.currentPage + 1) } },
+                        enabled = pager.currentPage < pages.lastIndex && !pager.isScrollInProgress,
+                        modifier = Modifier.semantics { contentDescription = next }) { Text("›") }
+                }
             }
-            IconButton(onClick = onDismiss, modifier = Modifier.semantics { contentDescription = dismiss }) {
-                Text("×", style = MaterialTheme.typography.headlineSmall)
+            Row(Modifier.padding(start = 10.dp, top = 6.dp, bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically) {
+                if (photo != null && !gallery) PhotoArtwork(photo, colors.outlineVariant, 1.dp, Modifier)
+                Column(Modifier.weight(1f).padding(start = 4.dp)) {
+                    Text(title, style = MaterialTheme.typography.labelLarge, color = colors.onSurface,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(stringResource(Res.string.lab_selection_id, marker.id), color = colors.primary,
+                        style = MaterialTheme.typography.labelMedium)
+                }
+                IconButton(onClick = onDismiss, modifier = Modifier.semantics { contentDescription = dismiss }) {
+                    Text("×", style = MaterialTheme.typography.headlineSmall)
+                }
             }
         }
         Canvas(Modifier.size(14.dp, 7.dp)) {
@@ -185,6 +218,14 @@ internal fun LabCallout(marker: MapMarker, onDismiss: () -> Unit) {
             }, colors.primary)
         }
     }
+}
+
+@Composable
+private fun LabGalleryImage(path: String) {
+    val bitmap by produceState<ImageBitmap?>(null, path) { value = MirLabPhotos.image(path) }
+    val image = bitmap
+    if (image == null) PhotoArtwork(path, MaterialTheme.colorScheme.outlineVariant, 1.dp, Modifier)
+    else Image(image, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
 }
 
 @Composable

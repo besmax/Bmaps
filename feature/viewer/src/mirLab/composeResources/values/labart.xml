@@ -11,4 +11,7 @@
     <string name="lab_close_selection">Close selection</string>
     <string name="lab_selection_id">Object #%1$s</string>
     <string name="lab_cluster_size">Group of %1$s</string>
+    <string name="lab_previous_photo">Previous photo</string>
+    <string name="lab_next_photo">Next photo</string>
+    <string name="lab_photo_index">%1$s of %2$s</string>
 </resources>

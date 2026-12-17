@@ -87,6 +87,7 @@ internal fun labLayerQueryScene(scene: MirLabScene, admission: LabLayerAdmission
 internal fun LabLayer(
     renderer: RasterMapRenderer, scene: MirLabScene, artwork: MirLabNativeArt?, options: LabOptions,
     time: MirLabPlayback, draft: MirLabEdit?, tiles: Int, select: (Int) -> Unit, expand: (LabGroup) -> Unit,
+    gestures: Modifier,
 ) {
     val camera by renderer.camera.collectAsStateWithLifecycle()
     val unit = LocalDensity.current.density
@@ -150,7 +151,7 @@ internal fun LabLayer(
         val group = visible.group(id)
         if (group == null) select(id) else expand(group)
     }
-    RasterMap(renderer, layer, Modifier.fillMaxSize(), paths = paths,
+    RasterMap(renderer, layer, Modifier.fillMaxSize().then(gestures), paths = paths,
         markerMode = presentation.mode,
         onMarkerStats = { stats = it },
         onOverlayClick = { id, _ -> id.toIntOrNull()?.let(::activate) }) { marker ->

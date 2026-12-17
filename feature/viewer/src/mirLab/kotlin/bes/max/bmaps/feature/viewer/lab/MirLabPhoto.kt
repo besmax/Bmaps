@@ -12,6 +12,14 @@ import bes.max.bmaps.core.mapengine.MapMarkerArtwork
 import bes.max.bmaps.core.mapengine.MapPhotoLayout
 
 internal fun MirLabNativeArt.photoMarker(index: Int, sizePx: Float): MapMarkerArtwork {
-    val layout = MapPhotoLayout.entries.getOrNull(index.mod(7) - 4)
+    val layout = labPhotoLayout(index)
     return photo(index, layout, sizePx)
+}
+
+private fun labPhotoLayout(index: Int) = MapPhotoLayout.entries.getOrNull(index.mod(7) - 4)
+
+internal fun labPhotoPages(id: String): List<String> {
+    val index = id.toIntOrNull()?.takeIf { it >= 0 } ?: return emptyList()
+    return if (labPhotoLayout(index) == null) listOfNotNull(mirLabPhotoPath(id))
+    else List(4) { requireNotNull(mirLabPhotoPath(it.toString())) }
 }

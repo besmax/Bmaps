@@ -10,4 +10,7 @@
     <string name="lab_close_selection">Закрыть карточку</string>
     <string name="lab_selection_id">Объект №%1$s</string>
     <string name="lab_cluster_size">Группа из %1$s</string>
+    <string name="lab_previous_photo">Предыдущее фото</string>
+    <string name="lab_next_photo">Следующее фото</string>
+    <string name="lab_photo_index">%1$s из %2$s</string>
 </resources>
