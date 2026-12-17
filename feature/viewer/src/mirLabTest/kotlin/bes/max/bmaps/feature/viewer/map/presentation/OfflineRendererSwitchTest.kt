@@ -10,15 +10,41 @@ package bes.max.bmaps.feature.viewer.map.presentation
 
 import androidx.compose.ui.unit.IntSize
 import androidx.lifecycle.ViewModelStore
+import bes.max.bmaps.core.mapengine.MapEvent
+import bes.max.bmaps.core.mapengine.MapPoint
+import bes.max.bmaps.core.mapengine.RasterRendererEvent
 import bes.max.bmaps.core.mapengine.BoundingBox
 import bes.max.bmaps.core.mapengine.WebMercator
 import bes.max.bmaps.core.mapengine.ZoomRange
 import kotlin.test.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.test.*
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class OfflineRendererSwitchTest {
+    @Test fun delayedTapDeliveryDropsRetiredRenderersAndGenerations() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val owner = ViewModelStore()
+        try {
+            val repository = LocalOnlyRepository()
+            val model = ViewerViewModel(repository)
+            owner.put("viewer", model)
+            model.openOfflineViewer(repository.id)
+            runCurrent()
+            model.setOfflineMir(true)
+            fun tap(x: Double) = model.handleEvent(model.renderer,
+                RasterRendererEvent(model.generation, MapEvent.Tap(MapPoint(x, .5))))
+            tap(.1)
+            model.offlineRendererFailed(model.renderer)
+            tap(.2)
+            model.selectLevel(1)
+            tap(.3)
+            val delivered = model.annotationEvents.map { it.second }.filterIsInstance<MapEvent.Tap>().first()
+            assertEquals(MapPoint(.3, .5), delivered.position)
+        } finally { owner.clear(); runCurrent(); Dispatchers.resetMain() }
+    }
+
     @Test fun sparseAutomaticHandoffUsesTheLevelThatPreservesZoom() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val owner = ViewModelStore()

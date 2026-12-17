@@ -68,8 +68,13 @@ class ViewerViewModel(private val packages: PackageRepository) : ViewModel() {
     val state = mutableState.asStateFlow()
     private val channel = Channel<StringResource>(Channel.BUFFERED)
     val events = channel.receiveAsFlow()
-    private val annotationChannel = Channel<Pair<TilePyramid, MapEvent>>(Channel.UNLIMITED)
-    val annotationEvents = annotationChannel.receiveAsFlow()
+    private class QueuedAnnotation(val owner: RasterMapRenderer, val pyramid: TilePyramid, val tagged: RasterRendererEvent)
+
+    private val annotationChannel = Channel<QueuedAnnotation>(Channel.UNLIMITED)
+    val annotationEvents = annotationChannel.receiveAsFlow().mapNotNull { queued ->
+        if (queued.owner === renderer && queued.tagged.generation == generation) queued.pyramid to queued.tagged.event
+        else null
+    }
     private val renderers = MutableStateFlow(RasterMapRenderer())
     val renderer: RasterMapRenderer get() = renderers.value
     private val defaultUsesMir = renderer.usesMir
@@ -81,7 +86,8 @@ class ViewerViewModel(private val packages: PackageRepository) : ViewModel() {
     private var opening: Job? = null
     private var observation: Job? = null
     private var opened: OpenedPackage? = null
-    private var generation = 0
+    internal var generation = 0
+        private set
     private var pyramid: TilePyramid? = null
     private var viewport = MapViewport()
     private var pendingLocation: GeographicCoordinate? = null
@@ -218,10 +224,10 @@ class ViewerViewModel(private val packages: PackageRepository) : ViewModel() {
         }
     }
 
-    private fun handleEvent(owner: RasterMapRenderer, tagged: RasterRendererEvent) {
+    internal fun handleEvent(owner: RasterMapRenderer, tagged: RasterRendererEvent) {
         if (owner !== renderer || tagged.generation != generation) return
         if (tagged.event is MapEvent.Tap || tagged.event is MapEvent.ViewportChanged) {
-            pyramid?.let { annotationChannel.trySend(it to tagged.event) }
+            pyramid?.let { annotationChannel.trySend(QueuedAnnotation(owner, it, tagged)) }
         }
         when (val event = tagged.event) {
             is MapEvent.ViewportChanged -> viewport = event.viewport
@@ -428,11 +434,12 @@ class ViewerViewModel(private val packages: PackageRepository) : ViewModel() {
         pyramid = next
         mutableState.update { it.copy(annotationPyramid = next, automaticAvailable = automatic != null,
             offlineMir = it.offlineMir?.let { target.usesMir }) }
+        generation++
         if (!switching) {
-            annotationChannel.trySend(next to MapEvent.ViewportChanged(initial, MapWindow(0.0, 0.0, 1.0, 1.0)))
+            val changed = MapEvent.ViewportChanged(initial, MapWindow(0.0, 0.0, 1.0, 1.0))
+            annotationChannel.trySend(QueuedAnnotation(target, next, RasterRendererEvent(generation, changed)))
         }
         viewport = initial
-        generation++
         mutableState.update { it.copy(selectedLevel = selected, loading = true, error = null, tileWarning = null) }
         val availableLevels = coverage?.levels?.takeIf {
             selected == null && it.size < next.levels.max - next.levels.min + 1
