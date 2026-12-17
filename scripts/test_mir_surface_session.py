@@ -5,14 +5,26 @@
 # Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 from pathlib import Path
-import re
 import unittest
 
 
+def source(source_set, filename):
+    root = Path(__file__).resolve().parents[1] / "core/map-engine/src"
+    return (root / source_set / "kotlin/bes/max/bmaps/core/mapengine" / filename).read_text(encoding="utf-8")
+
+
 class MirSurfaceSessionTest(unittest.TestCase):
-    def test_native_surface_is_keyed_by_renderer_and_session(self):
-        source = (Path(__file__).resolve().parents[1] / "core/map-engine/src/commonMain/kotlin"
-                  / "bes/max/bmaps/core/mapengine/RasterMap.kt").read_text(encoding="utf-8")
-        # A session counter is local to its renderer and changes even on a same-generation resize.
-        keyed_surface = r"\bkey\(\s*renderer\s*,\s*scene\.camera\.session\s*\)\s*\{\s*MirGraphicsSurface\("
-        self.assertIsNotNone(re.search(keyed_surface, source), "A replacement session must recreate the native view")
+    def test_resize_retains_the_surface_across_a_pending_presentation(self):
+        raster = source("commonMain", "RasterMap.kt")
+        self.assertRegex(raster, r"key\(renderer, generation\)")
+        self.assertIn("if (generation != null)", raster)
+        self.assertRegex(raster, r"MirGraphicsSurface\(scene\?\.camera\?\.session, overlays\?\.frame")
+        self.assertNotRegex(raster, r"key\([^)]*camera\.session")
+
+    def test_each_host_retries_a_failed_surface_on_the_next_session(self):
+        for platform, source_set in (("android", "mirAndroid"), ("ios", "mirIos")):
+            with self.subTest(platform=platform):
+                host = source(source_set, f"MirGraphicsSurface.{platform}.kt")
+                self.assertIn("it.update(session, frame)", host)
+                self.assertRegex(host, r"failed && session != (?:this\.)?sessionId")
+                self.assertIn("failed = false", host[host.index("fun update("):].split("\n    }", 1)[0])

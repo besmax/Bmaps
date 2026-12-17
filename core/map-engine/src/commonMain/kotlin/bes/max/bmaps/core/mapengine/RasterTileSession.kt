@@ -14,6 +14,12 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.io.Buffer
 import kotlinx.io.RawSource
 
+internal sealed interface RasterTileBytes {
+    class Available(val bytes: ByteArray) : RasterTileBytes
+    data object Missing : RasterTileBytes
+    data class Failed(val reason: TileReadFailure) : RasterTileBytes
+}
+
 internal class RasterTileSession private constructor(
     private val pyramid: TilePyramid,
     private val sources: Map<String, TileSource>,
@@ -28,27 +34,28 @@ internal class RasterTileSession private constructor(
     suspend fun stream(layer: String, row: Int, column: Int, level: Int): RawSource? =
         bytes(layer, row.toLong(), column.toLong(), level)?.let { payload -> Buffer().apply { write(payload) } }
 
-    suspend fun bytes(layer: String, row: Long, column: Long, level: Int): ByteArray? = coroutineScope {
-        val key = pyramid.sourceKey(level, row, column) ?: return@coroutineScope null
+    suspend fun bytes(layer: String, row: Long, column: Long, level: Int): ByteArray? =
+        (readBytes(layer, row, column, level) as? RasterTileBytes.Available)?.bytes
+
+    suspend fun readBytes(layer: String, row: Long, column: Long, level: Int): RasterTileBytes = coroutineScope {
+        val key = pyramid.sourceKey(level, row, column)
+            ?: return@coroutineScope RasterTileBytes.Failed(TileReadFailure.INVALID_REQUEST)
         val job = currentCoroutineContext().job
-        if (!lock.withLock { !closed && readers.add(job) }) return@coroutineScope null
+        if (!lock.withLock { !closed && readers.add(job) }) {
+            return@coroutineScope RasterTileBytes.Failed(TileReadFailure.CLOSED)
+        }
         try {
-            when (val result = sources.getValue(layer).read(key)) {
-                is TileReadResult.Available -> {
-                    val payload = validatedBytes(result)
-                    if (payload == null) {
-                        complete(MapEvent.TileFailed(layer, key, TileReadFailure.CORRUPT_DATA))
-                    } else {
-                        complete(MapEvent.TileLoaded(layer, key), payload)
-                    }
-                }
-                TileReadResult.Missing -> complete(MapEvent.TileMissing(layer, key))
-                is TileReadResult.Failed -> complete(MapEvent.TileFailed(layer, key, result.reason))
+            val outcome = when (val result = sources.getValue(layer).read(key)) {
+                is TileReadResult.Available -> validatedBytes(result)?.let { RasterTileBytes.Available(it) }
+                    ?: RasterTileBytes.Failed(TileReadFailure.CORRUPT_DATA)
+                TileReadResult.Missing -> RasterTileBytes.Missing
+                is TileReadResult.Failed -> RasterTileBytes.Failed(result.reason)
             }
+            complete(layer, key, outcome)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            complete(MapEvent.TileFailed(layer, key, TileReadFailure.IO))
+            complete(layer, key, RasterTileBytes.Failed(TileReadFailure.IO))
         } finally {
             withContext(NonCancellable) {
                 lock.withLock { readers.remove(job) }
@@ -63,11 +70,15 @@ internal class RasterTileSession private constructor(
         return payload.takeIf { withContext(Dispatchers.Default) { validate(payload, pyramid.tileSize) } }
     }
 
-    private suspend fun complete(event: MapEvent, payload: ByteArray? = null): ByteArray? = lock.withLock {
+    private suspend fun complete(layer: String, key: TileKey, outcome: RasterTileBytes): RasterTileBytes = lock.withLock {
         currentCoroutineContext().ensureActive()
-        if (closed) return@withLock null
-        onEvent(event)
-        payload
+        if (closed) return@withLock RasterTileBytes.Failed(TileReadFailure.CLOSED)
+        onEvent(when (outcome) {
+            is RasterTileBytes.Available -> MapEvent.TileLoaded(layer, key)
+            RasterTileBytes.Missing -> MapEvent.TileMissing(layer, key)
+            is RasterTileBytes.Failed -> MapEvent.TileFailed(layer, key, outcome.reason)
+        })
+        outcome
     }
 
     suspend fun close() = withContext(NonCancellable) {

@@ -14,9 +14,66 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.*
 import kotlin.test.*
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TestTimeSource
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class MirSessionBridgeTest {
+    private val zoomConfig = RasterMapConfig(TilePyramid(ZoomRange(0, 1)))
+    private fun quad(left: Float, top: Float, right: Float, bottom: Float, opacity: Float) = MirGraphicsQuad(
+        MirPixels(1, 1, byteArrayOf(32, 16, 8, -1)),
+        floatArrayOf(left, top, right, top, right, bottom, left, bottom), opacity,
+    )
+
+    @Test fun zoomRetainsCompleteTranslucentCoverageUntilReplacementSettles() {
+        val initial = mirCamera(1, 1, zoomConfig, layout, MapViewport())
+        val zoomed = mirCamera(1, 1, zoomConfig, layout, MapViewport(scale = 2.0))
+        val old = MirGraphicsFrame(256, 256, listOf(quad(0f, 0f, 256f, 256f, .5f), quad(0f, 0f, 256f, 256f, .25f)))
+        val partial = old.copy(draws = listOf(quad(-128f, -128f, 128f, 128f, .5f)))
+        val transition = MirTileTransition()
+        transition.frame(MirTileFrame(initial, old, false), initial)
+        val pending = MirTileFrame(zoomed, partial, true)
+        val visible = transition.frame(pending, zoomed)
+        assertEquals(old.draws.map { it.image }, visible.draws.map { it.image })
+        assertEquals(listOf(.5f, .25f), visible.draws.map { it.opacity })
+        for (draw in visible.draws) {
+            assertContentEquals(floatArrayOf(-128f, -128f, 384f, -128f, 384f, 384f, -128f, 384f), draw.xy)
+        }
+        // A settled plan may have missing tiles. Its holes and layer order are authoritative.
+        assertSame(partial, transition.frame(pending.copy(pending = false), zoomed))
+        val blank = old.copy(draws = emptyList())
+        assertSame(blank, transition.frame(MirTileFrame(zoomed, blank, false), zoomed))
+    }
+
+    @Test fun continuingPanCannotKeepAnIncompleteZoomOnThePreviousLevelIndefinitely() {
+        val clock = TestTimeSource()
+        val transition = MirTileTransition(clock)
+        val initial = mirCamera(1, 1, zoomConfig, layout, MapViewport())
+        val old = MirGraphicsFrame(256, 256, listOf(quad(0f, 0f, 256f, 256f, .5f)))
+        val partial = old.copy(draws = listOf(quad(-128f, -128f, 128f, 128f, .5f)))
+        transition.frame(MirTileFrame(initial, old, false), initial)
+        fun pan(x: Double): MirGraphicsFrame {
+            val camera = mirCamera(1, 1, zoomConfig, layout, MapViewport(MapPoint(x, .5), 2.0))
+            return transition.frame(MirTileFrame(camera, partial, true), camera)
+        }
+        assertSame(old.draws.single().image, pan(.5).draws.single().image)
+        pan(.501)
+        clock += 2.seconds
+        assertSame(partial, pan(.502))
+        assertSame(partial, pan(.503))
+    }
+
+    @Test fun zoomOutShowsNewCoverageWhenPreviousTilesCoverLessOfTheViewport() {
+        val initial = mirCamera(1, 1, zoomConfig, layout, MapViewport(scale = 2.0))
+        val zoomed = mirCamera(1, 1, zoomConfig, layout, MapViewport())
+        val oldTile = quad(-128f, -128f, 128f, 128f, .5f)
+        val old = MirGraphicsFrame(256, 256, List(5) { oldTile })
+        val current = old.copy(draws = listOf(quad(0f, 0f, 256f, 256f, .5f)))
+        val transition = MirTileTransition()
+        transition.frame(MirTileFrame(initial, old, false), initial)
+        assertSame(current, transition.frame(MirTileFrame(zoomed, current, true), zoomed))
+    }
+
     @Test fun retainsViewportAcrossResizeAndDropsRetiredCommands() = runTest {
         val renderer = RasterMapRenderer()
         renderer.setContent(7, RasterMapConfig(TilePyramid(ZoomRange(0, 3))), emptyList())

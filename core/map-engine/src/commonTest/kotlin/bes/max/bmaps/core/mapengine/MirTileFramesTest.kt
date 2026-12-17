@@ -11,6 +11,7 @@ package bes.max.bmaps.core.mapengine
 import androidx.compose.ui.unit.IntSize
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
@@ -21,6 +22,8 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.io.bytestring.ByteString
 import kotlin.coroutines.ContinuationInterceptor
@@ -28,10 +31,13 @@ import kotlin.math.pow
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import kotlin.time.TimeSource
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class MirTileFramesTest {
     private val world = MapWindow(0.0, 0.0, 1.0, 1.0)
 
@@ -67,12 +73,13 @@ class MirTileFramesTest {
             if (bytes.last() < 0) null else MirPixels(pyramid.tileSize, pyramid.tileSize,
                 ByteArray(pyramid.tileSize * pyramid.tileSize * 4).apply { this[0] = bytes.last() })
         },
+        timeSource: TimeSource = TimeSource.Monotonic,
         block: suspend (MirTileFrames, List<MapEvent>) -> Unit,
     ) {
         val events = mutableListOf<MapEvent>()
         val session = RasterTileSession.open(pyramid, layers, events::add) { _, expected -> expected == pyramid.tileSize }
         try {
-            val frames = MirTileFrames(session, layers, decode, availableLevels)
+            val frames = MirTileFrames(session, layers, decode, availableLevels, timeSource)
             block(frames, events)
         } finally {
             session.close()
@@ -291,6 +298,90 @@ class MirTileFramesTest {
                 assertEquals(2, frame.draws.single().image.rgba.first().toInt())
                 assertTrue(started.tryReceive().isFailure)
                 assertTrue(cancelled.tryReceive().isFailure)
+            } finally {
+                load.cancelAndJoin()
+            }
+        }
+    }
+
+    @Test
+    fun retriesNetworkAndDecodeFailuresOnlyAfterAMoveAndKeepsMissingTilesSuppressed() = runTest {
+        val pyramid = TilePyramid(ZoomRange(0, 0), tileSize = 16)
+        val layout = IntSize(16, 16)
+        val cameras = MutableStateFlow(camera(pyramid, layout))
+        val observed = Channel<MirTileFrame>(Channel.UNLIMITED)
+        var networkReads = 0
+        var decodeReads = 0
+        val layers = listOf(
+            layer("network") {
+                if (++networkReads == 1) TileReadResult.Failed(TileReadFailure.NETWORK) else available(1)
+            },
+            layer("decode") { available(if (++decodeReads == 1) -1 else 2) },
+            layer("missing") { TileReadResult.Missing },
+        )
+        withFrames(pyramid, layers, timeSource = testScheduler.timeSource) { frames, events ->
+            val load = launch { frames.load(cameras).collect { observed.send(it) } }
+            try {
+                assertTrue(observed.nextFrame { !it.pending }.frame.draws.isEmpty())
+                advanceTimeBy(5_000)
+                runCurrent()
+                assertTrue(observed.tryReceive().isFailure)
+
+                val moved = camera(pyramid, layout, MapWindow(0.01, 0.0, 1.01, 1.0))
+                cameras.value = moved
+                val final = observed.nextFrame { it.camera == moved && !it.pending }
+                assertEquals(listOf(1, 2), final.frame.draws.map { it.image.rgba.first().toInt() })
+                assertEquals(1, events.count { it is MapEvent.TileMissing && it.layerId == "missing" })
+                assertEquals(1, events.count { it is MapEvent.TileFailed && it.layerId == "network" })
+                assertEquals(2, events.count { it is MapEvent.TileLoaded && it.layerId == "decode" })
+            } finally {
+                load.cancelAndJoin()
+            }
+        }
+    }
+
+    @Test
+    fun backsOffAndCapsRetriesForAFailedTileThatRemainsVisible() = runTest {
+        val pyramid = TilePyramid(ZoomRange(0, 0), tileSize = 16)
+        val layout = IntSize(16, 16)
+        val cameras = MutableStateFlow(camera(pyramid, layout))
+        val observed = Channel<MirTileFrame>(Channel.UNLIMITED)
+        val attempts = Channel<Unit>(Channel.UNLIMITED)
+        val layers = listOf(layer("failing") {
+            attempts.send(Unit)
+            TileReadResult.Failed(TileReadFailure.TIMEOUT)
+        })
+        withFrames(pyramid, layers, timeSource = testScheduler.timeSource) { frames, _ ->
+            val load = launch { frames.load(cameras).collect { observed.send(it) } }
+            try {
+                attempts.receive()
+                observed.nextFrame { !it.pending }
+                for ((index, backoffMs) in listOf(250L, 500L, 1_000L).withIndex()) {
+                    val offset = (index + 1) / 100.0
+                    val moved = camera(pyramid, layout, MapWindow(offset, 0.0, 1.0 + offset, 1.0))
+                    cameras.value = moved
+                    assertTrue(observed.nextFrame { it.camera == moved }.pending)
+                    advanceTimeBy(backoffMs - 1)
+                    runCurrent()
+                    assertTrue(attempts.tryReceive().isFailure)
+                    advanceTimeBy(1)
+                    attempts.receive()
+                    observed.nextFrame { it.camera == moved && !it.pending }
+                }
+
+                val moved = camera(pyramid, layout, MapWindow(0.04, 0.0, 1.04, 1.0))
+                cameras.value = moved
+                assertFalse(observed.nextFrame { it.camera == moved }.pending)
+                advanceTimeBy(5_000)
+                runCurrent()
+                assertTrue(attempts.tryReceive().isFailure)
+
+                val outside = camera(pyramid, layout, MapWindow(1.0, 0.0, 2.0, 1.0))
+                cameras.value = outside
+                observed.nextFrame { it.camera == outside && !it.pending }
+                cameras.value = moved
+                attempts.receive()
+                observed.nextFrame { it.camera == moved && !it.pending }
             } finally {
                 load.cancelAndJoin()
             }

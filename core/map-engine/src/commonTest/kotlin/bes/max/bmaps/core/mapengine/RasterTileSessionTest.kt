@@ -123,6 +123,26 @@ class RasterTileSessionTest {
         session.close()
     }
 
+    @Test fun typedByteReadDistinguishesAbsenceFromFailures() = runTest {
+        val events = mutableListOf<MapEvent>()
+        val key = TileKey(0, 0, 0)
+        var response: TileReadResult = TileReadResult.Missing
+        val session = openSession(pyramid, events) { response }
+        try {
+            assertEquals(RasterTileBytes.Missing, session.readBytes("a", 0, 0, 0))
+            response = TileReadResult.Failed(TileReadFailure.NETWORK)
+            assertEquals(RasterTileBytes.Failed(TileReadFailure.NETWORK), session.readBytes("a", 0, 0, 0))
+            response = TileReadResult.Available(ByteString(byteArrayOf(1)), RasterTileFormat.PNG)
+            assertEquals(RasterTileBytes.Failed(TileReadFailure.CORRUPT_DATA), session.readBytes("a", 0, 0, 0))
+            response = TileReadResult.Available(ByteString(bytes), RasterTileFormat.PNG)
+            assertContentEquals(bytes, assertIs<RasterTileBytes.Available>(session.readBytes("a", 0, 0, 0)).bytes)
+            assertEquals(listOf(MapEvent.TileMissing("a", key), MapEvent.TileFailed("a", key, TileReadFailure.NETWORK),
+                MapEvent.TileFailed("a", key, TileReadFailure.CORRUPT_DATA), MapEvent.TileLoaded("a", key)), events)
+        } finally {
+            session.close()
+        }
+    }
+
     @Test fun closeDrainsConcurrentByteReadsAndDiscardsLateOutcomes() = runTest {
         val events = mutableListOf<MapEvent>()
         val cancelled = List(2) { CompletableDeferred<Unit>() }

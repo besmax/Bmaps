@@ -22,6 +22,9 @@ import ovh.plrapps.mapcompose.ui.layout.Forced
 import ovh.plrapps.mapcompose.ui.state.MapState
 import kotlin.math.max
 import kotlin.math.min
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 
 internal data class MirPresentation(
     val camera: MapCameraSnapshot,
@@ -35,11 +38,62 @@ internal data class MirPresentation(
 internal data class RasterRendererState(val engine: MapState? = null, val mir: MirPresentation? = null)
 data class RasterRendererEvent(val generation: Int, val event: MapEvent)
 
+internal class MirTileTransition(private val clock: TimeSource = TimeSource.Monotonic) {
+    private var displayed: MirTileFrame? = null
+    private var zoomCenter: MapPoint? = null
+    private var panStarted: TimeMark? = null
+
+    fun frame(update: MirTileFrame, snapshot: MapCameraSnapshot): MirGraphicsFrame {
+        val current = update.at(snapshot)
+        val previous = displayed
+        if (update.pending && previous != null && previous.frame.draws.isNotEmpty()) {
+            val zooming = previous.camera.viewport.scale != update.camera.viewport.scale
+            if (zooming || current.draws.isEmpty()) {
+                val fallback = previous.at(snapshot)
+                val coverage = fallback.visibleTileArea()
+                if (zooming) {
+                    if (zoomCenter == null) zoomCenter = update.camera.viewport.center
+                    if (zoomCenter != update.camera.viewport.center && panStarted == null) panStarted = clock.markNow()
+                }
+                // A moving viewport can keep requesting new tiles indefinitely. Start the grace
+                // period once per transition so repeated pans cannot postpone progressive updates.
+                val graceExpired = panStarted?.elapsedNow()?.let { it >= 500.milliseconds } == true
+                val newCoverage = current.visibleTileArea()
+                if (coverage > 0 && (newCoverage == 0.0 || (!graceExpired && coverage >= newCoverage))) {
+                    return fallback
+                }
+            }
+        }
+        zoomCenter = null
+        panStarted = null
+        displayed = update
+        return current
+    }
+
+    private fun MirTileFrame.at(snapshot: MapCameraSnapshot): MirGraphicsFrame =
+        if (camera.visibleWindow == snapshot.visibleWindow) frame else frame.reproject(camera.visibleWindow, snapshot.visibleWindow)
+
+    private fun MirGraphicsFrame.visibleTileArea(): Double {
+        // A plan uses a single tile grid. Layers repeat rectangles, and distinct tile interiors are disjoint.
+        val footprints = mutableSetOf<Rect>()
+        for (draw in draws) {
+            val xy = draw.xy
+            val left = maxOf(0f, xy[0])
+            val right = minOf(width.toFloat(), xy[2])
+            val top = maxOf(0f, xy[1])
+            val bottom = minOf(height.toFloat(), xy[5])
+            if (right > left && bottom > top) footprints.add(Rect(left, top, right, bottom))
+        }
+        return footprints.sumOf { it.width.toDouble() * it.height }
+    }
+}
+
 class RasterMapRenderer(requestMir: Boolean = mirRequested) {
     val usesMir: Boolean = useMir(mirRequested, requestMir)
 
     private data class Content(val generation: Int, val config: RasterMapConfig, val layers: List<RasterLayer>)
     private val content = MutableStateFlow<Content?>(null)
+    internal val mirContentGeneration: Flow<Int?> = content.map { it?.generation }.distinctUntilChanged()
     private val size = MutableStateFlow(IntSize.Zero)
     private val mutableState = MutableStateFlow(RasterRendererState())
     internal val state = mutableState.asStateFlow()
@@ -126,21 +180,12 @@ class RasterMapRenderer(requestMir: Boolean = mirRequested) {
                         }
                     }
                 }
-                var lastTiles: MirTileFrame? = null
+                val transition = MirTileTransition()
                 fun publish(update: MirTileFrame) {
                     if (!active()) return
                     val latest = viewport.value
                     val snapshot = if (update.camera.viewport == latest) update.camera else camera(latest)
-                    val previous = lastTiles
-                    val tilesToDraw = if (update.pending && update.frame.draws.isEmpty() && previous != null) {
-                        previous
-                    } else {
-                        lastTiles = update
-                        update
-                    }
-                    val tileWindow = tilesToDraw.camera.visibleWindow
-                    val frame = if (tileWindow == snapshot.visibleWindow) tilesToDraw.frame
-                        else tilesToDraw.frame.reproject(tileWindow, snapshot.visibleWindow)
+                    val frame = transition.frame(update, snapshot)
                     mutableState.value = RasterRendererState(mir = MirPresentation(
                         snapshot, frame, config.interactions, ::move,
                         { emit(MapEvent.Tap(it)) },

@@ -39,13 +39,13 @@ import platform.darwin.dispatch_async
 import platform.darwin.dispatch_get_main_queue
 
 @Composable
-internal actual fun MirGraphicsSurface(frame: MirGraphicsFrame, modifier: Modifier, unavailable: () -> Unit) {
+internal actual fun MirGraphicsSurface(session: Long?, frame: MirGraphicsFrame?, modifier: Modifier, unavailable: () -> Unit) {
     val onUnavailable = rememberUpdatedState(unavailable)
     UIKitView(
         factory = { MirMetalRasterView { onUnavailable.value() } },
         modifier = modifier,
         properties = UIKitInteropProperties(interactionMode = null),
-        update = { it.update(frame) },
+        update = { it.update(session, frame) },
         onRelease = { it.dispose() },
     )
 }
@@ -60,6 +60,7 @@ private class MirMetalRasterView(private val unavailable: () -> Unit) : UIView(f
     private var submitted: MirGraphicsFrame? = null
     private var started = false
     private var failed = false
+    private var sessionId: Long? = null
     private var disposed = false
     private var active = UIApplication.sharedApplication.applicationState == UIApplicationState.UIApplicationStateActive
     private val notifications = NSNotificationCenter.defaultCenter
@@ -82,8 +83,20 @@ private class MirMetalRasterView(private val unavailable: () -> Unit) : UIView(f
         layer.addSublayer(metal)
     }
 
-    fun update(frame: MirGraphicsFrame) {
-        if (failed || disposed) return
+    fun update(session: Long?, frame: MirGraphicsFrame?) {
+        if (disposed) return
+        if (session == null || frame == null) {
+            retry?.cancel()
+            retry = null
+            val clear = started && pendingFrame != null
+            pendingFrame = null
+            submitted = null
+            if (clear && !raster.submit(emptyList())) stopSurface(failed = true)
+            return
+        }
+        if (failed && session != sessionId) failed = false
+        sessionId = session
+        if (failed) return
         pendingFrame = frame
         setNeedsLayout()
     }
@@ -173,7 +186,8 @@ private class MirMetalRasterView(private val unavailable: () -> Unit) : UIView(f
         failed = true
         pendingFrame = null
         // A fallback can replace this composable, so wait for the UIKit callback to return.
-        dispatch_async(dispatch_get_main_queue()) { if (!disposed) unavailable() }
+        val failedSession = sessionId
+        dispatch_async(dispatch_get_main_queue()) { if (!disposed && failed && sessionId == failedSession) unavailable() }
     }
 }
 

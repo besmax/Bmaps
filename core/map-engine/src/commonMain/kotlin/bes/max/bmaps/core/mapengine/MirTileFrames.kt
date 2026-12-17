@@ -15,6 +15,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
@@ -28,14 +29,20 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.log2
 import kotlin.math.pow
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 
 private const val FRAME_TILES = 48
 private const val FRAME_BYTES = 6 * 1024 * 1024
+private val retryBackoff = listOf(250.milliseconds, 500.milliseconds, 1_000.milliseconds)
 
 internal data class MirTileFrame(val camera: MapCameraSnapshot, val frame: MirGraphicsFrame, val pending: Boolean)
 
@@ -44,6 +51,7 @@ internal class MirTileFrames(
     layers: List<RasterLayer>,
     private val decode: (ByteArray) -> MirPixels?,
     availableLevels: Set<Int>? = null,
+    private val timeSource: TimeSource = TimeSource.Monotonic,
 ) {
     constructor(session: RasterTileSession, layers: List<RasterLayer>, decode: (ByteArray) -> MirPixels?) :
         this(session, layers, decode, null)
@@ -89,7 +97,8 @@ internal class MirTileFrames(
 
     private inner class LoadPlan(private val scope: CoroutineScope, private val completed: Channel<TileCompletion>) {
         private val requests = mutableMapOf<Address, Job>()
-        private val unavailable = mutableSetOf<Address>()
+        private val missing = mutableSetOf<Address>()
+        private val failures = mutableMapOf<Address, TileFailure>()
         private lateinit var camera: MapCameraSnapshot
         private var placements = emptyList<Placement>()
         val pending get() = requests.isNotEmpty()
@@ -106,21 +115,31 @@ internal class MirTileFrames(
                     active.remove()
                 }
             }
-            unavailable.retainAll(wanted)
+            missing.retainAll(wanted)
+            failures.keys.retainAll(wanted)
             for (address in wanted) {
                 val cached = cache.remove(address)
                 if (cached != null) {
                     cache[address] = cached
-                } else if (address !in unavailable && address !in requests) {
-                    requests[address] = scope.launch(Dispatchers.Default) {
+                } else if (address !in missing && address !in requests) {
+                    val failure = failures[address]
+                    val wait = if (failure == null) Duration.ZERO else {
+                        val backoff = retryBackoff.getOrNull(failure.count - 1) ?: continue
+                        backoff - failure.completedAt.elapsedNow()
+                    }
+                    // A viewport change arms one retry. A failed completion never reschedules itself.
+                    requests[address] = scope.launch {
                         val job = coroutineContext.job
-                        val image = try {
-                            reads.withPermit { read(address, snapshot.pyramid.tileSize) }
+                        delay(wait)
+                        val result = try {
+                            withContext(Dispatchers.Default) {
+                                reads.withPermit { read(address, snapshot.pyramid.tileSize) }
+                            }
                         } catch (cancelled: CancellationException) {
-                            if (isActive) completed.send(TileCompletion(address, job, null))
+                            if (isActive) completed.send(TileCompletion(address, job, TileImage.Failed))
                             throw cancelled
                         }
-                        completed.send(TileCompletion(address, job, image))
+                        completed.send(TileCompletion(address, job, result))
                     }
                 }
             }
@@ -129,7 +148,20 @@ internal class MirTileFrames(
         fun complete(result: TileCompletion): Boolean {
             if (requests[result.address] !== result.job) return false
             requests.remove(result.address)
-            if (result.image == null) unavailable.add(result.address) else retain(result.address, result.image)
+            when (val outcome = result.outcome) {
+                is TileImage.Available -> {
+                    failures.remove(result.address)
+                    retain(result.address, outcome.image)
+                }
+                TileImage.Missing -> {
+                    failures.remove(result.address)
+                    missing.add(result.address)
+                }
+                TileImage.Failed -> {
+                    val count = failures[result.address]?.count ?: 0
+                    failures[result.address] = TileFailure(count + 1, timeSource.markNow())
+                }
+            }
             return true
         }
 
@@ -141,17 +173,25 @@ internal class MirTileFrames(
         }
     }
 
-    private suspend fun read(address: Address, size: Int): MirPixels? {
-        val bytes = session.bytes(address.layer, address.row, address.column, address.level) ?: return null
+    private suspend fun read(address: Address, size: Int): TileImage {
+        val bytes = when (val result = session.readBytes(address.layer, address.row, address.column, address.level)) {
+            is RasterTileBytes.Available -> result.bytes
+            RasterTileBytes.Missing -> return TileImage.Missing
+            is RasterTileBytes.Failed -> return TileImage.Failed
+        }
         currentCoroutineContext().ensureActive()
         val image = try {
             decode(bytes)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
-            return null
+            return TileImage.Failed
         }
-        return image?.takeIf { it.width == size && it.height == size && it.rgba.size == size * size * 4 }
+        return if (image != null && image.width == size && image.height == size && image.rgba.size == size * size * 4) {
+            TileImage.Available(image)
+        } else {
+            TileImage.Failed
+        }
     }
 
     private fun retain(address: Address, image: MirPixels) {
@@ -200,7 +240,14 @@ internal class MirTileFrames(
 
     private data class Address(val layer: String, val level: Int, val row: Long, val column: Long)
     private class Placement(val address: Address, val opacity: Float, val xy: FloatArray)
-    private class TileCompletion(val address: Address, val job: Job, val image: MirPixels?)
+    private class TileCompletion(val address: Address, val job: Job, val outcome: TileImage)
+    private class TileFailure(val count: Int, val completedAt: TimeMark)
+
+    private sealed interface TileImage {
+        class Available(val image: MirPixels) : TileImage
+        data object Missing : TileImage
+        data object Failed : TileImage
+    }
 
     private class Axis(val first: Long, val last: Long, val offset: Double, val pixelsPerTile: Double) {
         fun pixel(tile: Long, edge: Int) = ((offset + (tile - first) + edge) * pixelsPerTile).toFloat()

@@ -51,19 +51,21 @@ fun RasterMap(
 ) {
     val state by renderer.state.collectAsStateWithLifecycle()
     if (renderer.usesMir) {
+        val generation by renderer.mirContentGeneration.collectAsStateWithLifecycle(initialValue = null)
         Box(modifier.onSizeChanged(renderer::resize)) {
-            state.mir?.let { scene ->
-                val overlays = remember(scene.frame, scene.camera, paths, markers) {
-                    scene.frame.withGeometry(scene.camera, paths, markers)
+            if (generation != null) key(renderer, generation) {
+                val scene = state.mir?.takeIf { it.camera.generation == generation }
+                val overlays = scene?.let {
+                    remember(it.frame, it.camera, paths, markers) { it.frame.withGeometry(it.camera, paths, markers) }
                 }
-                key(renderer, scene.camera.session) {
-                    MirGraphicsSurface(overlays.frame, Modifier.fillMaxSize(), scene.unavailable)
+                MirGraphicsSurface(scene?.camera?.session, overlays?.frame, Modifier.fillMaxSize(), scene?.unavailable ?: {})
+                if (scene != null && overlays != null) {
+                    MirInteraction(
+                        scene.camera, scene.interactions, overlays, onOverlayClick,
+                        { renderer.controller.cancelMove(); onGestureStart() }, onLongPress, onPan,
+                        scene.move, scene.tap, markerContent, Modifier.fillMaxSize(),
+                    )
                 }
-                MirInteraction(
-                    scene.camera, scene.interactions, overlays, onOverlayClick,
-                    { renderer.controller.cancelMove(); onGestureStart() }, onLongPress, onPan,
-                    scene.move, scene.tap, markerContent, Modifier.fillMaxSize(),
-                )
             }
         }
         return

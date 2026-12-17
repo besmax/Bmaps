@@ -23,13 +23,13 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 
 @Composable
-internal actual fun MirGraphicsSurface(frame: MirGraphicsFrame, modifier: Modifier, unavailable: () -> Unit) {
+internal actual fun MirGraphicsSurface(session: Long?, frame: MirGraphicsFrame?, modifier: Modifier, unavailable: () -> Unit) {
     val currentUnavailable = rememberUpdatedState(unavailable)
     AndroidView(
         factory = { MirRasterView(it) { currentUnavailable.value() } },
         modifier = modifier,
         onRelease = MirRasterView::release,
-        update = { it.update(frame) },
+        update = { it.update(session, frame) },
     )
 }
 
@@ -44,6 +44,7 @@ private class MirRasterView(context: Context, private val unavailable: () -> Uni
     private var widthPixels = 0
     private var heightPixels = 0
     private var failed = false
+    private var sessionId: Long? = null
     private var released = false
     private var latest: MirGraphicsFrame? = null
     private var submitted: MirGraphicsFrame? = null
@@ -64,7 +65,7 @@ private class MirRasterView(context: Context, private val unavailable: () -> Uni
         if (owner == 0L) {
             widthPixels = width
             heightPixels = height
-            if (retry != null) return
+            if (retry != null || latest == null) return
             val graphics = AndroidMirGraphics.get(context.applicationContext)
             if (graphics == null) return fail(AndroidMirStatus.OK)
             when (val result = graphics.start(holder.surface, width, height)) {
@@ -101,9 +102,32 @@ private class MirRasterView(context: Context, private val unavailable: () -> Uni
         super.onDetachedFromWindow()
     }
 
-    fun update(frame: MirGraphicsFrame) {
+    fun update(session: Long?, frame: MirGraphicsFrame?) {
+        if (released) return
+        if (session == null || frame == null) {
+            retry?.cancel()
+            retry = null
+            val clear = owner != 0L && latest != null
+            latest = null
+            submitted = null
+            removeCallbacks(reportUnavailable)
+            if (clear) {
+                val status = MirBgfxAndroidNative.frame(owner, widthPixels, heightPixels, IntArray(0), FloatArray(0))
+                if (status != AndroidMirStatus.OK) fail(status)
+            }
+            return
+        }
+        if (failed && session != sessionId) {
+            removeCallbacks(reportUnavailable)
+            failed = false
+        }
+        sessionId = session
+        if (failed) return
         latest = frame
-        submitLatest()
+        if (owner == 0L) {
+            val bounds = holder.surfaceFrame
+            resizeSurface(holder, bounds.width(), bounds.height())
+        } else submitLatest()
     }
 
     fun release() {
@@ -137,6 +161,7 @@ private class MirRasterView(context: Context, private val unavailable: () -> Uni
     private fun fail(result: Int) {
         clearSurface(result)
         failed = true
+        latest = null
         post(reportUnavailable)
     }
 
