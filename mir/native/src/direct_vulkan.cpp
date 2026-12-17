@@ -28,78 +28,7 @@ std::vector<T> enumerate(Query query) {
     return items;
 }
 
-VKAPI_ATTR VkBool32 VKAPI_CALL validation(VkDebugUtilsMessageSeverityFlagBitsEXT severity,
-    VkDebugUtilsMessageTypeFlagsEXT, const VkDebugUtilsMessengerCallbackDataEXT* data, void*) {
-    __android_log_print(severity >= VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT ?
-        ANDROID_LOG_ERROR : ANDROID_LOG_WARN, "MirValidation", "%s", data->pMessage);
-    return VK_FALSE;
-}
-
 } // namespace
-
-void VulkanScene::createDevice(ANativeWindow* window, bool validate) {
-    const char* extensions[] = {VK_KHR_SURFACE_EXTENSION_NAME, VK_KHR_ANDROID_SURFACE_EXTENSION_NAME,
-                                VK_EXT_DEBUG_UTILS_EXTENSION_NAME};
-    const char* layer = "VK_LAYER_KHRONOS_validation";
-    VkApplicationInfo app{VK_STRUCTURE_TYPE_APPLICATION_INFO};
-    app.apiVersion = VK_API_VERSION_1_1;
-    VkInstanceCreateInfo info{VK_STRUCTURE_TYPE_INSTANCE_CREATE_INFO};
-    info.pApplicationInfo = &app;
-    info.enabledExtensionCount = validate ? 3 : 2;
-    info.ppEnabledExtensionNames = extensions;
-    info.enabledLayerCount = validate ? 1 : 0;
-    info.ppEnabledLayerNames = &layer;
-    VkDebugUtilsMessengerCreateInfoEXT debug{VK_STRUCTURE_TYPE_DEBUG_UTILS_MESSENGER_CREATE_INFO_EXT};
-    debug.messageSeverity = VK_DEBUG_UTILS_MESSAGE_SEVERITY_WARNING_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_SEVERITY_ERROR_BIT_EXT;
-    debug.messageType = VK_DEBUG_UTILS_MESSAGE_TYPE_GENERAL_BIT_EXT | VK_DEBUG_UTILS_MESSAGE_TYPE_VALIDATION_BIT_EXT |
-                        VK_DEBUG_UTILS_MESSAGE_TYPE_PERFORMANCE_BIT_EXT;
-    debug.pfnUserCallback = validation;
-    if (validate) info.pNext = &debug;
-    checked(vkCreateInstance(&info, nullptr, &instance));
-    if (validate) {
-        auto create = reinterpret_cast<PFN_vkCreateDebugUtilsMessengerEXT>(
-            vkGetInstanceProcAddr(instance, "vkCreateDebugUtilsMessengerEXT"));
-        if (!create) throw VK_ERROR_EXTENSION_NOT_PRESENT;
-        checked(create(instance, &debug, nullptr, &messenger));
-    }
-    VkAndroidSurfaceCreateInfoKHR surfaceInfo{VK_STRUCTURE_TYPE_ANDROID_SURFACE_CREATE_INFO_KHR};
-    surfaceInfo.window = window;
-    checked(vkCreateAndroidSurfaceKHR(instance, &surfaceInfo, nullptr, &surface));
-    const auto devices = enumerate<VkPhysicalDevice>([&](uint32_t* n, VkPhysicalDevice* out) {
-        return vkEnumeratePhysicalDevices(instance, n, out);
-    });
-    const char* swapchain = VK_KHR_SWAPCHAIN_EXTENSION_NAME;
-    for (auto gpu : devices) {
-        VkPhysicalDeviceProperties props{};
-        vkGetPhysicalDeviceProperties(gpu, &props);
-        if (props.apiVersion < VK_API_VERSION_1_1) continue;
-        uint32_t count = 0;
-        vkGetPhysicalDeviceQueueFamilyProperties(gpu, &count, nullptr);
-        std::vector<VkQueueFamilyProperties> families(count);
-        vkGetPhysicalDeviceQueueFamilyProperties(gpu, &count, families.data());
-        for (family = 0; family < count; ++family) {
-            VkBool32 supported = VK_FALSE;
-            if (!(families[family].queueFlags & VK_QUEUE_GRAPHICS_BIT) ||
-                vkGetPhysicalDeviceSurfaceSupportKHR(gpu, family, surface, &supported) != VK_SUCCESS || !supported)
-                continue;
-            const float priority = 1;
-            VkDeviceQueueCreateInfo queues{VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO};
-            queues.queueFamilyIndex = family;
-            queues.queueCount = 1;
-            queues.pQueuePriorities = &priority;
-            VkDeviceCreateInfo logical{VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO};
-            logical.queueCreateInfoCount = 1;
-            logical.pQueueCreateInfos = &queues;
-            logical.enabledExtensionCount = 1;
-            logical.ppEnabledExtensionNames = &swapchain;
-            checked(vkCreateDevice(gpu, &logical, nullptr, &device));
-            physical = gpu;
-            vkGetDeviceQueue(device, family, 0, &queue);
-            return;
-        }
-    }
-    throw VK_ERROR_INITIALIZATION_FAILED;
-}
 
 void VulkanScene::createChain(ANativeWindow* window) {
     VkSurfaceCapabilitiesKHR caps;
@@ -151,13 +80,18 @@ void VulkanScene::createChain(ANativeWindow* window) {
         checked(vkCreateSemaphore(device, &semaphore, nullptr, &images[i].finished));
     }
     VkFenceCreateInfo sync{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
+    checked(vkCreateFence(device, &sync, nullptr, &acquisition));
     sync.flags = VK_FENCE_CREATE_SIGNALED_BIT;
     checked(vkCreateFence(device, &sync, nullptr, &fence));
 }
 
 void VulkanScene::start(ANativeWindow* window, bool validate, bool raster) {
+    start(window, owned, validate, raster);
+}
+
+void VulkanScene::start(ANativeWindow* window, VulkanDevice& shared, bool validate, bool raster) {
     dynamicRaster = raster;
-    createDevice(window, validate);
+    bindDevice(window, shared, validate);
     createChain(window);
     VkCommandPoolCreateInfo info{VK_STRUCTURE_TYPE_COMMAND_POOL_CREATE_INFO};
     info.flags = VK_COMMAND_POOL_CREATE_RESET_COMMAND_BUFFER_BIT;
@@ -172,7 +106,16 @@ void VulkanScene::start(ANativeWindow* window, bool validate, bool raster) {
 VkResult VulkanScene::wait() { return vkWaitForFences(device, 1, &fence, VK_TRUE, 50000000); }
 
 VkResult VulkanScene::acquire(uint32_t& index) {
-    return vkAcquireNextImageKHR(device, chain, 50000000, available, VK_NULL_HANDLE, &index);
+    if (acquiredImage) {
+        const auto ready = vkWaitForFences(device, 1, &acquisition, VK_TRUE, 50000000);
+        if (ready != VK_SUCCESS) return ready;
+        const auto reset = vkResetFences(device, 1, &acquisition);
+        if (reset != VK_SUCCESS) return reset;
+        acquiredImage = false;
+    }
+    const auto result = vkAcquireNextImageKHR(device, chain, 50000000, available, acquisition, &index);
+    acquiredImage = result == VK_SUCCESS || result == VK_SUBOPTIMAL_KHR;
+    return result;
 }
 
 VkResult VulkanScene::submit(uint32_t index) {
@@ -203,13 +146,16 @@ VulkanScene::~VulkanScene() {
         vkDeviceWaitIdle(device);
         vkDestroyCommandPool(device, pool, nullptr);
         vkDestroyFence(device, fence, nullptr);
-        vkDestroySemaphore(device, available, nullptr);
+        // A failed recording or submission can leave a WSI signal outside the queue.
+        if (acquiredImage) vkWaitForFences(device, 1, &acquisition, VK_TRUE, UINT64_MAX);
+        vkDestroyFence(device, acquisition, nullptr);
         for (auto& image : images) {
             vkDestroySemaphore(device, image.finished, nullptr);
             vkDestroyFramebuffer(device, image.framebuffer, nullptr);
             vkDestroyImageView(device, image.view, nullptr);
         }
         vkDestroySwapchainKHR(device, chain, nullptr);
+        vkDestroySemaphore(device, available, nullptr);
         vkDestroyDescriptorPool(device, descriptorPool, nullptr);
         vkDestroyPipeline(device, pipeline, nullptr);
         vkDestroyShaderModule(device, vert, nullptr);
@@ -228,15 +174,8 @@ VulkanScene::~VulkanScene() {
             vkDestroyBuffer(device, b.handle, nullptr);
             vkFreeMemory(device, b.memory, nullptr);
         }
-        vkDestroyDevice(device, nullptr);
     }
     if (surface) vkDestroySurfaceKHR(instance, surface, nullptr);
-    if (messenger) {
-        auto destroy = reinterpret_cast<PFN_vkDestroyDebugUtilsMessengerEXT>(
-            vkGetInstanceProcAddr(instance, "vkDestroyDebugUtilsMessengerEXT"));
-        if (destroy) destroy(instance, messenger, nullptr);
-    }
-    if (instance) vkDestroyInstance(instance, nullptr);
 }
 
 } // namespace mir::direct

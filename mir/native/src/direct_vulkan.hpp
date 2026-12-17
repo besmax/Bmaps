@@ -9,6 +9,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 #pragma once
 
 #include "direct_raster.hpp"
+#include "direct_device.hpp"
 #include <android/native_window.h>
 #include <vector>
 
@@ -30,6 +31,8 @@ public:
     VulkanScene& operator=(const VulkanScene&) = delete;
     ~VulkanScene();
     void start(ANativeWindow* window, bool validate, bool dynamicRaster = false);
+    void start(ANativeWindow* window, VulkanDevice& shared, bool validate, bool raster);
+    VkResult sampleRaster();
     void flushUploads();
     int upload(uint32_t slot, uint16_t width, uint16_t height, const uint8_t* pixels);
     int frame(const mir_raster_quad* quads, size_t count, uint64_t atlas, mir_bgfx_clip clip);
@@ -47,7 +50,7 @@ private:
     };
 
     VkInstance instance{};
-    VkDebugUtilsMessengerEXT messenger{};
+    VulkanDevice owned;
     VkSurfaceKHR surface{};
     VkPhysicalDevice physical{};
     uint32_t family{};
@@ -89,11 +92,12 @@ private:
     VkDeviceMemory textureMemory{};
     VkImageView views[3]{};
     VkSampler sampler{};
-    VkFence fence{};
+    VkFence fence{}, acquisition{};
+    bool acquiredImage{};
     VkSemaphore available{};
     std::vector<Image> images;
 
-    void createDevice(ANativeWindow* window, bool validate);
+    void bindDevice(ANativeWindow* window, VulkanDevice& shared, bool validate);
     void createChain(ANativeWindow* window);
     void createPipeline();
     void upload();

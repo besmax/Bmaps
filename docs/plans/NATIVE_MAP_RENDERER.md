@@ -351,8 +351,8 @@ Record missing required evidence as pending and keep the gate open. Resolve revi
 | M56ab–M56af | M56af | Review live exclusion, gesture arbitration, workloads and raster evidence. | Reject stale cluster taps, hidden omissions and incomparable timings. |
 | M56ag–M56ak | M56ah and M56ak | Review viewer isolation, physical evidence, distribution and M05 decisions. | Preserve installed data and require owner acceptance. |
 | M57–M58 | M58 | Review process-wide backend selection, shader reflection and binding consistency. | Block ambiguous ownership or incompatible resource layouts. |
-| M61.1 | M61.1 | Check backend identity, equivalent workloads, measured evidence and maintenance cost. | Continue only with a demonstrated benefit or a blocking bgfx limitation. |
 | M59–M61 | M61 | Review direct Vulkan synchronization, swapchains and device reconstruction. | Require validation, reference captures and concurrent failure injection. |
+| M61.1 | M61.1 | Check backend identity, equivalent workloads, measured evidence and maintenance cost. | Continue only with a demonstrated benefit or a blocking bgfx limitation. |
 | M62–M65 | M65 | Review direct GLES parity, context recovery and Vulkan fallback. | Require bounded retries and preserved scenes from one APK. |
 | M66–M68 | M68 | Review direct Metal resource lifetimes, drawable handling and reconstruction. | Require parity captures and concurrent recovery evidence. |
 | M69 | M69 | Audit release isolation, native dependencies, ABI packaging and 16 KB ELF, ZIP and runtime compatibility. | Block contaminated comparison artifacts. |
@@ -418,3 +418,4 @@ Record a defect here only when its resolution affects later design choices or pr
 | M56ab | A fixed grouping diameter left 13,387 visible objects unrepresented in the 100k scene on Honor. | Increase the diameter before enforcing the display limit. Count every omitted member and keep the navigator independent. |
 | M56ah | An offline renderer replacement could deliver old taps to the new editor session. | Check renderer identity and content generation again at delivery. |
 | M59 | The Honor portrait window stretched a 64 px grid to roughly 41 × 100 px on a landscape-native display. | Pre-rotate the vertices and swap the surface axes for quarter turns. Check the original sRGB PixelCopy capture to separate rendering from display color conversion. |
+| M61 | A transient pre-submit timeout could retire a healthy scene. Separate rotations also accumulated against the same swapchain retry limit. | Retry before image acquisition completes, preserve pending uploads and reset the window retry count after a successful frame. Keep the device reconstruction limit process-wide. |

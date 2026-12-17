@@ -41,6 +41,7 @@ private class MirRasterView(context: Context, private val unavailable: () -> Uni
     SurfaceView(context), SurfaceHolder.Callback {
 
     private val slots = MirSlotCache()
+    private var delayedFrames = 0
     private val scope = CoroutineScope(Dispatchers.Main)
     private var retry: Job? = null
     private var host: AndroidMirGraphics? = null
@@ -118,8 +119,7 @@ private class MirRasterView(context: Context, private val unavailable: () -> Uni
                 submitted = null
                 capture?.breakSubmissionSeries()
                 if (clear) {
-                    val status = MirAndroidNative.frame(owner, widthPixels, heightPixels, IntArray(0), FloatArray(0), 0L)
-                    if (status != AndroidMirStatus.OK) fail(status)
+                    submitClear()
                 }
             }
             MirSurfaceUpdate.Render -> {
@@ -137,6 +137,23 @@ private class MirRasterView(context: Context, private val unavailable: () -> Uni
         detachSurface()
         capture = null
         latest = null
+    }
+
+    private fun submitClear() {
+        val result = MirAndroidNative.frame(owner, widthPixels, heightPixels, IntArray(0), FloatArray(0), 0L)
+        if (result == AndroidMirStatus.OK) delayedFrames = 0
+        else retrySubmission(result, null)
+    }
+
+    private fun retrySubmission(result: Int, frame: MirGraphicsFrame?) {
+        if (result != AndroidMirStatus.BUSY || delayedFrames >= 2) return fail(result)
+        delayedFrames++
+        val token = owner
+        postOnAnimation {
+            if (!released && owner == token && latest === frame) {
+                if (frame == null) submitClear() else if (sessionState.canRender) submitLatest()
+            }
+        }
     }
 
     private fun submitLatest() {
@@ -165,7 +182,8 @@ private class MirRasterView(context: Context, private val unavailable: () -> Uni
             }
             result == AndroidMirStatus.OK
         })
-        if (!rendered) return fail(result)
+        if (!rendered) return retrySubmission(result, frame)
+        delayedFrames = 0
         capture?.recordSubmission()
         val more = slots.canAdvance(frame, staged)
         submitted = if (more) staged else frame
@@ -196,6 +214,7 @@ private class MirRasterView(context: Context, private val unavailable: () -> Uni
         heightPixels = 0
         submitted = null
         capture?.breakSubmissionSeries()
+        delayedFrames = 0
         slots.reset()
     }
 }

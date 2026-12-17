@@ -39,12 +39,12 @@ struct ANativeWindow {} window;
 int references, scenes;
 ANativeWindow* ANativeWindow_fromSurface(JNIEnv*, jobject) { ++references; return &window; }
 void ANativeWindow_release(ANativeWindow*) { assert(!scenes); --references; }
-enum VkResult { VK_ERROR_DEVICE_LOST };
+enum VkResult { VK_ERROR_DEVICE_LOST, VK_TIMEOUT, VK_NOT_READY, VK_ERROR_OUT_OF_DATE_KHR, VK_SUBOPTIMAL_KHR };
 namespace mir::direct {
 struct RasterBatch { static constexpr size_t capacity = 10000; };
 struct VulkanScene {
-    static inline int rejection;
-    static inline bool lost;
+    static inline int rejection, rotations;
+    static inline bool lost, delayed;
     static inline std::vector<int> uploads;
     VulkanScene() { assert(++scenes == 1); }
     ~VulkanScene() { --scenes; }
@@ -61,6 +61,11 @@ struct VulkanScene {
         return rejection;
     }
     int frame(const mir_raster_quad* q, size_t count, uint64_t mask, mir_bgfx_clip clip) {
+        if (rotations > 0) {
+            --rotations;
+            throw VK_ERROR_OUT_OF_DATE_KHR;
+        }
+        if (delayed) throw VK_TIMEOUT;
         if (lost) throw VK_ERROR_DEVICE_LOST;
         assert(clip.width == 30 && clip.height == 20);
         if (count) {
@@ -111,6 +116,13 @@ int main() {
         return DIRECT(frame)(&env, nullptr, owner, w, 20, &slots, &data, INT64_MIN);
     };
     assert(frame(10) == MIR_BGFX_STALE && !frame(30));
+    Scene::rotations = 1;
+    Scene::uploads.clear();
+    assert(!frame(30) && Scene::uploads.size() == 2);
+    Scene::delayed = true;
+    assert(frame(30) == MIR_BGFX_BUSY);
+    Scene::delayed = false;
+    assert(!frame(30));
     slots.resize(mir::direct::RasterBatch::capacity + 1);
     data.resize(slots.size() * 9);
     assert(frame(30) == MIR_BGFX_INVALID);

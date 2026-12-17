@@ -38,7 +38,8 @@ void VulkanScene::destroy(Tile& tile) {
 int VulkanScene::upload(uint32_t slot, uint16_t width, uint16_t height, const uint8_t* pixels) {
     if (!dynamicRaster || slot >= sizes.size() || !width || !height || !pixels) return MIR_BGFX_INVALID;
     const uint64_t bytes = uint64_t(width) * height * 4;
-    if (updates >= 256 || bytes > uploadBudget - pendingBytes) return MIR_BGFX_LIMIT;
+    if (bytes > uploadBudget) return MIR_BGFX_LIMIT;
+    if (updates >= 256 || bytes > uploadBudget - pendingBytes) flushUploads();
     if (!updates) checked(wait());
     auto& tile = tiles[slot];
     auto& size = sizes[slot];
@@ -116,7 +117,9 @@ void VulkanScene::flushUploads() {
     info.pCommandBuffers = &cmd;
     checked(vkResetFences(device, 1, &fence));
     checked(vkQueueSubmit(queue, 1, &info, fence));
-    checked(wait());
+    // A transfer is now in flight. Its staging bytes cannot be reused on timeout.
+    if (auto result = wait(); result != VK_SUCCESS)
+        throw result == VK_TIMEOUT ? VK_ERROR_INITIALIZATION_FAILED : result;
     vkFreeCommandBuffers(device, pool, 1, &cmd);
     for (auto& tile : tiles) tile.dirty = false;
     pendingBytes = updates = 0;
@@ -132,7 +135,8 @@ int VulkanScene::frame(const mir_raster_quad* quads, size_t count, uint64_t atla
     if (acquired != VK_SUBOPTIMAL_KHR) checked(acquired);
     checked(submit(index));
     const auto shown = present(index);
-    if (shown != VK_SUBOPTIMAL_KHR) checked(shown);
+    checked(shown);
+    checked(acquired);
     for (auto& tile : tiles) tile.dirty = false;
     pendingBytes = updates = 0;
     return MIR_BGFX_OK;

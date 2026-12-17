@@ -68,11 +68,12 @@ bool owns(jlong owner) {
 }
 
 template<class Operation>
-int withScene(jlong owner, Operation operation) {
+int withScene(jlong owner, Operation operation, bool retryable = true) {
     if (!owns(owner) || !active->scene) return MIR_BGFX_STALE;
     try {
         return operation(*active);
-    } catch (VkResult) {
+    } catch (VkResult result) {
+        if (retryable && (result == VK_TIMEOUT || result == VK_NOT_READY)) return MIR_BGFX_BUSY;
         active->scene.reset();
         return MIR_BGFX_INIT;
     } catch (...) {
@@ -119,7 +120,7 @@ Java_bes_max_bmaps_core_mapengine_MirDirectAndroidNative_resize(
     return withScene(owner, [&](Surface& surface) -> int {
         if (!mir::android::validDimensions(width, height)) return MIR_BGFX_INVALID;
         return surface.recreate(width, height);
-    });
+    }, false);
 }
 
 extern "C" JNIEXPORT jint JNICALL
@@ -152,8 +153,15 @@ Java_bes_max_bmaps_core_mapengine_MirDirectAndroidNative_frame(
             return MIR_BGFX_INVALID;
         std::vector<mir_raster_quad> quads;
         if (int status = mir::android::readQuads(env, slots, vertices, quads)) return status;
-        return surface.scene->frame(quads.data(), quads.size(), static_cast<uint64_t>(atlasSlots),
-                                    {0, 0, width, height});
+        for (int attempt = 0; ; ++attempt) {
+            try {
+                return surface.scene->frame(quads.data(), quads.size(), static_cast<uint64_t>(atlasSlots),
+                                            {0, 0, width, height});
+            } catch (VkResult result) {
+                if (attempt || (result != VK_ERROR_OUT_OF_DATE_KHR && result != VK_SUBOPTIMAL_KHR)) throw;
+                if (int status = surface.recreate(width, height)) return status;
+            }
+        }
     });
 }
 

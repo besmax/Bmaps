@@ -17,7 +17,7 @@ foreach(stage IN ITEMS vert frag)
     string(APPEND header "inline constexpr uint32_t ${stage}Code[]{${words}};\n")
 endforeach()
 file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/direct_spv.hpp" CONTENT "${header}}\n")
-add_library(mir_direct SHARED native/src/direct_vulkan.cpp native/src/direct_pipeline.cpp
+add_library(mir_direct SHARED native/src/direct_vulkan.cpp native/src/direct_device.cpp native/src/direct_pipeline.cpp
     native/src/direct_upload.cpp native/src/direct_raster.cpp native/src/direct_bmaps_jni.cpp native/src/direct_android.cpp)
 target_compile_features(mir_direct PRIVATE cxx_std_20)
 target_include_directories(mir_direct PRIVATE native/include "${CMAKE_CURRENT_BINARY_DIR}" "${shader_dir}")
