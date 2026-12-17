@@ -10,6 +10,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 #include <mir/mir.h>
 #include <mir/marker_clip.hpp>
+#include <mir/scene_motion.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -48,12 +49,12 @@ public:
             std::span<const Symbol> updated, std::span<const SymbolId> removed) {
         std::size_t cancelled = 0;
         for (const auto& value : updated) {
-            if (motions_.contains(value.id) && *store_.find(value.id) == value) ++cancelled;
+            if ((motions_.contains(value.id) || scenes_.contains(value.id)) && *store_.find(value.id) == value) ++cancelled;
         }
         auto changed = store_.apply(inserted, updated, removed);
         if (!changed) return {};
-        for (auto id : removed) motions_.erase(id);
-        for (const auto& value : updated) motions_.erase(value.id);
+        for (auto id : removed) clearMotion(id);
+        for (const auto& value : updated) clearMotion(value.id);
         return *changed + cancelled;
     }
 
@@ -61,6 +62,8 @@ public:
                                std::int64_t now, std::int64_t duration) {
         const auto* base = store_.find(id);
         if (!base || now < clock_) return false;
+        if (scenes_.contains(id))
+            return transition({id, base->z, position, pose, base->artwork}, now, {duration});
         auto found = motions_.find(id);
         SymbolMotion next = found == motions_.end() ? SymbolMotion(*base) : found->second;
         if (!next.retarget(position, pose, now, duration)) return false;
@@ -74,6 +77,41 @@ public:
         return true;
     }
 
+    [[nodiscard]] bool transition(Symbol target, std::int64_t now, SceneTiming timing) {
+        const auto* base = store_.find(target.id);
+        if (!base || now < clock_) return false;
+        const auto previous = motions_.find(target.id);
+        const auto initial = previous == motions_.end() ? std::optional{*base} : previous->second.sample(now);
+        if (!initial) return false;
+        auto found = scenes_.find(target.id);
+        SceneMotion next = found == scenes_.end() ? SceneMotion(*initial) : found->second;
+        if (!next.retarget(target, 1, now, timing)) return false;
+        if (next.active(now)) scenes_.insert_or_assign(target.id, next);
+        else scenes_.erase(target.id);
+        motions_.erase(target.id);
+        store_.replace(target);
+        clock_ = now;
+        return true;
+    }
+
+    [[nodiscard]] bool cancel(SymbolId id, std::int64_t now) {
+        if (now < clock_ || !store_.find(id)) return false;
+        if (auto scene = scenes_.find(id); scene != scenes_.end()) {
+            auto current = scene->second.sample(now);
+            if (!current) return false;
+            store_.replace(current->symbol);
+            if (current->imageCount == 1) scenes_.erase(scene);
+            else if (!scene->second.cancel(now)) return false;
+        } else if (auto motion = motions_.find(id); motion != motions_.end()) {
+            auto current = motion->second.sample(now);
+            if (!current) return false;
+            store_.replace(*current);
+            motions_.erase(motion);
+        }
+        clock_ = now;
+        return true;
+    }
+
     // Batched host events can predate an already sampled frame. Never rewind that pose.
     [[nodiscard]] bool animateFromInput(SymbolId id, PlanePoint position, SymbolPose pose,
                                         std::int64_t input, std::int64_t duration) {
@@ -81,6 +119,7 @@ public:
     }
 
     [[nodiscard]] bool active(std::int64_t now) const {
+        for (const auto& [id, scene] : scenes_) if (scene.active(now)) return true;
         for (const auto& [id, motion] : motions_) if (motion.active(now)) return true;
         return false;
     }
@@ -96,17 +135,33 @@ public:
         bool valid = true;
         store_.forEachOrdered([&](const Symbol& base) {
             if (!valid) return;
+            if (const auto scene = scenes_.find(base.id); scene != scenes_.end()) {
+                const auto state = scene->second.at(now);
+                valid = state && state->draw([&](const Symbol& part) {
+                    return place(*frame, part, geometry(part));
+                });
+                return;
+            }
             auto current = motions_.find(base.id);
             const auto value = current == motions_.end() ? std::optional{base} : current->second.sample(now);
             valid = value && place(*frame, *value, geometry(*value));
         });
         if (!valid) return {};
+        // A cancelled crossfade retains its frozen mixture without requesting frames.
+        std::erase_if(scenes_, [now](const auto& entry) {
+            return entry.second.timing_.duration > 0 && !entry.second.active(now);
+        });
         std::erase_if(motions_, [now](const auto& entry) { return !entry.second.active(now); });
         clock_ = now;
         return frame;
     }
 
 private:
+    void clearMotion(SymbolId id) {
+        motions_.erase(id);
+        scenes_.erase(id);
+    }
+
     static bool finite(LocalPoint p) { return std::isfinite(p.x) && std::isfinite(p.y); }
 
     static bool place(SymbolFrame& frame, Symbol symbol, std::span<const MarkerPart> parts) {
@@ -151,6 +206,7 @@ private:
 
     SymbolStore store_;
     std::map<SymbolId, SymbolMotion> motions_;
+    std::map<SymbolId, SceneMotion> scenes_;
     std::int64_t clock_{};
 };
 

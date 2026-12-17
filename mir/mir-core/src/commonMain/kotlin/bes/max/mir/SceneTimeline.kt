@@ -1,0 +1,132 @@
+/*
+SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+Required Notice: Copyright (c) 2026 Maksim Bespalov.
+Required Notice: Bmaps — https://github.com/besmax/Bmaps
+License: https://polyformproject.org/licenses/noncommercial/1.0.0
+Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
+*/
+
+package bes.max.mir
+
+import kotlin.math.*
+
+/** Translation in world units. Rotation in clockwise degrees. Other channels are relative to the base frame. */
+data class ScenePose(
+    val x: Double = 0.0, val y: Double = 0.0, val rotation: Double = 0.0,
+    val scale: Double = 1.0, val opacity: Double = 1.0,
+    val reveal: Double = 1.0, val imageMix: Double = 1.0,
+) {
+    init {
+        require(x.isFinite() && y.isFinite() && rotation.isFinite() && scale.isFinite() && scale >= 0)
+        require(opacity in 0.0..1.0 && reveal in 0.0..1.0 && imageMix in 0.0..1.0)
+    }
+}
+
+private data class Motion(
+    val from: ScenePose, val to: ScenePose, val start: Long, val duration: Long,
+    val pulse: Double, val spring: Boolean, val previous: SceneImage?,
+) {
+    fun active(now: Long) = now - start < duration
+
+    fun at(now: Long): ScenePose {
+        if (!active(now)) return to
+        if (now == start) return from
+        val t = (now - start).toDouble() / duration
+        val eased = t * t * (3 - 2 * t)
+        fun mix(a: Double, b: Double) = a * (1 - eased) + b * eased
+        val angle = from.rotation.IEEErem(360.0)
+        val turn = (to.rotation.IEEErem(360.0) - angle).IEEErem(360.0)
+        val progress = if (spring) {
+            1 - exp(-6 * t) * (1 - eased) * (cos(12 * t) + .5 * sin(12 * t))
+        } else eased
+        val scale = (from.scale + (to.scale - from.scale) * progress).coerceAtLeast(0.0)
+        return ScenePose(mix(from.x, to.x), mix(from.y, to.y), angle + turn * eased,
+            scale * (1 + pulse * sin(PI * t).pow(2)), mix(from.opacity, to.opacity),
+            mix(from.reveal, to.reveal), mix(from.imageMix, to.imageMix))
+    }
+}
+
+/** Caller-driven monotonic nanoseconds. Always sample an unanimated frame. */
+class SceneTimeline {
+    private val tracks = mutableMapOf<String, Motion>()
+    private var last = 0L
+
+    private fun advance(now: Long) {
+        require(now >= last)
+        last = now
+    }
+
+    fun animate(
+        id: String, target: ScenePose, now: Long, duration: Long, pulse: Double = 0.0,
+        spring: Boolean = false, reducedMotion: Boolean = false, previousImage: SceneImage? = null,
+    ) {
+        require(id.isNotBlank() && duration >= 0 && pulse.isFinite() && pulse >= 0)
+        advance(now)
+        val old = tracks[id]
+        val from = old?.at(now) ?: ScenePose()
+        val previous = previousImage ?: old?.previous
+        require(target.imageMix == 1.0 || previous != null)
+        require(from.imageMix == 1.0 || previous === old?.previous)
+        require((max(from.scale, target.scale) * (if (spring) 2 else 1) * (1 + pulse)).isFinite())
+        val instant = reducedMotion || duration == 0L || (from == target && pulse == 0.0)
+        tracks[id] = Motion(from, target, now, if (instant) 0 else duration, pulse, spring, previous)
+    }
+
+    fun cancel(id: String, now: Long) {
+        advance(now)
+        val old = tracks[id] ?: return
+        tracks[id] = old.copy(to = old.at(now), duration = 0)
+    }
+
+    fun remove(id: String) { tracks.remove(id) }
+
+    fun running(now: Long): Boolean {
+        advance(now)
+        return tracks.values.any { it.active(now) }
+    }
+
+    fun sample(base: SceneFrame, now: Long): SceneFrame {
+        advance(now)
+        if (tracks.isEmpty()) return base
+        return SceneFrame(base.viewport, base.items.map { item ->
+            val motion = tracks[item.id] ?: return@map item
+            val pose = motion.at(now)
+            val alpha = item.opacity * pose.opacity
+            when (item) {
+                is MarkerItem -> {
+                    val center = if (pose.x == 0.0 && pose.y == 0.0) item.center else {
+                        val point = base.viewport.unproject(item.center)
+                        base.viewport.project(ScenePoint(point.x + pose.x, point.y + pose.y))
+                    }
+                    item.copy(center = center, sizePx = item.sizePx * pose.scale, opacity = alpha,
+                        rotation = item.rotation + pose.rotation, imageMix = pose.imageMix,
+                        previousImage = motion.previous.takeIf { pose.imageMix < 1.0 })
+                }
+                is PathItem -> item.copy(opacity = alpha, points = revealed(pose.reveal, item),
+                    closed = item.closed && pose.reveal == 1.0)
+            }
+        })
+    }
+}
+
+private fun revealed(fraction: Double, path: PathItem): List<ScenePoint> {
+    if (fraction == 1.0) return path.points
+    if (fraction == 0.0) return emptyList()
+    val points = if (path.closed) path.points + path.points.first() else path.points
+    fun length(i: Int) = hypot(points[i].x - points[i-1].x, points[i].y - points[i-1].y)
+    var left = (1..points.lastIndex).sumOf(::length) * fraction
+    return buildList {
+        add(points.first())
+        for (i in 1..points.lastIndex) {
+            if (left <= 0) break
+            val distance = length(i)
+            val a = points[i-1]
+            val b = points[i]
+            if (left >= distance) add(b) else {
+                val ratio = left / distance
+                add(ScenePoint(a.x + (b.x-a.x)*ratio, a.y + (b.y-a.y)*ratio))
+            }
+            left -= distance
+        }
+    }
+}

@@ -271,11 +271,14 @@ private:
     std::optional<Strip> pending_;
 };
 
-} // namespace track_detail
+struct TrackPrefix {
+    std::size_t points;
+    std::optional<PlanePoint> endpoint;
+};
 
 // Emit clockwise triangles in top-left viewport pixels. Discard output on projection failure.
 template<class Emit>
-[[nodiscard]] std::optional<TrackStrokeStats> strokeTrack(const TrackSnapshot& track,
+[[nodiscard]] std::optional<TrackStrokeStats> strokePrefix(const TrackSnapshot& track, TrackPrefix prefix,
         mir_camera_snapshot camera, LocalPoint viewport, double width, Emit&& emit) {
     auto valid = [](double size) { return size > 0 && size <= std::numeric_limits<float>::max(); };
     mir_screen_point zero{};
@@ -306,6 +309,8 @@ template<class Emit>
 
     bool resume = true;
     for (std::size_t i = 0; i < track.blockCount(); ++i) {
+        const auto first = i * TrackBlock::capacity;
+        if (first > prefix.points || (first == prefix.points && !prefix.endpoint)) break;
         const auto& block = *track.block(i);
         const auto low = plane.project(block.low), high = plane.project(block.high);
         const auto& origin = plane.origin;
@@ -324,14 +329,27 @@ template<class Emit>
         }
         if (resume && block.incoming && !push(*block.incoming)) return {};
         resume = false;
-        for (std::size_t j = 0; j < block.points.size(); ++j) {
+        const auto count = std::min(block.points.size(), prefix.points - first);
+        for (std::size_t j = 0; j < count; ++j) {
             if (block.starts[j]) stroke.finish();
             if (!push(block.points[j])) return {};
         }
-        stroke.stats.pointsVisited += block.points.size();
+        stroke.stats.pointsVisited += count;
+        if (count < block.points.size() && prefix.endpoint) {
+            if (!push(*prefix.endpoint)) return {};
+            ++stroke.stats.pointsVisited;
+        }
     }
     stroke.finish();
     return stroke.stats;
+}
+
+} // namespace track_detail
+
+template<class Emit>
+[[nodiscard]] std::optional<TrackStrokeStats> strokeTrack(const TrackSnapshot& track,
+        mir_camera_snapshot camera, LocalPoint viewport, double width, Emit&& emit) {
+    return track_detail::strokePrefix(track, {track.pointCount(), {}}, camera, viewport, width, emit);
 }
 
 } // namespace mir
