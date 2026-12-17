@@ -12,6 +12,20 @@ import bes.max.bmaps.core.mapengine.*
 import kotlin.test.*
 
 class MirLabSelectionTest {
+    @Test fun expandedContentFollowsTheSceneClockWithoutDependingOnTheRendererBatch() {
+        val scene = MirLabScene(41, MirLabPreset.HYBRID_SELECTION, MirLabDensity.N1K)
+        val active = MirLabPlayback().select(813)
+        repeat(120) { frame ->
+            val t = frame * 16L
+            val point = requireNotNull(scene.objectById(813, t)).position
+            val marker = requireNotNull(labCalloutMarker(scene, active, t))
+            assertEquals("813", marker.id)
+            assertEquals(point, marker.position)
+            assertFalse(marker.gpu)
+        }
+        assertNull(labCalloutMarker(scene, active.dismissSelection(), 0L))
+    }
+
     @Test fun photoSelectionPreservesTheActualPhotoAndDismissalOnlyClearsTheSelection() {
         val scene = MirLabPlayback(elapsedMillis = 703, paused = true)
         val active = scene.select(7)

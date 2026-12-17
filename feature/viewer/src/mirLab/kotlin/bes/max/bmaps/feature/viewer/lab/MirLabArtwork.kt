@@ -11,6 +11,8 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 package bes.max.bmaps.feature.viewer.lab
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -137,7 +139,7 @@ internal fun MirLabArtwork(marker: MapMarker, selected: Boolean, elapsedMillis: 
 }
 
 @Composable
-internal fun LabCallout(marker: MapMarker, close: () -> Unit) {
+internal fun LabCallout(marker: MapMarker, onDismiss: () -> Unit) {
     val photo = if (marker.icon == "photo") mirLabPhotoPath(marker.id) else null
     val title = when (marker.icon) {
         "cluster" -> stringResource(Res.string.lab_cluster_size, marker.label)
@@ -157,6 +159,7 @@ internal fun LabCallout(marker: MapMarker, close: () -> Unit) {
         Row(
             Modifier.width(if (photo == null) 158.dp else 218.dp).shadow(4.dp, shape)
                 .clip(shape).background(colors.surfaceContainerHigh).border(1.dp, colors.primary, shape)
+                .pointerInput(Unit) { detectTapGestures(onTap = {}) }
                 .padding(start = 10.dp, top = 6.dp, bottom = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -167,7 +170,7 @@ internal fun LabCallout(marker: MapMarker, close: () -> Unit) {
                 Text(stringResource(Res.string.lab_selection_id, marker.id), color = colors.primary,
                     style = MaterialTheme.typography.labelMedium)
             }
-            IconButton(onClick = close, modifier = Modifier.semantics { contentDescription = dismiss }) {
+            IconButton(onClick = onDismiss, modifier = Modifier.semantics { contentDescription = dismiss }) {
                 Text("×", style = MaterialTheme.typography.headlineSmall)
             }
         }
@@ -176,7 +179,7 @@ internal fun LabCallout(marker: MapMarker, close: () -> Unit) {
                 moveTo(0f, 0f)
                 lineTo(size.width, 0f)
                 lineTo(size.width / 2, size.height)
-                close()
+                this.close()
             }, colors.primary)
         }
     }

@@ -10,6 +10,9 @@ package bes.max.bmaps.feature.viewer.lab
 
 import androidx.compose.ui.unit.IntSize
 import bes.max.bmaps.core.mapengine.MapWindow
+import bes.max.bmaps.core.mapengine.MapPoint
+import bes.max.bmaps.core.mapengine.MapViewport
+import kotlin.math.hypot
 
 internal data class MirLabVisible(
     val objects: List<MirLabObject>,
@@ -17,7 +20,18 @@ internal data class MirLabVisible(
     val visibleCount: Int,
     /** Visible members neither drawn individually nor represented in a displayed cluster. */
     val omitted: Int,
-)
+    private val groups: Map<Int, LabGroup> = emptyMap(),
+) {
+    fun group(id: Int) = groups[id]
+}
+
+internal data class LabGroup(val ids: List<Int>, val center: MapPoint, val radiusPx: Float, val separationPx: Int = 32) {
+    fun focus(scale: Double, maximum: Double): MapViewport? {
+        if (scale >= maximum || radiusPx <= 0.0 || radiusPx * (maximum / scale) <= separationPx) return null
+        val factor = maxOf(2.0, (separationPx * 1.25) / radiusPx)
+        return MapViewport(center, minOf(maximum, scale * factor))
+    }
+}
 
 /** Reversed canonical X bounds explicitly cross the seam. Ordinary windows retain package clipping. */
 internal fun MirLabScene.visibleObjects(
@@ -27,7 +41,10 @@ internal fun MirLabScene.visibleObjects(
     cluster: Boolean,
     limit: Int,
     retained: Set<Int> = emptySet(),
+    selectedId: Int? = null,
+    separationPx: Int = 32,
 ): MirLabVisible {
+    require(separationPx > 0)
     val wrapped = window.left > window.right && window.left in 0.0..1.0 && window.right in 0.0..1.0
     val spanX = if (wrapped) (1.0 - window.left) + window.right else window.right - window.left
     val spanY = window.bottom - window.top
@@ -44,10 +61,12 @@ internal fun MirLabScene.visibleObjects(
     if (!cluster && visible.size <= limit) return MirLabVisible(visible, emptyMap(), visible.size, 0)
 
     // The scene returns stable ID order, giving the track cursor and original edit handles priority.
-    val grid = MarkerGrid(size)
+    val grid = MarkerGrid(size, separationPx)
     val chosen = mutableListOf<MirLabObject>()
     val groups = mutableListOf<MarkerGrid.Anchor>()
-    var represented = 0
+    val selected = if (cluster && selectedId != null) visible.firstOrNull { it.id == selectedId } else null
+    if (selected != null) chosen.add(selected)
+    var represented = chosen.size
     // Animation moves the artwork, but must not reassign the viewport budget between neighbors.
     val preserve = !cluster && retained.isNotEmpty()
     val ordered = if (preserve) {
@@ -55,6 +74,7 @@ internal fun MirLabScene.visibleObjects(
         previous + incoming
     } else visible
     for (item in ordered) {
+        if (item == selected) continue
         val anchor = if (elapsedMillis == 0L || preset == MirLabPreset.TRACK) item.position
             else requireNotNull(objectById(item.id, 0)).position
         val dx = if (wrapped && anchor.x < window.left) (1.0 - window.left) + anchor.x
@@ -64,8 +84,13 @@ internal fun MirLabScene.visibleObjects(
         val nearby = if (preserve && item.id in retained) null else grid.nearest(x, y)
         if (nearby != null) {
             if (cluster) {
-                nearby.count++
-                if (nearby.count == 2) groups.add(nearby)
+                nearby.ids.add(item.id)
+                val origin = requireNotNull(objectById(nearby.id, if (preset == MirLabPreset.TRACK) elapsedMillis else 0)).position
+                val delta = kotlin.math.abs(origin.x - anchor.x)
+                val width = if (wrapped) minOf(delta, 1.0 - delta) else delta
+                val radius = hypot(width * size.width / spanX, (origin.y - anchor.y) * size.height / spanY)
+                nearby.radius = maxOf(nearby.radius, radius)
+                if (nearby.ids.size == 2) groups.add(nearby)
                 represented++
             }
         } else if (chosen.size < limit) {
@@ -86,18 +111,20 @@ internal fun MirLabScene.visibleObjects(
         represented = chosen.size
     }
     if (!cluster) chosen.sortBy { it.id }
-    return MirLabVisible(chosen, groups.associate { it.id to it.count }, visible.size, visible.size - represented)
+    val membership = groups.associate { group ->
+        group.id to LabGroup(group.ids.toList(), requireNotNull(objectById(group.id, elapsedMillis)).position, group.radius.toFloat(), separationPx)
+    }
+    return MirLabVisible(chosen, membership.mapValues { it.value.ids.size }, visible.size, visible.size - represented, membership)
 }
 
-private const val SEPARATION_PX = 32
-
-private class MarkerGrid(size: IntSize) {
+private class MarkerGrid(size: IntSize, private val separationPx: Int) {
     class Anchor(val id: Int, val x: Double, val y: Double, val next: Anchor?) {
-        var count = 1
+        val ids = mutableListOf(id)
+        var radius = 0.0
     }
 
-    private val columns = size.width / SEPARATION_PX + 1
-    private val rows = size.height / SEPARATION_PX + 1
+    private val columns = size.width / separationPx + 1
+    private val rows = size.height / separationPx + 1
     private val cellCount = columns.toLong() * rows
     // Direct lookup avoids boxed hash keys per neighbor in phone-sized viewports.
     private val cells = if (cellCount <= 16_384) arrayOfNulls<Anchor>(cellCount.toInt()) else null
@@ -116,7 +143,7 @@ private class MarkerGrid(size: IntSize) {
         val col = cell(x)
         val row = cell(y)
         var best: Anchor? = null
-        var closest = (SEPARATION_PX * SEPARATION_PX).toDouble()
+        var closest = separationPx.toDouble() * separationPx
         for (r in maxOf(0, row - 1)..minOf(rows - 1, row + 1)) {
             for (c in maxOf(0, col - 1)..minOf(columns - 1, col + 1)) {
                 val key = r.toLong() * columns + c
@@ -136,5 +163,5 @@ private class MarkerGrid(size: IntSize) {
         return best
     }
 
-    private fun cell(pixel: Double) = (pixel / SEPARATION_PX).toInt()
+    private fun cell(pixel: Double) = (pixel / separationPx).toInt()
 }

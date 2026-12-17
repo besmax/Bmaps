@@ -26,4 +26,5 @@
     <string name="lab_edit">Edit route</string>
     <string name="lab_motion">Animate</string>
     <string name="lab_stats">Stats</string>
+    <string name="lab_resume">Resume</string>
 </resources>

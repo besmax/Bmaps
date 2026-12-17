@@ -10,6 +10,9 @@ package bes.max.bmaps.feature.viewer.lab
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.draw.clipToBounds
+import bes.max.bmaps.core.mapengine.MapCameraSnapshot
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -78,7 +81,7 @@ internal fun labLayerQueryScene(scene: MirLabScene, admission: LabLayerAdmission
 @Composable
 internal fun LabLayer(
     renderer: RasterMapRenderer, scene: MirLabScene, artwork: MirLabNativeArt?, options: LabOptions,
-    time: MirLabPlayback, draft: MirLabEdit?, tiles: Int, select: (Int) -> Unit,
+    time: MirLabPlayback, draft: MirLabEdit?, tiles: Int, select: (Int) -> Unit, expand: (LabGroup) -> Unit,
 ) {
     val camera by renderer.camera.collectAsStateWithLifecycle()
     val unit = LocalDensity.current.density
@@ -96,13 +99,16 @@ internal fun LabLayer(
     val size = if (window == null) IntSize.Zero else camera?.layout ?: IntSize.Zero
     val cluster = window != null && options.cluster
     val retained = remember(queryScene, cluster, admission, size) { mutableSetOf<Int>() }
-    val visible = remember(queryScene, vertices, window, size, cluster, bulk, elapsed) {
+    val visible = remember(queryScene, vertices, window, size, unit, cluster, bulk, elapsed, if (cluster) time.selectedId else null) {
         when {
             vertices != null -> MirLabVisible(vertices.map {
                 MirLabObject(it.id, it.position, MirLabKind.EDIT_HANDLE, 0.0, null, null)
             }, emptyMap(), vertices.size, 0)
             bulk -> MirLabVisible(queryScene.query(MapWindow(0.0, 0.0, 1.0, 1.0), 0), emptyMap(), queryScene.objectCount, 0)
-            window != null && markerLimit != null -> queryScene.visibleObjects(window, size, elapsed, cluster, markerLimit, retained)
+            window != null && markerLimit != null -> queryScene.visibleObjects(
+                window, size, elapsed, cluster, markerLimit, retained, time.selectedId,
+                separationPx = if (cluster) (56 * unit).roundToInt().coerceAtLeast(1) else 32,
+            )
             else -> MirLabVisible(emptyList(), emptyMap(), 0, 0)
         }
     }
@@ -133,15 +139,26 @@ internal fun LabLayer(
             listOf(MapPath("route", vertices?.map { it.position } ?: scene.route, Color(0xffffb536), clickable = false)) else emptyList()
     }
     var stats by remember(layer) { mutableStateOf(MapMarkerStats(0, 0, 0, 0, 0, false)) }
+    fun activate(id: Int) {
+        val group = visible.group(id)
+        if (group == null) select(id) else expand(group)
+    }
     RasterMap(renderer, layer, Modifier.fillMaxSize(), paths = paths,
         markerMode = presentation.mode,
         onMarkerStats = { stats = it },
-        onOverlayClick = { id, _ -> id.toIntOrNull()?.let(select) }) { marker ->
+        onOverlayClick = { id, _ -> id.toIntOrNull()?.let(::activate) }) { marker ->
         val id = marker.id.toIntOrNull()
         val selected = id != null && id == presentation.activeId
-        val callout = if (selected && draft == null) publisher.callout(marker.id) else null
-        if (callout != null) LabCallout(callout) { id?.let(select) }
-        else MirLabArtwork(marker, selected, elapsed) { id?.let(select) }
+        if (!selected || draft != null) {
+            MirLabArtwork(marker, selected, elapsed) { id?.let(::activate) }
+        }
+    }
+    if (draft == null) {
+        val callout = labCalloutMarker(scene, time, elapsed)
+        val snapshot = camera
+        if (callout != null && snapshot != null) {
+            LabSelectionOverlay(callout, snapshot) { select(callout.id.toInt()) }
+        }
     }
     val reportBadgeFallback = renderer.usesMir && options.mode == MapMarkerMode.Native && hasComposeBadges
     if (admission != LabLayerAdmission.None || reportBadgeFallback || options.stats) {
@@ -241,9 +258,6 @@ internal class LabLayerMarkerPublisher(private val apply: (List<MapMarker>, Set<
     private var byId = emptyMap<String, MapMarker>()
     private var expandedId: Int? = null
 
-    fun callout(id: String): MapMarker? = byId[id]?.takeIf { id == expandedId?.toString() }
-        ?.withSelection(MirLabPlayback(expandedId = expandedId))
-
     // The map owns a stable anchor. Only the live content above it changes with selection.
     private fun MapMarker.promoted(selection: MirLabPlayback): MapMarker =
         if (selection.expandedId?.toString() == id) copy(gpu = false, icon = "hybrid", artwork = null, zIndex = 100f)
@@ -266,5 +280,28 @@ internal class LabLayerMarkerPublisher(private val apply: (List<MapMarker>, Set<
             if (changed.isNotEmpty()) apply(changed, emptySet())
         }
         this.expandedId = expandedId
+    }
+}
+
+internal fun labCalloutMarker(scene: MirLabScene, playback: MirLabPlayback, elapsed: Long): MapMarker? {
+    val id = playback.expandedId ?: return null
+    val item = scene.objectById(id, elapsed) ?: return null
+    return LabLayerMarkerStyle(null, 1f).marker(item, null, MapMarkerMode.Compose).withSelection(playback)
+}
+
+@Composable
+private fun LabSelectionOverlay(marker: MapMarker, camera: MapCameraSnapshot, close: () -> Unit) {
+    Layout(content = { LabCallout(marker, close) }, modifier = Modifier.fillMaxSize().clipToBounds()) { items, constraints ->
+        val card = items.single().measure(constraints.copy(minWidth = 0, minHeight = 0))
+        layout(constraints.maxWidth, constraints.maxHeight) {
+            val window = camera.visibleWindow
+            val x = (marker.position.x - window.left) / (window.right - window.left)
+            val y = (marker.position.y - window.top) / (window.bottom - window.top)
+            if (x in 0.0..1.0 && y in 0.0..1.0) {
+                val left = (x * constraints.maxWidth).roundToInt() - card.width / 2
+                val top = (y * constraints.maxHeight).roundToInt() - card.height
+                card.place(left.coerceIn(0, constraints.maxWidth - card.width), top.coerceAtLeast(0))
+            }
+        }
     }
 }

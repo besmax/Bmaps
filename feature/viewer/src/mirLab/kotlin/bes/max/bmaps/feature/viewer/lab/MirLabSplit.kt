@@ -9,6 +9,8 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 package bes.max.bmaps.feature.viewer.lab
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -104,6 +106,8 @@ internal class LabButtonMotion(private val camera: MirLabCamera, private val tar
     var request by mutableStateOf<Request?>(null)
         private set
 
+    fun focus(target: MapViewport) = retarget { it.setPose(target) }
+
     fun zoom(factor: Double): Request? = retarget { it.zoom(factor) }
 
     fun scroll(pane: Pane, delta: Offset): Request? = retarget { it.scroll(pane, delta) }
@@ -161,6 +165,7 @@ internal fun LabWorkspace(session: LabSession, state: LabWorkspaceState) {
     val scene = remember(options.preset, options.density) { MirLabScene(41, options.preset, options.density) }
     val animateObjects = options.animated && scene.preset !in listOf(MirLabPreset.DENSE_POINTS, MirLabPreset.RASTER_ONLY)
     var draft by state.draft
+    var members by remember(scene, options.cluster) { mutableStateOf<LabGroup?>(null) }
     val editing = scene.preset == MirLabPreset.EDITING
     val artwork by produceState<MirLabNativeArt?>(null) { value = MirLabNativeArt.load() }
     val replay = remember { MirLabScene(41, MirLabPreset.RASTER_ONLY, MirLabDensity.N100) }
@@ -190,13 +195,13 @@ internal fun LabWorkspace(session: LabSession, state: LabWorkspaceState) {
                 }
                 TextButton({ objectsPaused = !objectsPaused }, enabled = animateObjects) {
                     val motionLabel = stringResource(Res.string.lab_motion)
-                    val action = stringResource(if (objectsPaused) Res.string.track_resume else Res.string.track_pause)
+                    val action = stringResource(if (objectsPaused) Res.string.lab_resume else Res.string.lab_stop)
                     Text("$motionLabel · $action")
                 }
                 TextButton({ credits = true }) { Text(stringResource(Res.string.lab_credits)) }
             }
             LabControls(options) {
-                if (options.preset != it.preset || options.density != it.density) {
+                if (options.preset != it.preset || options.density != it.density || options.cluster != it.cluster) {
                     host = host.copy(playback = host.playback.copy(selectedId = null, expandedId = null))
                 }
                 options = it
@@ -260,10 +265,14 @@ internal fun LabWorkspace(session: LabSession, state: LabWorkspaceState) {
                                     if (editing) draft = draft.tap(it)
                                     else host = host.copy(playback = host.playback.dismissSelection())
                                 }, select = { id ->
-                                if (editing) draft = draft.select(id)
-                                else
-                                host = host.copy(playback = host.playback.select(id))
-                            }, onTouch = buttonMotion::cancel, onMove = { center, pan, zoom ->
+                                    if (editing) draft = draft.select(id)
+                                    else host = host.copy(playback = host.playback.select(id))
+                                }, expand = { group ->
+                                    playing = false
+                                    host = host.copy(playback = host.playback.dismissSelection())
+                                    val target = group.focus(camera.viewport.scale, limits.reference.endInclusive)
+                                    if (target == null) members = group else buttonMotion.focus(target)
+                                }, onTouch = buttonMotion::cancel, onMove = { center, pan, zoom ->
                                 playing = false
                                 buttonMotion.cancel()
                                 camera.gesture(pane, center, center + pan, zoom)
@@ -302,13 +311,26 @@ internal fun LabWorkspace(session: LabSession, state: LabWorkspaceState) {
             }
         }
     }
+    members?.let { group ->
+        AlertDialog(
+            onDismissRequest = { members = null },
+            title = { Text(stringResource(Res.string.lab_cluster_size, group.ids.size.toString())) },
+            text = {
+                ClusterMemberList(group.ids) { id ->
+                    members = null
+                    host = host.copy(playback = host.playback.select(id))
+                }
+            },
+            confirmButton = { TextButton({ members = null }) { Text(stringResource(Res.string.lab_done)) } },
+        )
+    }
     if (credits) LabCredits { credits = false }
 }
 
 @Composable
 private fun LabPane(session: LabSession, pane: Pane, scaleLimits: ClosedFloatingPointRange<Double>, host: MirLabHost,
     scene: MirLabScene, options: LabOptions, art: MirLabNativeArt?, draft: MirLabEdit?, tap: (MapPoint) -> Unit, select: (Int) -> Unit,
-    onTouch: () -> Unit, onMove: (Offset, Offset, Float) -> Unit, onError: (Int) -> Unit) {
+    expand: (LabGroup) -> Unit, onTouch: () -> Unit, onMove: (Offset, Offset, Float) -> Unit, onError: (Int) -> Unit) {
     val paneSession = remember(session, scaleLimits) {
         LabSession(LabMap(session.map.config.withLabScaleLimits(scaleLimits), session.map.layers), session.scope)
     }
@@ -342,7 +364,7 @@ private fun LabPane(session: LabSession, pane: Pane, scaleLimits: ClosedFloating
             }
         }
     }) {
-        LabLayer(renderer, scene, art, options, host.playback, draft, tiles, select)
+        LabLayer(renderer, scene, art, options, host.playback, draft, tiles, select, expand)
         Surface(Modifier.padding(8.dp), color = Color(0xDB11272C), shape = MaterialTheme.shapes.medium) {
             Text(if (renderer.usesMir) "Mir" else "MapComposeMP", Modifier.padding(10.dp, 5.dp),
                 color = Color.White, style = MaterialTheme.typography.labelLarge)
@@ -388,4 +410,16 @@ private fun LabCredits(close: () -> Unit) {
     AlertDialog(onDismissRequest = close, title = { Text(stringResource(Res.string.lab_credits)) },
         text = { Text(text, Modifier.verticalScroll(rememberScrollState())) },
         confirmButton = { TextButton(close) { Text(stringResource(Res.string.lab_done)) } })
+}
+
+@Composable
+private fun ClusterMemberList(ids: List<Int>, select: (Int) -> Unit) {
+    LazyColumn(Modifier.heightIn(max = 360.dp)) {
+        items(ids, key = { it }) { id -> ClusterMember(id) { select(id) } }
+    }
+}
+
+@Composable
+private fun ClusterMember(id: Int, select: () -> Unit) {
+    TextButton(select, Modifier.fillMaxWidth()) { Text(stringResource(Res.string.lab_selection_id, id.toString())) }
 }

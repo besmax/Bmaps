@@ -26,4 +26,5 @@
     <string name="lab_edit">Правка маршрута</string>
     <string name="lab_motion">Анимация</string>
     <string name="lab_stats">Статистика</string>
+    <string name="lab_resume">Продолжить</string>
 </resources>
