@@ -102,7 +102,7 @@ Documents under `docs/plans/` describe proposals and implementation approaches; 
 
 ## 4. Tech Stack Constraints
 * **UI:** Compose Multiplatform for all UI rendering, with one exception approved by the project owner on 2026-10-12: SwiftUI is permitted only for the Apple Watch companion's watchOS UI. This exception does not extend to phone UI.
-* **Map Engine:** MapComposeMP for tile rendering by default. Mir is available in opt-in comparison builds.
+* **Map Engine:** Mir renders Bmaps maps. Keep application policies in Bmaps and library APIs independent of Bmaps.
 * **Network:** Ktor Client with platform-specific engines, specifically OkHttp for Android and Darwin for iOS.
 * **Storage:** Room KMP for primary application metadata; custom SQLite driver for `.mbtiles` read/write operations.
 * **DI:** Metro DI (`dev.zacsweers.metro`). Use global scopes and avoid manual dependency passing.

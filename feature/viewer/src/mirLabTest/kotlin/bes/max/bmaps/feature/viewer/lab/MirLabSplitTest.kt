@@ -19,6 +19,10 @@ import bes.max.bmaps.feature.viewer.lab.MirLabCamera.Pane
 import kotlin.test.*
 
 class MirLabSplitTest {
+    @Test fun splitUsesExactlyOneNativeSurface() {
+        assertEquals(listOf(Pane.Primary), Pane.entries.filter { !it.canvasPreview })
+    }
+
     @Test fun halvesHaveEqualPhysicalDimensionsAndReserveOddPixelForDivider() {
         assertEquals(IntSize(900, 699), labPaneSize(IntSize(900,1399), true, false))
         assertEquals(IntSize(699, 900), labPaneSize(IntSize(1399,900), true, true))

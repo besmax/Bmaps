@@ -38,7 +38,7 @@ fun RasterMap(
     markerContent: @Composable (MapMarker) -> Unit = {},
 ) {
     RasterMapContent(renderer, modifier, markers, null, MapMarkerMode.Hybrid, {}, paths,
-        onOverlayClick, onGestureStart, onLongPress, onPan, markerContent)
+        onOverlayClick, onGestureStart, onLongPress, onPan, false, markerContent)
 }
 
 @Composable
@@ -46,6 +46,7 @@ fun RasterMap(
     renderer: RasterMapRenderer,
     markerLayer: MapMarkerLayer,
     modifier: Modifier = Modifier,
+    canvasPreview: Boolean = false,
     markerMode: MapMarkerMode = MapMarkerMode.Hybrid,
     onMarkerStats: (MapMarkerStats) -> Unit = {},
     paths: List<MapPath> = emptyList(),
@@ -56,7 +57,7 @@ fun RasterMap(
     markerContent: @Composable (MapMarker) -> Unit = {},
 ) {
     RasterMapContent(renderer, modifier, emptyList(), markerLayer, markerMode, onMarkerStats, paths,
-        onOverlayClick, onGestureStart, onLongPress, onPan, markerContent)
+        onOverlayClick, onGestureStart, onLongPress, onPan, canvasPreview, markerContent)
 }
 
 @Composable
@@ -72,6 +73,7 @@ private fun RasterMapContent(
     onGestureStart: () -> Unit,
     onLongPress: () -> Unit,
     onPan: () -> Unit,
+    canvasPreview: Boolean,
     markerContent: @Composable (MapMarker) -> Unit,
 ) {
     val state by renderer.state.collectAsStateWithLifecycle()
@@ -95,7 +97,8 @@ private fun RasterMapContent(
     selection?.ReportStats(overlays?.markers.orEmpty(), onMarkerStats)
     Box(modifier.then(presentationDrawEstimate(capture.takeIf { scene != null })).onSizeChanged(renderer::resize)) {
         if (generation != null) key(renderer, generation) {
-            MirGraphicsSurface(scene?.camera?.session, overlays?.frame, capture, Modifier.fillMaxSize(),
+            if (canvasPreview) MirCanvasPreview(overlays?.frame)
+            else MirGraphicsSurface(scene?.camera?.session, overlays?.frame, capture, Modifier.fillMaxSize(),
                 scene?.unavailable ?: {})
             if (scene != null && overlays != null) {
                 MirInteraction(

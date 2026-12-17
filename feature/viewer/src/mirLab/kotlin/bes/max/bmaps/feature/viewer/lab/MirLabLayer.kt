@@ -99,7 +99,7 @@ internal fun labLayerQueryScene(scene: MirLabScene, admission: LabLayerAdmission
 internal fun LabLayer(
     renderer: RasterMapRenderer, scene: MirLabScene, artwork: MirLabNativeArt?, options: LabOptions,
     time: MirLabPlayback, draft: MirLabEdit?, tiles: Int, select: (Int) -> Unit, expand: (LabGroup) -> Unit,
-    gestures: Modifier,
+    gestures: Modifier, canvasPreview: Boolean,
 ) {
     val camera by renderer.camera.collectAsStateWithLifecycle()
     val unit = LocalDensity.current.density
@@ -205,7 +205,7 @@ internal fun LabLayer(
         }
     }
     RasterMap(renderer, layer, Modifier.fillMaxSize().then(gestures), paths = paths,
-        markerMode = presentation.mode,
+        canvasPreview = canvasPreview, markerMode = presentation.mode,
         onMarkerStats = { stats = it },
         onOverlayClick = { id, _ -> id.toIntOrNull()?.let(activate) }) { marker ->
         val id = marker.id.toIntOrNull()
@@ -226,7 +226,8 @@ internal fun LabLayer(
     val reportBadgeFallback = options.mode == MapMarkerMode.Native && hasComposeBadges
     Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Surface(color = Color(0xDB11272C), shape = MaterialTheme.shapes.medium) {
-            Text(stringResource(Res.string.lab_pane_mode, stringResource(labModeLabel(presentation.mode))),
+            Text(stringResource(Res.string.lab_pane_mode, stringResource(labModeLabel(presentation.mode))) +
+                if (canvasPreview) " · Canvas" else " · GPU",
                 Modifier.padding(10.dp, 5.dp), color = Color.White, style = MaterialTheme.typography.labelLarge)
         }
         if (clusterFailed) Text(stringResource(Res.string.lab_cluster_error), color = MaterialTheme.colorScheme.error)

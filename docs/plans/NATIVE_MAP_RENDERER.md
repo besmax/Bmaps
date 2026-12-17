@@ -227,7 +227,7 @@ Deliver an installable Android build and a processed TestFlight build of the exi
 
 #### Delivery steps
 
-Write focused failing tests before each implementation step. Keep each row in one local commit. Separate archive validation from external delivery. Use the existing review sequence of Claude Opus followed by Gemini Neon High at each checkpoint, with GPT-6.3 Astra High adjudication.
+Write focused failing tests before each implementation step. Keep each row in one local commit. Separate archive validation from external delivery. Use the existing review sequence of Gemini Neon High followed by fixes and Claude Opus at each checkpoint, with GPT-6.3 Astra High adjudication.
 
 | ID | Commit subject | Scope | Check or exit evidence | Recommended model |
 | --- | --- | --- | --- | --- |
@@ -258,7 +258,7 @@ Write focused failing tests before each implementation step. Keep each row in on
 
 Keep the accepted 1.13 (116) comparison as the baseline. A catalog of 100,000 points is required. One million points is exploratory. The M05 symbol workload remains 10,000. Report loaded, queried, grouped, omitted and drawn counts separately. Preserve [M05 thresholds](../../mir/verification/budgets-v1.json) and the [normal viewer contract](../15_ANNOTATIONS_AND_GEOJSON.md#compact-map-object-clustering). Mir must work on a plane without Bmaps or geographic types.
 
-Write the regression or acceptance test before each step. Each row is a separate commit. Use GPT-6.3 Astra High for architecture, risk decisions and review triage where available. Review checkpoints run Claude Opus then Gemini Neon High. Allow at least 15 minutes for large CLI reviews. A timeout is an incomplete review. Check availability before substituting an independent reviewer.
+Write the regression or acceptance test before each step. Each row is a separate commit. Use GPT-6.3 Astra High for architecture, risk decisions and review triage where available. Review checkpoints run Gemini Neon High followed by fixes and Claude Opus. Allow at least 15 minutes for large CLI reviews. A timeout is an incomplete review. Check availability before substituting an independent reviewer.
 
 | ID | Commit subject | Scope and exit checks | Suggested model |
 |---|---|---|---|
@@ -559,3 +559,5 @@ Record a defect here only when its resolution affects later design choices or pr
 | M61h | A hidden offline picker disabled recovery on the tracking screen. | Use the active renderer identity and generation for recovery. Keep picker visibility independent. |
 | M61l | Rebuilding the per-pin projection table during camera motion allocated entries that the next pose discarded. | Defer rebuilding until the camera settles. Keep admission and picking current on every frame. |
 | M61m–o | A screen-aligned grid changed membership during pan and rotation. Cancelling an image transition could restore the old artwork on the next pose-only command. | Anchor grouping cells in world space. Keep the requested artwork separately from the frozen display mixture. |
+
+- M61r–w. A tile arrival alone cannot prove stable recovery. Keep retries bounded across early failures. Give the secondary diagnostic pane a Canvas preview because two native owners can block each other.

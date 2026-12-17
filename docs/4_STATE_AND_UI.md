@@ -34,7 +34,7 @@ Map screens (like `feature:viewer` and `feature:constructor`) contain complex in
 * **Responsibilities:** These layer classes are responsible for managing the localized state of map annotations, including:
     * Determining current visibility (showing/hiding routes).
     * Managing interactive element states (e.g., tracking whether a detailed popup widget should be displayed above a specific tapped marker).
-* These layer classes interface with the underlying `MapComposeMP` engine but encapsulate the presentation logic so the primary ViewModel does not become a god-class.
+* Layer managers provide presentation state for `core:map-engine` markers, paths and callouts. The map renderer owns Mir surface and camera sessions. The editor keeps selection, drafts and undo history across renderer restarts.
 
 ## 4. UI Performance & Compose Stability
 To prevent UI jank and frame drops during heavy map rendering operations:
@@ -52,9 +52,9 @@ To prevent UI jank and frame drops during heavy map rendering operations:
 
 Feature-specific labels, accessibility descriptions, and error messages belong in each feature's `commonMain/composeResources/values/strings.xml`. ViewModel error state carries a `StringResource` reference; composables resolve it with `stringResource` so locale changes do not require recreating error state. Parameterized messages use resource placeholders. Provider identities, attribution data, protocol values, and diagnostic exceptions remain data rather than UI translations.
 
-Map renderer state, tile events, and zoom controls belong to the ViewModel-owned `RasterMapRenderer`, not composable `remember` blocks. Source menu visibility and link failures belong to `OnlineMapState`. The ViewModel runs the renderer in its own scope; observing UI lifecycle changes must not destroy the engine or decoded tiles. Compose retains only framework UI mechanisms such as scroll position and updated effect callbacks.
+The screen ViewModel runs `RasterMapRenderer` and owns content, zoom commands and tile events. The composable reports the measured layout and attaches the native surface while visible. A surface can detach while the ViewModel retains the camera and tile session. A replacement session may need to reload pixels. Screen owners reject events from retired generations and apply the [renderer recovery policy](9_MAP_ENGINE.md#ownership-and-failure-handling). Source menu visibility and link failures belong to `OnlineMapState`.
 
-`AreaSelectionViewModel` owns the freehand trace and its normalized bounding rectangle. In selection mode, a single-finger stroke captures all sampled positions and shows the trace; releasing the finger produces an axis-aligned rectangle from the extrema. A new stroke replaces the selection. Cancelled strokes and zero-area selections cannot be accepted. The drawing overlay consumes map gestures, and zoom controls are hidden during selection. Geographic bounds are computed from the rectangle and visible world window. Accepted bounds are a snapshot, independent of subsequent drawing and map movement.
+`AreaSelectionViewModel` owns the freehand trace and its normalized bounding rectangle. In selection mode, a single-finger stroke captures all sampled positions and shows the trace; releasing the finger produces an axis-aligned rectangle from the extrema. A new stroke replaces the selection. Cancelled strokes and zero-area selections cannot be accepted. The drawing overlay consumes map gestures, and zoom controls are hidden during selection. For a rotated camera, inverse-rotate all four screen corners of the rectangle through the visible world window. Use their axis-aligned geographic envelope clipped to world coverage. A change to the window or angle cancels an active stroke. Accepted bounds are a snapshot, independent of subsequent drawing and map movement.
 
 ## 7. Shared visual components
 

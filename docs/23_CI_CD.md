@@ -27,9 +27,15 @@ The five jobs can run independently. A failed host test leaves device jobs runni
 | Android | Ubuntu 24.04 with KVM | API 35 Google APIs x86_64 emulator, app instrumentation and KMP storage tests |
 | iOS | macOS 26 ARM64 | `iosSimulatorArm64Test` across modules, including common tests and native Keychain, DEM, SQLite and repository scenarios |
 
-Android compilation uses the SDK, NDK and CMake versions in the [catalog](../gradle/libs.versions.toml). The emulator API is independent of the compile SDK. The [connected test script](../scripts/ci/android.sh) runs `:androidApp:connectedDebugAndroidTest` and `connectedAndroidDeviceTest` for `:core:storage`, `:domain:activity` and `:domain:map-builder`. Include new modules with device tests in that script. The activity job covers the reopen scenario associated with [BM-01](KNOWN_ISSUES.md#bm-01).
+The [CI preparation helper](../scripts/ci/prepare_mir.py) reads the [Bmaps](../gradle/libs.versions.toml) and [Mir](../mir/gradle/libs.versions.toml) catalogs. The Gradle jobs install the distinct Android platforms, NDKs and CMake versions, check CMake and Ninja, and add the Android SDK’s Mir-pinned CMake directory to `PATH` for later steps.
 
-The iOS job boots an available iPhone and passes its UDID to the Keychain test convention through `bmaps.test.iosDevice`. Gradle uses one worker and the runner's CMake through `bmaps.cmake` for PROJ and libtiff. The simulator tests cover KMP test binaries. The Xcode application and physical-device behavior are separate concerns.
+Host, Android and iOS jobs download missing source archives at the revisions in the [bgfx lock](../mir/deps/bgfx.lock.json). The helper checks SHA-256 before publishing each download. Mir’s [offline verifier](../mir/verification/prepare_bgfx.py) checks all archives, revision agreement and notices before making the source tree available. Renderer builds without a host shader compiler use the [pinned shader variants](../mir/native/shaders/prebuilt) after CMake checks the inputs and binaries. CI does not build `shaderc`.
+
+Android instrumentation uses the installed SDK tools. The emulator API is independent of the compile SDK. The [connected test script](../scripts/ci/android.sh) runs `:androidApp:connectedDebugAndroidTest` and `connectedAndroidDeviceTest` for `:core:storage`, `:domain:activity` and `:domain:map-builder`. Include new modules with device tests in that script. The activity job covers the reopen scenario associated with [BM-01](KNOWN_ISSUES.md#bm-01).
+
+Before booting a simulator, the iOS job runs the [Mir configuration check](../scripts/check_mir_lab.gradle) with default settings and with `-Pmir.lab=true`. It checks Android and iOS debug and release tasks, the map engine’s Mir dependency, viewer source sets and conditional lab resources. These configuration checks do not build release artifacts or measure frame delivery.
+
+The iOS job boots an available iPhone and passes its UDID to the Keychain test convention through `bmaps.test.iosDevice`. Gradle uses one worker and the selected CMake through `bmaps.cmake` for PROJ and libtiff. The simulator tests cover KMP test binaries. The Xcode application and physical-device behavior are separate concerns.
 
 ## Results and rollout
 

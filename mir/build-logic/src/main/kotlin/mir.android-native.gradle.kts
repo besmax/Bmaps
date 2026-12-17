@@ -28,6 +28,7 @@ android {
     }
     ndkVersion = catalog.findVersion("android-ndk").get().requiredVersion
     defaultConfig {
+        consumerProguardFiles("consumer-rules.pro")
         minSdk = catalog.findVersion("android-minSdk").get().requiredVersion.toInt()
         ndk.abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
         externalNativeBuild.cmake {

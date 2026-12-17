@@ -47,6 +47,8 @@ internal fun labPaneSize(area: IntSize, split: Boolean, landscape: Boolean) = wh
     else -> IntSize(area.width, area.height / 2)
 }
 
+internal val Pane.canvasPreview: Boolean get() = this == Pane.Secondary
+
 internal fun LabOptions.forPane(pane: Pane): LabOptions = when (pane) {
     Pane.Primary -> this
     Pane.Secondary -> copy(mode = if (mode == MapMarkerMode.Compose) MapMarkerMode.Hybrid else MapMarkerMode.Compose)
@@ -404,7 +406,7 @@ private fun LabPane(session: LabSession, pane: Pane, scaleLimits: ClosedFloating
                     ClusterExpansion.ListMembers -> expand(group)
                 }
             }
-        }, gestures)
+        }, gestures, pane.canvasPreview)
         spider?.let { active ->
             SpiderOverlay(active) { id -> spider = null; select(id) }
         }

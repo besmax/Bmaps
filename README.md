@@ -42,6 +42,8 @@ Android requires API 30 or newer. Install the SDK and NDK versions from the cata
 
 Local project builds and local device runs belong to the user. Agents run focused tests without devices and ask before a full test run; see the [verification policy](AGENTS.md#verification-policy). Documentation changes use the [local documentation checks](CONTRIBUTING.md#documentation-maintenance), also run in CI.
 
+Before the first native build, run `python3 -B scripts/ci/prepare_mir.py` to populate the pinned graphics source cache. Install CMake and Ninja from the Android SDK. The raster renderer includes verified precompiled shaders.
+
 Use Android Studio with the configured JDK/Android SDK to run `androidApp`, or build its APK:
 
 ```sh

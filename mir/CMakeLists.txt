@@ -9,7 +9,7 @@ project(Mir LANGUAGES C CXX)
 
 option(MIR_BGFX "Make the pinned bgfx target available" OFF)
 option(MIR_BGFX_PROBE "Build the disposable sample lifecycle probe" OFF)
-option(MIR_RENDERER "Build the experimental Bmaps surface renderer" OFF)
+option(MIR_RENDERER "Build the portable mobile raster renderer" OFF)
 set(MIR_BUILD_PROBE ${MIR_BGFX_PROBE})
 if(ANDROID AND NOT CMAKE_BUILD_TYPE STREQUAL "Debug")
     set(MIR_BUILD_PROBE OFF)
@@ -66,7 +66,9 @@ target_include_directories(mir_core
 target_link_libraries(mir_core PUBLIC mir_graphics PRIVATE Threads::Threads ZLIB::ZLIB)
 
 if(MIR_BGFX_PROBE OR MIR_RENDERER)
-    set(MIR_SHADERC "${MIR_BGFX_CACHE}/host/shaderc" CACHE FILEPATH "Pinned shader compiler")
+    if(MIR_BGFX_PROBE AND NOT DEFINED MIR_SHADERC)
+        set(MIR_SHADERC "${MIR_BGFX_CACHE}/host/shaderc")
+    endif()
     set(MIR_SHADERC_SHA256 "4c83bf485e849ea824309cbc11e48cea449fb5f04e859f7a9f734eede6583a18"
         CACHE STRING "Pinned shader compiler digest")
     set(MIR_BGFX_SHADER_INCLUDE "${MIR_BGFX_CACHE}/bgfx-src/bgfx/src")

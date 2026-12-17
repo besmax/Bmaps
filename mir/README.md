@@ -35,7 +35,7 @@ Run the composite smoke check from the Bmaps root.
 ./gradlew -I mir/verification/bootstrap.init.gradle.kts :mirCompositeSmoke --configure-on-demand --no-configuration-cache
 ```
 
-The check requests the Maven coordinates in an isolated configuration and verifies that Gradle selected `:mir-test-support` from the `:mir` included build. Bmaps product modules have no Mir dependency. The check resolves the JVM dependency graph without assembling the application.
+The check requests the Maven coordinates in an isolated configuration and verifies that Gradle selected `:mir-test-support` from the `:mir` included build. Bmaps consumes Mir through its map engine adapter. The check resolves the JVM dependency graph without assembling the application.
 
 ## Raster comparison fixtures
 
@@ -61,7 +61,7 @@ Manifest version 1 describes the 96 × 64 `local.png` in top-left-origin image p
 
 The host tests freeze SHA-256 checksums of decoded, row-major ARGB bytes. This keeps pixel verification independent of the PNG encoder's compression choices.
 
-The native `mir_tile_decode_test` includes the exporter's `dense/grid/1/0/0.png` and `dense/tint/1/0/0.png` as frozen inputs. The other PNGs in `native/tests/png` exercise RGB row filters, unsupported grayscale and malformed zlib streams.
+The native `mir_tile_decode_test` includes the exporter's `dense/grid/1/0/0.png` and `dense/tint/1/0/0.png` as frozen inputs. The other PNGs in `native/tests/raster/png` exercise RGB row filters, unsupported grayscale and malformed zlib streams.
 
 Use `mir::TileDecodeQueue` from `mir/tile_decode.hpp` on a single owning thread. Reserve an IO slot before starting a read, cap the reader at `maxEncodedBytes`, and call `cancelRead` if the read fails. Keep request IDs unique until all callbacks for the request have returned. If `completeRead` reports `busy`, retain the bytes and retry after a decode slot opens. Each `decodeOne` call processes at most one tile synchronously and needs a free staging slot. The decoder accepts non-interlaced 8-bit RGB and RGBA PNGs and produces top-down, straight-alpha RGBA8 pixels. The caller checks source revisions before submitting pixels to the renderer. Call `discard(id)` to release a stale IO reservation, queued encoded tile or staged image. It returns true when it removes the request. After `takeUpload`, the ID and upload slot stay reserved until the owner calls `finishUpload` when the consumer has finished with the pixels.
 
@@ -131,7 +131,7 @@ python3 -B -m unittest discover -s scripts -p 'test_mir_budgets.py'
 
 Pass a JSON path to the checker to verify a copy. It checks the frozen digest after normalizing whitespace and object key order. Missing, duplicate, extra or changed fields fail. A successful check establishes only that the selection matches v1. Record the version with each future capture.
 
-Use matched physical MapComposeMP baselines where Bmaps supports the scenario. Use standalone fixtures for Android API 29, rotation and Mir-only scenes. Record unsupported cases with a reason and unavailable measurements as null. Keep missing evidence pending.
+Use archived MapComposeMP baselines only for matched historical scenarios. Use standalone fixtures for Android API 29, rotation and Mir-only scenes. Record unsupported cases with a reason and unavailable measurements as null. Keep missing evidence pending.
 
 - Replay three 60-second runs **each** for cold and warm caches per backend and supported refresh rate. Match inputs, viewport, density, build mode and thermal conditions. Report each backend and rate separately.
 - Record timestamp sources and clock alignment. Measure nearest-rank frame intervals, missed deadlines and longest stall from actual presentations. Pair each input with its first corresponding presentation. For the API 29 sample, use 60 Hz, measure cold launch to first presentation and override only p95 input latency. Keep the standard p99 and pacing limits.
@@ -151,17 +151,17 @@ ctest --test-dir build/host --output-on-failure
 
 ### Visible tile planning
 
-Pass [`planVisibleTiles`](native/include/mir/tile_plan.hpp) one view per available source level, with its matrix, inclusive viewport in that level's tile grid and explicit canonical coverage rectangles. Empty coverage contributes no tiles. Start at the nearest available level, preferring the finer level on a tie. Descend until coverage fills the visible grid or the shared budget is exhausted. The first intersecting level supplies the main placements. Coarser fallback requests remain separate for clipping against ready tiles. A forced level must exist and disables descent. Use the raw address for placement and the canonical address for source reads. Dimensions include partial edge tiles.
+Pass [`planVisibleTiles`](native/include/mir/raster/tile_plan.hpp) one view per available source level, with its matrix, inclusive viewport in that level's tile grid and explicit canonical coverage rectangles. Empty coverage contributes no tiles. Start at the nearest available level, preferring the finer level on a tie. Descend until coverage fills the visible grid or the shared budget is exhausted. The first intersecting level supplies the main placements. Coarser fallback requests remain separate for clipping against ready tiles. A forced level must exist and disables descent. Use the raw address for placement and the canonical address for source reads. Dimensions include partial edge tiles.
 
 Level selection inspects at most 64 entries. Set `maxWork` to bound the number of rectangles and tile candidates examined, including misses, repeated worlds and overlaps. Set `maxTiles` to bound distinct placements. A truncated plan covers only a prefix in rectangle order, visiting each column from top to bottom. Put the most important rectangles first.
 
 ### Raster replacement transitions
 
-Use one [TileTransition](native/include/mir/tile_transition.hpp) per layer region with aligned images of the same dimensions. Register each increasing request revision before dispatch and pass the same revision when the pixels arrive. Sample at the frame's elapsed time and apply layer opacity once when compositing the premultiplied RGBA8 output. Adaptive replacement retains up to one extra RGBA8 image per region and reuses that storage on retarget. Pass the available overlap allowance when accepting a replacement and release completed origins after sampling.
+Use one [TileTransition](native/include/mir/raster/tile_transition.hpp) per layer region with aligned images of the same dimensions. Register each increasing request revision before dispatch and pass the same revision when the pixels arrive. Sample at the frame's elapsed time and apply layer opacity once when compositing the premultiplied RGBA8 output. Adaptive replacement retains up to one extra RGBA8 image per region and reuses that storage on retarget. Pass the available overlap allowance when accepting a replacement and release completed origins after sampling.
 
 Instant mode displays each accepted image immediately. The explicit adaptive mode fades photos over 120 ms and labels over 48 ms to shorten the overlap between glyphs. An interrupted fade starts at the sampled displayed pixels and runs for half the normal duration. Both modes display the first image immediately and choose immediate replacement when the overlap allowance is insufficient.
 
-The [host replay](native/tests/tile_transition_test.cpp) runs the same timed photo-color and translucent glyph samples in both modes with the same allowance. It checks interruption pixels, final pixels, stale completions and overlap retention. The [simulator comparison](GRAPHICS.md#raster-transition-comparison) illustrates the label overlap. The content-only constructor applies the owner-approved defaults. Labels switch immediately. Photos fade for up to 120 ms when the overlap allowance permits. Pass the remaining budget to each replacement.
+The [host replay](native/tests/raster/tile_transition_test.cpp) runs the same timed photo-color and translucent glyph samples in both modes with the same allowance. It checks interruption pixels, final pixels, stale completions and overlap retention. The [simulator comparison](GRAPHICS.md#raster-transition-comparison) illustrates the label overlap. The content-only constructor applies the owner-approved defaults. Labels switch immediately. Photos fade for up to 120 ms when the overlap allowance permits. Pass the remaining budget to each replacement.
 
 ### Native session lifetime
 
@@ -171,13 +171,13 @@ A read token represents one outstanding source access. Complete it on a worker a
 
 ### Tile requests
 
-Keep one [TileRequests](native/include/mir/tile_requests.hpp) per session on its owner thread. Call `update` with the original work stamp and the current frame's missing tiles. Use a stable layer ID, level and canonical source coordinates for each key. Supply wrapped display offsets and camera motion in the same coordinate system. Positive dot products qualify for prefetch. Uncovered tiles precede visible detail, then prefetch, with input order breaking ties. Submit deferred misses again on the next update.
+Keep one [TileRequests](native/include/mir/raster/tile_requests.hpp) per session on its owner thread. Call `update` with the original work stamp and the current frame's missing tiles. Use a stable layer ID, level and canonical source coordinates for each key. Supply wrapped display offsets and camera motion in the same coordinate system. Positive dot products qualify for prefetch. Uncovered tiles precede visible detail, then prefetch, with input order breaking ties. Submit deferred misses again on the next update.
 
 Move each `next()` read to a worker. Poll `cancelled()` and call `complete()` after the last source access, before posting the completion with the bytes. On the owner, call `accept` once per completion, including cancellations. Use the bytes only when it returns true. Dropping a worker or its completion abandons delivery. The queue limit covers waiting keys. Cancelled reads retain their concurrency and prefetch slots until acknowledged or abandoned.
 
 ### C ABI
 
-Include [mir/mir.h](native/include/mir/mir.h) and link `mir_core` with the platform C++ runtime. Create a null-initialized session handle with `MIR_ABI_VERSION`. Submit layer revision changes in ordered batches. A rejected batch leaves the previous layer state intact. The caller owns surface tokens and input buffers. Use `mir_buffer_copy` for independent storage and release the returned handle once the final reader finishes. Use `mir_session_destroy(&session)` on the owner thread to close and clear a handle.
+Include [mir/mir.h](native/include/mir/core/mir.h) and link `mir_core` with the platform C++ runtime. Create a null-initialized session handle with `MIR_ABI_VERSION`. Submit layer revision changes in ordered batches. A rejected batch leaves the previous layer state intact. The caller owns surface tokens and input buffers. Use `mir_buffer_copy` for independent storage and release the returned handle once the final reader finishes. Use `mir_session_destroy(&session)` on the owner thread to close and clear a handle.
 
 ## Kotlin session API
 
@@ -187,7 +187,7 @@ Keep layer IDs stable. Provide a suspending byte source that cooperates with can
 
 See [mobile builds and linkage](MOBILE.md) for opt-in Android and iOS targets.
 
-The [local plane](native/include/mir/plane.hpp) stores each coordinate as a signed floor tile plus a fraction in [0, 1). Subtract tile indices before converting to floating point. Pixels per tile describe display scale independently of the source texture resolution. Level 63 supports the full nonnegative signed range for tile addresses. This does not extend geographic precision.
+The [local plane](native/include/mir/camera/plane.hpp) stores each coordinate as a signed floor tile plus a fraction in [0, 1). Subtract tile indices before converting to floating point. Pixels per tile describe display scale independently of the source texture resolution. Level 63 supports the full nonnegative signed range for tile addresses. This does not extend geographic precision.
 
 The C++ Session schedules frames on its owner thread. Recheck `nextWakeup(now)` after input, content or surface events and after `finishFrame`. An empty result lets the host sleep until another event. Pass monotonic time explicitly to `beginFrame` and finish the returned token when rendering completes. An animator can set its next sample with `setAnimationDeadline` or cancel it with `std::nullopt`. Detaching retires the outstanding token and clears pending work. Reattaching requests a fresh frame.
 
@@ -197,11 +197,11 @@ See [graphics dependencies and checks](GRAPHICS.md) for the pinned bgfx sources 
 
 ## Raster cartography
 
-[TileMatrix](native/include/mir/cartography.hpp) describes one source level. Image inputs use pixels from the top left. Web Mercator uses longitude and latitude in degrees at levels 0 through 52. Forward projection clamps valid polar latitudes. Geographic lookup rejects positions beyond the Mercator cutoff. In a bounded world the eastern and southern endpoints select the last tile. Horizontal wrapping maps the eastern seam to the first column. Plane queries use half-open extents. Check coverage after wrapping and use the actual dimensions of partial image tiles.
+[TileMatrix](native/include/mir/cartography/cartography.hpp) describes one source level. Image inputs use pixels from the top left. Web Mercator uses longitude and latitude in degrees at levels 0 through 52. Forward projection clamps valid polar latitudes. Geographic lookup rejects positions beyond the Mercator cutoff. In a bounded world the eastern and southern endpoints select the last tile. Horizontal wrapping maps the eastern seam to the first column. Plane queries use half-open extents. Check coverage after wrapping and use the actual dimensions of partial image tiles.
 
 ### Raster pipeline
 
-[CameraMotion](native/include/mir/camera_motion.hpp) takes monotonic nanoseconds. Sample the trajectory before taking over a flight or fling. A gesture cancels follow until an explicit follow command enables it again.
+[CameraMotion](native/include/mir/camera/camera_motion.hpp) takes monotonic nanoseconds. Sample the trajectory before taking over a flight or fling. A gesture cancels follow until an explicit follow command enables it again.
 
 Plan the viewport with explicit source levels and coverage. Keep the revision and session token with each request through read, decode and upload. Discard superseded work before publication. The decoder accepts non-interlaced 8-bit RGB and RGBA PNGs. Budget temporary PNG and zlib storage separately from retained tiles. Charge both versions while replacing a texture.
 
@@ -219,13 +219,13 @@ ctest --test-dir /tmp/mir-raster --no-tests=error --output-on-failure -R '^mir_r
 
 ## Native symbol batches
 
-Use [SymbolStore](native/include/mir/symbols.hpp) on one owner thread. Supply inserts, complete replacements and removals to `apply`. A symbol ID may occur once in the entire call. Inserts require new IDs. Replacements and removals require existing IDs. Invalid batches leave all symbols unchanged. A successful call returns the number of records that changed. An identical update counts as zero.
+Use [SymbolStore](native/include/mir/markers/symbols.hpp) on one owner thread. Supply inserts, complete replacements and removals to `apply`. A symbol ID may occur once in the entire call. Inserts require new IDs. Replacements and removals require existing IDs. Invalid batches leave all symbols unchanged. A successful call returns the number of records that changed. An identical update counts as zero.
 
 The split-plane position and pose can change without changing the artwork ID or revision. Scale must be finite and nonnegative, rotation finite and alpha in [0, 1]. Visit in ascending z order with ascending ID as the tie breaker. Keep the store fixed during traversal. Copy the values needed by a frame before removing symbols.
 
 ## Animated symbol frames
 
-Use [SymbolLayer](native/include/mir/symbol_frame.hpp) on the owner thread. Supply complete records to `apply`. A successful replacement cancels motion for that ID, even when it repeats the destination. Use `animate` to change position, scale, clockwise rotation or alpha without replacing artwork. [SymbolMotion](native/include/mir/symbol_motion.hpp) samples the current pose before retargeting. Its smoothstep interpolation takes the shortest turn. Zero duration snaps to the target. Commands and samples use one monotonic nanosecond clock. For batched host input, use `animateFromInput` to start at the later of event time and the last layer time. Direct commands reject time reversal.
+Use [SymbolLayer](native/include/mir/markers/symbol_frame.hpp) on the owner thread. Supply complete records to `apply`. A successful replacement cancels motion for that ID, even when it repeats the destination. Use `animate` to change position, scale, clockwise rotation or alpha without replacing artwork. [SymbolMotion](native/include/mir/markers/symbol_motion.hpp) samples the current pose before retargeting. Its smoothstep interpolation takes the shortest turn. Zero duration snaps to the target. Commands and samples use one monotonic nanosecond clock. For batched host input, use `animateFromInput` to start at the later of event time and the last layer time. Direct commands reject time reversal.
 
 Call `sample` once for a frame with its surface generation, increasing submission revision, camera, viewport size in physical pixels and a geometry resolver. Keep the resolver read-only. It returns a finite local rectangle relative to the anchor. The top and left edges are inclusive. Positions follow the camera while marker rotation is screen-relative. Draw the returned snapshot in order using each item's `project` transform. Retain the same snapshot for picking. A later update or removal cannot change it.
 
@@ -242,7 +242,7 @@ Use one bounded `SymbolHistory` per renderer owner. Attach a fresh increasing ge
 
 ## Marker image residency
 
-Use [MarkerImages](native/include/mir/marker_images.hpp) on the renderer owner thread. Supply all visible requests in draw order with one current revision per image ID. Equal ID, revision and pixel dimensions share a texture. Pose and corner radius are independent of this key. Higher priorities take precedence. At equal priority the scheduler preserves visible residents before new misses.
+Use [MarkerImages](native/include/mir/markers/marker_images.hpp) on the renderer owner thread. Supply all visible requests in draw order with one current revision per image ID. Equal ID, revision and pixel dimensions share a texture. Pose and corner radius are independent of this key. Higher priorities take precedence. At equal priority the scheduler preserves visible residents before new misses.
 
 Attach a fresh generation and reserve an increasing submission serial for each frame. Render a placeholder wherever the returned slot is empty. Deliver each job exactly once with tightly packed RGBA8 or an empty span on cancellation or failure. A cancelled job keeps its reservation until that callback. The limits account for pending and decoded pixel storage, texture bytes and counts, and uploads per frame. Caller buffers and backend staging are separate.
 
@@ -250,7 +250,7 @@ Advance `complete` only with evidence that the GPU has finished all work through
 
 ## Photo stacks
 
-[PhotoStack](native/include/mir/photo_stack.hpp) retains up to eight visible entries in back-to-front order. Supply stable photo IDs and shared artwork revisions to `update`. Retargeting starts from the current local pose. A selected ID survives reordering outside the visible prefix until removed. `sample` resolves each visible artwork once, preserves the silhouette while loading and returns bounds and a back-to-front draw list. Pick the same frame in reverse order. Hidden parents issue no image requests. Resolve each PhotoTexture from one MarkerImages frame. Bind the retained slot with its matching region or use the placeholder for a missing slot. Keep that serial pinned until GPU completion. The native stack is host-tested only.
+[PhotoStack](native/include/mir/markers/photo_stack.hpp) retains up to eight visible entries in back-to-front order. Supply stable photo IDs and shared artwork revisions to `update`. Retargeting starts from the current local pose. A selected ID survives reordering outside the visible prefix until removed. `sample` resolves each visible artwork once, preserves the silhouette while loading and returns bounds and a back-to-front draw list. Pick the same frame in reverse order. Hidden parents issue no image requests. Resolve each PhotoTexture from one MarkerImages frame. Bind the retained slot with its matching region or use the placeholder for a missing slot. Keep that serial pinned until GPU completion. The native stack is host-tested only.
 
 ## Declarative artwork
 
@@ -262,13 +262,13 @@ Use one `MarkerHandoffState` per surface generation. Select a current hit and fe
 
 ## Track blocks
 
-Append split-plane points to [TrackBlocks](native/include/mir/track_blocks.hpp). Mark the first point after a break with `startsSegment`. Snapshots share sealed 512-point blocks and preserve the open tail. `strokeTrack` culls blocks, follows incoming edges across block boundaries and emits clipped bevel geometry. The sample accepts at most 10,922 triangles per frame.
+Append split-plane points to [TrackBlocks](native/include/mir/geometry/track_blocks.hpp). Mark the first point after a break with `startsSegment`. Snapshots share sealed 512-point blocks and preserve the open tail. `strokeTrack` culls blocks, follows incoming edges across block boundaries and emits clipped bevel geometry. The sample accepts at most 10,922 triangles per frame.
 
 Use the [motion sample](GRAPHICS.md#marker-image-clipping) with `track` in place of `clips`.
 
 ## Clipped polygons
 
-Build a [PolygonMesh](native/include/mir/polygon.hpp) from back-to-front local pixel rings with unique feature IDs. Simple disjoint contours can nest with either winding. Each even-odd fill precedes its centered bevel stroke. Keep the same `forRaster()` result for drawing and picking to exclude collapsed triangles and zero RGBA8 opacity. Invalid input or budget overflow rejects the batch. Limits include 512 input points per polygon, 1,024 per batch, 8,192 rows and 32,768 triangles. The default batch also permits 1,048,576 stroke edge pairs and band edge visits combined.
+Build a [PolygonMesh](native/include/mir/geometry/polygon.hpp) from back-to-front local pixel rings with unique feature IDs. Simple disjoint contours can nest with either winding. Each even-odd fill precedes its centered bevel stroke. Keep the same `forRaster()` result for drawing and picking to exclude collapsed triangles and zero RGBA8 opacity. Invalid input or budget overflow rejects the batch. Limits include 512 input points per polygon, 1,024 per batch, 8,192 rows and 32,768 triangles. The default batch also permits 1,048,576 stroke edge pairs and band edge visits combined.
 
 Use the [motion sample](GRAPHICS.md#marker-image-clipping) with `polygon` in place of `clips`.
 
