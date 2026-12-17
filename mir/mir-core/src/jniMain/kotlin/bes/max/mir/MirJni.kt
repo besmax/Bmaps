@@ -25,6 +25,15 @@ internal object MirJni {
     external fun copyBuffer(bytes: ByteArray): Long
     external fun bufferBytes(handle: Long): ByteArray
     external fun releaseBuffer(handle: Long)
+
+    external fun clusterCreate(): Long
+    external fun clusterReplace(handle: Long, points: LongArray): Boolean
+    external fun clusterQuery(handle: Long, left: Double, top: Double, right: Double, bottom: Double,
+                              unitsPerPixelX: Double, unitsPerPixelY: Double, diameterPx: Double,
+                              hasSelectedId: Boolean, selectedId: Long): LongArray?
+    external fun clusterMembers(result: Long, index: Int): LongArray?
+    external fun clusterReleaseResult(result: Long)
+    external fun clusterDestroy(handle: Long)
 }
 
 internal fun statusError(status: Int) = MirResult.Err(when (status) {

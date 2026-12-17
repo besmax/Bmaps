@@ -7,8 +7,11 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 */
 
 #include <jni.h>
+#include <mir/clusters.h>
 #include <mir/mir.h>
 
+#include <algorithm>
+#include <bit>
 #include <cmath>
 #include <cstdint>
 #include <limits>
@@ -51,6 +54,67 @@ public:
     const jsize size;
     jbyte* const data;
 };
+
+class LongArrayElements {
+public:
+    LongArrayElements(JNIEnv* env, jlongArray array, jint mode)
+        : env(env), array(array), mode(mode), data(env->GetLongArrayElements(array, nullptr)) {}
+
+    ~LongArrayElements() {
+        if (data) env->ReleaseLongArrayElements(array, data, mode);
+    }
+
+    LongArrayElements(const LongArrayElements&) = delete;
+    LongArrayElements& operator=(const LongArrayElements&) = delete;
+private:
+    JNIEnv* env;
+    jlongArray array;
+    jint mode;
+public:
+    jlong* const data;
+};
+
+constexpr jsize clusterPointWords = 5;
+constexpr jsize clusterNodeWords = 6;
+constexpr auto maxArraySize = std::numeric_limits<jsize>::max();
+
+bool replaceClusters(JNIEnv* env, mir_clusters* index, jlongArray points, jsize length) {
+    std::vector<mir_cluster_point> decoded(length / clusterPointWords);
+    {
+        LongArrayElements packed(env, points, JNI_ABORT);
+        if (!packed.data) return false;
+        for (size_t i = 0; i < decoded.size(); ++i) {
+            const auto* values = packed.data + i * clusterPointWords;
+            if (values[4] != 0 && values[4] != 1) return false;
+            decoded[i] = {values[0], values[1], std::bit_cast<double>(values[2]), std::bit_cast<double>(values[3]),
+                          values[4] ? 0u : static_cast<uint32_t>(MIR_CLUSTER_NEVER)};
+        }
+    }
+    return mir_clusters_replace(index, decoded.data(), decoded.size()) != 0;
+}
+
+jlongArray packClusters(JNIEnv* env, mir_cluster_result* result) {
+    const auto count = mir_cluster_result_size(result);
+    if (count > (maxArraySize - 1) / clusterNodeWords) return nullptr;
+    auto packet = env->NewLongArray(static_cast<jsize>(1 + count * clusterNodeWords));
+    if (!packet) return nullptr;
+    LongArrayElements packed(env, packet, 0);
+    if (!packed.data) return nullptr;
+    packed.data[0] = toHandle(result);
+    const auto* nodes = mir_cluster_result_items(result);
+    for (size_t i = 0; i < count; ++i) {
+        const auto& node = nodes[i];
+        if (node.count > maxArraySize) return nullptr;
+        auto* values = packed.data + 1 + i * clusterNodeWords;
+        values[0] = node.key;
+        values[1] = node.id;
+        values[2] = std::bit_cast<jlong>(node.x);
+        values[3] = std::bit_cast<jlong>(node.y);
+        values[4] = static_cast<jlong>(node.count);
+        values[5] = std::bit_cast<jlong>(node.radius_px);
+    }
+    return packet;
+}
 
 bool splitAxis(double value, int64_t& tile, double& fraction) noexcept {
     if (!(value >= -0x1p63 && value < 0x1p63)) return false;
@@ -212,6 +276,63 @@ JNIEXPORT jbyteArray MIR_JNI(bufferBytes)(JNIEnv* env, jobject, jlong handle) {
 JNIEXPORT void MIR_JNI(releaseBuffer)(JNIEnv*, jobject, jlong handle) {
     auto* buffer = fromHandle<mir_buffer>(handle);
     mir_buffer_release(&buffer);
+}
+
+JNIEXPORT jlong MIR_JNI(clusterCreate)(JNIEnv*, jobject) {
+    return toHandle(mir_clusters_create());
+}
+
+JNIEXPORT jboolean MIR_JNI(clusterReplace)(JNIEnv* env, jobject, jlong handle, jlongArray points) {
+    auto* index = fromHandle<mir_clusters>(handle);
+    if (!index || !points) return JNI_FALSE;
+    const auto length = env->GetArrayLength(points);
+    if (length % clusterPointWords) return JNI_FALSE;
+    if (length == 0) return mir_clusters_replace(index, nullptr, 0) ? JNI_TRUE : JNI_FALSE;
+    try {
+        return replaceClusters(env, index, points, length) ? JNI_TRUE : JNI_FALSE;
+    } catch (...) {
+        return JNI_FALSE;
+    }
+}
+
+JNIEXPORT jlongArray MIR_JNI(clusterQuery)(JNIEnv* env, jobject, jlong handle, jdouble left, jdouble top,
+                                         jdouble right, jdouble bottom, jdouble sx, jdouble sy, jdouble diameter,
+                                         jboolean hasSelected, jlong selectedId) {
+    const int64_t selected = selectedId;
+    std::unique_ptr<mir_cluster_result, decltype(&mir_cluster_result_destroy)> result(
+        mir_clusters_query(fromHandle<mir_clusters>(handle), left, top, right, bottom, sx, sy, diameter,
+                           hasSelected ? &selected : nullptr), mir_cluster_result_destroy);
+    if (!result) return nullptr;
+    auto packet = packClusters(env, result.get());
+    if (packet) result.release();
+    return packet;
+}
+
+JNIEXPORT jlongArray MIR_JNI(clusterMembers)(JNIEnv* env, jobject, jlong handle, jint index) {
+    if (!handle || index < 0) return nullptr;
+    const auto* result = fromHandle<mir_cluster_result>(handle);
+    const auto count = mir_cluster_result_members(result, index, nullptr, 0);
+    if (count > maxArraySize) return nullptr;
+    auto array = env->NewLongArray(static_cast<jsize>(count));
+    if (!array || !count) return array;
+    try {
+        std::vector<int64_t> ids(count);
+        if (mir_cluster_result_members(result, index, ids.data(), ids.size()) != count) return nullptr;
+        LongArrayElements output(env, array, 0);
+        if (!output.data) return nullptr;
+        std::copy(ids.begin(), ids.end(), output.data);
+        return array;
+    } catch (...) {
+        return nullptr;
+    }
+}
+
+JNIEXPORT void MIR_JNI(clusterReleaseResult)(JNIEnv*, jobject, jlong handle) {
+    mir_cluster_result_destroy(fromHandle<mir_cluster_result>(handle));
+}
+
+JNIEXPORT void MIR_JNI(clusterDestroy)(JNIEnv*, jobject, jlong handle) {
+    mir_clusters_destroy(fromHandle<mir_clusters>(handle));
 }
 
 } // extern "C"

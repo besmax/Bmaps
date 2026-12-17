@@ -42,3 +42,16 @@ if (jniHostDir.isPresent) {
         inputs.dir(jniHostDir)
     }
 }
+
+if (project.name == "mir-core") {
+    kotlin.sourceSets.configureEach {
+        when (name) {
+            "androidMain", "jvmMain" -> kotlin.srcDir("src/jniMain/kotlin")
+            "iosTest" -> kotlin.srcDir("src/nativeClusterTest/kotlin")
+            "jvmTest" -> if (providers.gradleProperty("mir.jniHostDir").isPresent) {
+                kotlin.srcDir("src/nativeClusterTest/kotlin")
+            }
+            else -> Unit
+        }
+    }
+}
