@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="mir_lab_art_marker">Map marker</string>
+    <string name="mir_lab_art_cluster">Marker cluster</string>
+    <string name="mir_lab_art_location">Location marker</string>
+    <string name="mir_lab_art_photo">Photo marker</string>
+    <string name="mir_lab_art_grand_canyon">Grand Canyon</string>
+    <string name="mir_lab_art_mount_rainier">Mount Rainier</string>
+    <string name="mir_lab_art_yosemite">Yosemite Valley</string>
+    <string name="mir_lab_art_yellowstone">Grand Prismatic Spring, Yellowstone</string>
+</resources>
