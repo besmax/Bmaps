@@ -48,6 +48,7 @@ target_sources(mir_core PRIVATE
     native/src/mir.cpp
     native/src/plane.cpp
     native/src/cartography.cpp
+    native/src/clusters.cpp
     native/src/camera.cpp
     native/src/camera_motion.cpp
     native/src/viewport.cpp
@@ -152,6 +153,8 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     mir_test(abi_thread_test)
     mir_test(plane_test)
     mir_test(cartography_test)
+    mir_test(clusters_test)
+    target_compile_options(mir_clusters_test PRIVATE -UNDEBUG)
     mir_test(symbols_test)
     mir_test(symbol_motion_test)
     mir_test(symbol_frame_test)
