@@ -106,6 +106,9 @@ class RendererRecovery(
         val driver = implementation ?: selectedImplementation ?: RendererImplementation.Bgfx
         if (selectedImplementation != null && driver != selectedImplementation) return RendererStop.RestartRequired
         if (forced != null && selectedBackend != null && forced != selectedBackend) return RendererStop.RestartRequired
+        if (selectedBackend == RendererBackend.Vulkan && forced != null && allowFallback) {
+            return RendererStop.RestartRequired
+        }
         if (active != null) return RendererStop.Busy
         if (driver == RendererImplementation.Direct && !directAvailable) return RendererStop.Unsupported
         if (selectedBackend == null) allowFallback = forced == null

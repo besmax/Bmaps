@@ -348,4 +348,14 @@ class RendererRecoveryTest {
         assertEquals(RendererStop.Safe, owner.begin(Vulkan))
         assertNull(owner.active)
     }
+
+    @Test
+    fun automaticVulkanCannotBecomeForcedOnTheNextSurface() {
+        val owner = launch(1)
+        assertTrue(owner.cancel(owner.begin().attempt(Vulkan)))
+        assertEquals(RendererStop.RestartRequired, owner.begin(Vulkan))
+        assertNull(owner.active)
+        val current = owner.begin().attempt(Vulkan)
+        owner.recover(current).attempt(Gles)
+    }
 }
