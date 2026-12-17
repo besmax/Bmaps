@@ -25,7 +25,7 @@ internal data class MirLabVisible(
     fun group(id: Int) = groups[id]
 }
 
-internal data class LabGroup(val ids: List<Int>, val center: MapPoint, val radiusPx: Float, val separationPx: Int = 32) {
+internal data class LabGroup(val ids: List<Int>, val center: MapPoint, val radiusPx: Float, val separationPx: Int = 32, val key: Long = 0) {
     fun focus(scale: Double, maximum: Double): MapViewport? {
         if (scale >= maximum || radiusPx <= 0.0 || radiusPx * (maximum / scale) <= separationPx) return null
         val factor = maxOf(2.0, (separationPx * 1.25) / radiusPx)
