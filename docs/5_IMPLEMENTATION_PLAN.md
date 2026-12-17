@@ -17,7 +17,8 @@
 | Mir · Stage 1 | [Independent host fixtures and replay](../mir/README.md), [MapComposeMP diagnostic](../benchmarks/mir/README.md) | Physical baseline pending. MapComposeMP remains the production renderer. |
 | Mir · Stage 2 | [Native session and camera](../mir/README.md#headless-native-tests), [mobile bindings and samples](../mir/MOBILE.md) | Source implemented. Surface selection is provisional. The iOS simulator exceeded the moving-marker limit. Physical synchronization acceptance remains open. |
 | Mir · Stage 3 and 3.1 | [Graphics gate](#mir-graphics-evidence) | M18–M28 and S1–S11 probes implemented. Live overlay drift exceeds the limit. GPU upload counts, dense device rendering and frame-by-frame handoff remain open. M28 accepted with exceptions for Stage 4. |
-| Mir · Stage 4 | [Raster evidence](#mir-raster-evidence) | M29–M40 host implementation and mobile probe. Owner accepted M40 for marker development with outstanding measurements. [Marker evidence](#mir-marker-evidence). |
+| Mir · Stage 4 | [Raster evidence](#mir-raster-evidence) | M29–M44 raster, overlays, geometry and publication checks. Owner accepted M40 for marker development with outstanding measurements. [Marker evidence](#mir-marker-evidence). |
+| Mir · Stage 5 | [Integration and stability](#mir-integration-and-stability) | Experimental Bmaps adapter. Device parity and stability acceptance pending. |
 
 This table describes the source tree. The [roadmap](ROADMAP.md) lists planned features. The [issue register](KNOWN_ISSUES.md) distinguishes reports, observed test failures and risks identified in code. The [raster layer size policy](6_CONTRACTS_AND_PACKAGE_FORMAT.md#raster-layer-size-policy) is disabled across the application. Device storage and transfer limits still apply.
 
@@ -142,6 +143,38 @@ done
 python3 -B mir/verification/collect_packaged_sizes.py "$apk" "$sim"
 ```
 
+### Mir integration and stability
+
+The [comparison build](9_MAP_ENGINE.md#experimental-mir-renderer) keeps MapComposeMP as the ordinary Bmaps renderer. M45–M53 introduce logical coordinates, bounded tile sessions, the optional Mir adapter and geometry-only review. The M54 table separates host coverage from the visual comparison still needed in Bmaps. Repeat the same inputs with each adapter. Android requires the tablet and iOS uses the simulator.
+
+| Scenario | Host evidence | Compare on both platforms | Android | iOS simulator |
+| --- | --- | --- | --- | --- |
+| Online constructor | Tile identity, visibility, alpha and cancelled reads | Change source while panning and compare order and holes | Pending | Pending |
+| Offline package | Sparse levels, bounds and generation replacement | Open a sparse package and switch layers during zoom | Pending | Pending |
+| Camera | Resize, stale sessions and command results | Rotate, leave and return to the same viewport | Pending | Pending |
+| Package-free review | Geometry with no source and selected pin projection | Scrub a long track and compare cursor and endpoints | Pending | Pending |
+| Route editing | Stroke and hit tests | Drag vertices and check undo, taps and selection | Pending | Pending |
+| Clustering | Membership and large logical coordinates | Zoom through expansion and across the date line | Pending | Pending |
+| Callouts | Marker selection and camera projection | Tap overlapping markers and use callout actions during motion | Pending | Pending |
+| Navigation | Camera destination constraints | Follow, interrupt, recenter and switch screens mid-read | Pending | Pending |
+
+Focused Android host runs passed 66 map-engine tests in the default build and 71 in the comparison build, plus 37 viewer and three constructor tests in the default build. The experimental Android debug APK assembled and its four ABI libraries contained the five Mir JNI entry names. The map-engine tests compiled for the iOS arm64 simulator. Neither check exercised Bmaps on screen. The earlier Honor and simulator captures cover the standalone sample.
+
+```sh
+export JAVA_HOME=/opt/homebrew/opt/openjdk@21
+export PATH="$HOME/Library/Android/sdk/cmake/3.22.1/bin:$PATH"
+flags="-Pmir.mobile=true -Pmir.samples=true -Pmir.renderer=true"
+opts="--offline --console=plain --no-configuration-cache --max-workers=3"
+./gradlew $flags :core:map-engine:compileTestKotlinIosSimulatorArm64 :androidApp:assembleDebug --continue $opts
+tests="MirRendererTest MirSlotCacheTest MirSessionBridgeTest MirGeometryTest MirInteractionTest MirTileFramesTest RasterTileSessionTest TilePyramidTest WorldTileWindowTest CoordinatesTest CameraControllerTest OverlayRegistryTest"
+set --
+for test in $tests; do set -- "$@" --tests "*$test*"; done
+./gradlew :core:map-engine:testAndroidHostTest "$@" $opts
+./gradlew $flags :core:map-engine:testAndroidHostTest "$@" --tests '*AndroidMirRendererTest*' $opts
+./gradlew :feature:constructor:testAndroidHostTest --tests '*OnlineMapViewModelTest*' $opts
+./gradlew :feature:viewer:testAndroidHostTest --tests '*OfflinePyramidTest*' --tests '*ViewerViewModelTest*' --tests '*AnnotationClustererTest*' $opts
+```
+
 ### Mir marker evidence
 
 M41a adds [native symbol batches](../mir/README.md#native-symbol-batches). The focused test compares 400 seeded batches to full rebuilds, checks rejected batches and changes one record in a 10,000-symbol store. This tests CPU state only.
@@ -176,7 +209,7 @@ M42 Track blocks captures on [Honor Vulkan](../mir/verification/geometry/track-v
 
 M43 Clipped polygons captures on [Honor Vulkan](../mir/verification/geometry/polygon-vulkan.png), [Honor GLES](../mir/verification/geometry/polygon-gles.png) and [simulated Metal](../mir/verification/geometry/polygon-metal.png). Debug and Release host tests checked nested holes, clip edges, translucent overlap, stroke order and reverse picking. The sample validates seven landmarks before submission. Captures are visual references. Pixel-level boundary tolerances remain open.
 
-M44 [local publication](../mir/README.md#local-publication) passed both offline smoke commands with JDK 21 and Gradle 9.3.1. Independent consumers ran JVM checks, verified Android native packaging and linked iOS simulator and device executables. Only the simulator was used for iOS runtime checks. The graphics samples still build from source. Bmaps continues to use MapComposeMP.
+M44 [local publication](../mir/README.md#local-publication) passed both offline smoke commands with JDK 21 and Gradle 9.3.1. Independent consumers ran JVM checks, verified Android native packaging and linked iOS simulator and device executables. Only the simulator was used for iOS runtime checks. The graphics samples still build from source. MapComposeMP remains the Bmaps default.
 
 Focused checks passed with the Android SDK CMake tools on PATH and JDK 21.
 
@@ -198,7 +231,7 @@ Mir Stage 4, M29–M40, 2026-12-16. The [raster pipeline](../mir/README.md#raste
 
 The sample rendered 14 fixed textures on Honor ROD2-W09 and the iPhone 17 Pro simulator. Retained Pan frames cover [Vulkan](../benchmarks/mir/graphics/raster-vulkan.png), [GLES](../benchmarks/mir/graphics/raster-gles.png) and [simulated Metal](../benchmarks/mir/graphics/raster-metal.png). Twelve interior samples per Pan capture across six Android and two simulator frames differed from the reference by at most one channel unit using approximate Display P3 conversion on Honor. Combined motion also produced images on all three paths. These spot checks leave rotated seam counts and full-frame tolerances open.
 
-Short GLES SurfaceView runs measured synthetic callback to EGL display time. Pan had 312 observations with p95 32.01 ms and p99 32.04 ms. Combined had 331 with p95 31.98 ms and p99 32.06 ms. After the resize and fallback fixes the repeated GLES run measured p95/p99 of 31.80/32.04 ms for Pan (308) and 32.02/32.07 ms for Combined (309). Consecutive EGL IDs had p99 display intervals of 16.63 ms in both runs. Two intervals per run exceeded 16.67 ms, with maxima of 33.26 and 24.95 ms respectively. The 96 color checks repeated within one channel unit. These captures precede the final stale-owner and inset fixes. The runs used prepared tiles. The owner limited iOS verification to simulators. Device latency and driver behavior on iOS remain unknown. The owner accepted M40 for entry to M41a. Streaming under load and matched M05 measurements remain open for M56. Vulkan presentation capability is assessed at M41a.1. The [simulator comparison](../mir/GRAPHICS.md#raster-transition-comparison) shows a double glyph at 24 ms with adaptive label replacement. The owner approved instant labels, adaptive photos and immediate replacement when overlap exceeds the budget. The focused transition test covers these defaults. Bmaps still uses MapComposeMP.
+Short GLES SurfaceView runs measured synthetic callback to EGL display time. Pan had 312 observations with p95 32.01 ms and p99 32.04 ms. Combined had 331 with p95 31.98 ms and p99 32.06 ms. After the resize and fallback fixes the repeated GLES run measured p95/p99 of 31.80/32.04 ms for Pan (308) and 32.02/32.07 ms for Combined (309). Consecutive EGL IDs had p99 display intervals of 16.63 ms in both runs. Two intervals per run exceeded 16.67 ms, with maxima of 33.26 and 24.95 ms respectively. The 96 color checks repeated within one channel unit. These captures precede the final stale-owner and inset fixes. The runs used prepared tiles. The owner limited iOS verification to simulators. Device latency and driver behavior on iOS remain unknown. The owner accepted M40 for entry to M41a. Streaming under load and matched M05 measurements remain open for M56. Vulkan presentation capability is assessed at M41a.1. The [simulator comparison](../mir/GRAPHICS.md#raster-transition-comparison) shows a double glyph at 24 ms with adaptive label replacement. The owner approved instant labels, adaptive photos and immediate replacement when overlap exceeds the budget. The focused transition test covers these defaults. MapComposeMP remains the Bmaps default.
 
 Claude Opus and Gemini Neon High reviewed M35 and M40 in sequence. The CLI selected Opus by alias. The supplemental transition board was added after the M40 diff was sent. The final focused native runs passed 16 tests in each of Debug and Release. Four coordinator and graphics tests passed in both configurations. Use the [exported fixtures](../mir/README.md#raster-comparison-fixtures) and run from the repository root.
 

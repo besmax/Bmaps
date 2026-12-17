@@ -8,8 +8,10 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.core.mapengine
 
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.IntSize
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.*
 import kotlin.test.*
 
@@ -38,4 +40,220 @@ class MirSessionBridgeTest {
         assertNull(renderer.state.value.mir)
         job.cancelAndJoin()
     }
+
+    @Test fun opensAndReadsOnlyVisibleNonTransparentLayers() = runTest {
+        val renderer = RasterMapRenderer()
+        val opened = mutableListOf<String>()
+        val closed = mutableListOf<String>()
+        fun layer(id: String, visible: Boolean = true, opacity: Float = 1f) = testLayer(
+            id, visible = visible, opacity = opacity, onOpen = { opened += id }, onClose = { closed += id },
+        ) { TileReadResult.Missing }
+
+        renderer.setContent(7, config, listOf(layer("hidden", visible = false), layer("transparent", opacity = 0f),
+            layer("visible", opacity = 0.5f)))
+        renderer.resize(layout)
+        val job = launch { renderer.runMir() }
+        try {
+            assertEquals(RasterRendererEvent(7, MapEvent.TileMissing("visible", TileKey(0, 0, 0))),
+                renderer.events.first { it.event !is MapEvent.ViewportChanged })
+            assertEquals(listOf("visible"), opened)
+        } finally {
+            job.cancelAndJoin()
+        }
+        assertEquals(listOf("visible"), closed)
+    }
+
+    @Test fun replacingGenerationDrainsReadsAndClosesAllOldSourcesBeforeNewRead() = runTest {
+        val renderer = RasterMapRenderer()
+        val oldStarted = List(2) { CompletableDeferred<Unit>() }
+        val oldCancelled = List(2) { CompletableDeferred<Unit>() }
+        val releaseReads = CompletableDeferred<Unit>()
+        val lastCloseStarted = CompletableDeferred<Unit>()
+        val releaseClose = CompletableDeferred<Unit>()
+        val oldClosed = mutableListOf<Int>()
+        val allClosed = CompletableDeferred<Unit>()
+        val newOpened = CompletableDeferred<Unit>()
+        val newReadAfterClose = CompletableDeferred<Boolean>()
+        val oldLayers = oldStarted.indices.map { index ->
+            testLayer("old-$index", onClose = {
+                if (index == oldStarted.lastIndex) {
+                    lastCloseStarted.complete(Unit)
+                    releaseClose.await()
+                }
+                oldClosed += index
+                if (oldClosed.size == oldStarted.size) allClosed.complete(Unit)
+            }) {
+                oldStarted[index].complete(Unit)
+                try {
+                    awaitCancellation()
+                } catch (_: CancellationException) {
+                    oldCancelled[index].complete(Unit)
+                    withContext(NonCancellable) { releaseReads.await() }
+                    TileReadResult.Failed(TileReadFailure.CLOSED)
+                }
+            }
+        }
+        val replacement = testLayer("new", onOpen = { newOpened.complete(Unit) }) {
+            newReadAfterClose.complete(allClosed.isCompleted)
+            TileReadResult.Missing
+        }
+
+        renderer.setContent(7, config, oldLayers)
+        renderer.resize(layout)
+        val job = launch { renderer.runMir() }
+        try {
+            oldStarted.forEach { it.await() }
+            val oldSession = assertNotNull(renderer.camera.value).session
+
+            renderer.setContent(8, config, listOf(replacement))
+            oldCancelled.forEach { it.await() }
+            assertTrue(oldClosed.isEmpty())
+            assertFalse(newOpened.isCompleted)
+
+            releaseReads.complete(Unit)
+            lastCloseStarted.await()
+            assertFalse(newOpened.isCompleted)
+            assertFalse(newReadAfterClose.isCompleted)
+            releaseClose.complete(Unit)
+
+            assertTrue(newReadAfterClose.await())
+            assertEquals(listOf(0, 1), oldClosed)
+            assertEquals(RasterRendererEvent(8, MapEvent.TileMissing("new", TileKey(0, 0, 0))),
+                renderer.events.first { it.event !is MapEvent.ViewportChanged })
+            val next = assertNotNull(renderer.state.first { it.mir?.camera?.generation == 8 }.mir)
+            assertNotEquals(oldSession, next.camera.session)
+        } finally {
+            releaseReads.complete(Unit)
+            releaseClose.complete(Unit)
+            job.cancelAndJoin()
+        }
+    }
+
+    @Test fun cancellingRunnerCancelsTheReadAndReleasesItsSource() = runTest {
+        val renderer = RasterMapRenderer()
+        val reading = CompletableDeferred<Unit>()
+        val readCancelled = CompletableDeferred<Unit>()
+        var closeCount = 0
+        var closeFollowedReadCancellation = false
+        val layer = testLayer("visible", onClose = {
+            closeCount++
+            closeFollowedReadCancellation = readCancelled.isCompleted
+        }) {
+            reading.complete(Unit)
+            try {
+                awaitCancellation()
+            } finally {
+                readCancelled.complete(Unit)
+            }
+        }
+
+        renderer.setContent(7, config, listOf(layer))
+        renderer.resize(layout)
+        val job = launch { renderer.runMir() }
+        try {
+            reading.await()
+            assertNotNull(renderer.camera.value)
+        } finally {
+            job.cancelAndJoin()
+        }
+        assertTrue(job.isCancelled)
+        assertTrue(closeFollowedReadCancellation)
+        assertEquals(1, closeCount)
+        assertNull(renderer.camera.value)
+        assertNull(renderer.state.value.mir)
+    }
+
+    @Test fun geometryOnlyPresentationProjectsPathsAndMatchesSharedCameraDestinations() = runTest {
+        val renderer = RasterMapRenderer()
+        val bounded = config.copy(initialViewport = MapViewport(scale = 2.0), minScale = 1.5, maxScale = 4.0)
+        renderer.setContent(7, bounded, emptyList())
+        renderer.resize(layout)
+        val job = launch { renderer.runMir() }
+        try {
+            runCurrent()
+            val presentation = assertNotNull(renderer.state.value.mir)
+            assertNull(renderer.state.value.engine)
+            assertEquals(MirGraphicsFrame(layout.width, layout.height, emptyList()), presentation.frame)
+            val path = MapPath("route", listOf(MapPoint(0.3, 0.5), MapPoint(0.7, 0.5)), Color.Blue)
+            assertTrue(presentation.frame.withGeometry(presentation.camera, listOf(path), emptyList()).frame.draws.isNotEmpty())
+
+            val center = assertNotNull(presentation.camera.point(layout.width / 2.0, layout.height / 2.0))
+            presentation.tap(center)
+            assertEquals(RasterRendererEvent(7, MapEvent.Tap(center)), renderer.events.first { it.event is MapEvent.Tap })
+
+            val camera = presentation.camera
+            val point = MapPoint(0.4, 0.6)
+            val accepted = listOf(MapViewport(point, 20.0) to 4.0, MapViewport(point, 0.5) to 1.5)
+            for ((index, request) in accepted.withIndex()) {
+                val (requested, scale) = request
+                val expected = MapViewport(point, scale)
+                assertEquals(expected, cameraDestination(camera, requested))
+                val id = index + 10L
+                renderer.controller.moveTo(camera.session, id, requested)
+                val result = renderer.controller.results.first()
+                assertEquals(expected, result.camera?.viewport)
+                assertEquals(CameraMoveResult(id, camera.session, CameraMoveOutcome.COMPLETED, renderer.camera.value), result)
+                assertEquals(expected, renderer.state.first { it.mir?.camera?.viewport == expected }.mir?.camera?.viewport)
+            }
+        } finally {
+            job.cancelAndJoin()
+        }
+    }
+
+    @Test fun controllerRejectsStaleSessionsInvalidDestinationsAndDisabledZoom() = runTest {
+        val renderer = RasterMapRenderer()
+        renderer.setContent(7, config, emptyList())
+        renderer.resize(layout)
+        val job = launch { renderer.runMir() }
+        try {
+            val original = assertNotNull(renderer.state.first { it.mir != null }.mir).camera
+            val valid = MapViewport(MapPoint(0.25, 0.75), 2.0)
+            val invalid = listOf(valid.copy(scale = Double.NaN), valid.copy(center = MapPoint(1.1, 0.5)))
+            for ((index, requested) in invalid.withIndex()) {
+                assertNull(cameraDestination(original, requested))
+                val id = index + 20L
+                renderer.controller.moveTo(original.session, id, requested)
+                assertEquals(CameraMoveResult(id, original.session, CameraMoveOutcome.REJECTED, camera = null),
+                    renderer.controller.results.first())
+                assertEquals(original, renderer.camera.value)
+            }
+
+            renderer.setContent(8, config, emptyList())
+            val replacement = assertNotNull(renderer.state.first { it.mir?.camera?.generation == 8 }.mir).camera
+            assertNotEquals(original.session, replacement.session)
+            assertNotNull(cameraDestination(replacement, valid))
+            renderer.controller.moveTo(original.session, 22, valid)
+            assertEquals(CameraMoveResult(22, original.session, CameraMoveOutcome.REJECTED, camera = null),
+                renderer.controller.results.first())
+            assertEquals(replacement, renderer.camera.value)
+
+            renderer.setContent(9, config.copy(interactions = MapInteractions(zoom = false)), emptyList())
+            val locked = assertNotNull(renderer.state.first { it.mir?.camera?.generation == 9 }.mir).camera
+            assertNull(cameraDestination(locked, valid))
+            renderer.controller.moveTo(locked.session, 23, valid)
+            assertEquals(CameraMoveResult(23, locked.session, CameraMoveOutcome.REJECTED, camera = null),
+                renderer.controller.results.first())
+            assertEquals(locked, renderer.camera.value)
+        } finally {
+            job.cancelAndJoin()
+        }
+    }
+
+    private val config = RasterMapConfig(TilePyramid(ZoomRange(0, 0)))
+    private val layout = IntSize(256, 256)
+
+    private fun testLayer(
+        id: String,
+        visible: Boolean = true,
+        opacity: Float = 1f,
+        onOpen: () -> Unit = {},
+        onClose: suspend () -> Unit = {},
+        readTile: suspend (TileKey) -> TileReadResult,
+    ) = RasterLayer(id, TileSourceFactory {
+        onOpen()
+        object : TileSource {
+            override suspend fun read(key: TileKey): TileReadResult = readTile(key)
+            override suspend fun close() = onClose()
+        }
+    }, opacity = opacity, visible = visible)
 }
