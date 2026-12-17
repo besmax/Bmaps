@@ -29,6 +29,22 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
+internal fun List<RasterLayer>.drawableLayers() = filter { it.visible && it.opacity > 0f }
+
+internal fun referenceCamera(
+    session: Long, generation: Int, config: RasterMapConfig, size: IntSize, center: MapPoint,
+    scale: Double, fit: Double, maximum: Double,
+): MapCameraSnapshot {
+    val (width, height) = requireNotNull(config.pyramid.engineSize())
+    val dx = size.width / (2.0 * width * scale)
+    val dy = size.height / (2.0 * height * scale)
+    return MapCameraSnapshot(
+        session, config.pyramid, MapViewport(center, scale / fit),
+        MapWindow(center.x - dx, center.y - dy, center.x + dx, center.y + dy),
+        size, fit, maximum / fit, config.minScale, config.interactions.zoom, generation,
+    )
+}
+
 internal data class MirPresentation(
     val camera: MapCameraSnapshot,
     val frame: MirGraphicsFrame,
@@ -287,7 +303,7 @@ class RasterMapRenderer(requestMir: Boolean = mirRequested) {
         }
         var tiles: RasterTileSession? = null
         try {
-            val layers = scene.layers.filter { it.visible && it.opacity > 0f }
+            val layers = scene.layers.drawableLayers()
             val sourceSession = RasterTileSession.open(config.pyramid, layers, ::emit)
             tiles = sourceSession
             move(retainedViewport)
@@ -391,7 +407,7 @@ class RasterMapRenderer(requestMir: Boolean = mirRequested) {
 
     private suspend fun renderSession(content: Content, size: IntSize): Unit = coroutineScope {
         val config = content.config
-        val layers = content.layers.filter { it.visible && it.opacity > 0f }
+        val layers = content.layers.drawableLayers()
         fun emit(event: MapEvent) { eventChannel.trySend(RasterRendererEvent(content.generation, event)) }
         val dimensions = config.pyramid.engineSize()
         if (dimensions == null) {
@@ -428,14 +444,9 @@ class RasterMapRenderer(requestMir: Boolean = mirRequested) {
             if (!config.interactions.pan) map.disableScrolling()
             if (!config.interactions.zoom) map.disableZooming()
             map.onTap { x, y -> emit(MapEvent.Tap(MapPoint(x, y))) }
-            fun snapshot(): MapCameraSnapshot = MapCameraSnapshot(
-                rendererSession, config.pyramid, MapViewport(MapPoint(map.centroidX, map.centroidY), map.scale / fit),
-                MapWindow(
-                    map.centroidX - size.width / (2.0 * width * map.scale),
-                    map.centroidY - size.height / (2.0 * height * map.scale),
-                    map.centroidX + size.width / (2.0 * width * map.scale),
-                    map.centroidY + size.height / (2.0 * height * map.scale),
-                ), size, fit, requestedMax / fit, config.minScale, config.interactions.zoom, content.generation,
+            fun snapshot() = referenceCamera(
+                rendererSession, content.generation, config, size, MapPoint(map.centroidX, map.centroidY),
+                map.scale, fit, requestedMax,
             )
             var seeking = false
             fun publishCamera(notify: Boolean) {

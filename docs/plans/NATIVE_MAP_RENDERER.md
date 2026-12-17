@@ -295,6 +295,16 @@ See the [M61.1 decision](../5_IMPLEMENTATION_PLAN.md#mir-integration-and-stabili
 
 Deliver a daily-use comparison build first. Keep MapComposeMP available and preserve the ordinary default. Extend the existing viewer integration. Keep application storage, provider credentials and navigation policy in Bmaps.
 
+Use the same fixtures for both adapters. The host fixture exercises camera conversion, layer selection and object admission without starting a GPU. Confirm UI and device behavior separately.
+
+| Scenario | Shared expectation | Boundary to exercise |
+| --- | --- | --- |
+| Online | Replace provider while a request is pending and keep the geographic focus. | Isolate fixture and provider sessions. No credential substitution on failure. |
+| Offline | Open local tiles, hide a layer, reorder relief and change opacity while zooming. | No network reads. Explicit levels or regions where the reference pyramid cannot represent the full extent. |
+| Editing | Select a grouped object, move a vertex, switch renderer, undo and save once. | Reject taps from the retired generation. Preserve the active draft. |
+| Navigation | Follow GPS, pan away, resume and select a recorded track position. | Keep the cursor independent from clusters and distinguish automatic moves from gestures. |
+| Recovery | Replace the surface or force initialization failure. | Preserve selection and map position within the target scale limits. A north-up renderer cannot reproduce arbitrary rotation. |
+
 | ID | Commit subject | Scope | Check or exit evidence | Recommended model |
 | --- | --- | --- | --- | --- |
 | M61a | Define Bmaps renderer parity fixtures | Inventory online, offline, editing and navigation flows. Record current behavior and unsupported combinations. | Run the same camera, object and layer scenarios against both adapters. | GPT-6.2 Sol High |
