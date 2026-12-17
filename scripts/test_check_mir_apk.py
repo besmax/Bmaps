@@ -47,13 +47,13 @@ def libraries():
 
 
 class MirApkTest(unittest.TestCase):
-    def check(self, entries, expect="mir"):
+    def check(self, entries, expect="mir", extra=()):
         with tempfile.TemporaryDirectory() as tmp:
             path = Path(tmp, "input.apk")
             with zipfile.ZipFile(path, "w") as archive:
                 for name, payload in entries.items():
                     archive.writestr(name, payload)
-            return subprocess.run([sys.executable, "-B", SCRIPT, "--expect", expect, path],
+            return subprocess.run([sys.executable, "-B", SCRIPT, "--expect", expect, *extra, path],
                                   text=True, capture_output=True)
 
     def test_definitions_in_other_dex_resolve_array_references(self):
@@ -100,3 +100,15 @@ class MirApkTest(unittest.TestCase):
             self.assertNotEqual(result.returncode, 0)
             self.assertIn("classes.dex", result.stderr)
             self.assertNotIn("Traceback", result.stderr)
+
+    def test_single_abi_candidate_rejects_reference_classes_or_lab_leakage(self):
+        options = ("--abi", "arm64-v8a", "--media", "standard")
+        entries = {"classes.dex": dex([APP, BRIDGE], [0, 1]),
+                   "lib/arm64-v8a/libmir.so": libraries()["lib/arm64-v8a/libmir.so"]}
+        self.assertEqual(self.check(entries, extra=options).returncode, 0)
+        entries["assets/composeResources/test/files/lab/map.png"] = b"map"
+        self.assertIn("lab media", self.check(entries, extra=options).stderr)
+        options = ("--abi", "arm64-v8a", "--media", "lab")
+        self.assertEqual(self.check(entries, extra=options).returncode, 0)
+        entries["classes2.dex"] = dex(["Lovh/plrapps/mapcompose/MapState;"], [0])
+        self.assertIn("reference renderer", self.check(entries, extra=options).stderr)

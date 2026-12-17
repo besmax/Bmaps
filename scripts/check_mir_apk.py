@@ -4,7 +4,7 @@
 # License: https://polyformproject.org/licenses/noncommercial/1.0.0
 # Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
-"""Check Bmaps debug APK DEX class references and Mir renderer JNI name presence."""
+"""Check Bmaps APK DEX class references and Mir renderer JNI name presence."""
 
 import argparse
 from collections import Counter
@@ -16,7 +16,7 @@ import zipfile
 
 
 ABIS = ("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
-PACKAGES = (b"Lbes/max/bmaps/", b"Lbes/max/mir/")
+PACKAGES = (b"Lbes/max/bmaps/", b"Lbes/max/mir/", b"Lovh/plrapps/mapcompose/")
 BRIDGE = b"Lbes/max/mir/graphics/MirBgfxAndroidNative;"
 JNI_PREFIX = b"Java_bes_max_mir_graphics_MirBgfxAndroidNative_"
 METHODS = (b"start", b"resize", b"upload", b"frame", b"stop")
@@ -66,7 +66,7 @@ def project_types(blob):
     return {name for name in references if name.startswith(PACKAGES)}, definitions
 
 
-def check_apk(archive, expect):
+def check_apk(archive, expect, abis=ABIS, media=None):
     entries = Counter(archive.namelist())
     if "classes.dex" not in entries:
         raise ValueError("missing classes.dex")
@@ -88,6 +88,12 @@ def check_apk(archive, expect):
     if not any(name.startswith(PACKAGES[0]) for name in definitions):
         errors.append("missing Bmaps class definitions")
 
+    if media is not None:
+        includes_lab = any("/files/lab/" in name for name in entries)
+        if includes_lab != (media == "lab"):
+            errors.append(f"unexpected lab media presence for {media} APK")
+    if expect == "mir" and any(name.startswith(PACKAGES[2]) for name in references | definitions):
+        errors.append("reference renderer present in Mir APK")
     if expect == "legacy":
         if BRIDGE in definitions or any(name.startswith(PACKAGES[1]) for name in definitions):
             errors.append("unexpected Mir renderer classes in legacy APK")
@@ -100,7 +106,7 @@ def check_apk(archive, expect):
         if b"Lbes/max/mir/MirClusterIndex;" in definitions:
             symbols.extend(b"Java_bes_max_mir_MirJni_cluster" + action for action in
                            (b"Create", b"Replace", b"Query", b"Members", b"ReleaseResult", b"Destroy"))
-        for abi in ABIS:
+        for abi in abis:
             path = f"lib/{abi}/libmir.so"
             if entries[path] != 1:
                 errors.append(f"expected one {path}, found {entries[path]}")
@@ -117,10 +123,12 @@ def main():
     parser.add_argument("apk", type=Path)
     parser.add_argument("--expect", choices=("mir", "legacy"), default="mir",
                         help="expected packaging mode (default: mir)")
+    parser.add_argument("--abi", choices=ABIS, action="append", help="required ABI, repeatable (default all)")
+    parser.add_argument("--media", choices=("standard", "lab"), help="check for optional lab resources")
     args = parser.parse_args()
     try:
         with zipfile.ZipFile(args.apk) as archive:
-            errors = check_apk(archive, args.expect)
+            errors = check_apk(archive, args.expect, args.abi or ABIS, args.media)
     except (OSError, ValueError, zipfile.BadZipFile) as error:
         errors = [str(error)]
     for error in errors:
