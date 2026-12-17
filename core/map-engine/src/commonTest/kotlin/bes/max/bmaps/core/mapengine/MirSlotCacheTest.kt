@@ -59,6 +59,15 @@ class MirSlotCacheTest {
     }
 
     @Test
+    fun repeatedLargeTileReplacementStaysBelowNativeResidencyLimit() {
+        val rgba = ByteArray(1024 * 1024 * 4)
+        repeat(40) {
+            render(listOf(MirPixels(1024, 1024, rgba)))
+            assertTrue(slots.sumOf { it?.rgba?.size ?: 0 } + rgba.size <= 128 * 1024 * 1024)
+        }
+    }
+
+    @Test
     fun rejectsMoreThan64DistinctImagesInAFrame() {
         val frame = MirGraphicsFrame(16, 16, List(65) { quad(pixel()) })
         assertFalse(cache.render(frame, ::upload) { fail("Submitted more images than slots") })

@@ -330,3 +330,4 @@ Record a defect here only when its resolution affects later design choices or pr
 | M41h | Rebuilding the residency queue for 10,000 unchanged images exceeded the 60 Hz frame budget on Honor. | Reuse a fully resident ordered list within the slot limit. Renew every submission pin and invalidate before replacement or generation retirement. |
 | M53 | A navigation transition can attach two map hosts before the first releases bgfx. | Treat a busy owner as temporary contention. Retry after teardown and cancel the wait on detach. |
 | M53 | Continuous camera changes could cancel every tile read. | Keep reads for addresses still visible and publish completed tiles incrementally. |
+| M56 | Panning across 1024-pixel tiles could fill the native texture budget while only one tile remained visible. | Reuse the largest unreferenced slot before allocating another. Reserve every visible hit first. |

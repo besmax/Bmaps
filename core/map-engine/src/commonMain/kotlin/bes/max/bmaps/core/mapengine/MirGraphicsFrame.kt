@@ -47,6 +47,9 @@ internal class MirSlotCache {
             }
         }
 
+        // Evict the largest unused textures first. Filling every empty slot first can
+        // exhaust native residency while panning one large tile at a time.
+        if (indices.values.any { it < 0 }) replaceable.sortByDescending { slots[it]!!.rgba.size }
         var remaining = UPLOAD_BUDGET
         for (entry in indices.entries) {
             if (entry.value >= 0) continue
@@ -55,7 +58,7 @@ internal class MirSlotCache {
             if (image.width.toLong() * image.height * 4 != image.rgba.size.toLong()) return false
             if (image.rgba.size > remaining) return false
             remaining -= image.rgba.size
-            entry.setValue(empty.removeFirstOrNull() ?: replaceable.removeFirst())
+            entry.setValue(replaceable.removeFirstOrNull() ?: empty.removeFirst())
         }
 
         for ((image, slot) in indices) {
