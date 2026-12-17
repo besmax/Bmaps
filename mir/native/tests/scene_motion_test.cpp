@@ -78,6 +78,11 @@ void fixedAnchorAndHistory() {
     auto end = pin;
     end.pose.scale = 2;
     end.artwork.revision++;
+    auto immediate = layer;
+    assert(immediate.transition(end, 100, {100}));
+    assert(immediate.cancel(pin.id, 100));
+    auto source = immediate.sample({1, 3}, 101, camera, viewport, bounds);
+    assert(source && source->items.front().symbol.artwork == pin.artwork);
     assert(layer.transition(end, 100, {100, 0, true}));
     bool overshot = false;
     for (int time = 101; time <= 150; ++time) {
@@ -100,6 +105,10 @@ void fixedAnchorAndHistory() {
     SymbolHistory history(1);
     assert(history.attach(1) && history.submit(shown) && history.confirm(shown->key));
     assert(history.pick(1, {202, 98})->hit == pin.id);
+    auto resumed = layer;
+    assert(resumed.animate(pin.id, end.position, end.pose, 200, 100));
+    auto moved = resumed.sample({1, 154}, 300, camera, viewport, bounds);
+    assert(moved && moved->items.size() == 1 && moved->items.front().symbol.artwork == end.artwork);
     assert(layer.transition(end, 200, {500, 0, false, true}));
     assert(!layer.active(200));
     auto settled = layer.sample({1, 153}, 200, camera, viewport, bounds);
@@ -167,6 +176,7 @@ void legacyHandoff() {
     auto before = layer.sample({1, 1}, 30, camera, viewport, bounds);
     auto next = pin;
     ++next.artwork.id;
+    assert(!layer.transition(next, 50, {100, NAN}));
     assert(layer.transition(next, 30, {100}));
     auto after = layer.sample({1, 2}, 30, camera, viewport, bounds);
     assert(before && after && before->items[0].symbol == after->items[0].symbol);

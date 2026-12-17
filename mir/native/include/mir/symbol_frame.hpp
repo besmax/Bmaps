@@ -99,6 +99,9 @@ public:
         if (auto scene = scenes_.find(id); scene != scenes_.end()) {
             auto current = scene->second.sample(now);
             if (!current) return false;
+            // Freeze the displayed mixture but keep its destination for the next pose-only command.
+            current->symbol.artwork = current->imageCount == 1
+                ? current->images[0].artwork : scene->second.target_.artwork;
             store_.replace(current->symbol);
             if (current->imageCount == 1) scenes_.erase(scene);
             else if (!scene->second.cancel(now)) return false;

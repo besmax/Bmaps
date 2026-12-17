@@ -22,11 +22,22 @@ data class ScenePose(
     }
 }
 
+private data class InterruptedFade(val source: SceneImage, val outgoing: SceneImage, val mix: Double)
+
 private data class Motion(
     val from: ScenePose, val to: ScenePose, val start: Long, val duration: Long,
     val pulse: Double, val spring: Boolean, val previous: SceneImage?,
+    val interrupted: InterruptedFade? = null,
 ) {
-    fun active(now: Long) = now - start < duration
+    fun active(now: Long) = now - start in 0 until duration
+
+    // The destination bitmap belongs to the base frame and becomes known on first presentation.
+    fun resolve(destination: SceneImage): Motion {
+        val fade = interrupted ?: return this
+        return if (destination === fade.source) {
+            copy(from = from.copy(imageMix = 1 - fade.mix), previous = fade.outgoing, interrupted = null)
+        } else copy(interrupted = null)
+    }
 
     fun at(now: Long): ScenePose {
         if (!active(now)) return to
@@ -49,7 +60,7 @@ private data class Motion(
 /** Caller-driven monotonic nanoseconds. Always sample an unanimated frame. */
 class SceneTimeline {
     private val tracks = mutableMapOf<String, Motion>()
-    private var last = 0L
+    private var last = Long.MIN_VALUE
 
     private fun advance(now: Long) {
         require(now >= last)
@@ -62,20 +73,28 @@ class SceneTimeline {
     ) {
         require(id.isNotBlank() && duration >= 0 && pulse.isFinite() && pulse >= 0)
         advance(now)
-        val old = tracks[id]
-        val from = old?.at(now) ?: ScenePose()
-        val previous = previousImage ?: old?.previous
+        val old = tracks[id]?.let { if (previousImage == null) it else it.resolve(previousImage) }
+        val current = old?.at(now) ?: ScenePose()
+        // A replacement supplies the outgoing base bitmap. Bound memory to the dominant source and new target.
+        val replacing = previousImage != null && (current.imageMix == 1.0 || previousImage !== old?.previous)
+        val previous = if (replacing && current.imageMix >= .5) previousImage else old?.previous
+        val from = if (replacing && target.imageMix == 1.0) current.copy(imageMix = 0.0) else current
         require(target.imageMix == 1.0 || previous != null)
-        require(from.imageMix == 1.0 || previous === old?.previous)
         require((max(from.scale, target.scale) * (if (spring) 2 else 1) * (1 + pulse)).isFinite())
         val instant = reducedMotion || duration == 0L || (from == target && pulse == 0.0)
-        tracks[id] = Motion(from, target, now, if (instant) 0 else duration, pulse, spring, previous)
+        val interrupted = if (!instant && replacing && current.imageMix < 1 && target.imageMix == 1.0) {
+            InterruptedFade(requireNotNull(old?.previous), requireNotNull(previousImage), current.imageMix)
+        } else null
+        val source = previous.takeUnless { instant && target.imageMix == 1.0 }
+        tracks[id] = Motion(from, target, now, if (instant) 0 else duration, pulse, spring, source, interrupted)
     }
 
     fun cancel(id: String, now: Long) {
         advance(now)
         val old = tracks[id] ?: return
-        tracks[id] = old.copy(to = old.at(now), duration = 0)
+        val frozen = old.at(now)
+        tracks[id] = old.copy(to = frozen, duration = 0, interrupted = null,
+            previous = old.previous.takeIf { frozen.imageMix < 1 })
     }
 
     fun remove(id: String) { tracks.remove(id) }
@@ -89,7 +108,12 @@ class SceneTimeline {
         advance(now)
         if (tracks.isEmpty()) return base
         return SceneFrame(base.viewport, base.items.map { item ->
-            val motion = tracks[item.id] ?: return@map item
+            val track = tracks[item.id] ?: return@map item
+            val motion = if (item is MarkerItem) track.resolve(item.image) else track
+            if (motion !== track) tracks[item.id] = motion
+            if (!motion.active(now) && motion.to.imageMix == 1.0 && motion.previous != null) {
+                tracks[item.id] = motion.copy(previous = null)
+            }
             val pose = motion.at(now)
             val alpha = item.opacity * pose.opacity
             when (item) {

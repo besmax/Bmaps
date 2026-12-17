@@ -107,34 +107,101 @@ internal fun MirLabVisible.posed(
     })
 }
 
-private class LabMotion {
-    val transition = ClusterTransition<Long>()
-    val clock = kotlin.time.TimeSource.Monotonic.markNow()
-    var previous: MirLabVisible? = null
-    fun now() = clock.elapsedNow().inWholeMilliseconds
+internal data class LabDetail(val level: ClusterLod, val automatic: Boolean)
+
+internal data class LabMarkerPose(val position: MapPoint, val scale: Float, val opacity: Float)
+
+internal class LabMarkerMotion {
+    private val transition = ClusterTransition<Int>()
+    private var previous: MirLabVisible? = null
+    private var detail: LabDetail? = null
+    private var targets = emptyMap<Int, ClusterPose>()
+    private var sampleTime: Long? = null
+    private var lastSample = emptyMap<Int, LabMarkerPose>()
+    val isRunning get() = transition.isRunning
+
+    fun retarget(
+        frame: MirLabVisible, next: LabDetail, now: Long, reducedMotion: Boolean = false, bulk: Boolean = false,
+    ) {
+        val old = previous
+        val before = detail
+        if (old === frame && next == before && !(reducedMotion && isRunning)) return
+        sampleTime = null
+        lastSample = emptyMap()
+        targets = frame.destinations(next)
+        val displayed = transition.sample(now)
+        val origins = mutableMapOf<Int, ClusterPoint>()
+        val exits = mutableMapOf<Int, ClusterPoint>()
+        if (old != null && !reducedMotion && !bulk) {
+            for (item in frame.objects) {
+                if (item.id in displayed) continue
+                val parent = old.parentOf(item.id)
+                val origin = parent?.let { displayed[it]?.point }
+                    ?: frame.group(item.id)?.ids?.firstNotNullOfOrNull { displayed[it]?.point }
+                if (origin != null) origins[item.id] = origin
+            }
+            for (item in old.objects) {
+                if (item.id in targets) continue
+                val parent = frame.parentOf(item.id) ?: continue
+                val center = frame.group(parent)?.center ?: continue
+                exits[item.id] = ClusterPoint(center.x, center.y)
+            }
+        }
+        if (bulk && before != null && !reducedMotion) {
+            // A new viewport sample may contain IDs that were outside the last detail change.
+            val start = frame.destinations(before).mapValues { (id, pose) -> displayed[id] ?: pose }
+            transition.retarget(start, now, reducedMotion = true)
+        }
+        transition.retarget(targets, now, origins, exits, reducedMotion, animateExits = exits.isNotEmpty())
+        previous = frame
+        detail = next
+    }
+
+    fun sample(now: Long): Map<Int, LabMarkerPose> {
+        if (sampleTime == now) return lastSample
+        val poses = transition.sample(now)
+        if (!isRunning) {
+            lastSample = emptyMap()
+            return lastSample
+        }
+        // Exits exist only for rapid reversal. A merging badge follows its representative member.
+        sampleTime = now
+        lastSample = buildMap {
+            for ((id, target) in targets) {
+                val pose = poses[id] ?: continue
+                if (pose == target) continue
+                val ratio = (pose.scale / target.scale).toFloat().coerceIn(.35f, 1.6f)
+                val alpha = (pose.opacity * (1 - kotlin.math.abs(pose.scale - target.scale) * .75))
+                    .toFloat().coerceIn(.3f, 1f)
+                put(id, LabMarkerPose(MapPoint(pose.point.x, pose.point.y), ratio, alpha))
+            }
+        }
+        return lastSample
+    }
+
+    private fun MirLabVisible.parentOf(id: Int) =
+        clusterCounts.keys.firstOrNull { anchor -> group(anchor)?.ids?.binarySearch(id)?.let { it >= 0 } == true }
+
+    private fun MirLabVisible.destinations(detail: LabDetail) = buildMap {
+        for (item in objects) {
+            if (item.kind == MirLabKind.TRACK_CURSOR || item.kind == MirLabKind.EDIT_HANDLE) continue
+            val size = if (item.id in clusterCounts) 1.15 else when (item.detailIcon(detail.level, detail.automatic)) {
+                "dot" -> .5
+                "pin" -> .8
+                else -> 1.0
+            }
+            put(item.id, ClusterPose(ClusterPoint(item.position.x, item.position.y), size))
+        }
+    }
 }
 
-@Composable
-internal fun animatedClusters(frame: MirLabVisible): MirLabVisible {
-    val motion = remember { LabMotion() }
-    var poses by remember { mutableStateOf(emptyMap<Long, ClusterPose>()) }
-    val targets = remember(frame) {
-        frame.objects.associate {
-            frame.visualKey(it) to ClusterPose(ClusterPoint(it.position.x, it.position.y))
-        }
-    }
-    val origins = remember(targets) { motion.previous?.let { frame.originsFrom(it) }.orEmpty() }
-    var pending by remember(targets) { mutableStateOf(true) }
-    LaunchedEffect(targets) {
-        motion.previous = frame
-        val start = motion.now()
-        motion.transition.retarget(targets, start, origins, animateExits = false)
-        poses = motion.transition.sample(start)
-        pending = false
-        while (motion.transition.isRunning) {
-            poses = withFrameNanos { motion.transition.sample(motion.now()) }
-        }
-        poses = emptyMap()
-    }
-    return frame.posed(poses, if (pending) origins else emptyMap())
+// Sample once at a detail boundary. Keep the full bulk layer indexed between animation ticks.
+internal fun MirLabVisible.bulkMotionFrame(window: MapWindow?): MirLabVisible {
+    // Showcase cards and photos precede the points in the catalog but draw above them.
+    val special = objects.takeWhile { it.kind != MirLabKind.POINT }
+    val frontToBack = special.asSequence() + objects.asReversed().asSequence().take(objects.size - special.size)
+    val candidates = if (window == null) emptyList() else frontToBack.filter {
+        it.position.x in window.left..window.right && it.position.y in window.top..window.bottom
+    }.take(10_000).toList()
+    return MirLabVisible(candidates, emptyMap(), candidates.size, 0)
 }

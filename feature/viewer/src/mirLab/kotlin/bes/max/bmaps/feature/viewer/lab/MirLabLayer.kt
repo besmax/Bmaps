@@ -22,7 +22,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.key
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.graphics.TransformOrigin
 import bmaps.feature.viewer.generated.resources.lab_error
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -120,14 +123,10 @@ internal fun LabLayer(
     val size = if (window == null) IntSize.Zero else camera?.layout ?: IntSize.Zero
     val retained = remember(queryScene, cluster, admission, size) { mutableSetOf<Int>() }
     var clusterFailed by remember(scene, cluster) { mutableStateOf(false) }
-    val visible = if (cluster) {
+    val stationary = if (cluster) {
         val track = scene.preset == MirLabPreset.TRACK
-        val base = clusteredObjects(scene, window, size, time.selectedId, (56 * unit).roundToInt(),
+        clusteredObjects(scene, window, size, time.selectedId, (56 * unit).roundToInt(),
             LAB_SCENE_MARKER_LIMIT - if (track) 1 else 0) { clusterFailed = true }
-        val groups = if (options.animated && !time.paused) key(scene) { animatedClusters(base) } else base
-        val cursor = if (track) scene.objectById(0, positionTime) else null
-        if (cursor != null && window != null && cursor.position.x in window.left..window.right &&
-            cursor.position.y in window.top..window.bottom) groups.withCursor(cursor) else groups
     } else remember(queryScene, vertices, window, size, bulk, positionTime) {
         when {
             vertices != null -> MirLabVisible(vertices.map {
@@ -139,6 +138,11 @@ internal fun LabLayer(
             )
             else -> MirLabVisible(emptyList(), emptyMap(), 0, 0)
         }
+    }
+    val visible = remember(stationary, positionTime, window) {
+        val cursor = if (cluster && scene.preset == MirLabPreset.TRACK) scene.objectById(0, positionTime) else null
+        if (cursor != null && window != null && cursor.position.x in window.left..window.right &&
+            cursor.position.y in window.top..window.bottom) stationary.withCursor(cursor) else stationary
     }
     val mode = if (bulk && scene.preset == MirLabPreset.DENSE_POINTS) MapMarkerMode.Native else options.mode
     val motion = if (scene.preset == MirLabPreset.HYBRID_SELECTION) options.motion else MirLabMotionPreset.PULSE
@@ -153,6 +157,21 @@ internal fun LabLayer(
                 showcase = scene.preset == MirLabPreset.SHOWCASE, overrideIcon = item.detailIcon(detail, options.lod == null))
         }
     }
+    val level = LabDetail(detail, options.lod == null)
+    val motionFrame = remember(stationary, level, bulk) {
+        if (bulk) stationary.bulkMotionFrame(camera?.visibleWindow) else stationary
+    }
+    val transition = remember(layer, scene, cluster, bulk) { LabMarkerMotion() }
+    var running by remember(transition) { mutableStateOf(false) }
+    var millis by remember(transition) { mutableLongStateOf(0L) }
+    val tick = millis
+    val reduced = !options.animated || time.paused || draft != null
+    LaunchedEffect(transition, running, reduced) {
+        if (!running || reduced) return@LaunchedEffect
+        val origin = millis
+        val start = withFrameNanos { it }
+        while (running) millis = origin + (withFrameNanos { it } - start) / 1_000_000L
+    }
     val expandedId = time.expandedId.takeIf { draft == null }
     val hasComposeBadges = visible.clusterCounts.isNotEmpty()
     val nextPresentation = LabLayerPresentation(options.effectiveMode(expandedId, hasComposeBadges),
@@ -164,9 +183,12 @@ internal fun LabLayer(
             retained.clear()
             visible.objects.mapTo(retained) { it.id }
         }
-        publisher.publish(markers, expandedId)
+        transition.retarget(motionFrame, level, tick, reduced, bulk)
+        val poses = transition.sample(tick)
+        running = transition.isRunning
+        publisher.publish(markers, expandedId, poses)
         targets.publish(visible)
-        presentation = nextPresentation
+        presentation = nextPresentation.copy(poses = poses)
     }
     val paths = remember(scene, vertices) {
         if (scene.preset == MirLabPreset.TRACK || scene.preset == MirLabPreset.EDITING)
@@ -175,8 +197,10 @@ internal fun LabLayer(
     var stats by remember(layer) { mutableStateOf(MapMarkerStats(0, 0, 0, 0, 0, false)) }
     val activate: (Int) -> Unit = remember(targets) {
         { id ->
-            val group = targets.group(id)
-            if (group == null) currentSelect(id) else currentExpand(group)
+            if (publisher.contains(id)) {
+                val group = targets.group(id)
+                if (group == null) currentSelect(id) else currentExpand(group)
+            }
         }
     }
     RasterMap(renderer, layer, Modifier.fillMaxSize().then(gestures), paths = paths,
@@ -186,7 +210,9 @@ internal fun LabLayer(
         val id = marker.id.toIntOrNull()
         val selected = id != null && id == presentation.activeId
         if (!selected || draft != null) {
-            MirLabArtwork(marker, selected, elapsed) { id?.let(activate) }
+            LabPosedArtwork(presentation.poses[id]) {
+                MirLabArtwork(marker, selected, elapsed) { id?.let(activate) }
+            }
         }
     }
     if (draft == null) {
@@ -236,7 +262,26 @@ private fun LabLayerAdmissionLabel(
     }
 }
 
-private data class LabLayerPresentation(val mode: MapMarkerMode, val activeId: Int?)
+private data class LabLayerPresentation(
+    val mode: MapMarkerMode, val activeId: Int?, val poses: Map<Int, LabMarkerPose> = emptyMap(),
+)
+
+// Match the measured hit rectangle to the displayed artwork without restarting its own animation.
+@Composable
+private fun LabPosedArtwork(pose: LabMarkerPose?, content: @Composable () -> Unit) {
+    Layout(content) { children, constraints ->
+        val child = children.single().measure(constraints)
+        val scale = pose?.scale ?: 1f
+        layout((child.width * scale).roundToInt(), (child.height * scale).roundToInt()) {
+            if (pose == null) child.place(0, 0) else child.placeWithLayer(0, 0) {
+                transformOrigin = TransformOrigin(0f, 0f)
+                scaleX = scale
+                scaleY = scale
+                alpha = pose.opacity
+            }
+        }
+    }
+}
 
 internal fun labLayerElapsed(preset: MirLabPreset, time: MirLabPlayback): Long = when (preset) {
     MirLabPreset.RASTER_ONLY, MirLabPreset.DENSE_POINTS, MirLabPreset.EDITING -> 0L
@@ -307,28 +352,41 @@ internal class LabLayerMarkerPublisher(private val apply: (List<MapMarker>, Set<
     private var base: List<MapMarker>? = null
     private var byId = emptyMap<String, MapMarker>()
     private var expandedId: Int? = null
+    private var previousPoses = emptyMap<Int, LabMarkerPose>()
 
-    // The map owns a stable anchor. Only the live content above it changes with selection.
-    private fun MapMarker.promoted(selection: MirLabPlayback): MapMarker =
-        if (selection.expandedId?.toString() == id) copy(gpu = false, icon = "hybrid", artwork = null, zIndex = 100f)
-        else this
+    fun contains(id: Int) = id.toString() in byId
 
-    fun publish(markers: List<MapMarker>, expandedId: Int?) {
-        if (base === markers && this.expandedId == expandedId) return
-        val selection = MirLabPlayback(expandedId = expandedId)
-        val selectedKey = expandedId?.toString()
+    fun publish(markers: List<MapMarker>, expandedId: Int?, poses: Map<Int, LabMarkerPose> = emptyMap()) {
+        if (base === markers && this.expandedId == expandedId && previousPoses === poses) return
+        val selected = expandedId?.toString()
+        fun display(marker: MapMarker): MapMarker {
+            if (marker.id == selected) return marker.copy(gpu = false, icon = "hybrid", artwork = null, zIndex = 100f)
+            if (poses.isEmpty()) return marker
+            val pose = poses[marker.id.toIntOrNull()] ?: return marker
+            val art = marker.artwork
+            return marker.copy(
+                position = pose.position,
+                color = if (marker.gpu) marker.color.copy(alpha = marker.color.alpha * pose.opacity) else marker.color,
+                artwork = art?.copy(pose = art.pose.copy(scale = art.pose.scale * pose.scale)),
+            )
+        }
         if (base !== markers) {
             val next = markers.associateBy(MapMarker::id)
-            val upserts = if (selectedKey != null && selectedKey in next) markers.map { it.promoted(selection) } else markers
+            val upserts = if (selected == null && poses.isEmpty()) markers else markers.map(::display)
             apply(upserts, byId.keys - next.keys)
             base = markers
             byId = next
         } else {
-            val restored = this.expandedId?.toString()?.let(byId::get)
-            val promoted = selectedKey?.let(byId::get)?.promoted(selection)
-            val changed = listOfNotNull(restored, promoted)
+            val ids = buildSet {
+                previousPoses.keys.mapTo(this) { it.toString() }
+                poses.keys.mapTo(this) { it.toString() }
+                this@LabLayerMarkerPublisher.expandedId?.let { add(it.toString()) }
+                selected?.let { add(it) }
+            }
+            val changed = ids.mapNotNull { byId[it]?.let(::display) }
             if (changed.isNotEmpty()) apply(changed, emptySet())
         }
+        previousPoses = poses
         this.expandedId = expandedId
     }
 }

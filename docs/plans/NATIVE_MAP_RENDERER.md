@@ -258,7 +258,7 @@ Write focused failing tests before each implementation step. Keep each row in on
 
 Keep the accepted 1.13 (116) comparison as the baseline. A catalog of 100,000 points is required. One million points is exploratory. The M05 symbol workload remains 10,000. Report loaded, queried, grouped, omitted and drawn counts separately. Preserve [M05 thresholds](../../mir/verification/budgets-v1.json) and the [normal viewer contract](../15_ANNOTATIONS_AND_GEOJSON.md#compact-map-object-clustering). Mir must work on a plane without Bmaps or geographic types.
 
-Write the regression or acceptance test before each step. Each row is a separate commit. Use GPT-6.3 Astra High for architecture, risk decisions and review triage where available. Review checkpoints run Claude Opus then Gemini Neon High. Substitute an independent reviewer if unavailable.
+Write the regression or acceptance test before each step. Each row is a separate commit. Use GPT-6.3 Astra High for architecture, risk decisions and review triage where available. Review checkpoints run Claude Opus then Gemini Neon High. Allow at least 15 minutes for large CLI reviews. A timeout is an incomplete review. Check availability before substituting an independent reviewer.
 
 | ID | Commit subject | Scope and exit checks | Suggested model |
 |---|---|---|---|
@@ -514,3 +514,4 @@ Record a defect here only when its resolution affects later design choices or pr
 | M61 | A transient pre-submit timeout could retire a healthy scene. Separate rotations also accumulated against the same swapchain retry limit. | Retry before image acquisition completes, preserve pending uploads and reset the window retry count after a successful frame. Keep the device reconstruction limit process-wide. |
 | M61h | A hidden offline picker disabled recovery on the tracking screen. | Use the active renderer identity and generation for recovery. Keep picker visibility independent. |
 | M61l | Rebuilding the per-pin projection table during camera motion allocated entries that the next pose discarded. | Defer rebuilding until the camera settles. Keep admission and picking current on every frame. |
+| M61m–o | A screen-aligned grid changed membership during pan and rotation. Cancelling an image transition could restore the old artwork on the next pose-only command. | Anchor grouping cells in world space. Keep the requested artwork separately from the frozen display mixture. |

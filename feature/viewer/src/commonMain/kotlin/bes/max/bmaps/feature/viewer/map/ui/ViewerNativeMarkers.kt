@@ -151,7 +151,15 @@ internal fun viewerNativeMarkers(
         }
     }
     val requests = remember(markers, styles) { viewerArtworkRequests(markers, styles) }
-    if (requests.isEmpty()) return markers
+    val owners = if (requests.isEmpty()) markers else prepareNativeMarkers(markers, styles, requests, paths, otherMarkers)
+    return viewerHybridMarkers(owners, targets)
+}
+
+@Composable
+private fun prepareNativeMarkers(
+    markers: List<MapMarker>, styles: List<ViewerMarkerStyle?>, requests: List<ViewerMarkerStyle>,
+    paths: List<MapPath>, otherMarkers: List<MapMarker>,
+): List<MapMarker> {
     val capacity = remember(paths, otherMarkers) { viewerArtworkBudget(paths, otherMarkers) }
     val budget = capacity.copy()
     val density = LocalDensity.current

@@ -79,6 +79,7 @@ class MirScene(
 
     fun frame(viewport: SceneViewport, selectedId: String? = null): SceneFrame {
         val zoom = log2(viewport.camera.pixelsPerUnit)
+        val cellsPerUnit = viewport.camera.pixelsPerUnit / clusterCellPx
         val next = mutableMapOf<String, ClusterLod>()
         val items = buildList<SceneItem> {
             for (layer in layers) {
@@ -102,7 +103,7 @@ class MirScene(
                                 add(marker)
                                 continue
                             }
-                            val cell = Cell(obj.clusterGroup, floor(center.x / clusterCellPx), floor(center.y / clusterCellPx))
+                            val cell = Cell(obj.clusterGroup, floor(obj.point.x * cellsPerUnit), floor(obj.point.y * cellsPerUnit))
                             val members = groups.getOrPut(cell) {
                                 mutableListOf<MarkerItem>().also {
                                     slots.add(size to it)

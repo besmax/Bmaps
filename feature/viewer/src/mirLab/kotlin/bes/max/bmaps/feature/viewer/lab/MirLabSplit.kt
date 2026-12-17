@@ -17,12 +17,12 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import bes.max.bmaps.core.mapengine.*
 import bmaps.feature.viewer.generated.resources.*
-import dev.zacsweers.metrox.viewmodel.metroViewModel
 import kotlinx.coroutines.*
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.foundation.gestures.*
@@ -164,14 +164,15 @@ internal fun LabWorkspace(session: LabSession, state: LabWorkspaceState) {
     var credits by remember { mutableStateOf(false) }
     var options by state.options
     val scene = remember(options.preset, options.density) { options.liveScene() }
-    val animateObjects = options.animated && scene.preset !in listOf(MirLabPreset.DENSE_POINTS, MirLabPreset.RASTER_ONLY)
+    val durationScale = rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
+    val animateObjects = options.animated && durationScale > 0f && scene.preset != MirLabPreset.RASTER_ONLY
     var draft by state.draft
     var members by remember(scene, options.cluster) { mutableStateOf<LabGroup?>(null) }
     val editing = scene.preset == MirLabPreset.EDITING
     val artwork by produceState<MirLabNativeArt?>(null) { value = MirLabNativeArt.load() }
     val replay = remember { MirLabScene(41, MirLabPreset.RASTER_ONLY, MirLabDensity.N100) }
     LaunchedEffect(animateObjects, objectsPaused, scene.preset) {
-        if (animateObjects && !objectsPaused && scene.preset != MirLabPreset.CLUSTERS) {
+        if (animateObjects && !objectsPaused && scene.preset != MirLabPreset.CLUSTERS && scene.preset != MirLabPreset.DENSE_POINTS) {
             labFrameDeltas { delta ->
                 animationTime = LabClocks(host.playback, animationTime)
                     .advanceSplit(delta, replaying = false, animateObjects = true, objectsPaused = objectsPaused)

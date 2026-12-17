@@ -267,4 +267,43 @@ class ViewerNativeMarkersTest {
         assertContentEquals(byteArrayOf(32, 64, -128, -128, 0, 0, 0, 0),
             viewerMarkerRgba(intArrayOf(0x804080ff.toInt(), 0x00ffffff)))
     }
+
+    @Test
+    fun handoffAnimatesOnlySharedMembersAndKeepsOneOwnerOnReversal() {
+        val motion = ViewerHybridMotion()
+        val group = mapOf("a" to "ab", "b" to "ab")
+        val split = mapOf("a" to "a", "b" to "b", "c" to "c")
+        motion.update(group, 0, false)
+        assertTrue(motion.weights(0).isEmpty())
+        motion.update(split, 1, false)
+        assertEquals(setOf("a", "b"), motion.weights(1).keys)
+        val half = motion.weights(81)
+        assertTrue(half.getValue("a") in .5f.. .99f)
+        motion.update(split, 81, false)
+        assertEquals(half, motion.weights(81))
+        motion.update(group, 81, false)
+        assertEquals(setOf("ab"), motion.weights(81).keys)
+        assertTrue(motion.weights(241).isEmpty())
+        motion.update(split, 242, true)
+        assertTrue(motion.weights(242).isEmpty())
+    }
+
+    @Test
+    fun handoffLeavesComposeSelectionAndNativeAnchorIntact() {
+        val art = viewerPlaceArtwork(image, 36f, 48f, 44f)
+        val native = pin.copy(gpu = true, artwork = art)
+        val result = viewerHybridFrame(listOf(native, pin), mapOf(pin.id to .8f))
+        assertEquals(native.copy(artwork = art.copy(pose = art.pose.copy(opacity = .8f))), result.first())
+        assertSame(pin, result.last())
+    }
+
+    @Test fun liveToNativeHasInitialWeightAndNoGhostWhenReturningToCompose() {
+        val motion = ViewerHybridMotion()
+        val live = mapOf("a" to null)
+        motion.update(live, 0, false)
+        motion.update(mapOf("a" to "a"), 1, false)
+        assertEquals(.76f, motion.weights(1)["a"])
+        motion.update(live, 4, false)
+        assertTrue(motion.weights(4).isEmpty())
+    }
 }

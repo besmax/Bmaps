@@ -64,4 +64,42 @@ class SceneTimelineTest {
         clock.animate("a", ScenePose(rotation = 350.0), 0, 100)
         assertEquals(-1.5625, marker(25).rotation, 1e-8)
     }
+
+    @Test fun rapidArtworkReplacementResumesFromDominantImageEvenAfterCancel() {
+        clock.animate("a", ScenePose(imageMix = 0.0), 0, 0, previousImage = clear)
+        clock.animate("a", ScenePose(), 0, 100)
+        clock.animate("a", ScenePose(), 25, 100, previousImage = solid)
+        assertSame(clear, marker(25).previousImage)
+        assertEquals(0.0, marker(25).imageMix)
+        clock.cancel("a", 100)
+        clock.animate("a", ScenePose(), 110, 100, previousImage = solid)
+        assertSame(solid, marker(110).previousImage)
+        assertEquals(0.0, marker(110).imageMix)
+        assertFalse(clock.running(210))
+    }
+
+    @Test fun repeatedFadeCanReuseAnEarlierSource() {
+        clock.animate("a", ScenePose(), 0, 100, previousImage = clear)
+        assertFalse(clock.running(100))
+        clock.animate("a", ScenePose(), 120, 100, previousImage = clear)
+        assertEquals(.5, marker(170).imageMix)
+    }
+
+    @Test fun acceptsNegativeClockOriginAndVeryLargeElapsedTimes() {
+        clock.animate("a", ScenePose(scale = 2.0), -50, 100)
+        assertEquals(30.0, marker(0).sizePx)
+        assertFalse(clock.running(Long.MAX_VALUE))
+    }
+
+    @Test fun reverseRetainsBothImageWeights() {
+        clock.animate("a", ScenePose(), 0, 100, previousImage = clear)
+        val mix = marker(25).imageMix
+        val reversed = MirScene().apply {
+            replace(listOf(SceneLayer("layer", listOf(SceneMarker("a", ScenePoint(0.0, 0.0), clear, 20.0)))))
+        }.frame(viewport)
+        clock.animate("a", ScenePose(), 25, 100, previousImage = solid)
+        val frame = clock.sample(reversed, 25).items.first() as MarkerItem
+        assertSame(solid, frame.previousImage)
+        assertEquals(1 - mix, frame.imageMix)
+    }
 }

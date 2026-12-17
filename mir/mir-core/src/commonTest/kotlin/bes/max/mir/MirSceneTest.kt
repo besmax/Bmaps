@@ -70,4 +70,13 @@ class MirSceneTest {
         assertEquals("area", frame.pick(ScenePoint(200.0, 108.0)))
         assertNull(frame.pick(ScenePoint(0.0, 0.0)))
     }
+
+    @Test fun cameraPanAndRotationKeepClusterIdentity() {
+        val group = pin.copy(clusterGroup = "friends", point = ScenePoint(1.0, 1.0))
+        val scene = MirScene()
+        scene.replace(listOf(SceneLayer("pins", listOf(group, group.copy(id = "b", point = ScenePoint(3.0, 3.0))))))
+        val first = scene.frame(view).items.single()
+        val moved = view.copy(camera = Camera(-10.0, 0.0, 2.0, 0.0))
+        assertEquals(first.id, scene.frame(moved).items.single().id)
+    }
 }
