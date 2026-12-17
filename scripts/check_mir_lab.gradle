@@ -19,5 +19,6 @@ gradle.projectsEvaluated {
     assert sets.commonMain.kotlin.srcDirs.contains(viewer.file('src/mirLab/kotlin')) == lab
     assert sets.commonTest.kotlin.srcDirs.contains(viewer.file('src/mirLabTest/kotlin')) == lab
     assert sets.commonMain.kotlin.srcDirs.contains(viewer.file('src/noLab/kotlin')) == !lab
+    assert viewer.configurations.getByName('commonMainImplementation').dependencies.any { it.group == "bes.max.mir" && it.name == "mir-core" } == lab
     println "Verified Mir Lab matrix renderer=$mir lab=$lab"
 }

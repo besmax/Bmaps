@@ -25,7 +25,7 @@ if (project.path == ":feature:viewer") {
         val viewerDir = assetDir.resolve("composeResources/bmaps.feature.viewer.generated.resources")
         val labFiles = fileTree(viewerDir) {
             include("files/lab/**")
-            for (table in listOf("lab", "labart", "labdiag", "labadmission", "labtour")) {
+            for (table in listOf("lab", "labart", "labdiag", "labadmission", "labtour", "offline_renderer")) {
                 include("values*/$table.commonMain.cvr")
             }
         }
@@ -44,6 +44,7 @@ if (project.path == ":feature:viewer") {
     val directory = if (labEnabled) "mirLab" else "noLab"
     kotlin.sourceSets.commonMain { kotlin.srcDir("src/$directory/kotlin") }
     if (labEnabled) {
+        kotlin.sourceSets.commonMain { dependencies { implementation(libs.findLibrary("mir-core").get()) } }
         kotlin.sourceSets.commonTest { kotlin.srcDir("src/mirLabTest/kotlin") }
         val merged = layout.buildDirectory.dir("generated/mirLab/resources")
         val prepareLab = tasks.register<Sync>("mergeMirLabResources") {

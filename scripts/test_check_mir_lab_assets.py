@@ -68,6 +68,13 @@ class MirLabAssetsTest(unittest.TestCase):
             for name in self.assets:
                 self.assertIn(name, missing.stderr)
 
+    def test_normal_apk_excludes_offline_renderer_selector(self):
+        artifact = self.package("android", {})
+        viewer = "assets/composeResources/bmaps.feature.viewer.generated.resources"
+        with zipfile.ZipFile(artifact, "a") as archive:
+            archive.writestr(f"{viewer}/values-ru/offline_renderer.commonMain.cvr", b"selector")
+        self.assertNotEqual(0, self.run_check(artifact, "normal").returncode)
+
     def test_normal_apk_rejects_stale_lab_strings_even_when_media_are_gone(self):
         artifact = self.package("android", {})
         viewer = "assets/composeResources/bmaps.feature.viewer.generated.resources"

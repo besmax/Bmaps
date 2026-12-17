@@ -19,7 +19,7 @@ import zipfile
 RESOURCE = "composeResources/bmaps.feature.viewer.generated.resources/files/lab/"
 LAB_VALUES = re.compile(
     r"(?:^|/)composeResources/bmaps\.feature\.viewer\.generated\.resources/"
-    r"values(?:-[^/]+)?/lab(?:admission|art|diag|tour)?\.commonMain\.cvr$"
+    r"values(?:-[^/]+)?/(?:offline_renderer|lab(?:admission|art|diag|tour)?)\.commonMain\.cvr$"
 )
 DIGESTS = {
     "credits.txt": "b5b2ee8d54e041194c22893ab55f64e259bb57ec6938738e775870f00204f067",
