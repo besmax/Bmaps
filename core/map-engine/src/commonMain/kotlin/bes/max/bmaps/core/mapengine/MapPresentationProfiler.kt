@@ -58,6 +58,7 @@ class MapPresentationCapture internal constructor(
     private val latency = Samples(capacity)
     private var actualSource: MapPresentationSource? = null
     private var lastCorrelatedInput = 0L
+    private var androidActiveEndNanos = -1L
     private var lastDumpedPresentation = 0L
     private var lastDumpRefreshPeriod: Long? = null
     private var dumpCadenceChanged = false
@@ -65,19 +66,30 @@ class MapPresentationCapture internal constructor(
     private var active = true
 
     /**
-     * Adds verified display evidence for this pane. Pass [inputNanos] only when the trace
-     * correlates that input with its first shown frame and both timestamps share a clock.
+     * Adds verified display evidence inside the inclusive active interval. The interval, frame,
+     * and optional matched input use the same monotonic clock. Use one interval per gesture run.
      */
-    fun recordAndroidSurfaceFlingerPresentation(presentedNanos: Long, inputNanos: Long? = null): Boolean =
-        recordActual(MapPresentationSource.AndroidSurfaceFlinger, presentedNanos, inputNanos)
+    fun recordAndroidSurfaceFlingerPresentation(
+        presentedNanos: Long,
+        activeStartNanos: Long,
+        activeEndNanos: Long,
+        inputNanos: Long? = null,
+    ): Boolean {
+        val window = androidActiveWindow(activeStartNanos, activeEndNanos)
+        if (!canRecordAndroid || presentedNanos !in window || presentedNanos <= presented.latest) return false
+        extendAndroidActivity(window)
+        val matchedInput = inputNanos?.takeIf { it in window }
+        return recordActual(MapPresentationSource.AndroidSurfaceFlinger, presentedNanos, matchedInput)
+    }
 
     /**
-     * Imports one layer's SurfaceFlinger latency dump and returns the number of new actual
-     * timestamps. Supply evidence for this pane and capture period. Consecutive dumps need
-     * overlap for complete deadline statistics.
+     * Imports new display timestamps from this pane's layer within the inclusive monotonic
+     * bounds of one gesture run. Call separately for disjoint runs. Consecutive dumps within
+     * the same run need overlapping timestamps for complete deadline statistics.
      */
-    fun recordAndroidSurfaceFlingerLatency(dump: String): Int {
-        if (!active || (actualSource != null && actualSource != MapPresentationSource.AndroidSurfaceFlinger)) return 0
+    fun recordAndroidSurfaceFlingerLatency(dump: String, activeStartNanos: Long, activeEndNanos: Long): Int {
+        val window = androidActiveWindow(activeStartNanos, activeEndNanos)
+        if (!canRecordAndroid) return 0
         val lines = dump.lineSequence().map(String::trim).filter(String::isNotEmpty).iterator()
         if (!lines.hasNext()) return 0
         val period = lines.next().toLongOrNull()?.takeIf { it > 0L } ?: return 0
@@ -89,20 +101,40 @@ class MapPresentationCapture internal constructor(
             if (columns.size != 3 || columns[0].toLongOrNull() == null || columns[2].toLongOrNull() == null) continue
             val actual = columns[1].toLongOrNull() ?: continue
             if (actual == previousDumpEnd) overlaps = true
-            if (actual <= presented.latest || actual == Long.MAX_VALUE) continue
+            if (actual !in window || actual <= presented.latest) continue
             if (count == 0) {
+                val newRun = extendAndroidActivity(window)
+                val missingOverlap = !newRun && !overlaps
                 val changed = lastDumpRefreshPeriod?.let { it != period } == true
-                if (!overlaps || changed) breakActualSeries()
-                dumpCoverageIncomplete = dumpCoverageIncomplete || !overlaps
+                if (missingOverlap || changed) breakActualSeries()
+                dumpCoverageIncomplete = dumpCoverageIncomplete || missingOverlap
                 dumpCadenceChanged = dumpCadenceChanged || changed
                 lastDumpRefreshPeriod = period
             }
-            if (recordAndroidSurfaceFlingerPresentation(actual)) {
+            if (recordActual(MapPresentationSource.AndroidSurfaceFlinger, actual)) {
                 count++
                 lastDumpedPresentation = actual
             }
         }
         return count
+    }
+
+    private val canRecordAndroid: Boolean
+        get() = active && (actualSource == null || actualSource == MapPresentationSource.AndroidSurfaceFlinger)
+
+    private fun androidActiveWindow(start: Long, end: Long): LongRange {
+        require(start >= 0L && start <= end && end < Long.MAX_VALUE)
+        return start..end
+    }
+
+    private fun extendAndroidActivity(window: LongRange): Boolean {
+        val newRun = window.first > androidActiveEndNanos
+        if (newRun) {
+            breakActualSeries()
+            lastDumpedPresentation = 0L
+        }
+        androidActiveEndNanos = maxOf(androidActiveEndNanos, window.last)
+        return newRun
     }
 
     internal fun recordActual(source: MapPresentationSource, presentedNanos: Long, inputNanos: Long? = null): Boolean {
