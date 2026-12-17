@@ -19,6 +19,8 @@ check(project.path == ":shared") { "Only :shared may generate the application fr
 
 val mirLinkSmoke = providers.gradleProperty("mir.linkSmoke").orNull == "true"
 val mirRenderer = providers.gradleProperty("mir.renderer").orNull == "true"
+val mirLab = providers.gradleProperty("mir.lab").orNull == "true"
+require(!mirLab || mirRenderer) { "mir.lab requires -Pmir.renderer=true" }
 val catalog = extensions.getByType<VersionCatalogsExtension>().named("libs")
 val mirCore = catalog.findLibrary("mir-core").get()
 
@@ -38,7 +40,7 @@ kotlin {
         }
     }
     targets.withType<KotlinNativeTarget>().configureEach {
-        val appBuildTypes = if (mirRenderer) listOf(NativeBuildType.DEBUG) else
+        val appBuildTypes = if (mirRenderer && !mirLab) listOf(NativeBuildType.DEBUG) else
             listOf(NativeBuildType.DEBUG, NativeBuildType.RELEASE)
         binaries.framework(buildTypes = appBuildTypes) {
             baseName = "Shared"

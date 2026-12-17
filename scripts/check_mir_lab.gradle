@@ -1,0 +1,23 @@
+/*
+SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+Required Notice: Copyright (c) 2026 Maksim Bespalov.
+Required Notice: Bmaps — https://github.com/besmax/Bmaps
+License: https://polyformproject.org/licenses/noncommercial/1.0.0
+Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
+*/
+
+gradle.projectsEvaluated {
+    def app = rootProject.findProject(':androidApp')
+    if (app == null) return
+    def viewer = rootProject.project(':feature:viewer')
+    def lab = rootProject.findProperty('mir.lab') == 'true'
+    def mir = rootProject.findProperty('mir.renderer') == 'true'
+    def shared = rootProject.project(':shared')
+    assert shared.tasks.names.contains('linkReleaseFrameworkIosArm64') == (!mir || lab)
+    assert app.tasks.names.contains('assembleRelease') == !mir
+    def sets = viewer.extensions.getByName('kotlin').sourceSets
+    assert sets.commonMain.kotlin.srcDirs.contains(viewer.file('src/mirLab/kotlin')) == lab
+    assert sets.commonTest.kotlin.srcDirs.contains(viewer.file('src/mirLabTest/kotlin')) == lab
+    assert sets.commonMain.kotlin.srcDirs.contains(viewer.file('src/noLab/kotlin')) == !lab
+    println "Verified Mir Lab matrix renderer=$mir lab=$lab"
+}

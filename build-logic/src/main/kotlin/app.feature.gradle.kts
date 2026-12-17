@@ -16,6 +16,24 @@ plugins {
 
 val libs = extensions.getByType<VersionCatalogsExtension>().named("libs")
 
+val labEnabled = providers.gradleProperty("mir.lab").orNull == "true"
+if (project.path == ":feature:viewer") {
+    val directory = if (labEnabled) "mirLab" else "noLab"
+    kotlin.sourceSets.commonMain { kotlin.srcDir("src/$directory/kotlin") }
+    if (labEnabled) {
+        kotlin.sourceSets.commonTest { kotlin.srcDir("src/mirLabTest/kotlin") }
+        val merged = layout.buildDirectory.dir("generated/mirLab/resources")
+        val prepareLab = tasks.register<Sync>("mergeMirLabResources") {
+            from("src/commonMain/composeResources", "src/mirLab/composeResources")
+            duplicatesStrategy = DuplicatesStrategy.FAIL
+            into(merged)
+        }
+        compose.resources {
+            customDirectory("commonMain", prepareLab.map { merged.get() })
+        }
+    }
+}
+
 kotlin {
     sourceSets.commonMain.dependencies {
         implementation(project(":core:di"))
