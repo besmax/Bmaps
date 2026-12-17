@@ -109,6 +109,18 @@ In a Mir Lab build add `-Pmir.driver=bgfx` to force bgfx Vulkan or `-Pmir.driver
 
 Direct reads the same ordered premultiplied RGBA quads and atlas bit mask as bgfx. It batches adjacent equal slots, clips in physical pixels after rotation and updates textures through a coherent 8 MiB staging buffer. It retains up to 128 MiB of CPU texture copies for resize replay in addition to the GPU textures. Replay drains staging in batches without presenting partial content. The Bmaps adapter still owns one Mir surface.
 
+### Short Honor comparison
+
+Use matched optimized arm64 builds. Open Single Mir at the same Blue Marble camera, verify the same portrait viewport, 1,000 objects, animated Hybrid, automatic LOD, clustering off and 294 accepted markers. The fixed swipe coordinates require the Honor portrait layout. Verify layout and camera with screenshots before each run. The script checks the focused app, active Vulkan startup in its log, layer identity, overlapping presentation polls and refresh period. It performs one warmup pair and five measured pairs. Run the respective capture command with each build open, then compare the two local files.
+
+```sh
+python3 -B mir/verification/compare_vulkan.py capture bgfx.json --serial "$ANDROID_SERIAL" --scene blue-marble-hybrid-1000
+python3 -B mir/verification/compare_vulkan.py capture direct.json --serial "$ANDROID_SERIAL" --scene blue-marble-hybrid-1000
+python3 -B mir/verification/compare_vulkan.py compare bgfx.json direct.json
+```
+
+Use the pooled percentiles over within-swipe intervals. Individual swipe p99 values on this display usually equal the maximum. The capture excludes the gap before each first presented frame, rejects pending fences and checks that timestamps span 450–660 ms for a 540 ms swipe. This cannot measure latency to first presentation or stalls outside that span. Raw files contain the device serial and stay local.
+
 ## Direct Vulkan reference scene
 
 The Android debug sample can run one or two SurfaceViews in a dedicated `:mir_direct` process. Its separate `libmir_direct.so` links the Android Vulkan loader and uses the same reference draw plan and texture pixels as bgfx. It owns a Vulkan 1.1 device, one graphics/present queue, a FIFO swapchain and a static pipeline. Uploads use a staging buffer and three image layers. The first implementation waits for the upload once before recording the draw commands. A single fence protects the acquire semaphore. Each swapchain image owns its own presentation semaphore and command buffer. The sample stops scheduling after 120 submissions and releases the scene when the surface is destroyed.

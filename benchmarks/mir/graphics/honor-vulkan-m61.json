@@ -1,0 +1,204 @@
+{
+  "date": "2026-12-17",
+  "device": "Honor ROD2-W09",
+  "orientation": "portrait",
+  "build": "arm64 optimized Mir Lab release, driver forced at build time",
+  "display_period_ns": 16666666,
+  "scene": "Blue Marble initial camera, Single Mir, 1000 objects, All markers, animated Hybrid, auto LOD, clustering off, 294 accepted",
+  "source": "SurfaceFlinger --latency on Bmaps SurfaceView BLAST, one warmup pair then five pairs per implementation, bgfx first (final comparison). Preliminary runs also included the reversed order before the acquisition fence change.",
+  "scope": "Within-swipe presentation intervals only. Excludes idle and time to first frame. No inference of input latency, CPU, GPU, energy or full M05 compliance.",
+  "protocol": "{poll} && input swipe 1520 1410 475 1410 540 && sleep .12 && {poll} && input swipe 475 1410 1520 1410 540 && sleep .12 && {poll}",
+  "bgfx": {
+    "backend": "Vulkan",
+    "startup_status": 0,
+    "apk_sha256": "94c9776d5bc521bc3d50902e712518a1c1de3e865a18bacbf2de6f13532118e5",
+    "swipes": {
+      "left": [
+        {
+          "p50_ms": 16.631147,
+          "p95_ms": 16.631458,
+          "frames": 32,
+          "longest_ms": 16.631511,
+          "missed_percent": 0.0
+        },
+        {
+          "p50_ms": 16.631146,
+          "p95_ms": 16.631354,
+          "frames": 32,
+          "longest_ms": 16.631563,
+          "missed_percent": 0.0
+        },
+        {
+          "p50_ms": 16.631146,
+          "p95_ms": 16.63125,
+          "frames": 33,
+          "longest_ms": 16.631303,
+          "missed_percent": 0.0
+        },
+        {
+          "p50_ms": 16.631146,
+          "p95_ms": 16.631302,
+          "frames": 33,
+          "longest_ms": 16.631354,
+          "missed_percent": 0.0
+        },
+        {
+          "p50_ms": 16.631146,
+          "p95_ms": 16.631251,
+          "frames": 33,
+          "longest_ms": 16.631302,
+          "missed_percent": 0.0
+        }
+      ],
+      "right": [
+        {
+          "p50_ms": 16.631146,
+          "p95_ms": 16.631614,
+          "frames": 33,
+          "longest_ms": 16.631615,
+          "missed_percent": 0.0
+        },
+        {
+          "p50_ms": 16.631146,
+          "p95_ms": 16.631666,
+          "frames": 33,
+          "longest_ms": 16.631772,
+          "missed_percent": 0.0
+        },
+        {
+          "p50_ms": 16.631146,
+          "p95_ms": 16.631303,
+          "frames": 33,
+          "longest_ms": 16.631511,
+          "missed_percent": 0.0
+        },
+        {
+          "p50_ms": 16.631146,
+          "p95_ms": 16.631251,
+          "frames": 32,
+          "longest_ms": 16.631301,
+          "missed_percent": 0.0
+        },
+        {
+          "p50_ms": 16.631147,
+          "p95_ms": 16.63125,
+          "frames": 33,
+          "longest_ms": 16.63125,
+          "missed_percent": 0.0
+        }
+      ]
+    },
+    "within_swipe": {
+      "frames": 327,
+      "intervals": 317,
+      "missed": 0,
+      "longest_ms": 16.631772,
+      "p50_ms": 16.631146,
+      "p95_ms": 16.631302,
+      "p99_ms": 16.631614
+    }
+  },
+  "direct": {
+    "backend": "Vulkan",
+    "startup_status": 0,
+    "apk_sha256": "a99f9877eda8b2ab7c5b3ba58c61edc0c45ba3aeb297394587f559b9f27c0082",
+    "swipes": {
+      "left": [
+        {
+          "p50_ms": 16.631146,
+          "p95_ms": 16.631406,
+          "frames": 32,
+          "longest_ms": 16.631459,
+          "missed_percent": 0.0
+        },
+        {
+          "p50_ms": 16.631146,
+          "p95_ms": 16.631302,
+          "frames": 32,
+          "longest_ms": 16.631406,
+          "missed_percent": 0.0
+        },
+        {
+          "p50_ms": 16.631146,
+          "p95_ms": 16.631251,
+          "frames": 32,
+          "longest_ms": 16.631407,
+          "missed_percent": 0.0
+        },
+        {
+          "p50_ms": 16.631146,
+          "p95_ms": 16.631249,
+          "frames": 33,
+          "longest_ms": 16.631251,
+          "missed_percent": 0.0
+        },
+        {
+          "p50_ms": 16.631146,
+          "p95_ms": 16.631302,
+          "frames": 32,
+          "longest_ms": 16.631823,
+          "missed_percent": 0.0
+        }
+      ],
+      "right": [
+        {
+          "p50_ms": 16.631146,
+          "p95_ms": 16.631458,
+          "frames": 33,
+          "longest_ms": 16.63151,
+          "missed_percent": 0.0
+        },
+        {
+          "p50_ms": 16.631146,
+          "p95_ms": 16.631302,
+          "frames": 32,
+          "longest_ms": 16.631354,
+          "missed_percent": 0.0
+        },
+        {
+          "p50_ms": 16.631146,
+          "p95_ms": 16.631354,
+          "frames": 33,
+          "longest_ms": 16.631509,
+          "missed_percent": 0.0
+        },
+        {
+          "p50_ms": 16.631147,
+          "p95_ms": 16.631303,
+          "frames": 33,
+          "longest_ms": 16.631615,
+          "missed_percent": 0.0
+        },
+        {
+          "p50_ms": 16.631146,
+          "p95_ms": 16.631302,
+          "frames": 32,
+          "longest_ms": 16.631771,
+          "missed_percent": 0.0
+        }
+      ]
+    },
+    "within_swipe": {
+      "frames": 324,
+      "intervals": 314,
+      "missed": 0,
+      "longest_ms": 16.631823,
+      "p50_ms": 16.631146,
+      "p95_ms": 16.631302,
+      "p99_ms": 16.63151
+    }
+  },
+  "screenshot_check": {
+    "crop_xywh": [
+      0,
+      440,
+      1920,
+      2504
+    ],
+    "max_channel_error": 3,
+    "pixels": 4807680,
+    "outliers": 310,
+    "scope": "Single screen crop including animated overlays, unsynchronized animation phase. Not reference-image acceptance."
+  },
+  "decision": "Pause before M62. No measured Direct advantage or blocking bgfx limitation in this workload."
+}
