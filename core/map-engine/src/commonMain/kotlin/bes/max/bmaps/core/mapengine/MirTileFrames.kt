@@ -378,7 +378,7 @@ internal class MirTileFrames(
         if (layers.isEmpty() || camera.layout.width <= 0 || camera.layout.height <= 0) return emptyList()
         val pyramid = camera.pyramid
         val limit = minOf(FRAME_TILES, FRAME_BYTES / (pyramid.tileSize * pyramid.tileSize * 4)) / layers.size
-        if (limit == 0) return emptyList()
+        if (layers.size > FRAME_TILES) return emptyList()
         val candidates = (pyramid.levels.max downTo pyramid.levels.min).filter { levels == null || it in levels }
         val ideal = idealLevel(camera)
         if (!ideal.isFinite()) return emptyList()
@@ -418,7 +418,13 @@ internal class MirTileFrames(
             if (pyramid.tileSize % stride != 0) continue
             val columns = x.first / stride..x.last / stride
             val rows = y.first / stride..y.last / stride
-            if ((columns.last - columns.first + 1) * (rows.last - rows.first + 1) > limit) continue
+            val pages = (columns.last - columns.first + 1) * (rows.last - rows.first + 1)
+            if (pages > FRAME_TILES / layers.size) continue
+            // Edge pages allocate only their covered texels, even when a full tile per layer would exceed the budget.
+            val edge = pyramid.tileSize / stride
+            val width = overviewPixels(columns, pyramid.columns, stride, edge)
+            val height = overviewPixels(rows, pyramid.rows, stride, edge)
+            if (width * height * 4 * layers.size > FRAME_BYTES) continue
             return buildList {
                 for (layer in layers) for (r in rows) for (c in columns) {
                     val column = c * stride
@@ -435,6 +441,11 @@ internal class MirTileFrames(
             }
         }
         return emptyList()
+    }
+
+    private fun overviewPixels(pages: LongRange, tiles: Int, stride: Int, edge: Int): Long {
+        val end = minOf((pages.last + 1) * stride, tiles.toLong())
+        return (end - pages.first * stride) * edge
     }
 
     private fun idealLevel(camera: MapCameraSnapshot) =
