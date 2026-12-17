@@ -256,7 +256,10 @@ internal fun LabWorkspace(session: LabSession, state: LabWorkspaceState) {
                             val paneHost = host.copy(viewport = camera.viewportFor(pane) ?: host.viewport,
                                 playback = host.playback.copy(elapsedMillis = animationTime, paused = objectsPaused || !animateObjects))
                             LabPane(session, pane, range, paneHost, scene, options, artwork, if (editing) draft else null,
-                                tap = { if (editing) draft = draft.tap(it) }, select = { id ->
+                                tap = {
+                                    if (editing) draft = draft.tap(it)
+                                    else host = host.copy(playback = host.playback.dismissSelection())
+                                }, select = { id ->
                                 if (editing) draft = draft.select(id)
                                 else
                                 host = host.copy(playback = host.playback.select(id))

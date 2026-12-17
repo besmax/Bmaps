@@ -12,6 +12,29 @@ import bes.max.bmaps.core.mapengine.*
 import kotlin.test.*
 
 class MirLabSelectionTest {
+    @Test fun photoSelectionPreservesTheActualPhotoAndDismissalOnlyClearsTheSelection() {
+        val scene = MirLabPlayback(elapsedMillis = 703, paused = true)
+        val active = scene.select(7)
+        val photo = MapMarker("7", MapPoint(.2,.3), "photo", androidx.compose.ui.graphics.Color.Red, "", gpu = true)
+        val open = photo.withSelection(active)
+        assertEquals("photo", open.icon)
+        assertEquals("files/lab/photo3.jpg", mirLabPhotoPath(open.id))
+        assertEquals(MapMarkerAnchor.BOTTOM_CENTER, open.anchor)
+        assertEquals(scene, active.dismissSelection())
+        assertEquals(scene, scene.dismissSelection())
+        assertEquals(photo, photo.withSelection(active.dismissSelection()))
+    }
+
+    @Test fun clusterAndLocationRemainIdentifiableInTheCallout() {
+        for (icon in listOf("gps", "cluster", "card")) {
+            val marker = MapMarker("4", MapPoint(.2,.3), icon, androidx.compose.ui.graphics.Color.Red, "13", gpu = true)
+            val chosen = marker.withSelection(MirLabPlayback().select(4))
+            assertEquals(icon, chosen.icon)
+            assertEquals("13", chosen.label)
+            assertFalse(chosen.gpu)
+        }
+    }
+
     @Test fun oneOwnerDuringSelectionRetargetAndReturn() {
         val original = MapMarker("7", MapPoint(.2,.3), "pin", androidx.compose.ui.graphics.Color.Red, "", gpu = true)
         val idle = MirLabPlayback()

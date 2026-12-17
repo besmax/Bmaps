@@ -22,6 +22,35 @@ class MirLabObjectsTest {
     private fun handles(position: (Int) -> MapPoint) =
         MirLabScene(7, MirLabPreset.EDITING, MirLabDensity.N100, List(100, position))
 
+    @Test fun cappedPanOnlyReplacesPinsThatActuallyLeaveThePane() {
+        val scene = MirLabScene(41, MirLabPreset.HYBRID_SELECTION, MirLabDensity.N1K)
+        val pane = IntSize(1600, 900)
+        var kept = emptySet<Int>()
+        repeat(90) { frame ->
+            val t = frame * 100L
+            val window = MapWindow(.05 + frame * .002, .1, .7 + frame * .002, .9)
+            val actual = scene.visibleObjects(window, pane, t, false, 160, kept)
+            val ids = actual.objects.map { it.id }.toSet()
+            assertEquals(160, ids.size)
+            assertTrue(scene.query(window, t).filter { it.id in kept }.all { it.id in ids })
+            kept = ids
+        }
+    }
+
+    @Test fun stationaryCameraKeepsTheSameHybridPinsThroughoutTheAnimationCycle() {
+        val scene = MirLabScene(41, MirLabPreset.HYBRID_SELECTION, MirLabDensity.N1K)
+        val pane = IntSize(1920, 1200)
+        val start = scene.visibleObjects(world, pane, 0, false, 160).objects
+        val ids = start.map { it.id }
+        assertEquals(160, ids.size)
+        val changes = (1..240).sumOf { tick ->
+            val current = scene.visibleObjects(world, pane, tick * 100L, false, 160).objects
+            assertEquals(scene.objectById(current.first().id, tick * 100L), current.first())
+            current.count { it.id !in ids }
+        }
+        assertEquals(0, changes, "Visible markers swapped during animation")
+    }
+
     @Test fun nearbyHandlesGroupAcrossCellEdgesAndSeparateAtHigherZoom() {
         val scene = handles { MapPoint(if (it % 2 == 0) .49 else .51, .5) }
         val wide = scene.visibleObjects(world, size, 0, true, 100)

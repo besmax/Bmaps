@@ -28,6 +28,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -62,6 +63,9 @@ import androidx.compose.ui.unit.dp
 import bes.max.bmaps.core.mapengine.MapMarker
 import bes.max.bmaps.core.mapengine.MapMarkerAnchor
 import bmaps.feature.viewer.generated.resources.Res
+import bmaps.feature.viewer.generated.resources.lab_close_selection
+import bmaps.feature.viewer.generated.resources.lab_selection_id
+import bmaps.feature.viewer.generated.resources.lab_cluster_size
 import bmaps.feature.viewer.generated.resources.mir_lab_art_cluster
 import bmaps.feature.viewer.generated.resources.mir_lab_art_grand_canyon
 import bmaps.feature.viewer.generated.resources.mir_lab_art_location
@@ -129,6 +133,52 @@ internal fun MirLabArtwork(marker: MapMarker, selected: Boolean, elapsedMillis: 
         MirLabArtworkKind.Photo -> PhotoArtwork(photoPath, borderColor, borderWidth, select)
         MirLabArtworkKind.Cluster -> ClusterArtwork(marker.label, borderColor, borderWidth, select)
         MirLabArtworkKind.Pin, MirLabArtworkKind.Gps -> GlyphArtwork(kind, marker.anchor, accent, selected, select)
+    }
+}
+
+@Composable
+internal fun LabCallout(marker: MapMarker, close: () -> Unit) {
+    val photo = if (marker.icon == "photo") mirLabPhotoPath(marker.id) else null
+    val title = when (marker.icon) {
+        "cluster" -> stringResource(Res.string.lab_cluster_size, marker.label)
+        "gps" -> stringResource(Res.string.mir_lab_art_location)
+        "photo" -> stringResource(when (photo) {
+            "files/lab/photo0.jpg" -> Res.string.mir_lab_art_grand_canyon
+            "files/lab/photo1.jpg" -> Res.string.mir_lab_art_mount_rainier
+            "files/lab/photo2.jpg" -> Res.string.mir_lab_art_yosemite
+            else -> Res.string.mir_lab_art_yellowstone
+        })
+        else -> stringResource(Res.string.mir_lab_art_marker)
+    }
+    val colors = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(16.dp)
+    val dismiss = stringResource(Res.string.lab_close_selection)
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(
+            Modifier.width(if (photo == null) 158.dp else 218.dp).shadow(4.dp, shape)
+                .clip(shape).background(colors.surfaceContainerHigh).border(1.dp, colors.primary, shape)
+                .padding(start = 10.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (photo != null) PhotoArtwork(photo, colors.outlineVariant, 1.dp, Modifier)
+            Column(Modifier.weight(1f).padding(start = 4.dp)) {
+                Text(title, style = MaterialTheme.typography.labelLarge, color = colors.onSurface,
+                    maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(stringResource(Res.string.lab_selection_id, marker.id), color = colors.primary,
+                    style = MaterialTheme.typography.labelMedium)
+            }
+            IconButton(onClick = close, modifier = Modifier.semantics { contentDescription = dismiss }) {
+                Text("×", style = MaterialTheme.typography.headlineSmall)
+            }
+        }
+        Canvas(Modifier.size(14.dp, 7.dp)) {
+            drawPath(Path().apply {
+                moveTo(0f, 0f)
+                lineTo(size.width, 0f)
+                lineTo(size.width / 2, size.height)
+                close()
+            }, colors.primary)
+        }
     }
 }
 

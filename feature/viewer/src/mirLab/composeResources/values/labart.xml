@@ -8,4 +8,7 @@
     <string name="mir_lab_art_mount_rainier">Mount Rainier</string>
     <string name="mir_lab_art_yosemite">Yosemite Valley</string>
     <string name="mir_lab_art_yellowstone">Grand Prismatic Spring, Yellowstone</string>
+    <string name="lab_close_selection">Close selection</string>
+    <string name="lab_selection_id">Object #%1$s</string>
+    <string name="lab_cluster_size">Group of %1$s</string>
 </resources>

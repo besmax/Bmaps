@@ -26,6 +26,7 @@ internal fun MirLabScene.visibleObjects(
     elapsedMillis: Long,
     cluster: Boolean,
     limit: Int,
+    retained: Set<Int> = emptySet(),
 ): MirLabVisible {
     val wrapped = window.left > window.right && window.left in 0.0..1.0 && window.right in 0.0..1.0
     val spanX = if (wrapped) (1.0 - window.left) + window.right else window.right - window.left
@@ -47,12 +48,20 @@ internal fun MirLabScene.visibleObjects(
     val chosen = mutableListOf<MirLabObject>()
     val groups = mutableListOf<MarkerGrid.Anchor>()
     var represented = 0
-    for (item in visible) {
-        val dx = if (wrapped && item.position.x < window.left) (1.0 - window.left) + item.position.x
-            else item.position.x - window.left
-        val x = dx / spanX * size.width
-        val y = (item.position.y - window.top) / spanY * size.height
-        val nearby = grid.nearest(x, y)
+    // Animation moves the artwork, but must not reassign the viewport budget between neighbors.
+    val preserve = !cluster && retained.isNotEmpty()
+    val ordered = if (preserve) {
+        val (previous, incoming) = visible.partition { it.id in retained }
+        previous + incoming
+    } else visible
+    for (item in ordered) {
+        val anchor = if (elapsedMillis == 0L || preset == MirLabPreset.TRACK) item.position
+            else requireNotNull(objectById(item.id, 0)).position
+        val dx = if (wrapped && anchor.x < window.left) (1.0 - window.left) + anchor.x
+            else anchor.x - window.left
+        val x = (dx / spanX).coerceIn(0.0, 1.0) * size.width
+        val y = ((anchor.y - window.top) / spanY).coerceIn(0.0, 1.0) * size.height
+        val nearby = if (preserve && item.id in retained) null else grid.nearest(x, y)
         if (nearby != null) {
             if (cluster) {
                 nearby.count++
@@ -74,9 +83,9 @@ internal fun MirLabScene.visibleObjects(
             chosen.add(item)
             if (chosen.size == limit) break
         }
-        chosen.sortBy { it.id }
         represented = chosen.size
     }
+    if (!cluster) chosen.sortBy { it.id }
     return MirLabVisible(chosen, groups.associate { it.id to it.count }, visible.size, visible.size - represented)
 }
 

@@ -95,13 +95,14 @@ internal fun LabLayer(
     val window = if (markerLimit != null) camera?.visibleWindow else null
     val size = if (window == null) IntSize.Zero else camera?.layout ?: IntSize.Zero
     val cluster = window != null && options.cluster
+    val retained = remember(queryScene, cluster, admission, size) { mutableSetOf<Int>() }
     val visible = remember(queryScene, vertices, window, size, cluster, bulk, elapsed) {
         when {
             vertices != null -> MirLabVisible(vertices.map {
                 MirLabObject(it.id, it.position, MirLabKind.EDIT_HANDLE, 0.0, null, null)
             }, emptyMap(), vertices.size, 0)
             bulk -> MirLabVisible(queryScene.query(MapWindow(0.0, 0.0, 1.0, 1.0), 0), emptyMap(), queryScene.objectCount, 0)
-            window != null && markerLimit != null -> queryScene.visibleObjects(window, size, elapsed, cluster, markerLimit)
+            window != null && markerLimit != null -> queryScene.visibleObjects(window, size, elapsed, cluster, markerLimit, retained)
             else -> MirLabVisible(emptyList(), emptyMap(), 0, 0)
         }
     }
@@ -120,6 +121,10 @@ internal fun LabLayer(
     var presentation by remember(layer) { mutableStateOf(nextPresentation) }
     // Commit the promotion and its renderer mode together so a native marker has one owner.
     SideEffect {
+        if (markerLimit != null && !cluster) {
+            retained.clear()
+            visible.objects.mapTo(retained) { it.id }
+        }
         publisher.publish(markers, expandedId)
         presentation = nextPresentation
     }
@@ -133,7 +138,10 @@ internal fun LabLayer(
         onMarkerStats = { stats = it },
         onOverlayClick = { id, _ -> id.toIntOrNull()?.let(select) }) { marker ->
         val id = marker.id.toIntOrNull()
-        MirLabArtwork(marker, id != null && id == presentation.activeId, elapsed) { id?.let(select) }
+        val selected = id != null && id == presentation.activeId
+        val callout = if (selected && draft == null) publisher.callout(marker.id) else null
+        if (callout != null) LabCallout(callout) { id?.let(select) }
+        else MirLabArtwork(marker, selected, elapsed) { id?.let(select) }
     }
     val reportBadgeFallback = renderer.usesMir && options.mode == MapMarkerMode.Native && hasComposeBadges
     if (admission != LabLayerAdmission.None || reportBadgeFallback || options.stats) {
@@ -233,19 +241,27 @@ internal class LabLayerMarkerPublisher(private val apply: (List<MapMarker>, Set<
     private var byId = emptyMap<String, MapMarker>()
     private var expandedId: Int? = null
 
+    fun callout(id: String): MapMarker? = byId[id]?.takeIf { id == expandedId?.toString() }
+        ?.withSelection(MirLabPlayback(expandedId = expandedId))
+
+    // The map owns a stable anchor. Only the live content above it changes with selection.
+    private fun MapMarker.promoted(selection: MirLabPlayback): MapMarker =
+        if (selection.expandedId?.toString() == id) copy(gpu = false, icon = "hybrid", artwork = null, zIndex = 100f)
+        else this
+
     fun publish(markers: List<MapMarker>, expandedId: Int?) {
         if (base === markers && this.expandedId == expandedId) return
         val selection = MirLabPlayback(expandedId = expandedId)
         val selectedKey = expandedId?.toString()
         if (base !== markers) {
             val next = markers.associateBy(MapMarker::id)
-            val upserts = if (selectedKey != null && selectedKey in next) markers.map { it.withSelection(selection) } else markers
+            val upserts = if (selectedKey != null && selectedKey in next) markers.map { it.promoted(selection) } else markers
             apply(upserts, byId.keys - next.keys)
             base = markers
             byId = next
         } else {
             val restored = this.expandedId?.toString()?.let(byId::get)
-            val promoted = selectedKey?.let(byId::get)?.withSelection(selection)
+            val promoted = selectedKey?.let(byId::get)?.promoted(selection)
             val changed = listOfNotNull(restored, promoted)
             if (changed.isNotEmpty()) apply(changed, emptySet())
         }
