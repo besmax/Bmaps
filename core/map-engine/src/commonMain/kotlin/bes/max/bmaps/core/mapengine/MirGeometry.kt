@@ -52,6 +52,7 @@ internal class MirDrawnPath(val path: MapPath, val first: Int, val strokeStart: 
 // Keep only the last completed projection. Hit owners, textures and admission belong to the new frame.
 internal class MirGeometryCache {
     private val lastProjection = MutableStateFlow<Projection?>(null)
+    internal val retainedPinCount get() = lastProjection.value?.pins?.size ?: 0
 
     fun render(frame: MirGraphicsFrame, camera: MapCameraSnapshot, paths: List<MapPath>, markers: List<MapMarker>) =
         frame.projectGeometry(camera, paths, markers, lastProjection)
@@ -116,7 +117,7 @@ private fun MirGraphicsFrame.projectGeometry(
     val projection = Projection(camera, width, height)
     val geometry = MirGeometry(width.toDouble(), height.toDouble(), window, camera.viewport.rotation,
         draws, if (ordered) count else 0, previous, projection,
-        retainPins = count <= 1024 || previous != null)
+        retainPins = previous != null || (last == null && count <= 1024))
     val admitted = BooleanArray(count)
     if (ordered) geometry.addOrderedPins(markers, admitted) else geometry.addOverlays(paths, markers, admitted)
     val frame = if (geometry.draws.size == draws.size) this else copy(draws = geometry.draws)
@@ -195,7 +196,7 @@ private class MirGeometry(
     expectedPins: Int,
     private val previous: Projection?,
     private val projection: Projection,
-    // Large moving scenes would rebuild a full ID table on every tick. Wait for a repeated camera.
+    // During camera movement, defer the ID table until a pose repeats.
     private val retainPins: Boolean,
 ) {
     val draws = ArrayList<MirGraphicsQuad>(minOf(MAX_QUADS, raster.size + expectedPins)).apply { addAll(raster) }

@@ -25,6 +25,24 @@ import kotlin.test.assertNull
 import kotlinx.coroutines.test.runTest
 
 class AndroidMirRendererTest {
+    @Test fun idleFramesSleepButStagingReplacementAndLifecycleWakeTheSurface() {
+        val surface = MirSurfaceSession()
+        val frame = MirGraphicsFrame(40, 30, emptyList())
+        val changed = frame.copy()
+        assertEquals(MirSurfaceUpdate.Render, surface.update(1, frame, null, null))
+        repeat(120) {
+            assertEquals(MirSurfaceUpdate.Ignore, surface.update(1, frame, frame, frame))
+        }
+        // A staged page still needs another submission. A new frame may supersede a pending one.
+        assertEquals(MirSurfaceUpdate.Render, surface.update(1, frame, frame, changed))
+        assertEquals(MirSurfaceUpdate.Render, surface.update(1, frame, changed, frame))
+        assertEquals(MirSurfaceUpdate.Render, surface.update(1, changed, frame, frame))
+        assertEquals(MirSurfaceUpdate.Render, surface.update(2, frame, frame, frame))
+        assertEquals(MirSurfaceUpdate.Clear, surface.update(2, null, frame, frame))
+        assertEquals(MirSurfaceUpdate.Ignore, surface.update(2, null, null, null))
+        assertEquals(MirSurfaceUpdate.Render, surface.update(2, frame, null, null))
+    }
+
     @Test fun failedSessionSuppressesRenderingUntilAReplacementArrives() {
         val surface = MirSurfaceSession()
         assertEquals(MirSurfaceUpdate.Render, surface.update(1))

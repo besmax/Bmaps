@@ -33,7 +33,10 @@ internal actual fun MirGraphicsSurface(
         factory = { MirRasterView(it) { currentUnavailable.value() } },
         modifier = modifier,
         onRelease = MirRasterView::release,
-        update = { it.update(session, frame, capture) },
+        update = {
+            it.observe(capture)
+            it.update(session, frame)
+        },
     )
 }
 
@@ -107,10 +110,15 @@ private class MirRasterView(context: Context, private val unavailable: () -> Uni
         super.onDetachedFromWindow()
     }
 
-    fun update(session: Long?, frame: MirGraphicsFrame?, capture: MapPresentationCapture?) {
+    fun observe(next: MapPresentationCapture?) {
+        if (released || capture === next) return
+        capture?.breakSubmissionSeries()
+        capture = next
+    }
+
+    fun update(session: Long?, frame: MirGraphicsFrame?) {
         if (released) return
-        this.capture = capture
-        when (sessionState.update(if (frame == null) null else session)) {
+        when (sessionState.update(session, frame, latest, submitted)) {
             MirSurfaceUpdate.Ignore -> Unit
             MirSurfaceUpdate.Clear -> {
                 retry?.cancel()

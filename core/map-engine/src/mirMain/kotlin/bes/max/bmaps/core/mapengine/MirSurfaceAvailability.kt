@@ -30,6 +30,15 @@ internal class MirSurfaceSession {
     private var failure: Failure? = null
     val canRender: Boolean get() = current != null && current != failure?.session
 
+    fun update(
+        session: Long?, frame: MirGraphicsFrame?, pending: MirGraphicsFrame?, submitted: MirGraphicsFrame?,
+    ): MirSurfaceUpdate {
+        if (session != null && current == session && frame != null && frame === pending && frame === submitted) {
+            return MirSurfaceUpdate.Ignore
+        }
+        return update(if (frame == null) null else session)
+    }
+
     fun update(session: Long?): MirSurfaceUpdate {
         val previous = current
         current = session

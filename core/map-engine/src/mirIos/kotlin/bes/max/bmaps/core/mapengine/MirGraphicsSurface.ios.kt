@@ -54,7 +54,10 @@ internal actual fun MirGraphicsSurface(
         factory = { MirMetalRasterView { onUnavailable.value() } },
         modifier = modifier,
         properties = UIKitInteropProperties(interactionMode = null),
-        update = { it.update(session, frame, capture) },
+        update = {
+            it.observe(capture)
+            it.update(session, frame)
+        },
         onRelease = { it.dispose() },
     )
 }
@@ -105,10 +108,16 @@ private class MirMetalRasterView(private val unavailable: () -> Unit) : UIView(f
         layer.addSublayer(metal)
     }
 
-    fun update(session: Long?, frame: MirGraphicsFrame?, capture: MapPresentationCapture?) {
+    fun observe(next: MapPresentationCapture?) {
+        if (disposed || capture === next) return
+        capture?.breakSubmissionSeries()
+        capture = next
+        if (started) metal.observation.bind(next)
+    }
+
+    fun update(session: Long?, frame: MirGraphicsFrame?) {
         if (disposed) return
-        this.capture = capture
-        when (sessionState.update(if (frame == null) null else session)) {
+        when (sessionState.update(session, frame, pendingFrame, submitted)) {
             MirSurfaceUpdate.Ignore -> Unit
             MirSurfaceUpdate.Clear -> {
                 retry?.cancel()

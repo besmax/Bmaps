@@ -51,3 +51,21 @@ On the M61h sources (270f94c) the warmed JVM medians in milliseconds were 3.199 
 For the physical run use an arm64 optimized Mir Lab build on Honor ROD2-W09, Blue Marble, Hybrid, Dense points, 100,000, animation off. Repeat with clustering enabled after resetting the camera. Warm with one horizontal swipe pair, wait two seconds, sample idle for two seconds and collect three pairs using the [SurfaceFlinger protocol](../../mir/verification/compare_vulkan.py). Pool intervals within each swipe. The panel ran at 60 Hz. GPU service statistics identified bgfx on Vulkan. The shared Lab camera does not rotate. Test rotation separately with the host replay and ordinary viewer.
 
 The 6.1 dense warm-up screenshot reported 29,008 visible, 9,991 admitted, zero grouped and 19,017 omitted. The clustered view has a 160-symbol limit and reported zero omitted groups. These counts describe the screenshot only. Movement changes the viewport and raster budget.
+
+### M61l comparison
+
+The [Honor intervals](graphics/honor-large-scenes.json) use the same release configuration and 60 Hz app mode for both builds. Values below are pooled within-swipe intervals in milliseconds. Each row covers three pairs of 540 ms swipes. The repeat starts from a fresh install over existing data with clustering enabled immediately after selecting the dense scene. First-run PSS was 368,539 versus 335,886 KiB for dense points and 419,585 versus 391,217 KiB for clusters. The clustered repeat measured 343,721 versus 350,831 KiB. These process snapshots include caches and runtime state.
+
+| Workload | 6.1 median | 6.2 median | 6.1 p95 | 6.2 p95 | 6.1 max | 6.2 max |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Dense | 83.16 | 83.16 | 99.79 | 83.16 | 149.68 | 182.94 |
+| Clustered | 16.63 | 16.63 | 16.63 | 33.26 | 33.26 | 49.89 |
+| Clustered repeat | 16.63 | 16.63 | 33.26 | 33.26 | 33.26 | 33.26 |
+
+Both versions presented zero new map frames during each two-second idle window and resumed on input. Replaying a two-pointer pinch at (960, 1500) from radius 155 to 550 px over 850 ms and back gave median intervals of 33.26/49.89 ms versus 33.26/33.26 ms for dense points. Clustered pinch medians were 16.63 ms in both directions on both builds. The worst clustered zoom-out interval increased from 49.89 to 66.52 ms. The shared camera applies zoom and pan only. The device advertises 90 and 120 Hz, but the measured surface stayed at 60 Hz. No system display settings were changed. These SurfaceFlinger samples cannot establish input-to-present latency or frame-synchronized Compose drift. Those remain separate M56 checks.
+
+After resetting the camera, the dense views admitted exactly 9,975 of 28,963 visible anchors and omitted 18,988. Clustering represented the visible set with zero reported omissions. Comparing RGB over x in [0,1920) and y in [660,2750) found zero differences in 4,012,800 pixels per scene, dense and clustered. This checks settled pixels only. Free-running swipes can end at slightly different centers.
+
+A longer isolated replay repeated the same four poses 80 times and discarded 30 warm-up passes. Dense query, geometry and staging/packing medians changed from 3.026/0.274/0.132 ms to 1.911/0.246/0.125 ms. With pre-grouped representatives the medians changed from 0.052/0.028/0.014 ms to 0.084/0.033/0.014 ms. The 320-frame packed digests matched for both workloads. The short and extended runs are sensitive to JVM warm-up. No consistent device frame-rate gain was established.
+
+At a steady 10,000 quads, the Android bridge still sends 400,000 bytes per submission in two arrays. The native surface reuses index, position and quad storage. A separate 300-submission JVM packing probe measured approximately 401,424 versus 1,402 allocated bytes per frame at constant draw count. Changing counts can still resize the arrays. The Metal adapter borrows vertices and uses one reusable buffer. The same image still uses a single adjacent bgfx batch. Instancing was deferred because it would require a separate shader path and the current data do not isolate vertex transfer as the limiting cost. The next measurement should isolate fragment cost from overlapping artwork at equal admissions.

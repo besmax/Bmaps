@@ -37,6 +37,20 @@ class MirGeometryTest {
         cache.render(this, view, paths, markers)
 
     @Test
+    fun movingCameraDoesNotBuildUnusedPinTablesAndSettledEditsReuseVertices() {
+        val pin = marker("pin", MapPoint(.5, .5), MapMarkerAnchor.CENTER)
+        fun render(view: MapCameraSnapshot) = frame.retained(view, emptyList(), listOf(pin))
+        render(camera)
+        val rotated = camera.copy(viewport = camera.viewport.copy(rotation = 23.0))
+        val moved = render(rotated)
+        assertEquals(0, cache.retainedPinCount)
+        val settled = render(rotated)
+        assertEquivalent(moved, settled)
+        assertEquals(1, cache.retainedPinCount)
+        assertSame(settled.frame.draws.single().xy, render(rotated).frame.draws.single().xy)
+    }
+
+    @Test
     fun concurrentViewersNeverDisplaceOrShareProjectionStorage() {
         val pin = marker("pin", MapPoint(.5, .5), MapMarkerAnchor.CENTER)
         val first = frame.retained(camera, emptyList(), listOf(pin)).frame.draws.single().xy
