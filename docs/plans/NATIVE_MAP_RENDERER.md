@@ -76,11 +76,11 @@ Own a small internal frame description. It carries a camera snapshot, ordered dr
 | Implementation | Role | What to verify |
 | --- | --- | --- |
 | [bgfx](https://github.com/bkaradzic/bgfx) behind the frame description | C++ support for Vulkan, OpenGL ES and Metal. First implementation and retained reference. | [Frame buffering](https://bkaradzic.github.io/bgfx/internals.html), surface replacement, recoverable fallback, multiple views, alpha ordering, offline shader builds and size per ABI. |
-| Direct Vulkan, Metal and EGL/OpenGL ES 3.0 implementations | Control over frame scheduling, uploads, synchronization and recovery. | Cost of three implementations, shader parity, validation and driver maintenance. Deliver all three after the bgfx stability gate. |
+| Direct Vulkan, Metal and EGL/OpenGL ES 3.0 implementations | Control over frame scheduling, uploads, synchronization and recovery. | Cost of three implementations, shader parity, validation and driver maintenance. Reconsider additional drivers in Stage 11. |
 | [wgpu](https://github.com/gfx-rs/wgpu) or [Dawn](https://dawn.googlesource.com/dawn/) | Shared WebGPU programming model. | Verify native bindings, Android GLES coverage on the chosen revision, toolchain cost and artifact size before adoption. |
 | [SDL GPU](https://wiki.libsdl.org/SDL3/CategoryGPU) | Portable render passes and resources. | Its documented GPU drivers lack the required Android GLES path. A separate fallback would still be needed. |
 
-Implement bgfx first. Pin dependencies and review provenance and notices before integration. After bgfx stabilizes, build Mir-owned direct Vulkan, EGL/OpenGL ES 3.0 and Metal implementations in separate commits, even if bgfx meets every budget. Keep bgfx selectable as the reference in comparison builds. Record revisions, devices, traces, output images and decisions. Decide whether to migrate Bmaps production rendering only after direct-backend parity and the measured comparison.
+Implement bgfx first. Pin dependencies and review provenance and notices before integration. Continue on bgfx after M61.1. Retain Direct Vulkan as an opt-in experiment. Keep bgfx selectable as the reference in comparison builds. Record revisions, devices, traces, output images and decisions. Evaluate Mir with bgfx against MapComposeMP separately from any future migration to Direct. Neither decision is automatic.
 
 ### Android fallback and recovery
 
@@ -95,7 +95,7 @@ Use OpenGL ES 3.0 through EGL as the Android fallback in both implementations. K
 
 ## Delivery sequence
 
-Each ID represents one future atomic commit. Use the English imperative subject as its commit subject. Within a stage, apply rows in order. Each stage requires the preceding gate and each row includes its own proof or artifact. The final extraction row also requires separate owner authorization. Host evidence comes from focused device-free tests run by agents. Owner evidence comes from user-run builds and mobile acceptance. Record missing evidence as pending and keep dependent gates open until it is supplied.
+Each step ID represents one atomic commit. Write the focused failing tests first and preserve their assertions. Use the English imperative subject as its commit subject. Within a stage, apply rows in order. Follow stage order, preserving existing IDs for traceability. After M61.1 proceed through 6.1, 6.2 and 6.3, then 7–10. M62–M74 are conditional Stage 11 work. M56 remains open for production acceptance while opt-in development continues. The final extraction row also requires separate owner authorization. Host evidence comes from focused device-free tests run by agents. Owner evidence comes from user-run builds and mobile acceptance. Record missing evidence as pending and keep dependent gates open until it is supplied.
 
 The owner accepted [M40](../5_IMPLEMENTATION_PLAN.md#mir-raster-evidence) for marker work with the [raster transition defaults](../../mir/README.md#raster-replacement-transitions). Carry the outstanding load and matched budget measurements to M56.
 
@@ -278,7 +278,7 @@ Write the regression or acceptance test before each step. Each row is a separate
 | M56aj | Deliver the acceptance candidate | Keep local builds separate from external distribution. Await explicit acceptance before TestFlight or further declarations. | Astra High |
 | M56ak | Record M56 evidence and open limitations | Require owner approval of measured exceptions with reproducers and direct backend checks. Missing evidence leaves M56 open. | Astra High |
 
-### Stage 6. Build direct graphics and decide production migration (M57–M74)
+### Stage 6. Evaluate Direct Vulkan (M57–M61.1)
 
 | ID | Commit subject | Scope | Check or exit evidence | Recommended model |
 | --- | --- | --- | --- | --- |
@@ -288,6 +288,95 @@ Write the regression or acceptance test before each step. Each row is a separate
 | M60 | Match direct Vulkan raster and geometry output | Implement frame batches, tile sampling, layer blending, clipping and geometry on Vulkan. | Owner compares Vulkan captures to the oracle and bgfx reference. | GPT-6.2 Astra High |
 | M61 | Recover concurrent direct Vulkan surfaces | Isolate swapchains and coordinate device generations and bounded reconstruction across attached views. | Host faults cover stale work. Owner verifies resize, reattach and injected device loss with two surfaces. | GPT-6.3 Astra High |
 | M61.1 | Decide whether to extend Direct beyond Vulkan | Compare forced bgfx Vulkan and Direct Vulkan on Honor with the same optimized build settings, scene, warmup and repeated gestures. Keep bgfx available. | Record presentation distributions against M05, parity evidence, regressions and missing measurements. Pause before GLES and Metal if the case is inconclusive. | GPT-6.3 Astra High |
+
+See the [M61.1 decision](../5_IMPLEMENTATION_PLAN.md#mir-integration-and-stability) before starting M62. M61.1 is an investment decision. Require two repeatable improvements without material regressions, or a demonstrated bgfx blocker or essential unsupported feature. Candidate thresholds are 20% lower CPU preparation time, 15% lower GPU time, 20% lower latency, 20% lower CPU or GPU memory, 15% lower energy, 50% more symbols at equal pacing or 30% smaller isolated native binaries. Frame intervals alone cannot establish any of these gains. M70–M72 still govern migration to Direct.
+
+### Stage 6.1. Integrate Mir throughout Bmaps
+
+Deliver a daily-use comparison build first. Keep MapComposeMP available and preserve the ordinary default. Extend the existing viewer integration. Keep application storage, provider credentials and navigation policy in Bmaps.
+
+| ID | Commit subject | Scope | Check or exit evidence | Recommended model |
+| --- | --- | --- | --- | --- |
+| M61a | Define Bmaps renderer parity fixtures | Inventory online, offline, editing and navigation flows. Record current behavior and unsupported combinations. | Run the same camera, object and layer scenarios against both adapters. | GPT-6.2 Sol High |
+| M61b | Unify raster source adapters | Connect online requests and offline packages to Mir with cancellation and stable tile identities. | Verify cache hits, offline isolation, cancellation and rapid source replacement. | GPT-6.3 Astra High |
+| M61c | Compose raster layers and relief | Preserve alignment, order, opacity, elevation overlays and existing imagery through tile and map transitions. | Compare mixed layers, clipped edges, missing tiles and interrupted pinch zoom. | GPT-6.3 Astra High |
+| M61d | Unify camera gestures and commands | Combine focal zoom, pan, inertia and rotation. Allow gestures to interrupt camera commands. Keep projection separate for future pitch. | Replay multi-touch gestures and check focus, inverse projection and rotation across wrap boundaries. | GPT-6.3 Astra High |
+| M61e | Bridge saved objects to hybrid rendering | Render pins, photos, groups, paths and polygons. Preserve clustering exclusions, LOD, selection and accessible callouts. | Verify membership, hit targets and stable anchors on real saved objects. | GPT-6.2 Astra High |
+| M61f | Preserve geometry editing across renderers | Route selection, vertex changes, undo and save through the existing editor. | Round-trip edits under rotation and renderer switches without duplicate writes. | GPT-6.3 Astra High |
+| M61g | Integrate live navigation and track playback | Follow GPS smoothly, draw routes and recorded tracks, preserve free camera and never cluster the navigation cursor. | Replay movement, heading changes, GPS gaps and manual follow cancellation. | GPT-6.2 Astra High |
+| M61h | Verify Bmaps switching and recovery | Exercise both renderers in a comparison build including failure rollback and lifecycle transitions. | Preserve map, camera, layers, selection and edits. Record remaining parity gaps before optimization. | GPT-6.3 Astra High |
+
+### Stage 6.2. Optimize large scenes
+
+Profile the integrated flows on bgfx. Require a 100,000-object dataset with explicit visible, submitted, grouped and omitted counts. Keep one million exploratory.
+
+| ID | Commit subject | Scope | Check or exit evidence | Recommended model |
+| --- | --- | --- | --- | --- |
+| M61i | Locate large-scene frame costs | Replay the same pan, pinch and rotation with dense and clustered data. Separate preparation, bridge, upload and presentation costs. | Record a short optimized baseline with the actual backend, cache state and admissions. | GPT-6.3 Astra High |
+| M61j | Update only changed scene data | Reuse spatial queries and retained geometry. Invalidate changed objects, styles and visible regions incrementally. | Compare with a full rebuild after edits, camera changes and cancellation. | GPT-6.3 Astra High |
+| M61k | Reduce native transfers and draw overhead | Batch Kotlin and C++ updates. Evaluate instancing on supported backends and keep it only if measured gains justify it. | Compare bytes, allocations, draw counts, memory and pixels at equal admissions. | GPT-6.3 Astra High |
+| M61l | Stop idle work and verify frame pacing | Suspend unchanged scenes and resume on input, animation or data. Compare before and after at 60, 90 and 120 Hz where available. | Report actual presentation, latency, drift and idle work. Track missing M56 evidence separately. | GPT-6.3 Astra High |
+
+### Stage 6.3. Stabilize the API and animations
+
+Keep the continuous 2D engine independent of cartography. Provide a Kotlin API and optional Compose integration usable outside Bmaps.
+
+| ID | Commit subject | Scope | Check or exit evidence | Recommended model |
+| --- | --- | --- | --- | --- |
+| M61m | Expose reusable scene and camera APIs | Define stable identities, ownership, layers, geometry, marker images, picking and per-object cluster and LOD overrides. | Compile a map and a non-geographic image viewer without Bmaps dependencies. | GPT-6.3 Astra High |
+| M61n | Animate native scene objects | Support scale, fade, movement, rotation, pulse, spring, path reveal and image crossfade on a common clock. | Replay interruption and cancellation without moving fixed anchors or scheduling idle frames. | GPT-6.2 Astra High |
+| M61o | Coordinate hybrid marker transitions | Animate cluster splits, merges and LOD changes. Preserve custom Compose animations and selection through handoff. | Check rapid zoom, reduced motion, stable picking and no duplicate objects. | GPT-6.3 Astra High |
+
+### Stage 7. Render vector maps
+
+Decide the supported MapLibre style subset before style implementation. Keep vector inputs optional and reuse raster scheduling and budgets.
+
+| ID | Commit subject | Scope | Check or exit evidence | Recommended model |
+| --- | --- | --- | --- | --- |
+| M75 | Decode MVT into bounded scene inputs | Parse PBF-encoded vector tiles. Reuse camera, coverage, scheduling and GPU resource budgets. Validate encoded geometry and enforce decode limits. | Host fixtures cover valid, malformed and oversized tiles. | GPT-6.2 Astra High |
+| M76 | Tessellate vector geometry | Produce clipped, ordered draw batches. | Host checks cover polygon holes, joins and edges. Owner compares device images for fill, stroke, clipping and cross-tile continuity. | GPT-6.3 Astra High |
+| M76a | Evaluate vector styles | Resolve filters, scale expressions and layer ordering. | Verify zoom boundaries and diagnostics for unsupported rules. | GPT-6.3 Astra High |
+| M77 | Shape glyphs and manage vector atlases | Shape text and bound atlas lifetimes and uploads alongside raster resources. | Host checks verify shaped runs, atlas reuse and eviction. | GPT-6.3 Astra High |
+| M78 | Place labels continuously across vector tiles | Resolve collisions across tile boundaries and preserve placement during camera motion. | Host replay verifies stable ordering and owner checks cross-tile label motion and budgets. | GPT-6.3 Astra High |
+| M78a | Preserve cross-tile continuity | Reconcile shared edges and duplicate features across levels. | Replay pan, rotation and zoom without seams or disappearing labels. | GPT-6.3 Astra High |
+| M78b | Open offline vector maps | Connect local vector tiles and packaged style resources. | Verify cold launch without network and bounded failure on missing assets. | GPT-6.2 Sol High |
+| M78c | Combine vector and raster layers | Interleave imagery, vector features and labels. | Compare ordering, opacity and picking during gestures. | GPT-6.3 Astra High |
+
+### Stage 8. Extend map graphics
+
+Expose effects through reusable layers with bounded resource use.
+
+| ID | Commit subject | Scope | Check or exit evidence | Recommended model |
+| --- | --- | --- | --- | --- |
+| M78d | Render thematic overlays | Add heatmaps, gradient tracks and animated dashed routes. | Check color stops, clipping and animation cost. | GPT-6.2 Astra High |
+| M78e | Compose styled layers | Add vector icons, masks, blending, shadows, glow and theme transitions. | Compare alpha edges and intermediate texture budgets. | GPT-6.3 Astra High |
+| M78f | Add interactive comparison tools | Support a movable divider and magnifying lens. | Verify aligned cameras, sampling and gesture ownership. | GPT-6.2 Astra High |
+| M78g | Shade elevation layers on the GPU | Update relief from elevation data and lighting parameters. | Check missing heights, tile edges and fallback output. | GPT-6.3 Astra High |
+
+### Stage 9. Explore perspective and terrain
+
+Keep 3D optional. Preserve flat rendering and existing coordinates.
+
+| ID | Commit subject | Scope | Check or exit evidence | Recommended model |
+| --- | --- | --- | --- | --- |
+| M78h | Introduce a perspective camera | Add pitch and screen-to-surface picking. | Verify zero-pitch parity and horizon limits. | GPT-6.3 Astra High |
+| M78i | Drape raster layers over terrain | Build bounded DEM meshes and map imagery onto them. | Test adjacent resolution changes, missing elevations and seams. | GPT-6.3 Astra High |
+| M78j | Render buildings and lighting | Extrude building footprints and evaluate shadows. | Check depth ordering and mobile resource budgets. | GPT-6.3 Astra High |
+| M78k | Animate three-dimensional tracks | Display altitude profiles and support camera flyovers. | Replay missing heights, abrupt turns and interruption. | GPT-6.2 Astra High |
+
+### Stage 10. Extract Mir (M79–M80)
+
+| ID | Commit subject | Scope | Check or exit evidence | Recommended model |
+| --- | --- | --- | --- | --- |
+| M79 | Prepare Mir for repository extraction | Verify stable API consumption by Bmaps, an export with independent build and CI inputs and retained provenance. Document the dependency switch for a later repository move. | Host checks pass in the isolated export. Owner verifies both mobile hosts and stable Bmaps consumption before extraction. | GPT-6.2 Sol High |
+| M80 | Consume the extracted Mir release in Bmaps | Obtain separate owner authorization for extraction. Once the approved standalone export is published, pin its coordinates in Bmaps and remove the in-repository composite and source copy. | Owner records extraction authorization and verifies both Bmaps hosts. Host resolution uses the pinned release. | GPT-6.2 Sol Medium |
+
+### Stage 11. Reassess Direct graphics (conditional)
+
+Apply the M61.1 criteria to a representative workload before resuming M62. If the evidence remains insufficient, retain bgfx and leave these steps deferred.
+
+| ID | Commit subject | Scope | Check or exit evidence | Recommended model |
+| --- | --- | --- | --- | --- |
 | M62 | Render the reference scene with direct EGL and GLES | Own context, window surface, shaders, basic uploads and presentation for GLES 3.0. | Owner presents the grid on API 29 and verifies clean teardown. | GPT-6.2 Astra High |
 | M63 | Match direct GLES raster and geometry output | Implement GLES frame batches, sampling, layer blending, clipping and geometry. | Owner compares GLES captures to the oracle and bgfx reference. | GPT-6.2 Astra High |
 | M64 | Recover concurrent direct GLES surfaces | Separate surface retirement from shared context loss and rebuild affected resources from scene state. | Host faults cover context generations. Owner verifies two surfaces and injected context loss. | GPT-6.3 Astra High |
@@ -301,19 +390,6 @@ Write the regression or acceptance test before each step. Each row is a separate
 | M72 | Record the Bmaps production migration decision | Decide whether to migrate after direct parity in M70 and the release comparison in M71. Record backend defaults, supported devices, rollout and rollback criteria, or defer with measured reasons. | Owner explicitly accepts the decision and supporting evidence. | GPT-6.3 Astra High |
 | M73 | Apply the approved Bmaps renderer selection | Change defaults only if M72 approves a migration. Exercise rollback to MapComposeMP and keep bgfx selectable only in comparison builds. If deferred, record the retained default in the renderer selection tests. | Host selection tests pass and owner verifies defaults and rollback on Android and iOS. | GPT-6.2 Sol High |
 | M74 | Verify renderer selection through release candidates | Verify normal startup, fallback and restart behavior with the approved selection in release-equivalent builds. | Owner records device acceptance against the approved rollout criteria, with any rollout blockers still open. | GPT-6.2 Sol Medium |
-
-See the [M61.1 decision](../5_IMPLEMENTATION_PLAN.md#mir-integration-and-stability) before starting M62. M61.1 is an investment decision. Require two repeatable improvements without material regressions, or a demonstrated bgfx blocker or essential unsupported feature. Candidate thresholds are 20% lower CPU preparation time, 15% lower GPU time, 20% lower latency, 20% lower CPU or GPU memory, 15% lower energy, 50% more symbols at equal pacing or 30% smaller isolated native binaries. Frame intervals alone cannot establish any of these gains. M70–M72 still govern production migration.
-
-### Stage 7. Extend and extract Mir (M75–M80)
-
-| ID | Commit subject | Scope | Check or exit evidence | Recommended model |
-| --- | --- | --- | --- | --- |
-| M75 | Decode MVT into bounded scene inputs | Reuse camera, coverage, scheduling and GPU resource budgets. Validate encoded geometry and enforce decode limits. | Host fixtures cover valid, malformed and oversized tiles. | GPT-6.2 Astra High |
-| M76 | Evaluate vector styles and tessellate geometry | Evaluate styles at camera scale and produce clipped, ordered draw batches. | Host checks cover style selection and edges. Owner compares device images for fill, stroke, clipping and cross-tile continuity. | GPT-6.3 Astra High |
-| M77 | Shape glyphs and manage vector atlases | Shape text and bound atlas lifetimes and uploads alongside raster resources. | Host checks verify shaped runs, atlas reuse and eviction. | GPT-6.3 Astra High |
-| M78 | Place labels continuously across vector tiles | Resolve collisions across tile boundaries and preserve placement during camera motion. | Host replay verifies stable ordering and owner checks cross-tile label motion and budgets. | GPT-6.3 Astra High |
-| M79 | Prepare Mir for repository extraction | Verify stable API consumption by Bmaps, an export with independent build and CI inputs and retained provenance. Document the dependency switch for a later repository move. Evaluate pitch, terrain and additional projections separately. | Host checks pass in the isolated export. Owner verifies both mobile hosts and stable Bmaps consumption before extraction. | GPT-6.2 Sol High |
-| M80 | Consume the extracted Mir release in Bmaps | Obtain separate owner authorization for extraction. Once the approved standalone export is published, pin its coordinates in Bmaps and remove the in-repository composite and source copy. | Owner records extraction authorization and verifies both Bmaps hosts. Host resolution uses the pinned release. | GPT-6.2 Sol Medium |
 
 ## Implementation reviews
 
@@ -353,14 +429,21 @@ Record missing required evidence as pending and keep the gate open. Resolve revi
 | M57–M58 | M58 | Review process-wide backend selection, shader reflection and binding consistency. | Block ambiguous ownership or incompatible resource layouts. |
 | M59–M61 | M61 | Review direct Vulkan synchronization, swapchains and device reconstruction. | Require validation, reference captures and concurrent failure injection. |
 | M61.1 | M61.1 | Check backend identity, equivalent workloads, measured evidence and maintenance cost. | Continue only with a demonstrated benefit or a blocking bgfx limitation. |
+| M61a–M61d | M61d | Review raster ownership, cancellation and camera transforms. | Compare both adapters under interrupted multi-touch gestures. |
+| M61e–M61h | M61h | Review editing, saved objects, navigation and rollback. | Require state preservation and explicit parity gaps. |
+| M61i–M61l | M61l | Review profiling, admission limits and idle behavior. | Compare equivalent workloads without reducing fidelity. |
+| M61m–M61o | M61o | Review API independence, animation clocks and hybrid ownership. | Require standalone use and stable interaction during transitions. |
+| M75–M78 | M78 | Review bounded MVT decoding, tessellation, glyph atlases and label continuity. | Require malformed fixtures, replay and device evidence. |
+| M78a–M78c | M78c | Review offline and hybrid vector maps. | Require cross-tile continuity and offline replay. |
+| M78d–M78g | M78g | Review visual effects and GPU resource budgets. | Require deterministic images and fallback tests. |
+| M78h–M78k | M78k | Review perspective, terrain and depth. | Preserve 2D parity and bounded memory. |
+| M79 | M79, before M80 | Audit isolated export, API stability, CI independence, provenance and Bmaps consumption. | Require separate extraction authorization. |
+| M80 | M80 | Verify pinned release resolution, removal of local dependencies and both mobile hosts. | Block completion on extraction regressions. |
 | M62–M65 | M65 | Review direct GLES parity, context recovery and Vulkan fallback. | Require bounded retries and preserved scenes from one APK. |
 | M66–M68 | M68 | Review direct Metal resource lifetimes, drawable handling and reconstruction. | Require parity captures and concurrent recovery evidence. |
 | M69 | M69 | Audit release isolation, native dependencies, ABI packaging and 16 KB ELF, ZIP and runtime compatibility. | Block contaminated comparison artifacts. |
 | M70–M71 | M71, before M72 | Independently verify direct parity, M56 exception closure and matched release measurements against M05. | Block migration approval on insufficient evidence. |
 | M72–M74 | M74 | Review the owner decision, production defaults, rollback and release-candidate acceptance. | Keep rollout blocked on unresolved failures. |
-| M75–M78 | M78 | Review bounded MVT decoding, tessellation, glyph atlases and label continuity. | Require malformed fixtures, replay and device evidence. |
-| M79 | M79, before M80 | Audit isolated export, API stability, CI independence, provenance and Bmaps consumption. | Require separate extraction authorization. |
-| M80 | M80 | Verify pinned release resolution, removal of local dependencies and both mobile hosts. | Block completion on extraction regressions. |
 
 ## Verification and decision criteria
 
