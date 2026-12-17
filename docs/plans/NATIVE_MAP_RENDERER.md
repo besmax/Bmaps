@@ -331,3 +331,4 @@ Record a defect here only when its resolution affects later design choices or pr
 | M53 | A navigation transition can attach two map hosts before the first releases bgfx. | Treat a busy owner as temporary contention. Retry after teardown and cancel the wait on detach. |
 | M53 | Continuous camera changes could cancel every tile read. | Keep reads for addresses still visible and publish completed tiles incrementally. |
 | M56 | Panning across 1024-pixel tiles could fill the native texture budget while only one tile remained visible. | Reserve visible hits and retain neighboring textures up to a 32 MiB target. Under pressure reuse the largest unreferenced slots first. |
+| M56 | The debug APK contained the native library but three referenced classes were missing from DEX. Opening the first map crashed on Honor. | Verify definitions across all DEX files before the device run. A rebuild restored them. The original packaging failure has not been isolated. |
