@@ -53,6 +53,8 @@ internal fun LabWorkspace(session: LabSession) {
     var credits by remember { mutableStateOf(false) }
     var options by remember { mutableStateOf(LabOptions()) }
     val scene = remember(options.preset, options.density) { MirLabScene(41, options.preset, options.density) }
+    var draft by remember(scene) { mutableStateOf(MirLabEdit.from(scene)) }
+    val editing = scene.preset == MirLabPreset.EDITING
     val artwork by produceState<MirLabNativeArt?>(null) { value = MirLabNativeArt.load() }
     val replay = remember { MirLabScene(41, MirLabPreset.RASTER_ONLY, MirLabDensity.N100) }
     BoxWithConstraints(Modifier.fillMaxSize()) {
@@ -71,6 +73,7 @@ internal fun LabWorkspace(session: LabSession) {
                 }
                 TextButton({ credits = true }) { Text(stringResource(Res.string.lab_credits)) }
             }
+            if (editing) LabEditBar(draft, host.viewport.center) { draft = it }
             if (error) Text(stringResource(Res.string.lab_error), color = MaterialTheme.colorScheme.error)
             BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                 val area = IntSize(constraints.maxWidth, constraints.maxHeight)
@@ -98,7 +101,10 @@ internal fun LabWorkspace(session: LabSession) {
                 Layout(content = {
                     panes.forEach { pane ->
                         key(pane) {
-                            LabPane(session, pane, host, scene, options, artwork, select = { id ->
+                            LabPane(session, pane, host, scene, options, artwork, if (editing) draft else null,
+                                tap = { if (editing) draft = draft.tap(it) }, select = { id ->
+                                if (editing) draft = draft.select(id)
+                                else
                                 host = host.copy(playback = host.playback.select(id))
                             }, onMove = { center, pan, zoom ->
                                 playing = false
@@ -144,12 +150,13 @@ internal fun LabWorkspace(session: LabSession) {
 
 @Composable
 private fun LabPane(session: LabSession, pane: Pane, host: MirLabHost,
-    scene: MirLabScene, options: LabOptions, art: MirLabNativeArt?, select: (Int) -> Unit,
+    scene: MirLabScene, options: LabOptions, art: MirLabNativeArt?, draft: MirLabEdit?, tap: (MapPoint) -> Unit, select: (Int) -> Unit,
     onMove: (Offset, Offset, Float) -> Unit, onError: (Int) -> Unit) {
     val renderer = remember { RasterMapRenderer(pane == Pane.Mir) }
     val snapshot by renderer.camera.collectAsStateWithLifecycle()
     val move by rememberUpdatedState(onMove)
-    LabRunner(session, renderer, host.viewport, host.revision, onError)
+    var tiles by remember { mutableIntStateOf(0) }
+    LabRunner(session, renderer, host.viewport, host.revision, tap, { tiles = it }, onError)
     LaunchedEffect(snapshot?.session, host.viewport) {
         snapshot?.let { renderer.controller.seek(it.session, host.viewport) }
     }
@@ -172,7 +179,7 @@ private fun LabPane(session: LabSession, pane: Pane, host: MirLabHost,
             }
         }
     }) {
-        LabLayer(renderer, scene, art, options, host.playback, select)
+        LabLayer(renderer, scene, art, options, host.playback, draft, select)
         Surface(Modifier.padding(8.dp), color = Color(0xDB11272C), shape = MaterialTheme.shapes.medium) {
             Text(if (renderer.usesMir) "Mir" else "MapComposeMP", Modifier.padding(10.dp, 5.dp),
                 color = Color.White, style = MaterialTheme.typography.labelLarge)

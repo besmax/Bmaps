@@ -39,7 +39,7 @@ internal data class LabOptions(
 @Composable
 internal fun LabLayer(
     renderer: RasterMapRenderer, scene: MirLabScene, artwork: MirLabNativeArt?, options: LabOptions,
-    time: MirLabPlayback, select: (Int) -> Unit,
+    time: MirLabPlayback, draft: MirLabEdit?, select: (Int) -> Unit,
 ) {
     val camera by renderer.camera.collectAsStateWithLifecycle()
     val window = camera?.visibleWindow
@@ -50,14 +50,17 @@ internal fun LabLayer(
     val bulk = renderer.usesMir && options.mode != MapMarkerMode.Compose &&
         scene.preset == MirLabPreset.DENSE_POINTS && !options.cluster
     val size = camera?.layout ?: IntSize.Zero
-    val visible = remember(scene, if (bulk) null else window, size, options.cluster, bulk, elapsed) {
+    val visible = remember(scene, draft, if (bulk) null else window, size, options.cluster, bulk, elapsed) {
         when {
+            draft != null -> MirLabVisible(draft.vertices.map {
+                MirLabObject(it.id, it.position, MirLabKind.EDIT_HANDLE, 0.0, null, null)
+            }, emptyMap(), draft.vertices.size, 0)
             bulk -> MirLabVisible(scene.query(MapWindow(0.0, 0.0, 1.0, 1.0), 0), emptyMap(), scene.objectCount, 0)
             window == null -> MirLabVisible(emptyList(), emptyMap(), 0, 0)
             else -> scene.visibleObjects(window, size, elapsed, options.cluster, 160)
         }
     }
-    val markers = remember(visible, time.selectedId, artwork, unit, options, elapsed) {
+    val markers = remember(visible, draft, time.selectedId, artwork, unit, options, elapsed) {
         visible.objects.map { item ->
             val count = visible.clusterCounts[item.id]
             val icon = if (count != null) "cluster" else when (item.kind) {
@@ -68,6 +71,7 @@ internal fun LabLayer(
                 else -> "pin"
             }
             val art = when (item.kind) {
+                MirLabKind.EDIT_HANDLE -> artwork?.icon(if (draft?.selectedId == item.id) MapMarkerIcon.STAR else MapMarkerIcon.PIN, 36f * unit)
                 MirLabKind.PHOTO -> artwork?.photoMarker(item.id, unit * 52f)
                 MirLabKind.HYBRID -> artwork?.animate(options.motion,
                     if (options.animated) (elapsed % 2400) / 2400f else 1f, 38f * unit)
@@ -86,9 +90,9 @@ internal fun LabLayer(
         previous.clear()
         previous.addAll(ids)
     }
-    val paths = remember(scene) {
+    val paths = remember(scene, draft) {
         if (scene.preset == MirLabPreset.TRACK || scene.preset == MirLabPreset.EDITING)
-            listOf(MapPath("route", scene.route, Color(0xffffb536), clickable = false)) else emptyList()
+            listOf(MapPath("route", draft?.vertices?.map { it.position } ?: scene.route, Color(0xffffb536), clickable = false)) else emptyList()
     }
     RasterMap(renderer, layer, Modifier.fillMaxSize(), paths = paths,
         onOverlayClick = { id, _ -> id.toIntOrNull()?.let(select) }) { marker ->

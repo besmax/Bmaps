@@ -88,14 +88,24 @@ private fun SourceItem(item: LabSource, select: (LabSource) -> Unit) {
 internal class LabSession(val map: LabMap, val scope: CoroutineScope)
 
 @Composable
-internal fun LabRunner(session: LabSession, renderer: RasterMapRenderer, pose: MapViewport, revision: Int, failure: (Int) -> Unit) {
+internal fun LabRunner(session: LabSession, renderer: RasterMapRenderer, pose: MapViewport, revision: Int, tap: (MapPoint) -> Unit, tiles: (Int) -> Unit, failure: (Int) -> Unit) {
     val handler by rememberUpdatedState(failure)
+    val tapped by rememberUpdatedState(tap)
+    val loaded by rememberUpdatedState(tiles)
     DisposableEffect(session, renderer) {
         val job = session.scope.launch {
             renderer.setContent(revision, session.map.config.copy(initialViewport = pose, interactions = MapInteractions(false, false)), session.map.layers)
-            launch { renderer.events.collect {
-                if (it.event is MapEvent.Unavailable) handler(revision)
-            } }
+            launch {
+                var count = 0
+                renderer.events.collect {
+                    when (val event = it.event) {
+                        is MapEvent.Unavailable -> handler(revision)
+                        is MapEvent.Tap -> tapped(event.position)
+                        is MapEvent.TileLoaded -> loaded(++count)
+                        else -> Unit
+                    }
+                }
+            }
             renderer.run()
         }
         onDispose { job.cancel() }

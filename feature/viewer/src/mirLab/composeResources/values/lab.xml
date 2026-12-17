@@ -11,4 +11,9 @@
     <string name="lab_reset">Reset</string>
     <string name="lab_credits">Image credits</string>
     <string name="lab_done">Done</string>
+    <string name="lab_move">Move</string>
+    <string name="lab_tap">Tap destination</string>
+    <string name="lab_insert">Add at center</string>
+    <string name="lab_remove">Remove</string>
+    <string name="lab_undo">Undo</string>
 </resources>
