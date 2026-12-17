@@ -57,11 +57,12 @@ fun FullScreenMap(
     val location = metroViewModel<LocationViewModel>()
     val locationState by location.state.collectAsStateWithLifecycle()
     val locationAccess = LocationTracking(location, enabled = !showFixture, onStopped = model::cancelLocationCenter)
-    val camera by model.renderer.camera.collectAsStateWithLifecycle()
+    val renderer by model.activeRenderer.collectAsStateWithLifecycle()
+    val camera by renderer.camera.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val locationLabel = stringResource(Res.string.my_location)
     val coordinate = locationState.fix?.let { GeographicCoordinate(it.latitude, it.longitude) }
-    val nativeMarkers = model.renderer.usesMir
+    val nativeMarkers = renderer.usesMir
     val density = LocalDensity.current.density
     val locationOverlays = remember(coordinate, locationState.fix?.accuracyMeters, camera?.pyramid, locationLabel, nativeMarkers, density) {
         currentLocationOverlays(coordinate, locationState.fix?.accuracyMeters, camera?.pyramid, locationLabel,
@@ -70,11 +71,11 @@ fun FullScreenMap(
     val state by model.state.collectAsStateWithLifecycle()
     val selection by area.state.collectAsStateWithLifecycle()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val controls = model.renderer.controller
+    val controls = renderer.controller
     val uri = LocalUriHandler.current
     val settings by rememberUpdatedState(onSettings)
     val ready =
-        state.selected?.id?.let { it.provider.value == provider && it.style.value == style } == true
+        state.fixture == showFixture && state.selected?.id?.let { it.provider.value == provider && it.style.value == style } == true
     LaunchedEffect(provider, style, showFixture, state.choices) {
         model.display(provider, style, showFixture)
     }
@@ -107,9 +108,9 @@ fun FullScreenMap(
     val interacted = { model.interacted(); location.cancelCenter() }
     BoxWithConstraints(Modifier.fillMaxSize().testTag("full-screen-map")) {
         val margin = if (maxWidth < 600.dp) 16.dp else 24.dp
-        if (ready) {
+        if (ready && state.session != null) key(renderer) {
             RasterMap(
-                model.renderer,
+                renderer,
                 Modifier.fillMaxSize().testTag(if (showFixture) "sample-map" else "online-map"),
                 markers = locationOverlays.markers,
                 paths = locationOverlays.paths,

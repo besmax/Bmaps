@@ -20,6 +20,12 @@ import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -42,6 +48,7 @@ data class OnlineMapState(
     val choices: List<MapChoice> = emptyList(),
     val selected: MapChoice? = null,
     val session: OnlineMapSession? = null,
+    val fixture: Boolean = false,
     val loading: Boolean = true,
     val sourceMenuExpanded: Boolean = false,
     val linkError: Boolean = false,
@@ -58,6 +65,7 @@ class OnlineMapViewModel(private val providers: ProviderRepository, private val 
     private val channel = Channel<StringResource>(Channel.BUFFERED)
     val events = channel.receiveAsFlow()
     private var generation = 0
+    private var failedOpenGeneration: Int? = null
     private var viewport: MapViewport? = null
     private var initialLocationPending = true
     private var locationRequestId = Long.MIN_VALUE
@@ -109,36 +117,37 @@ class OnlineMapViewModel(private val providers: ProviderRepository, private val 
         return true
     }
 
-    val renderer = RasterMapRenderer()
-    private val fixtureLayers = listOf(RasterLayer("fixture", TileSourceFactory { openFixtureTileSource() }))
-    private var showFixture = false
+    private val renderers = MutableStateFlow(RasterMapRenderer())
+    val activeRenderer = renderers.asStateFlow()
+    val renderer get() = activeRenderer.value
 
     init {
-        viewModelScope.launch { renderer.camera.collect { applyRequestedLocation() } }
-        viewModelScope.launch { renderer.run() }
         viewModelScope.launch {
-            renderer.controller.results.collect {
-                if (it.requestId < 0 && it.outcome == CameraMoveOutcome.REJECTED) {
-                    channel.trySend(Res.string.location_center_failed)
-                }
+            renderers.collectLatest { owner -> runRenderer(owner) }
+        }
+        loadChoices()
+    }
+
+    private suspend fun runRenderer(owner: RasterMapRenderer) = coroutineScope {
+        launch { owner.camera.collect { if (owner === renderer) applyRequestedLocation() } }
+        launch {
+            owner.controller.results.collect {
+                if (owner === renderer && it.session == owner.camera.value?.session &&
+                    it.requestId < 0 && it.outcome == CameraMoveOutcome.REJECTED
+                ) channel.trySend(Res.string.location_center_failed)
             }
         }
-        viewModelScope.launch { renderer.events.collect { onEvent(it.generation, it.event) } }
-        loadChoices()
+        launch { owner.events.collect { if (owner === renderer) onEvent(it.generation, it.event) } }
+        owner.run()
     }
 
     fun sourceMenu(expanded: Boolean) { mutableState.update { it.copy(sourceMenuExpanded = expanded) } }
     fun linkFailed() { mutableState.update { it.copy(linkError = true) } }
     fun display(provider: String, style: String, fixture: Boolean) {
-        showFixture = fixture
         val choice = state.value.choices.find { it.provider.id.value == provider && it.style.id.value == style } ?: return
-        if (choice != state.value.selected) select(choice) else updateRenderer()
-    }
-
-    private fun updateRenderer() {
-        val session = state.value.session
-        if (session == null) renderer.clearContent()
-        else renderer.setContent(session.generation, session.config, if (showFixture) fixtureLayers else session.layers)
+        if (choice == state.value.selected && fixture == state.value.fixture) return
+        if (fixture) cancelLocationCenter()
+        start(choice, fixture)
     }
 
     private fun loadChoices() = viewModelScope.launch {
@@ -152,7 +161,6 @@ class OnlineMapViewModel(private val providers: ProviderRepository, private val 
 
     fun select(choice: MapChoice) {
         if (choice !in state.value.choices) return
-        viewport = null
         mutableState.update { it.copy(sourceMenuExpanded = false, linkError = false, visibleWindow = null) }
         start(choice)
     }
@@ -162,35 +170,81 @@ class OnlineMapViewModel(private val providers: ProviderRepository, private val 
         if (choice == null) loadChoices() else start(choice)
     }
 
-    private fun start(choice: MapChoice) {
+    private fun start(choice: MapChoice, fixture: Boolean = state.value.fixture, fallback: Boolean = false) {
         val token = ++generation
-        val config = rasterConfig(choice.provider.configFor(choice.style), viewport, state.value.session?.config?.pyramid, mir = renderer.usesMir)
+        val previous = if (fallback || choice != state.value.selected) null else state.value.session?.config?.pyramid
+        val config = rasterConfig(choice.provider.configFor(choice.style), viewport, previous, mir = renderer.usesMir && !fallback)
         val reason = choice.unavailableReason ?: if (config == null) Res.string.unsupported_source_configuration else null
         if (reason != null) {
-            mutableState.update { it.copy(selected = choice, session = null, loading = false, error = reason) }
-            updateRenderer()
+            mutableState.update {
+                it.copy(selected = choice, fixture = fixture, session = null, loading = false, error = reason, visibleWindow = null)
+            }
+            renderer.clearContent()
             return
         }
-        val layer = RasterLayer("online", TileSourceFactory {
-            when (val result = sources.open(choice.id)) {
-                is OnlineSourceResult.Available -> result.source
-                is OnlineSourceResult.Failed -> {
-                    val message = when (result.reason) {
-                        OnlineSourceFailure.MISSING_CREDENTIAL -> Res.string.provider_key_required
-                        OnlineSourceFailure.CREDENTIAL_UNAVAILABLE -> Res.string.provider_saved_key_unavailable
-                        else -> Res.string.map_source_open_error
-                    }
-                    mutableState.update { if (it.session?.generation == token) it.copy(loading = false, error = message) else it }
-                    throw IllegalStateException("Online source unavailable")
-                }
-            }
-        })
-        mutableState.update { it.copy(selected = choice, session = OnlineMapSession(token, checkNotNull(config), listOf(layer)), loading = true, error = null) }
-        updateRenderer()
+        val layer = mapLayer(choice, fixture, token)
+        val session = OnlineMapSession(token, checkNotNull(config), listOf(layer))
+        if (fallback) {
+            renderer.clearContent()
+            renderers.value = RasterMapRenderer(requestMir = false)
+        }
+        mutableState.update {
+            it.copy(selected = choice, fixture = fixture, session = session, loading = true, error = null, visibleWindow = null)
+        }
+        renderer.setContent(token, session.config, session.layers)
     }
+
+    private fun mapLayer(choice: MapChoice, fixture: Boolean, token: Int): RasterLayer {
+        val id = if (fixture) "fixture" else "online:${choice.provider.id.value}:${choice.style.id.value}"
+        return RasterLayer(id, TileSourceFactory {
+            ensureCurrent(token)
+            val source = try {
+                if (fixture) openFixtureTileSource() else openOnline(choice, token)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                ensureCurrent(token)
+                failedOpenGeneration = token
+                throw failure
+            }
+            try {
+                ensureCurrent(token)
+            } catch (cancelled: CancellationException) {
+                withContext(NonCancellable) { source.close() }
+                throw cancelled
+            }
+            source
+        })
+    }
+
+    private suspend fun ensureCurrent(token: Int) {
+        currentCoroutineContext().ensureActive()
+        if (state.value.session?.generation != token) throw CancellationException("Retired map source")
+    }
+
+    private suspend fun openOnline(choice: MapChoice, token: Int): TileSource =
+        when (val result = sources.open(choice.id)) {
+            is OnlineSourceResult.Available -> result.source
+            is OnlineSourceResult.Failed -> {
+                ensureCurrent(token)
+                val message = when (result.reason) {
+                    OnlineSourceFailure.MISSING_CREDENTIAL -> Res.string.provider_key_required
+                    OnlineSourceFailure.CREDENTIAL_UNAVAILABLE -> Res.string.provider_saved_key_unavailable
+                    else -> Res.string.map_source_open_error
+                }
+                mutableState.update { if (it.session?.generation == token) it.copy(loading = false, error = message) else it }
+                throw IllegalStateException("Online source unavailable")
+            }
+        }
 
     fun onEvent(token: Int, event: MapEvent) {
         if (state.value.session?.generation != token) return
+        if (event is MapEvent.Unavailable && event.reason == MapUnavailableReason.INITIALIZATION &&
+            renderer.usesMir && token != failedOpenGeneration
+        ) {
+            start(state.value.selected ?: return, fallback = true)
+            return
+        }
         if (event is MapEvent.ViewportChanged) {
             val session = state.value.session ?: return
             viewport = session.config.pyramid.worldViewport(event.viewport)
