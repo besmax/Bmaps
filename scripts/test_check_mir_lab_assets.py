@@ -68,6 +68,20 @@ class MirLabAssetsTest(unittest.TestCase):
             for name in self.assets:
                 self.assertIn(name, missing.stderr)
 
+    def test_normal_apk_rejects_stale_lab_strings_even_when_media_are_gone(self):
+        artifact = self.package("android", {})
+        viewer = "assets/composeResources/bmaps.feature.viewer.generated.resources"
+        with zipfile.ZipFile(artifact, "a") as archive:
+            archive.writestr(f"{viewer}/values/strings.commonMain.cvr", b"viewer strings")
+        self.assertEqual(0, self.run_check(artifact, "normal").returncode)
+        with zipfile.ZipFile(artifact, "a") as archive:
+            for locale in ("values", "values-ru"):
+                archive.writestr(f"{viewer}/{locale}/labtour.commonMain.cvr", b"lab strings")
+        result = self.run_check(artifact, "normal")
+        self.assertNotEqual(0, result.returncode)
+        for locale in ("values", "values-ru"):
+            self.assertIn(f"{locale}/labtour.commonMain.cvr", result.stderr)
+
     def test_changed_credits_and_replaced_photo_each_fail_their_own_pin(self):
         changed = dict(self.assets, **{"credits.txt": b"replacement hashes", "photo1.jpg": self.assets["photo0.jpg"]})
         result = self.run_check(self.package("ios", changed))

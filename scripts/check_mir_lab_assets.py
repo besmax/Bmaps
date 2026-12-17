@@ -10,12 +10,17 @@ import argparse
 from collections import Counter
 import hashlib
 from pathlib import Path
+import re
 import struct
 import sys
 import zipfile
 
 
 RESOURCE = "composeResources/bmaps.feature.viewer.generated.resources/files/lab/"
+LAB_VALUES = re.compile(
+    r"(?:^|/)composeResources/bmaps\.feature\.viewer\.generated\.resources/"
+    r"values(?:-[^/]+)?/lab(?:admission|art|diag|tour)?\.commonMain\.cvr$"
+)
 DIGESTS = {
     "credits.txt": "b5b2ee8d54e041194c22893ab55f64e259bb57ec6938738e775870f00204f067",
     "world.bin": "ba3972a40d54a136217151ea6bd69a6357adb946ac3910264b31ab3a8ea7124a",
@@ -94,9 +99,10 @@ def check_world(data):
 
 
 def check_entries(paths, read, root, expect):
-    entries = Counter(path for path in paths if "/files/lab/" in "/" + path)
     if expect == "normal":
-        return [f"unexpected lab asset: {path}" for path in sorted(entries)]
+        leaked = (path for path in paths if "/files/lab/" in "/" + path or LAB_VALUES.search(path))
+        return [f"unexpected lab asset: {path}" for path in sorted(leaked)]
+    entries = Counter(path for path in paths if "/files/lab/" in "/" + path)
     expected = {root + RESOURCE + name: name for name in DIGESTS}
     errors = [f"unexpected lab asset: {path}" for path in sorted(entries.keys() - expected.keys())]
     for path, name in expected.items():

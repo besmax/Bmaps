@@ -18,6 +18,29 @@ val libs = extensions.getByType<VersionCatalogsExtension>().named("libs")
 
 val labEnabled = providers.gradleProperty("mir.lab").orNull == "true"
 if (project.path == ":feature:viewer") {
+    if (!labEnabled) {
+        // Compose 1.12 overlays Android assets and leaves files from the preceding lab build.
+        val copyTask = "copyAndroidMainComposeResourcesToAndroidAssets"
+        val assetDir = projectDir.canonicalFile.resolve("build/generated/assets/$copyTask")
+        val viewerDir = assetDir.resolve("composeResources/bmaps.feature.viewer.generated.resources")
+        val labFiles = fileTree(viewerDir) {
+            include("files/lab/**")
+            for (table in listOf("lab", "labart", "labdiag", "labadmission", "labtour")) {
+                include("values*/$table.commonMain.cvr")
+            }
+        }
+        tasks.matching { it.name == copyTask }.configureEach {
+            doFirst {
+                check(outputs.files.singleFile.canonicalFile == assetDir && viewerDir.canonicalFile == viewerDir) {
+                    "Unexpected viewer Android asset directory"
+                }
+                for (file in labFiles) {
+                    check(file.canonicalFile == file && file.toPath().startsWith(viewerDir.toPath()))
+                    check(file.delete()) { "Could not prune generated lab resource: $file" }
+                }
+            }
+        }
+    }
     val directory = if (labEnabled) "mirLab" else "noLab"
     kotlin.sourceSets.commonMain { kotlin.srcDir("src/$directory/kotlin") }
     if (labEnabled) {
