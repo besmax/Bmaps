@@ -41,3 +41,13 @@ python3 -B scripts/mir_baseline.py --metadata "$run/metadata.json" --scenario fi
 ```
 
 Run `python3 -B -m unittest discover -s scripts -p 'test_mir_baseline.py'` to verify filtering, capture encoding, percentile calculations and unavailable evidence handling.
+
+## Stage 6.2 large scenes
+
+Run `./gradlew -Pmir.mobile=true -Pmir.samples=true -Pmir.renderer=true -Pmir.lab=true :core:map-engine:testAndroidHostTest --tests '*MirLargeSceneTest' --info`. The host replay uses 100,000 visible records or 1,000 pre-grouped representatives of 100 each. Grouping cost is excluded. It moves the center, changes scale and rotates by 28 degrees. After three warm-up passes it samples five passes of four poses. The fake submission counts texture uploads and hashes packed coordinates and slots. It does not time the GPU.
+
+On the M61h sources (270f94c) the warmed JVM medians in milliseconds were 3.199 for marker queries, 0.740 for geometry and 0.309 for staging and packing. The grouped replay measured 0.179, 0.039 and 0.016 respectively. Both uploaded one texture on the first frame and none thereafter. The dense replay submitted 10,000 quads and omitted 90,000. The grouped replay submitted 1,000 and omitted none. Digests were 1593375697 and 65113745.
+
+For the physical run use an arm64 optimized Mir Lab build on Honor ROD2-W09, Blue Marble, Hybrid, Dense points, 100,000, animation off. Repeat with clustering enabled after resetting the camera. Warm with one horizontal swipe pair, wait two seconds, sample idle for two seconds and collect three pairs using the [SurfaceFlinger protocol](../../mir/verification/compare_vulkan.py). Pool intervals within each swipe. The panel ran at 60 Hz. GPU service statistics identified bgfx on Vulkan. The shared Lab camera does not rotate. Test rotation separately with the host replay and ordinary viewer.
+
+The 6.1 dense warm-up screenshot reported 29,008 visible, 9,991 admitted, zero grouped and 19,017 omitted. The clustered view has a 160-symbol limit and reported zero omitted groups. These counts describe the screenshot only. Movement changes the viewport and raster budget.
