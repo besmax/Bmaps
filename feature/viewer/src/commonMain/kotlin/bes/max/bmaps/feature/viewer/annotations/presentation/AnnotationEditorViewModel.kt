@@ -140,17 +140,18 @@ class AnnotationEditorViewModel(
                                 draft = data.draft), pyramid, data.selectedId)
                         }
                     }
-                    if (state.value.renderData() == data && display.value.camera?.session == camera?.session && display.value.pyramid == pyramid) {
+                    if (state.value.renderData() == data && display.value.camera?.session == camera?.session &&
+                        display.value.camera?.generation == camera?.generation && display.value.pyramid == pyramid) {
                         mutableState.update { it.copy(presentation = AnnotationPresentation(data, view, overlays)) }
                     }
                 }
         }
     }
 
-    internal fun cameraChanged(pyramid: TilePyramid?, camera: MapCameraSnapshot?, density: Float) {
-        if (display.value.pyramid != pyramid || display.value.camera?.session != camera?.session) {
+    internal fun cameraChanged(pyramid: TilePyramid?, camera: MapCameraSnapshot?, density: Float, switchingRenderer: Boolean = false) {
+        if (switchingRenderer || display.value.pyramid != pyramid || display.value.camera?.session != camera?.session) {
             cancelExpansion()
-            mutableState.update { it.copy(presentation = null, clusterMembers = emptyList()) }
+            mutableState.update { it.copy(presentation = null, clusterMembers = if (switchingRenderer) it.clusterMembers else emptyList()) }
         }
         display.value = AnnotationDisplay(pyramid, camera?.takeIf { it.pyramid == pyramid }, density)
     }

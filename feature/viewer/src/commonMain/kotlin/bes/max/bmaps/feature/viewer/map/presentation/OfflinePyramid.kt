@@ -12,6 +12,7 @@ import bes.max.bmaps.core.mapengine.*
 import bes.max.bmaps.domain.mapbuilder.model.PackageLayer
 import kotlin.math.ceil
 import kotlin.math.floor
+import kotlin.math.pow
 
 internal data class OfflineTileWindow(val columns: LongRange, val rows: LongRange)
 
@@ -104,6 +105,22 @@ internal fun TilePyramid.retainOfflineViewport(previous: TilePyramid, viewport: 
         axis(viewport.center.x, previous.originColumn, originColumn, previous.columns, columns),
         axis(viewport.center.y, previous.originRow, originRow, previous.rows, rows),
     ), (viewport.scale * (columns * nextUnit) / (previous.columns * previousUnit)).coerceAtLeast(minimumScale))
+}
+
+internal fun TilePyramid.offlineRendererViewport(camera: MapCameraSnapshot, minimumScale: Double): MapViewport {
+    val centered = retainOfflineViewport(camera.pyramid, camera.viewport, minimumScale)
+    val pixelsPerTile = camera.fitScale * camera.viewport.scale * camera.pyramid.tileSize *
+        2.0.pow(camera.pyramid.levels.max - levels.min)
+    val fittedTile = minOf(camera.layout.width.toDouble() / columns, camera.layout.height.toDouble() / rows)
+    return centered.copy(scale = (pixelsPerTile / fittedTile).coerceAtLeast(minimumScale))
+}
+
+internal fun TilePyramid.referenceHandoffMax(layout: androidx.compose.ui.unit.IntSize, minimum: Double): Double? {
+    val (width, height) = engineSize() ?: return null
+    val fit = minOf(layout.width.toDouble() / width, layout.height.toDouble() / height)
+    val safe = (Int.MAX_VALUE.toDouble() - maxOf(layout.width, layout.height)) / maxOf(width, height)
+    val maximum = minOf(maxOf(2.0, minimum * fit), safe)
+    return (maximum / fit).takeIf { minimum * fit <= maximum }
 }
 
 internal fun alignedLayers(layers: List<PackageLayer>): Boolean {

@@ -46,6 +46,7 @@ internal fun ViewerLayersDialog(model: ViewerViewModel, state: ViewerState, prog
                     }
                     ElevationGenerationControls(progress.job, progress.error, onCancelGeneration)
                 }
+                state.offlineMir?.let { OfflineRendererControl(it, model::setOfflineMir) }
                 ViewerLevelSelector(model, state)
                 if (state.regionCount > 1) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     repeat(state.regionCount) { region ->

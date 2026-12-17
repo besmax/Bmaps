@@ -94,7 +94,7 @@ internal fun ViewerMapContent(
     }
     val overlays = annotationState.presentation?.takeIf {
         it.data == renderData && it.display.pyramid == state.annotationPyramid &&
-            it.display.camera?.session == camera?.session
+            it.display.camera?.session == camera?.session && it.display.camera?.generation == camera?.generation
     }?.overlays ?: fallback
     val handleOverlayClick: (String, MapPoint) -> Unit = { id, point ->
         if (onStartPick != null) onStartPick(point)

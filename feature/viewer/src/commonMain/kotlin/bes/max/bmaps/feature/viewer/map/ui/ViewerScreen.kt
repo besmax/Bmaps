@@ -84,7 +84,7 @@ fun ViewerScreen(
     val positionState by position.state.collectAsStateWithLifecycle()
     val annotations = metroViewModel<AnnotationEditorViewModel>()
     val annotationState by annotations.state.collectAsStateWithLifecycle()
-    val camera by model.renderer.camera.collectAsStateWithLifecycle()
+    val camera by model.camera.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val track = metroViewModel<TrackViewModel>()
     val trackState by track.state.collectAsStateWithLifecycle()
@@ -253,7 +253,7 @@ fun ViewerScreen(
     val pickPoint: (bes.max.bmaps.core.mapengine.MapPoint) -> Unit = { point ->
         camera?.let { track.pickStart(point, it, pickDensity) }
     }
-    ViewerScreenEffects(resolvedPackageId, model, position, annotations, state.annotationPyramid, camera, snackbar) { point ->
+    ViewerScreenEffects(resolvedPackageId, model, model.renderer, !trackScreen && activityId == null, position, annotations, state.annotationPyramid, camera, snackbar) { point ->
         if (trackState.pickingStart) { pickPoint(point); true } else false
     }
     val startLabel = stringResource(Res.string.track_start_position)
@@ -376,7 +376,7 @@ fun ViewerScreen(
                     error = error,
                     onRetry = {
                         model.retry()
-                        resolvedPackageId?.let { position.open(it, model.renderer.camera, retry = true) }
+                        resolvedPackageId?.let { position.open(it, model.camera, retry = true) }
                     },
                     modifier = Modifier.align(Alignment.BottomCenter),
                 )

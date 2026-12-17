@@ -29,6 +29,30 @@ import kotlinx.coroutines.test.*
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AnnotationEditorTest {
+    @Test fun rendererReplacementRetainsSelectedSavedPinOutsideCoincidentCluster() = runTest {
+        withAnnotationOwner { owner ->
+            val saved = listOf("selected", "a", "b").map {
+                Annotation(it, AnnotationKind.MARKER, listOf(GeographicCoordinate(0.0, 0.0)))
+            }
+            val model = AnnotationEditorViewModel(MemoryAnnotations().apply { values = saved },
+                MemoryPreferences(), AnnotationElevationResolver { _, values -> values })
+            owner.attach(model)
+            model.open(PackageId("one")); runCurrent()
+            model.select("selected")
+            val pyramid = TilePyramid(ZoomRange(0, 1))
+            val camera = MapCameraSnapshot(1, pyramid, MapViewport(), MapWindow(0.0, 0.0, 1.0, 1.0),
+                androidx.compose.ui.unit.IntSize(400, 400), 1.0, 4.0)
+            model.cameraChanged(pyramid, camera, 1f)
+            model.cameraChanged(pyramid, null, 1f, switchingRenderer = true)
+            model.cameraChanged(pyramid, camera.copy(generation = 2), 1f, switchingRenderer = true)
+            val state = model.state.value
+            assertEquals("selected", state.activeObjectId)
+            val groups = AnnotationClusterer(state.catalog, pyramid, setOf(AnnotationKind.MARKER), state.activeObjectId)
+                .groups(camera, 1f)
+            assertEquals(setOf(listOf("selected"), listOf("a", "b")), groups.map { it.ids }.toSet())
+        }
+    }
+
     @Test fun persistedClusteringPreferenceUpdatesOpenViewerWithoutLosingObjects() = runTest {
         withAnnotationOwner { owner ->
             val repository = MemoryAnnotations().apply {

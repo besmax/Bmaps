@@ -34,6 +34,52 @@ import kotlinx.coroutines.test.*
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ViewerViewModelTest {
+    @Test fun ordinaryViewerRequiresLabOptInAndReviewKeepsItsConfiguredRenderer() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val owner = ViewModelStore()
+        try {
+            val repository = LocalOnlyRepository()
+            val model = ViewerViewModel(repository)
+            owner.put("viewer", model)
+            model.open(repository.id)
+            runCurrent()
+            val original = model.renderer
+            model.setOfflineMir(!original.usesMir)
+            assertSame(original, model.renderer)
+            assertNull(model.state.value.offlineMir)
+            model.openOfflineViewer(repository.id)
+            runCurrent()
+            if (bes.max.bmaps.feature.viewer.lab.mirLabEnabled) {
+                assertEquals(false, model.state.value.offlineMir)
+                assertFalse(model.renderer.usesMir)
+            } else {
+                model.setOfflineMir(!original.usesMir)
+                assertSame(original, model.renderer)
+                assertNull(model.state.value.offlineMir)
+            }
+        } finally { owner.clear(); runCurrent(); Dispatchers.resetMain() }
+    }
+
+    @Test fun referenceHandoffLimitsZoomAndRejectsAnUnrepresentableMinimum() {
+        val pyramid = TilePyramid(ZoomRange(0, 0))
+        val layout = androidx.compose.ui.unit.IntSize(256, 256)
+        assertEquals(2.0, pyramid.referenceHandoffMax(layout, 1.0))
+        val wide = TilePyramid(ZoomRange(22, 22), columns = 4_000_000)
+        assertNull(wide.referenceHandoffMax(layout, 1e12))
+    }
+
+    @Test fun rendererPosePreservesGeographicCenterAndPixelsAcrossDifferentFitAxes() {
+        val old = TilePyramid(ZoomRange(2, 4), 0, 0, 4, 2)
+        val next = TilePyramid(ZoomRange(3, 3), 1, 0, 3, 4)
+        val layout = androidx.compose.ui.unit.IntSize(400, 320)
+        val snapshot = MapCameraSnapshot(1, old, MapViewport(MapPoint(.375, .5), 4.0),
+            MapWindow(.25, .25, .5, .75), layout, 400.0 / 4096, 32.0)
+        val retained = next.offlineRendererViewport(snapshot, 1.0)
+        assertEquals(MapPoint(2.0 / 3, .5), retained.center)
+        val fittedTile = minOf(400.0 / next.columns, 320.0 / next.rows)
+        assertEquals(4.0 * 400 / 4 * 4, retained.scale * fittedTile * 8, 1e-8)
+    }
+
     @Test fun onlyPackageFreeMirReviewUsesTheSynchronizedPin() {
         val point = bes.max.bmaps.core.mapengine.MapPoint(.1, .2)
         for (mir in listOf(false, true)) for (vector in listOf(false, true)) {
@@ -146,7 +192,7 @@ class ViewerViewModelTest {
     }
 }
 
-private class LocalOnlyRepository : PackageRepository {
+internal class LocalOnlyRepository : PackageRepository {
     val id = PackageId("local-map")
     private val bounds = BoundingBox(-10.0, -10.0, 10.0, 10.0)
     private val summary = MutableStateFlow(PackageSummary(id, "Local map", bounds, PackageState.READY, 100, 0))

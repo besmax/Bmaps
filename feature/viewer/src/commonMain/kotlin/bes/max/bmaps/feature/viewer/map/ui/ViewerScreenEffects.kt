@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import bes.max.bmaps.core.mapengine.RasterMapRenderer
 import bes.max.bmaps.core.mapengine.MapEvent
 import bes.max.bmaps.core.mapengine.MapCameraSnapshot
 import bes.max.bmaps.core.mapengine.TilePyramid
@@ -27,6 +28,8 @@ import org.jetbrains.compose.resources.getString
 internal fun ViewerScreenEffects(
     packageId: PackageId?,
     model: ViewerViewModel,
+    renderer: RasterMapRenderer,
+    ordinaryOffline: Boolean,
     position: MapPositionViewModel,
     annotations: AnnotationEditorViewModel,
     pyramid: TilePyramid?,
@@ -37,26 +40,33 @@ internal fun ViewerScreenEffects(
     val mapTap by rememberUpdatedState(onMapTap)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val density = LocalDensity.current.density
-    LaunchedEffect(annotations, pyramid, camera, density) {
-        annotations.cameraChanged(pyramid, camera, density)
+    var cameraOwner by remember(annotations) { mutableStateOf(renderer) }
+    LaunchedEffect(annotations, renderer, pyramid, camera, density) {
+        val switching = cameraOwner !== renderer
+        val current = camera?.takeIf { it.generation == renderer.camera.value?.generation }
+        annotations.cameraChanged(pyramid, current, density, switchingRenderer = switching)
+        if (current != null) cameraOwner = renderer
     }
-    LaunchedEffect(annotations, model) {
-        model.renderer.controller.results.collect {
+    LaunchedEffect(annotations, renderer) {
+        renderer.controller.results.collect {
             annotations.cameraResult(it)
             model.locationCameraResult(it)
         }
     }
-    DisposableEffect(annotations, model) {
+    DisposableEffect(annotations, renderer) {
         onDispose {
             annotations.cancelExpansion()
-            model.renderer.controller.cancelMove()
+            renderer.controller.cancelMove()
         }
     }
 
-    LaunchedEffect(packageId, position, model) { packageId?.let { position.open(it, model.renderer.camera) } }
-    LaunchedEffect(packageId, model, annotations) {
-        if (packageId != null) { annotations.open(packageId); model.open(packageId) }
-        else model.openActivityMap()
+    LaunchedEffect(packageId, position, model) { packageId?.let { position.open(it, model.camera) } }
+    LaunchedEffect(packageId, model, annotations, ordinaryOffline) {
+        if (packageId == null) model.openActivityMap()
+        else {
+            annotations.open(packageId)
+            if (ordinaryOffline) model.openOfflineViewer(packageId) else model.open(packageId)
+        }
     }
     LaunchedEffect(model, annotations) {
         model.annotationEvents.collect { (pyramid, event) ->
