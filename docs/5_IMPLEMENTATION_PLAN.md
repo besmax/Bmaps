@@ -184,6 +184,24 @@ for b in "$debug" "$release"; do
 done
 ```
 
+M56 bgfx reference `d9600d6b14925d99119b20cbdece948405895318`.
+
+**Open on 2026-12-17.** The [lock](../mir/deps/bgfx.lock.json) and M55 replay at `d4d7100` define the comparison baseline. The [frozen M05 workload](../mir/verification/budgets-v1.json) remains unchanged. The selection checker verifies thresholds only. Approval to continue past M28 and M40 did not grant an M56 exception. No exceptions or final parity sign-off have been granted. Keep bgfx selectable and defer the direct implementation gate.
+
+| Evidence and reproducer | Impact | Required comparison and direct-backend check |
+| --- | --- | --- |
+| [Combined motion](../mir/GRAPHICS.md#motion-and-presentation) on Honor and simulator, with the GPU marker and live Compose overlay | Live overlay drift exceeded M05. GLES joins are partial. Vulkan and simulator Metal lack verified display identity. | Match displayed frames to camera revisions. Measure all four motions, p95 drift ≤2 px and maximum ≤5 px. Verify a single visible and tappable owner during handoff. |
+| [Dense replay](../mir/GRAPHICS.md#native-dense-replay) and [raster replay](#mir-raster-evidence) with delayed tiles and layer replacement | Short runs and CPU timings cannot establish presented pacing, input latency, image parity or sustained upload rate. | Repeat cold and warm runs at each supported rate with matching scenes. Check the M05 timing, reference pixels, seams and upload limits including navigation, picking and live geometry updates. |
+| Attempt a raster frame with three surfaces in the M55 test, then open a second Bmaps screen while the first is attached | The single-target raster API rejects concurrent targets. An overlapping host waits for release and can stay blank while the first remains attached. | Verify independent content and correct picking on simultaneous surfaces across resize, release and recovery. |
+| Replay M55 on real backends, background and resume during upload, exercise [restart scenarios](../mir/GRAPHICS.md#graphics-acceptance) and compare the M54 matrix | Host counts leave memory, idle energy, actual presentation, fallback and restart behavior open. Debug APK contents cannot establish release size growth. | Check retained growth after 100 cycles, peaks, idle submissions, energy, recovery time, retry count, stale frames and per-ABI release growth against M05. Record missing physical iOS metrics separately. |
+
+Do not attribute gaps in the Kotlin adapter or unavailable measurements to bgfx. Record the owner's disposition for each demonstrated limitation before advancing.
+
+```sh
+python3 -B -m unittest discover -s scripts -p 'test_mir_budgets.py'
+python3 -B mir/verification/check_budgets.py
+```
+
 ### Mir marker evidence
 
 M41a adds [native symbol batches](../mir/README.md#native-symbol-batches). The focused test compares 400 seeded batches to full rebuilds, checks rejected batches and changes one record in a 10,000-symbol store. This tests CPU state only.

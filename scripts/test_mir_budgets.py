@@ -18,6 +18,14 @@ CHECKER = VERIFICATION / "check_budgets.py"
 
 
 class TestMirBudgets(unittest.TestCase):
+    def test_bgfx_comparison_reference_matches_the_dependency_lock(self):
+        lock = json.loads((VERIFICATION.parent / "deps/bgfx.lock.json").read_text(encoding="utf-8"))
+        revisions = [item["revision"] for item in lock["archives"] if item["repository"] == "bkaradzic/bgfx"]
+        self.assertEqual(1, len(revisions))
+        status = (VERIFICATION.parents[1] / "docs/5_IMPLEMENTATION_PLAN.md").read_text(encoding="utf-8")
+        references = [line for line in status.splitlines() if line.startswith("M56 bgfx reference")]
+        self.assertEqual([f"M56 bgfx reference `{revisions[0]}`."], references)
+
     def test_owner_selection(self):
         selected = json.loads(BUDGETS.read_text(encoding="utf-8"))
         self.assertEqual({
