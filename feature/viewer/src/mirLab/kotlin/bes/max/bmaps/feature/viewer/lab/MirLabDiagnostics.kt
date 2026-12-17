@@ -35,7 +35,12 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import bes.max.bmaps.core.mapengine.MapMarkerStats
+import bes.max.bmaps.core.mapengine.MapPresentationProfile
+import bes.max.bmaps.core.mapengine.MapPresentationSource
+import bes.max.bmaps.core.mapengine.MapPresentationTiming
+import bes.max.bmaps.core.mapengine.RasterMapRenderer
 import bmaps.feature.viewer.generated.resources.*
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
@@ -43,11 +48,19 @@ import kotlin.math.roundToLong
 
 /** Use a negative [omitted] or [tiles] count when the caller has no value for that counter. */
 @Composable
-internal fun MirLabDiagnostics(stats: MapMarkerStats, omitted: Int, tiles: Int, modifier: Modifier = Modifier) {
+internal fun MirLabDiagnostics(
+    stats: MapMarkerStats,
+    omitted: Int,
+    tiles: Int,
+    modifier: Modifier = Modifier,
+    renderer: RasterMapRenderer? = null,
+    refreshRateHz: Double? = null,
+) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val colors = MaterialTheme.colorScheme
     var visible by remember { mutableStateOf(false) }
     var timing by remember(lifecycle, visible) { mutableStateOf<MirLabFrameTiming?>(null) }
+    var profile by remember(renderer, lifecycle, visible, refreshRateHz) { mutableStateOf<MapPresentationProfile?>(null) }
 
     LaunchedEffect(lifecycle, visible) {
         if (!visible) return@LaunchedEffect
@@ -55,11 +68,26 @@ internal fun MirLabDiagnostics(stats: MapMarkerStats, omitted: Int, tiles: Int, 
             val sampler = MirLabFrameSampler()
             try {
                 while (isActive) {
-                    val frameNanos = withFrameNanos { it }
-                    sampler.recordFrame(frameNanos)?.let { timing = it }
+                    sampler.recordFrame(withFrameNanos { it })?.let { timing = it }
                 }
             } finally {
                 timing = null
+            }
+        }
+    }
+
+    LaunchedEffect(renderer, lifecycle, visible, refreshRateHz) {
+        if (renderer == null || !visible) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            val capture = renderer.startPresentationProfiling(refreshRateHz)
+            try {
+                while (isActive && renderer.presentationCapture.value === capture) {
+                    profile = renderer.presentationProfile()
+                    delay(500L)
+                }
+            } finally {
+                renderer.stopPresentationProfiling(capture)
+                profile = null
             }
         }
     }
@@ -74,6 +102,10 @@ internal fun MirLabDiagnostics(stats: MapMarkerStats, omitted: Int, tiles: Int, 
             Text(stringResource(Res.string.lab_diag_title), Modifier.semantics { heading() },
                 style = MaterialTheme.typography.titleSmall)
             FrameClockDiagnostics(timing)
+            if (renderer != null) {
+                HorizontalDivider()
+                PresentationDiagnostics(profile, renderer.usesMir)
+            }
             HorizontalDivider()
             DiagnosticsCounters(stats, omitted, tiles)
             if (stats.nativeFallback) {
@@ -82,6 +114,62 @@ internal fun MirLabDiagnostics(stats: MapMarkerStats, omitted: Int, tiles: Int, 
             }
             Text(stringResource(Res.string.lab_diag_unavailable_metrics), color = colors.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+internal data class MirLabPresentationRow(val label: StringResource, val timing: MapPresentationTiming?)
+
+internal fun mirLabPresentationRows(profile: MapPresentationProfile?, mir: Boolean): List<MirLabPresentationRow> =
+    buildList {
+        add(MirLabPresentationRow(Res.string.lab_diag_actual_presentation, profile?.actualPresentation))
+        if (mir) add(MirLabPresentationRow(Res.string.lab_diag_renderer_submission, profile?.submission))
+        add(MirLabPresentationRow(Res.string.lab_diag_compose_draw, profile?.composeEstimate))
+        add(MirLabPresentationRow(Res.string.lab_diag_input_presentation, profile?.inputToPresentation))
+    }
+
+@Composable
+private fun PresentationDiagnostics(profile: MapPresentationProfile?, mir: Boolean) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        profile?.refreshRateHz?.let { refreshRate ->
+            Text(stringResource(Res.string.lab_diag_refresh_rate, decimalDisplay(refreshRate)),
+                style = MaterialTheme.typography.labelSmall)
+        }
+        for (row in remember(profile, mir) { mirLabPresentationRows(profile, mir) }) {
+            PresentationDiagnosticsRow(row)
+        }
+    }
+}
+
+@Composable
+private fun PresentationDiagnosticsRow(row: MirLabPresentationRow) {
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        val source = when (row.timing?.source) {
+            MapPresentationSource.AndroidSurfaceFlinger -> Res.string.lab_diag_source_surface_flinger
+            MapPresentationSource.MetalDrawable -> Res.string.lab_diag_source_metal_drawable
+            else -> null
+        }
+        val label = stringResource(row.label)
+        Text(
+            if (source == null) label else stringResource(Res.string.lab_diag_metric_source, label, stringResource(source)),
+            style = MaterialTheme.typography.labelLarge,
+        )
+        val timing = row.timing
+        if (timing == null) {
+            Text(stringResource(Res.string.lab_diag_unknown_count), style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        } else {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                DiagnosticsCount(Res.string.lab_diag_samples, timing.sampleCount)
+                DiagnosticsMetric(Res.string.lab_diag_p95, decimalDisplay(timing.p95Millis))
+                DiagnosticsMetric(Res.string.lab_diag_p99, decimalDisplay(timing.p99Millis))
+                DiagnosticsMetric(Res.string.lab_diag_max_millis, decimalDisplay(timing.maxMillis))
+                if (row.label == Res.string.lab_diag_actual_presentation) {
+                    val missed = timing.missedDeadlinePercent
+                    DiagnosticsMetric(Res.string.lab_diag_missed_slots,
+                        if (missed == null) stringResource(Res.string.lab_diag_unknown_count) else decimalDisplay(missed))
+                }
+            }
         }
     }
 }

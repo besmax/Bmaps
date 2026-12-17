@@ -8,12 +8,48 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.viewer.lab
 
+import bes.max.bmaps.core.mapengine.MapPresentationProfile
+import bes.max.bmaps.core.mapengine.MapPresentationSource
+import bes.max.bmaps.core.mapengine.MapPresentationTiming
+import bmaps.feature.viewer.generated.resources.*
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
 class MirLabDiagnosticsTest {
+    @Test fun missingPresentationAndInputRemainUnavailableAlongsideEstimates() {
+        val submission = MapPresentationTiming(MapPresentationSource.MirSubmission, 2, 20.0, 20.0, 20.0, null)
+        val estimate = MapPresentationTiming(MapPresentationSource.ComposeDrawEstimate, 3, 25.0, 30.0, 30.0, null)
+        val rows = mirLabPresentationRows(MapPresentationProfile(null, null, submission, estimate, null), mir = true)
+
+        assertEquals(
+            listOf(
+                Res.string.lab_diag_actual_presentation,
+                Res.string.lab_diag_renderer_submission,
+                Res.string.lab_diag_compose_draw,
+                Res.string.lab_diag_input_presentation,
+            ),
+            rows.map { it.label },
+        )
+        assertEquals(listOf(null, submission, estimate, null), rows.map { it.timing })
+    }
+
+    @Test fun legacyPaneReportsItsOwnActualSourceWhenPresentAndHasNoMirSubmissionRow() {
+        val actual = MapPresentationTiming(MapPresentationSource.AndroidSurfaceFlinger, 4, 16.0, 20.0, 20.0, 2.0)
+        val rows = mirLabPresentationRows(MapPresentationProfile(60.0, actual, null, null, null), mir = false)
+
+        assertEquals(
+            listOf(
+                Res.string.lab_diag_actual_presentation,
+                Res.string.lab_diag_compose_draw,
+                Res.string.lab_diag_input_presentation,
+            ),
+            rows.map { it.label },
+        )
+        assertEquals(actual, rows.first().timing)
+    }
+
     @Test fun timingUsesIntervalsAndPublishesOnlyWhenTheWindowIsFull() {
         val sampler = MirLabFrameSampler(windowNanos = 64_000_000L)
 

@@ -5,6 +5,19 @@
     <string name="lab_diag_fps">Частота таймера (FPS)</string>
     <string name="lab_diag_mean_interval">Средний интервал (мс)</string>
     <string name="lab_diag_max_interval">Максимальный интервал (мс)</string>
+    <string name="lab_diag_actual_presentation">Фактический вывод кадров</string>
+    <string name="lab_diag_renderer_submission">Отправка кадров Mir</string>
+    <string name="lab_diag_compose_draw">Оценка по отрисовке Compose</string>
+    <string name="lab_diag_input_presentation">От ввода до вывода кадра</string>
+    <string name="lab_diag_refresh_rate">Частота обновления экрана %1$s Гц</string>
+    <string name="lab_diag_samples">Измерения</string>
+    <string name="lab_diag_p95">p95 (мс)</string>
+    <string name="lab_diag_p99">p99 (мс)</string>
+    <string name="lab_diag_max_millis">Макс. (мс)</string>
+    <string name="lab_diag_missed_slots">Пропуски обновлений экрана (%)</string>
+    <string name="lab_diag_source_surface_flinger">SurfaceFlinger</string>
+    <string name="lab_diag_source_metal_drawable">Кадр Metal</string>
+    <string name="lab_diag_metric_source">%1$s · %2$s</string>
     <string name="lab_diag_loaded">Загружено меток</string>
     <string name="lab_diag_visible">Меток в области просмотра</string>
     <string name="lab_diag_native_planned">Запланировано для нативной отрисовки</string>
@@ -13,7 +26,7 @@
     <string name="lab_diag_scene_omitted">Пропущено сценой</string>
     <string name="lab_diag_tiles">Тайлов по данным движка</string>
     <string name="lab_diag_fallback">Для нативных меток используется резервная отрисовка через Compose.</string>
-    <string name="lab_diag_unavailable_metrics">Данные о времени вывода кадров, расходе памяти, отправке команд отрисовки и загрузке текстур недоступны.</string>
+    <string name="lab_diag_unavailable_metrics">Данные о расходе памяти и загрузке текстур недоступны.</string>
     <string name="lab_diag_unknown_count">Нет данных</string>
     <string name="lab_diag_decimal">%1$d,%2$d</string>
 </resources>
