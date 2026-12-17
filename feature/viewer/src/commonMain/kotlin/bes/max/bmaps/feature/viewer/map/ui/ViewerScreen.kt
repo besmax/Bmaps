@@ -253,7 +253,8 @@ fun ViewerScreen(
     val pickPoint: (bes.max.bmaps.core.mapengine.MapPoint) -> Unit = { point ->
         camera?.let { track.pickStart(point, it, pickDensity) }
     }
-    ViewerScreenEffects(resolvedPackageId, model, model.renderer, !trackScreen && activityId == null, position, annotations, state.annotationPyramid, camera, snackbar) { point ->
+    val ordinaryOffline = !trackScreen && activityId == null
+    ViewerScreenEffects(resolvedPackageId, model, model.renderer, ordinaryOffline, position, annotations, state.annotationPyramid, camera, snackbar) { point ->
         if (trackState.pickingStart) { pickPoint(point); true } else false
     }
     val startLabel = stringResource(Res.string.track_start_position)
@@ -389,5 +390,5 @@ fun ViewerScreen(
         TrackDialogs(trackState, trackActions)
     }
     if (!state.immersive && activityId != null) ReviewDialogs(reviewState, review::selectTime, review::eventList, review::export, { review.exportOptions(false) })
-    if (!state.immersive) ViewerDialogs(model, state, annotations, annotationState, reliefProgress, relief::cancel)
+    if (!state.immersive) ViewerDialogs(model, state, annotations, annotationState, reliefProgress, relief::cancel, ordinaryOffline)
 }

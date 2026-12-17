@@ -8,13 +8,68 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.viewer.map.presentation
 
+import androidx.compose.ui.unit.IntSize
 import androidx.lifecycle.ViewModelStore
+import bes.max.bmaps.core.mapengine.BoundingBox
+import bes.max.bmaps.core.mapengine.WebMercator
+import bes.max.bmaps.core.mapengine.ZoomRange
 import kotlin.test.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.test.*
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class OfflineRendererSwitchTest {
+    @Test fun changingTrackRoleKeepsTheOpenPackageOptInAndDraft() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val owner = ViewModelStore()
+        try {
+            val repository = LocalOnlyRepository()
+            val model = ViewerViewModel(repository)
+            owner.put("viewer", model)
+            model.openOfflineViewer(repository.id)
+            runCurrent()
+            model.setOfflineMir(true)
+            model.selectLevel(1)
+            model.showLayers()
+            model.layerAppearance(repository.manifest.layers.first().id, false, .25)
+            val before = model.state.value
+            val renderer = model.renderer
+            model.open(repository.id)
+            runCurrent()
+            model.openOfflineViewer(repository.id)
+            runCurrent()
+            assertSame(renderer, model.renderer)
+            assertEquals(before, model.state.value)
+            assertEquals(listOf("open"), repository.operations)
+        } finally { owner.clear(); runCurrent(); Dispatchers.resetMain() }
+    }
+
+    @Test fun preCameraFailureAfterLevelChangeUsesLayoutAndFallsBackToAutomatic() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val owner = ViewModelStore()
+        try {
+            val repository = LocalOnlyRepository()
+            val bounds = BoundingBox(-180.0, -WebMercator.MAX_LATITUDE, 180.0, WebMercator.MAX_LATITUDE)
+            repository.manifest = repository.manifest.copy(layers = listOf(repository.manifest.layers.single().copy(
+                bounds = bounds, zoomRange = ZoomRange(0, 22))))
+            val model = ViewerViewModel(repository)
+            owner.put("viewer", model)
+            model.openOfflineViewer(repository.id)
+            runCurrent()
+            model.mapLayoutChanged(IntSize(4096, 4096))
+            model.setOfflineMir(true)
+            model.selectLevel(22)
+            assertEquals(22, model.state.value.selectedLevel)
+            assertNull(model.renderer.camera.value)
+            model.offlineRendererFailed(model.renderer)
+            assertFalse(model.renderer.usesMir)
+            assertNull(model.state.value.selectedLevel)
+            assertEquals(ZoomRange(0, 22), model.state.value.annotationPyramid?.levels)
+            assertNull(model.state.value.error)
+            assertEquals(listOf("open"), repository.operations)
+        } finally { owner.clear(); runCurrent(); Dispatchers.resetMain() }
+    }
+
     @Test fun switchesAndFallsBackWithinOnePackageAndRejectsLateFailure() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val owner = ViewModelStore()

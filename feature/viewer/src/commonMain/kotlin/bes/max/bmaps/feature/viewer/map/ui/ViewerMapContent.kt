@@ -34,6 +34,7 @@ import androidx.compose.animation.core.tween
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.dp
 import bmaps.feature.viewer.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
@@ -115,7 +116,9 @@ internal fun ViewerMapContent(
     val pins = viewerNativeMarkers(model.renderer.usesMir, annotationMarkers, overlays.targets, annotationState, paths, otherMarkers)
     RasterMap(
         model.renderer,
-        Modifier.fillMaxSize().then(viewerImmersiveGesture(state.immersive, model::toggleImmersive)),
+        Modifier.fillMaxSize()
+            .then(if (state.offlineMir != null) Modifier.onSizeChanged(model::mapLayoutChanged) else Modifier)
+            .then(viewerImmersiveGesture(state.immersive, model::toggleImmersive)),
         remember(pins, otherMarkers) { pins + otherMarkers },
         paths,
         handleOverlayClick,

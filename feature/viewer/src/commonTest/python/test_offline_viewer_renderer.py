@@ -21,6 +21,12 @@ class OfflineViewerWiringTest(unittest.TestCase):
         dialog = next((SRC / "commonMain").rglob("ViewerLayersDialog.kt")).read_text()
         self.assertIn("OfflineRendererControl(", dialog)
 
+    def test_fallback_receives_view_size_before_a_camera_and_selector_is_offline_only(self):
+        content = next((SRC / "commonMain").rglob("ViewerMapContent.kt")).read_text()
+        self.assertIn("onSizeChanged(model::mapLayoutChanged)", content)
+        dialog = next((SRC / "commonMain").rglob("ViewerLayersDialog.kt")).read_text()
+        self.assertIn("if (ordinaryOffline)", dialog)
+
     def test_location_and_navigation_join_the_real_annotations_after_clustering(self):
         content = next((SRC / "commonMain").rglob("ViewerMapContent.kt")).read_text()
         self.assertIn("location.markers + activityMarkers", content)

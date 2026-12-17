@@ -8,6 +8,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.viewer.map.presentation
 
+import androidx.compose.ui.unit.IntSize
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import bes.max.bmaps.core.di.AppScope
@@ -74,6 +75,7 @@ class ViewerViewModel(private val packages: PackageRepository) : ViewModel() {
     private val defaultUsesMir = renderer.usesMir
     private val mutableCamera = MutableStateFlow<MapCameraSnapshot?>(null)
     internal val camera = mutableCamera.asStateFlow()
+    private var lastLayout: IntSize? = null
     private var lastMeasured: MapCameraSnapshot? = null
     private var packageId: PackageId? = null
     private var opening: Job? = null
@@ -249,7 +251,14 @@ class ViewerViewModel(private val packages: PackageRepository) : ViewModel() {
     }
 
     private fun open(id: PackageId, switchable: Boolean) {
-        if (packageId == id && (state.value.offlineMir != null) == switchable) return
+        if (packageId == id) {
+            if (switchable && state.value.offlineMir == null) {
+                if (opened == null) resetRenderer(switchable = true)
+                mutableState.update { it.copy(offlineMir = renderer.usesMir) }
+                setOfflineMir(false)
+            }
+            return
+        }
         resetRenderer(switchable)
         packageId = id
         cancelLocationMove()
@@ -336,6 +345,10 @@ class ViewerViewModel(private val packages: PackageRepository) : ViewModel() {
         configure(state.value.selectedLevel)
     }
 
+    internal fun mapLayoutChanged(size: IntSize) {
+        if (size.width > 0 && size.height > 0) lastLayout = size
+    }
+
     internal fun setOfflineMir(enabled: Boolean) {
         if (state.value.offlineMir == null || renderer.usesMir == enabled || opened == null) return
         val target = RasterMapRenderer(requestMir = enabled)
@@ -390,8 +403,10 @@ class ViewerViewModel(private val packages: PackageRepository) : ViewModel() {
             previous == null -> offlineInitialViewport(layer, region, next, minimumScale)
             else -> next.retainOfflineViewport(previous, latest?.viewport ?: viewport, minimumScale)
         }
-        val initial = if (measured != null && !target.usesMir) {
-            val maximum = next.referenceHandoffMax(measured.layout, minimumScale) ?: return false
+        val initial = if (switching && !target.usesMir) {
+            val layout = lastLayout ?: measured?.layout
+            // Before the first layout there is no displayed zoom to preserve.
+            val maximum = if (layout == null) minimumScale else next.referenceHandoffMax(layout, minimumScale) ?: return false
             if (!fallback && wanted.scale > maximum * (1.0 + 1e-9)) return false
             wanted.copy(scale = minOf(wanted.scale, maximum))
         } else wanted
