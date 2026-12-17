@@ -67,6 +67,13 @@ class MirApkTest(unittest.TestCase):
         self.assertNotEqual(result.returncode, 0)
         self.assertIn(RECOVERY, result.stderr)
 
+    def test_cluster_clients_require_all_six_native_methods_in_each_library(self):
+        entries = {"classes.dex": dex([BRIDGE, "Lbes/max/mir/MirClusterIndex;"], [0, 1]), **libraries()}
+        result = self.check(entries)
+        self.assertNotEqual(0, result.returncode)
+        for name in ("Create", "Replace", "Query", "Members", "ReleaseResult", "Destroy"):
+            self.assertEqual(4, result.stderr.count("MirJni_cluster" + name))
+
     def test_each_abi_requires_library_and_exact_jni_names(self):
         entries = {"classes.dex": dex([BRIDGE], [0]), **libraries()}
         del entries["lib/x86/libmir.so"]

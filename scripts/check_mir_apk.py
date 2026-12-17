@@ -96,14 +96,17 @@ def check_apk(archive, expect):
     else:
         if BRIDGE not in definitions:
             errors.append(f"missing Mir renderer bridge: {BRIDGE.decode()}")
+        symbols = [JNI_PREFIX + method for method in METHODS]
+        if b"Lbes/max/mir/MirClusterIndex;" in definitions:
+            symbols.extend(b"Java_bes_max_mir_MirJni_cluster" + action for action in
+                           (b"Create", b"Replace", b"Query", b"Members", b"ReleaseResult", b"Destroy"))
         for abi in ABIS:
             path = f"lib/{abi}/libmir.so"
             if entries[path] != 1:
                 errors.append(f"expected one {path}, found {entries[path]}")
                 continue
             library = archive.read(path)
-            for method in METHODS:
-                symbol = JNI_PREFIX + method
+            for symbol in symbols:
                 if b"\0" + symbol + b"\0" not in library:
                     errors.append(f"{path}: missing JNI name {symbol.decode()}")
     return errors
