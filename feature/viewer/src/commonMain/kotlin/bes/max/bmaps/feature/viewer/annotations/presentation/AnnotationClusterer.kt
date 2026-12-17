@@ -128,11 +128,10 @@ internal class AnnotationClusterer(
                 return if (horizontal) center.x else center.y
             }
             val ordered = members.sortedWith(compareBy<ProjectedAnnotation>(::axis).thenBy { it.value.id })
-            // Equally balanced cuts can separate different neighbors. Prefer the wider gap.
+            val middle = ordered.size / 2
             val split = (1 until ordered.size).filter { index ->
                 axis(ordered[index - 1]) != axis(ordered[index])
-            }.minWithOrNull(compareBy<Int> { kotlin.math.abs(ordered.size - 2 * it) }
-                .thenByDescending { axis(ordered[it]) - axis(ordered[it - 1]) }) ?: ordered.size / 2
+            }.minByOrNull { kotlin.math.abs(it - middle) } ?: middle
             listOf(Node(ordered.take(split)), Node(ordered.drop(split)))
         }
     }

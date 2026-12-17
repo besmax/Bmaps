@@ -219,18 +219,27 @@ class AnnotationClustererTest {
         assertEquals(AnnotationHit.Object(value.id), overlays.targets.values.single())
     }
 
+    @Test fun legacyMedianKeepsOddGroupsStable() {
+        val five = listOf(marker("a", .0), marker("b", .01), marker("c", .02), marker("d", .30), marker("e", .31))
+        assertEquals(listOf(listOf("a", "b"), listOf("c"), listOf("d", "e")),
+            clusterer(five).groups(camera, 1f).map { it.ids })
+        val three = listOf(marker("a", .1), marker("b", .12), marker("c", .8))
+        assertEquals(listOf(listOf("a"), listOf("b"), listOf("c")),
+            clusterer(three).groups(camera, 1f).map { it.ids })
+    }
+
     @Test fun extendingPyramidPreservesMembershipFocusAndExpansionAtMatchingCameraScale() {
         val ordinary = TilePyramid(ZoomRange(1, 6), columns = 2)
         val extended = ordinary.copy(levels = ZoomRange(1, 46))
         fun value(id: String, x: Double) = Annotation(id, AnnotationKind.MARKER,
             listOf(assertNotNull(ordinary.coordinateAt(MapPoint(x, 0.5)))))
-        val values = listOf(value("a", 0.1), value("b", 0.12), value("c", 0.8))
+        val values = listOf(value("a", 0.1), value("b", 0.12), value("c", 0.6), value("d", 0.9))
         val regularCamera = camera.copy(pyramid = ordinary)
         val largeCamera = regularCamera.copy(pyramid = extended, fitScale = regularCamera.fitScale / (1L shl 40))
         val reference = AnnotationClusterer(values, ordinary, AnnotationKind.entries.toSet(), null)
         val engine = AnnotationClusterer(values, extended, AnnotationKind.entries.toSet(), null)
         val ids = listOf("a", "b")
-        val expected = listOf(ids, listOf("c"))
+        val expected = listOf(ids, listOf("c"), listOf("d"))
         assertEquals(expected, reference.groups(regularCamera, 1f).map { it.ids })
         assertEquals(expected, engine.groups(largeCamera, 1f).map { it.ids })
         val badge = MapPoint(0.115, 0.5)
