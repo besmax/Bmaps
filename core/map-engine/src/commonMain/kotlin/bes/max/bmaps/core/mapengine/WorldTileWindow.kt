@@ -10,6 +10,19 @@ package bes.max.bmaps.core.mapengine
 
 import kotlin.math.floor
 
+/** Full canonical XYZ coverage at every source level in [levels]. */
+class WorldTileCoverage internal constructor(val levels: ZoomRange, val tileSize: Int) {
+    fun sourceKey(level: Int, row: Long, column: Long): TileKey? {
+        if (level !in levels.min..levels.max) return null
+        return TileKey(level, column, row).takeIf { it.isValidXyz() }
+    }
+}
+
+fun worldTileCoverage(levels: ZoomRange, tileSize: Int): WorldTileCoverage? {
+    if (levels.min !in 0..63 || levels.max !in levels.min..63 || tileSize !in 1..4096) return null
+    return WorldTileCoverage(levels, tileSize)
+}
+
 fun TilePyramid.worldViewport(viewport: MapViewport): MapViewport {
     val side = (1L shl levels.min).toDouble()
     return MapViewport(MapPoint((originColumn + viewport.center.x * columns) / side,
@@ -30,9 +43,13 @@ fun TilePyramid.worldWindow(window: MapWindow): MapWindow {
 
 fun worldTileWindow(levels: ZoomRange, tileSize: Int, world: MapViewport, previous: TilePyramid? = null): TilePyramid? {
     if (levels.min !in 0..30 || levels.max !in levels.min..30 || !world.center.isValid) return null
+    return requireNotNull(worldTileCoverage(levels, tileSize)).fitLegacyWindow(world, previous)
+}
+
+private fun WorldTileCoverage.fitLegacyWindow(world: MapViewport, previous: TilePyramid?): TilePyramid? {
     val global = TilePyramid(levels, columns = 1 shl levels.min, rows = 1 shl levels.min, tileSize = tileSize)
     if (global.engineSize() != null) return global
-    if (levels.max > 30 || levels.min > 8) return null
+    if (levels.min > 8) return null
     val regional = world.scale >= if (previous?.levels?.min == 8) 16_384 else 32_768
     if (!regional) {
         val maxGlobal = (levels.max downTo levels.min).firstOrNull {
