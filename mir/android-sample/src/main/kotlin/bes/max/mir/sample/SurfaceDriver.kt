@@ -9,6 +9,12 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 package bes.max.mir.sample
 
 import android.view.Surface
+import bes.max.mir.recovery.RendererAttempt
+import bes.max.mir.recovery.RendererBackend
+import bes.max.mir.recovery.RendererDecision
+import bes.max.mir.recovery.RendererStop
+import bes.max.mir.recovery.RendererSurface
+import bes.max.mir.recovery.RendererWork
 
 internal object BackendNative {
     init { System.loadLibrary("mir") }

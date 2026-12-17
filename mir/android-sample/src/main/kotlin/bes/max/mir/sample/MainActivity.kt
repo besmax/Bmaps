@@ -33,6 +33,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
+import bes.max.mir.recovery.RendererStop
 
 class MainActivity : ComponentActivity() {
     private var safe by mutableStateOf(false)

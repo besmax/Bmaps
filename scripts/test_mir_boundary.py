@@ -20,3 +20,25 @@ class MirBoundaryTest(unittest.TestCase):
     def test_release_baseline_is_recorded(self):
         status = (ROOT / "docs/5_IMPLEMENTATION_PLAN.md").read_text()
         self.assertIn("2d55b9e", status)
+
+    def test_native_entry_points_are_independent_of_host_package(self):
+        for path in (ROOT / "mir/native/src").rglob("*.cpp"):
+            self.assertNotRegex(path.read_text(), r"Java_bes_max_bmaps_|bes/max/bmaps/", str(path))
+
+    def test_no_reference_engine_in_application(self):
+        for directory in ("core", "domain", "feature"):
+            for path in (ROOT / directory).glob("*/src/*/kotlin/**/*.kt"):
+                self.assertNotRegex(path.read_text(), r"ovh\.plrapps\.mapcompose|requestMir\s*=", str(path))
+        self.assertNotIn("mapcompose-mp", (ROOT / "gradle/libs.versions.toml").read_text())
+
+    def test_graphics_notices_are_packaged_verbatim(self):
+        packaged = ROOT / "feature/shell/src/commonMain/composeResources/files/third-party/bgfx"
+        sources = list((ROOT / "mir/sample-assets/third-party/bgfx").glob("*.txt"))
+        self.assertTrue(sources)
+        for notice in sources:
+            self.assertEqual(notice.read_bytes(), (packaged / notice.name).read_bytes())
+
+    def test_application_consumes_mir_without_compiling_sample_sources(self):
+        conventions = ROOT / "build-logic/src/main/kotlin/app.mir-renderer.gradle.kts"
+        self.assertNotIn("mir-sample/src", conventions.read_text())
+        self.assertNotIn("src/legacyMain", conventions.read_text())

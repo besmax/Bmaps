@@ -9,6 +9,17 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 package bes.max.mir.sample
 
 import android.view.Surface
+import bes.max.mir.recovery.RendererAttempt
+import bes.max.mir.recovery.RendererBackend
+import bes.max.mir.recovery.RendererCrash
+import bes.max.mir.recovery.RendererEvidence
+import bes.max.mir.recovery.RendererLaunch
+import bes.max.mir.recovery.RendererPlatform
+import bes.max.mir.recovery.RendererRecovery
+import bes.max.mir.recovery.RendererRecoveryState
+import bes.max.mir.recovery.RendererStop
+import bes.max.mir.recovery.RendererStore
+import bes.max.mir.recovery.RendererSurface
 import java.io.File
 import java.nio.file.Files
 

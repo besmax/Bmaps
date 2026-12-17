@@ -6,7 +6,7 @@ License: https://polyformproject.org/licenses/noncommercial/1.0.0
 Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 */
 
-package bes.max.mir.sample
+package bes.max.mir.recovery
 
 internal data class RendererMarker(
     val launch: RendererLaunch,

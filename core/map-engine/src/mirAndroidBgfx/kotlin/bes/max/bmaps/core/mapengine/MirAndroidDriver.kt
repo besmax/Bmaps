@@ -8,7 +8,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.core.mapengine
 
-import bes.max.mir.sample.RendererImplementation
+import bes.max.mir.recovery.RendererImplementation
 
 internal val mirAndroidDriver: RendererImplementation? = RendererImplementation.Bgfx
 internal typealias MirAndroidNative = bes.max.mir.graphics.MirBgfxAndroidNative

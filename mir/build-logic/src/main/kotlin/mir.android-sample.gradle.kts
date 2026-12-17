@@ -28,6 +28,7 @@ android {
     sourceSets.named("main") { assets.srcDir(rootProject.file("sample-assets")) }
 }
 dependencies {
+    implementation(project(":mir-core"))
     implementation(project(":mir-sample"))
     implementation(catalog.findLibrary("activity-compose").get())
 }

@@ -12,6 +12,7 @@ t=android-sample/src/hostTest/m27
 sample=kotlin/bes/max/mir/sample
 s=android-sample/src/main/$sample
 c=mir-sample/src/commonMain/$sample
+recovery=${POLICY_ROOT:-.}/mir-core/src/commonMain/kotlin/bes/max/mir/recovery
 a=${ANDROID_ROOT:-.}/verification/android_restart
 k=${KOTLIN_HOME:-/Applications/Android Studio.app/Contents/plugins/Kotlin/kotlinc}
 headers=${NDK_HOME:-$HOME/Library/Android/sdk/ndk/28.2.13676358}/toolchains/llvm/prebuilt/darwin-x86_64/sysroot/usr/include
@@ -21,7 +22,7 @@ for name in KHR EGL GLES3; do ln -s "$headers/$name" "$out/$name"; done
 c++ -std=c++20 -DMIR_RASTER_SAMPLE=1 -Wall -Wextra -Werror -dynamiclib -I"$out" -Inative/include \
     -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/darwin" native/src/android_backend_jni.cpp \
     native/src/camera.cpp native/src/plane.cpp "$t/Fixture.cpp" -o "$out/libmir.dylib"
-"$k/bin/kotlinc" "${POLICY_ROOT:-.}/$c"/RendererRecovery*.kt "$c/ProbeMotion.kt" \
+"$k/bin/kotlinc" "$recovery"/RendererRecovery*.kt "$c/ProbeMotion.kt" \
     "$s"/BackendSurfaceController.kt "$s"/DualController.kt "$s"/AndroidRendererHost.kt "$s"/SurfaceDriver.kt \
     "${RUN_SOURCE:-$s/M27Run.kt}" "$a/Surface.kt" "$t/M27Test.kt" -d "$out/checks.jar"
 "$JAVA_HOME/bin/java" -Djava.io.tmpdir="$out" -Djava.library.path="$out" \

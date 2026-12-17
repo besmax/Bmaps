@@ -6,14 +6,14 @@ License: https://polyformproject.org/licenses/noncommercial/1.0.0
 Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 */
 
-package bes.max.mir.sample
+package bes.max.mir.recovery
 
-import bes.max.mir.sample.RendererBackend.Gles
-import bes.max.mir.sample.RendererBackend.Metal
-import bes.max.mir.sample.RendererBackend.Vulkan
-import bes.max.mir.sample.RendererPlatform.Android29
-import bes.max.mir.sample.RendererPlatform.Android30Plus
-import bes.max.mir.sample.RendererPlatform.Ios
+import bes.max.mir.recovery.RendererBackend.Gles
+import bes.max.mir.recovery.RendererBackend.Metal
+import bes.max.mir.recovery.RendererBackend.Vulkan
+import bes.max.mir.recovery.RendererPlatform.Android29
+import bes.max.mir.recovery.RendererPlatform.Android30Plus
+import bes.max.mir.recovery.RendererPlatform.Ios
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -62,6 +62,19 @@ class RendererRecoveryTest {
 
     private fun RendererDecision.attempt(expected: RendererBackend): RendererAttempt =
         assertIs<RendererAttempt>(this).also { assertEquals(expected, it.backend) }
+
+    @Test
+    fun consumesJournalWrittenBeforeThePolicyMovedToCore() {
+        disk.value = "M26v1\nfalse\nfalse\nfalse\nlaunch-1\n81\nmir:sample\n1000\nVulkan\n1\ntrue"
+        val owner = launch(2, fatal = "mir26:launch-1:1:Vulkan")
+        assertTrue(owner.storageReady)
+        assertEquals(RendererCrash(Vulkan, true, RendererEvidence.Fatal), owner.crash)
+        assertEquals("M26v1\nfalse\ntrue\nfalse", disk.value)
+        val next = owner.begin().attempt(Gles)
+        assertEquals("mir26:launch-2:1:Gles", next.token)
+        assertTrue(owner.cancel(next))
+        assertNull(launch(3, fatal = next.token).crash)
+    }
 
     @Test
     fun startupIsDurableBeforeReturningAndAbandonmentDoesNotCount() {

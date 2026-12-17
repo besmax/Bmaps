@@ -8,10 +8,10 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.core.mapengine
 
-import bes.max.mir.sample.RendererAttempt
-import bes.max.mir.sample.RendererBackend
-import bes.max.mir.sample.RendererImplementation
-import bes.max.mir.sample.RendererRecovery
+import bes.max.mir.recovery.RendererAttempt
+import bes.max.mir.recovery.RendererBackend
+import bes.max.mir.recovery.RendererImplementation
+import bes.max.mir.recovery.RendererRecovery
 
 // Matches mir/bgfx_coordinator.h.
 internal object AndroidMirStatus {

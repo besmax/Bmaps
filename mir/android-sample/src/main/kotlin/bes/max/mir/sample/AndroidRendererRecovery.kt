@@ -15,6 +15,11 @@ import android.content.Context
 import android.os.Build
 import android.os.Process
 import android.os.SystemClock
+import bes.max.mir.recovery.RendererExit
+import bes.max.mir.recovery.RendererLaunch
+import bes.max.mir.recovery.RendererPlatform
+import bes.max.mir.recovery.RendererRecovery
+import bes.max.mir.recovery.RendererStore
 import java.io.File
 import java.io.IOException
 import java.util.UUID

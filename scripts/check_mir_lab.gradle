@@ -11,14 +11,21 @@ gradle.projectsEvaluated {
     if (app == null) return
     def viewer = rootProject.project(':feature:viewer')
     def lab = rootProject.findProperty('mir.lab') == 'true'
-    def mir = rootProject.findProperty('mir.renderer') == 'true'
+    def engine = rootProject.project(':core:map-engine')
     def shared = rootProject.project(':shared')
-    assert shared.tasks.names.contains('linkReleaseFrameworkIosArm64') == (!mir || lab)
-    assert app.tasks.names.contains('assembleRelease') == !mir
+    assert shared.tasks.names.containsAll(['linkDebugFrameworkIosSimulatorArm64', 'linkReleaseFrameworkIosArm64'])
+    assert app.tasks.names.containsAll(['assembleDebug', 'assembleRelease'])
+    def usesMir = { module ->
+        module.configurations.getByName('commonMainImplementation').dependencies.any {
+            it.group == 'bes.max.mir' && it.name == 'mir-core'
+        }
+    }
+    assert usesMir(engine)
     def sets = viewer.extensions.getByName('kotlin').sourceSets
     assert sets.commonMain.kotlin.srcDirs.contains(viewer.file('src/mirLab/kotlin')) == lab
     assert sets.commonTest.kotlin.srcDirs.contains(viewer.file('src/mirLabTest/kotlin')) == lab
     assert sets.commonMain.kotlin.srcDirs.contains(viewer.file('src/noLab/kotlin')) == !lab
-    assert viewer.configurations.getByName('commonMainImplementation').dependencies.any { it.group == "bes.max.mir" && it.name == "mir-core" } == lab
-    println "Verified Mir Lab matrix renderer=$mir lab=$lab"
+    assert usesMir(viewer) == lab
+    assert viewer.tasks.names.contains('mergeMirLabResources') == lab
+    println "Verified Mir renderer with lab=$lab"
 }

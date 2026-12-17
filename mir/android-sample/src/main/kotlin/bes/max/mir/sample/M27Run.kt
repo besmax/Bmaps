@@ -9,6 +9,8 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 package bes.max.mir.sample
 
 import android.view.Surface
+import bes.max.mir.recovery.RendererSurface
+import bes.max.mir.recovery.RendererWork
 import kotlin.math.abs
 import kotlin.math.pow
 

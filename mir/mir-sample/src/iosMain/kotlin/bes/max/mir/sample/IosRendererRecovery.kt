@@ -10,6 +10,14 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.mir.sample
 
+import bes.max.mir.recovery.RendererAttempt
+import bes.max.mir.recovery.RendererLaunch
+import bes.max.mir.recovery.RendererPlatform
+import bes.max.mir.recovery.RendererRecovery
+import bes.max.mir.recovery.RendererStop
+import bes.max.mir.recovery.RendererStore
+import bes.max.mir.recovery.RendererSurface
+import bes.max.mir.recovery.RendererWork
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.usePinned
 import platform.Foundation.NSDate
@@ -33,6 +41,7 @@ import platform.posix.unlink
 class IosRendererRecovery(directory: String, arguments: List<String>) {
     val fatalPath = "$directory/mir-renderer-fatal"
     private val policy = openPolicy(directory, arguments)
+    private var work: RendererWork? = null
     private var failed = false
 
     val allowed: Boolean
@@ -70,12 +79,16 @@ class IosRendererRecovery(directory: String, arguments: List<String>) {
 
     fun beginAttempt(): String? {
         if (!allowed) return null
-        return (policy?.begin() as? RendererAttempt)?.token
+        val recovery = policy ?: return null
+        val attempt = recovery.begin() as? RendererAttempt ?: return null
+        work = RendererSurface(recovery).attach()
+        return attempt.token
     }
 
-    fun presented(): Boolean = policy?.presented() == true
+    fun presented(): Boolean = work?.presented() == true
 
     fun finishAttempt(failed: Boolean) {
+        work = null
         val recovery = policy ?: return
         val attempt = recovery.active ?: return
         this.failed = failed

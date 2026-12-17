@@ -8,6 +8,9 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.mir.sample
 
+import bes.max.mir.recovery.RendererAttempt
+import bes.max.mir.recovery.RendererRecovery
+import bes.max.mir.recovery.RendererStop
 import java.io.File
 import java.io.IOException
 

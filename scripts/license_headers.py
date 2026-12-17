@@ -26,6 +26,8 @@ DOCUMENTS = {
     "LICENSE": "bmaps_license.txt",
     "NOTICE": "bmaps_notice.txt",
     "COMMERCIAL-LICENSE.md": "bmaps_commercial_license.txt",
+    **{str(path.relative_to(ROOT)): f"third-party/bgfx/{path.name}"
+       for path in (ROOT / "mir/sample-assets/third-party/bgfx").glob("*.txt")},
 }
 
 

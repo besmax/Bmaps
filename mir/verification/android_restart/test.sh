@@ -12,7 +12,7 @@ trap 'rm -rf "$out"' EXIT
 fixtures=verification/android_restart
 sample=kotlin/bes/max/mir/sample
 android=android-sample/src/main/$sample
-common=${POLICY_ROOT:-.}/mir-sample/src/commonMain/$sample
+recovery=${POLICY_ROOT:-.}/mir-core/src/commonMain/kotlin/bes/max/mir/recovery
 include=${COORDINATOR_ROOT:-.}/native/include
 kotlin_home=${KOTLIN_HOME:-/Applications/Android Studio.app/Contents/plugins/Kotlin/kotlinc}
 for stub in android/native_window_jni.h EGL/egl.h GLES3/gl3.h; do
@@ -22,7 +22,7 @@ done
 c++ -std=c++17 -Wall -Wextra -Werror -dynamiclib -I"$out" -I"$fixtures" -I"$include" \
     -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/darwin" \
     native/src/android_backend_jni.cpp "$fixtures/coordinator.cpp" -o "$out/libmir.dylib"
-"$kotlin_home/bin/kotlinc" "$common"/RendererRecovery*.kt "$android"/BackendSurfaceController.kt \
+"$kotlin_home/bin/kotlinc" "$recovery"/RendererRecovery*.kt "$android"/BackendSurfaceController.kt \
     "$android"/DualController.kt "$android"/AndroidRendererHost.kt "$android"/SurfaceDriver.kt \
     "$fixtures"/*.kt -d "$out/checks.jar"
 "$JAVA_HOME/bin/java" -Djava.io.tmpdir="$out" -Djava.library.path="$out" \

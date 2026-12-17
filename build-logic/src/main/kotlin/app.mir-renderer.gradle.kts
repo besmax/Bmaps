@@ -25,15 +25,10 @@ val androidDriver = when (providers.gradleProperty("mir.driver").orNull) {
     else -> error("mir.driver must be direct or bgfx")
 }
 val catalog = project.extensions.getByType<VersionCatalogsExtension>().named("libs")
-val recoverySources = project.objects.sourceDirectorySet("mirRecovery", "Mir recovery policy sources").apply {
-    srcDir(rootProject.layout.projectDirectory.dir("mir/mir-sample/src/commonMain/kotlin"))
-    include("bes/max/mir/sample/RendererRecovery.kt", "bes/max/mir/sample/RendererRecoveryState.kt")
-}
 
 kotlin {
     sourceSets.commonMain {
         kotlin.srcDir("src/mirMain/kotlin")
-        kotlin.source(recoverySources)
         dependencies { implementation(catalog.findLibrary("mir-core").get()) }
     }
     sourceSets.configureEach {

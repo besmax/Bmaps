@@ -8,12 +8,12 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.core.mapengine
 
-import bes.max.mir.sample.RendererBackend
-import bes.max.mir.sample.RendererImplementation
-import bes.max.mir.sample.RendererLaunch
-import bes.max.mir.sample.RendererPlatform
-import bes.max.mir.sample.RendererRecovery
-import bes.max.mir.sample.RendererStore
+import bes.max.mir.recovery.RendererBackend
+import bes.max.mir.recovery.RendererImplementation
+import bes.max.mir.recovery.RendererLaunch
+import bes.max.mir.recovery.RendererPlatform
+import bes.max.mir.recovery.RendererRecovery
+import bes.max.mir.recovery.RendererStore
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
