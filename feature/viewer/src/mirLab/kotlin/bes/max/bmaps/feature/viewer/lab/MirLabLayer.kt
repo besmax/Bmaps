@@ -8,23 +8,41 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.viewer.lab
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
-import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import bes.max.bmaps.core.mapengine.*
-import bmaps.feature.viewer.generated.resources.*
-import dev.zacsweers.metrox.viewmodel.metroViewModel
-import kotlinx.coroutines.*
-import org.jetbrains.compose.resources.stringResource
-
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import bes.max.bmaps.core.mapengine.MapMarker
+import bes.max.bmaps.core.mapengine.MapMarkerAnchor
+import bes.max.bmaps.core.mapengine.MapMarkerIcon
+import bes.max.bmaps.core.mapengine.MapMarkerLayer
+import bes.max.bmaps.core.mapengine.MapMarkerMode
+import bes.max.bmaps.core.mapengine.MapMarkerStats
+import bes.max.bmaps.core.mapengine.MapPath
+import bes.max.bmaps.core.mapengine.MapWindow
+import bes.max.bmaps.core.mapengine.RasterMap
+import bes.max.bmaps.core.mapengine.RasterMapRenderer
+import bmaps.feature.viewer.generated.resources.Res
+import bmaps.feature.viewer.generated.resources.lab_admission_badge_fallback
+import bmaps.feature.viewer.generated.resources.lab_admission_candidates
+import bmaps.feature.viewer.generated.resources.lab_admission_renderer_cap
+import bmaps.feature.viewer.generated.resources.lab_admission_scene_cap
+import org.jetbrains.compose.resources.stringResource
 import kotlin.math.roundToInt
 
 internal data class LabOptions(
@@ -37,75 +55,200 @@ internal data class LabOptions(
     val stats: Boolean = false,
 )
 
+internal fun LabOptions.effectiveMode(expandedId: Int?, hasComposeBadges: Boolean = false): MapMarkerMode =
+    if (mode == MapMarkerMode.Native && (expandedId != null || hasComposeBadges)) MapMarkerMode.Hybrid else mode
+
+private const val LAB_SCENE_MARKER_LIMIT = 160
+
+internal enum class LabLayerAdmission(val markerLimit: Int? = null) {
+    None, Renderer, Viewport(LAB_SCENE_MARKER_LIMIT),
+}
+
+internal fun labLayerAdmission(preset: MirLabPreset, bulk: Boolean, editing: Boolean): LabLayerAdmission = when {
+    editing || preset == MirLabPreset.RASTER_ONLY -> LabLayerAdmission.None
+    bulk -> LabLayerAdmission.Renderer
+    else -> LabLayerAdmission.Viewport
+}
+
+internal fun labLayerQueryScene(scene: MirLabScene, admission: LabLayerAdmission): MirLabScene =
+    if (admission.markerLimit == null || scene.objectCount <= MirLabDensity.N1K.count) scene
+    // Both panes reuse the same deterministic ID prefix, including through a pause or camera move.
+    else MirLabScene(scene.seed, scene.preset, MirLabDensity.N1K, scene.route)
+
 @Composable
 internal fun LabLayer(
     renderer: RasterMapRenderer, scene: MirLabScene, artwork: MirLabNativeArt?, options: LabOptions,
     time: MirLabPlayback, draft: MirLabEdit?, tiles: Int, select: (Int) -> Unit,
 ) {
     val camera by renderer.camera.collectAsStateWithLifecycle()
-    val window = camera?.visibleWindow
     val unit = LocalDensity.current.density
-    val layer = remember(renderer) { MapMarkerLayer((80 * unit).roundToInt()) }
-    val elapsed = if (options.animated && scene.preset !in listOf(MirLabPreset.DENSE_POINTS, MirLabPreset.RASTER_ONLY))
-        time.elapsedMillis else 0L
+    val layer = remember(renderer, unit) { MapMarkerLayer((80 * unit).roundToInt()) }
+    val publisher = remember(layer) { LabLayerMarkerPublisher { upserts, removals -> layer.apply(upserts, removals) } }
+    val style = remember(artwork, unit) { LabLayerMarkerStyle(artwork, unit) }
+    val elapsed = labLayerElapsed(scene.preset, time)
+    val vertices = draft?.vertices
     val bulk = renderer.usesMir && options.mode != MapMarkerMode.Compose &&
-        scene.preset == MirLabPreset.DENSE_POINTS && !options.cluster
-    val size = camera?.layout ?: IntSize.Zero
-    val visible = remember(scene, draft, if (bulk) null else window, size, options.cluster, bulk, elapsed) {
+        scene.preset == MirLabPreset.DENSE_POINTS && !options.cluster && vertices == null
+    val admission = labLayerAdmission(scene.preset, bulk, editing = vertices != null)
+    val queryScene = remember(scene, admission) { labLayerQueryScene(scene, admission) }
+    val markerLimit = admission.markerLimit
+    val window = if (markerLimit != null) camera?.visibleWindow else null
+    val size = if (window == null) IntSize.Zero else camera?.layout ?: IntSize.Zero
+    val cluster = window != null && options.cluster
+    val visible = remember(queryScene, vertices, window, size, cluster, bulk, elapsed) {
         when {
-            draft != null -> MirLabVisible(draft.vertices.map {
+            vertices != null -> MirLabVisible(vertices.map {
                 MirLabObject(it.id, it.position, MirLabKind.EDIT_HANDLE, 0.0, null, null)
-            }, emptyMap(), draft.vertices.size, 0)
-            bulk -> MirLabVisible(scene.query(MapWindow(0.0, 0.0, 1.0, 1.0), 0), emptyMap(), scene.objectCount, 0)
-            window == null -> MirLabVisible(emptyList(), emptyMap(), 0, 0)
-            else -> scene.visibleObjects(window, size, elapsed, options.cluster, 160)
+            }, emptyMap(), vertices.size, 0)
+            bulk -> MirLabVisible(queryScene.query(MapWindow(0.0, 0.0, 1.0, 1.0), 0), emptyMap(), queryScene.objectCount, 0)
+            window != null && markerLimit != null -> queryScene.visibleObjects(window, size, elapsed, cluster, markerLimit)
+            else -> MirLabVisible(emptyList(), emptyMap(), 0, 0)
         }
     }
-    val markers = remember(visible, draft, time.selectedId, artwork, unit, options, elapsed) {
+    val mode = if (bulk) MapMarkerMode.Native else options.mode
+    val motion = if (scene.preset == MirLabPreset.HYBRID_SELECTION) options.motion else MirLabMotionPreset.PULSE
+    val editSelection = draft?.selectedId
+    val markers = remember(visible, style, mode, motion, elapsed, editSelection) {
         visible.objects.map { item ->
-            val count = visible.clusterCounts[item.id]
-            val icon = if (count != null) "cluster" else when (item.kind) {
-                MirLabKind.CARD -> "card"
-                MirLabKind.PHOTO -> "photo"
-                MirLabKind.TRACK_CURSOR -> "gps"
-                MirLabKind.HYBRID -> "hybrid"
-                else -> "pin"
-            }
-            val art = when (item.kind) {
-                MirLabKind.EDIT_HANDLE -> artwork?.icon(if (draft?.selectedId == item.id) MapMarkerIcon.STAR else MapMarkerIcon.PIN, 36f * unit)
-                MirLabKind.PHOTO -> artwork?.photoMarker(item.id, unit * 52f)
-                MirLabKind.HYBRID -> artwork?.animate(options.motion,
-                    if (options.animated) (elapsed % 2400) / 2400f else 1f, 38f * unit)
-                MirLabKind.TRACK_CURSOR -> artwork?.icon(MapMarkerIcon.ARROW, 32f * unit)
-                else -> null
-            }
-            val native = count == null && options.mode != MapMarkerMode.Compose && item.kind != MirLabKind.CARD
-            MapMarker(item.id.toString(), item.position, icon, Color(0xff00a890), count?.toString().orEmpty(), MapMarkerAnchor.CENTER,
-                gpu = native, artwork = art).withSelection(time)
+            style.marker(item, visible.clusterCounts[item.id], mode, motion, elapsed, editSelection)
         }
     }
-    val previous = remember(layer) { mutableSetOf<String>() }
-    LaunchedEffect(layer, markers) {
-        val ids = markers.mapTo(mutableSetOf()) { it.id }
-        layer.apply(markers, previous - ids)
-        previous.clear()
-        previous.addAll(ids)
+    val expandedId = time.expandedId.takeIf { draft == null }
+    val hasComposeBadges = visible.clusterCounts.isNotEmpty()
+    val nextPresentation = LabLayerPresentation(options.effectiveMode(expandedId, hasComposeBadges),
+        if (draft == null) expandedId ?: time.selectedId else editSelection)
+    var presentation by remember(layer) { mutableStateOf(nextPresentation) }
+    // Commit the promotion and its renderer mode together so a native marker has one owner.
+    SideEffect {
+        publisher.publish(markers, expandedId)
+        presentation = nextPresentation
     }
-    val paths = remember(scene, draft) {
+    val paths = remember(scene, vertices) {
         if (scene.preset == MirLabPreset.TRACK || scene.preset == MirLabPreset.EDITING)
-            listOf(MapPath("route", draft?.vertices?.map { it.position } ?: scene.route, Color(0xffffb536), clickable = false)) else emptyList()
+            listOf(MapPath("route", vertices?.map { it.position } ?: scene.route, Color(0xffffb536), clickable = false)) else emptyList()
     }
-    var stats by remember { mutableStateOf(MapMarkerStats(0,0,0,0,0,false)) }
+    var stats by remember(layer) { mutableStateOf(MapMarkerStats(0, 0, 0, 0, 0, false)) }
     RasterMap(renderer, layer, Modifier.fillMaxSize(), paths = paths,
-        markerMode = if (options.mode == MapMarkerMode.Compose) MapMarkerMode.Compose else MapMarkerMode.Hybrid,
+        markerMode = presentation.mode,
         onMarkerStats = { stats = it },
         onOverlayClick = { id, _ -> id.toIntOrNull()?.let(select) }) { marker ->
-        MirLabArtwork(marker, marker.id.toIntOrNull() == time.selectedId, elapsed) {
-            marker.id.toIntOrNull()?.let(select)
+        val id = marker.id.toIntOrNull()
+        MirLabArtwork(marker, id != null && id == presentation.activeId, elapsed) { id?.let(select) }
+    }
+    val reportBadgeFallback = renderer.usesMir && options.mode == MapMarkerMode.Native && hasComposeBadges
+    if (admission != LabLayerAdmission.None || reportBadgeFallback || options.stats) {
+        Column(Modifier.padding(top = 42.dp, start = 8.dp, end = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (admission != LabLayerAdmission.None || reportBadgeFallback) {
+                LabLayerAdmissionLabel(admission, stats, visible.omitted, queryScene.objectCount, scene.objectCount, reportBadgeFallback)
+            }
+            if (options.stats) {
+                MirLabDiagnostics(labLayerDiagnosticStats(stats, queryScene.objectCount, visible.visibleCount, bulk, vertices?.size),
+                    visible.omitted, tiles)
+            }
         }
     }
-    if (options.stats) {
-        MirLabDiagnostics(stats.copy(loaded = scene.objectCount, visible = if (bulk) stats.visible else visible.visibleCount),
-            visible.omitted, tiles, Modifier.padding(top = 42.dp, start = 8.dp))
+}
+
+@Composable
+private fun LabLayerAdmissionLabel(
+    admission: LabLayerAdmission,
+    stats: MapMarkerStats,
+    omitted: Int,
+    candidates: Int,
+    requested: Int,
+    badgeFallback: Boolean,
+) {
+    Surface(shape = MaterialTheme.shapes.small, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
+        Column(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
+            val style = MaterialTheme.typography.labelSmall
+            when (admission) {
+                LabLayerAdmission.Renderer -> Text(stringResource(Res.string.lab_admission_renderer_cap,
+                    stats.nativeDrawn + stats.composeMarkers, stats.visible), style = style)
+                LabLayerAdmission.Viewport -> Text(stringResource(Res.string.lab_admission_scene_cap,
+                    LAB_SCENE_MARKER_LIMIT, omitted), style = style)
+                LabLayerAdmission.None -> Unit
+            }
+            if (candidates < requested) Text(stringResource(Res.string.lab_admission_candidates, candidates, requested), style = style)
+            if (badgeFallback) Text(stringResource(Res.string.lab_admission_badge_fallback), style = style)
+        }
+    }
+}
+
+private data class LabLayerPresentation(val mode: MapMarkerMode, val activeId: Int?)
+
+internal fun labLayerElapsed(preset: MirLabPreset, time: MirLabPlayback): Long = when (preset) {
+    MirLabPreset.RASTER_ONLY, MirLabPreset.DENSE_POINTS, MirLabPreset.EDITING -> 0L
+    // The host supplies the same frozen animation timestamp to both panes while paused.
+    else -> time.elapsedMillis
+}
+
+internal fun labLayerDiagnosticStats(
+    stats: MapMarkerStats, sceneCount: Int, sceneVisible: Int, bulk: Boolean, draftCount: Int?,
+): MapMarkerStats = stats.copy(
+    loaded = draftCount ?: sceneCount,
+    visible = if (bulk || draftCount != null) stats.visible else sceneVisible,
+)
+
+internal class LabLayerMarkerStyle(private val artwork: MirLabNativeArt?, private val unit: Float) {
+    private val pin = artwork?.icon(MapMarkerIcon.PIN, 34f * unit)
+    private val star = artwork?.icon(MapMarkerIcon.STAR, 36f * unit)
+    private val flag = artwork?.icon(MapMarkerIcon.FLAG, 36f * unit)
+    private val arrow = artwork?.icon(MapMarkerIcon.ARROW, 32f * unit)
+
+    fun marker(
+        item: MirLabObject,
+        count: Int?,
+        mode: MapMarkerMode,
+        motion: MirLabMotionPreset = MirLabMotionPreset.PULSE,
+        elapsed: Long = 0L,
+        editSelection: Int? = null,
+    ): MapMarker {
+        val icon = if (count != null) "cluster" else when (item.kind) {
+            MirLabKind.CARD -> "card"
+            MirLabKind.PHOTO -> "photo"
+            MirLabKind.TRACK_CURSOR -> "gps"
+            MirLabKind.HYBRID -> "hybrid"
+            else -> "pin"
+        }
+        val native = count == null && (mode == MapMarkerMode.Native ||
+            (mode == MapMarkerMode.Hybrid && item.kind != MirLabKind.CARD))
+        val editStar = item.kind == MirLabKind.EDIT_HANDLE && item.id == editSelection && star != null && native
+        val art = if (!native) null else when (item.kind) {
+            MirLabKind.EDIT_HANDLE -> if (editStar) star else pin
+            MirLabKind.PHOTO -> artwork?.photoMarker(item.photoIndex ?: item.id, 52f * unit)
+            MirLabKind.HYBRID -> artwork?.animate(motion, mirLabArtworkPhase(elapsed), 38f * unit)
+            MirLabKind.TRACK_CURSOR -> arrow
+            MirLabKind.CARD -> flag
+            else -> pin
+        }
+        val anchor = if (icon == "cluster" || icon == "photo" || icon == "gps" || editStar) MapMarkerAnchor.CENTER
+            else MapMarkerAnchor.BOTTOM_CENTER
+        return MapMarker(item.id.toString(), item.position, icon, Color(0xff00a890), count?.toString().orEmpty(), anchor,
+            gpu = native, artwork = art)
+    }
+}
+
+internal class LabLayerMarkerPublisher(private val apply: (List<MapMarker>, Set<String>) -> Unit) {
+    private var base: List<MapMarker>? = null
+    private var byId = emptyMap<String, MapMarker>()
+    private var expandedId: Int? = null
+
+    fun publish(markers: List<MapMarker>, expandedId: Int?) {
+        if (base === markers && this.expandedId == expandedId) return
+        val selection = MirLabPlayback(expandedId = expandedId)
+        val selectedKey = expandedId?.toString()
+        if (base !== markers) {
+            val next = markers.associateBy(MapMarker::id)
+            val upserts = if (selectedKey != null && selectedKey in next) markers.map { it.withSelection(selection) } else markers
+            apply(upserts, byId.keys - next.keys)
+            base = markers
+            byId = next
+        } else {
+            val restored = this.expandedId?.toString()?.let(byId::get)
+            val promoted = selectedKey?.let(byId::get)?.withSelection(selection)
+            val changed = listOfNotNull(restored, promoted)
+            if (changed.isNotEmpty()) apply(changed, emptySet())
+        }
+        this.expandedId = expandedId
     }
 }

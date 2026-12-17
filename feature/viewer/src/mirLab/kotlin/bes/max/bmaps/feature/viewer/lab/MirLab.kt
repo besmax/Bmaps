@@ -44,7 +44,7 @@ fun MirLabScreen(back: () -> Unit) {
     LaunchedEffect(source) {
         try {
             model.withMap(source) { map ->
-                coroutineScope {
+                supervisorScope {
                     current = LabSession(map, this)
                     awaitCancellation()
                 }
@@ -53,6 +53,8 @@ fun MirLabScreen(back: () -> Unit) {
             throw e
         } catch (_: Exception) {
             failed = true
+        } finally {
+            current = null
         }
     }
     Surface(Modifier.fillMaxSize()) {
@@ -94,21 +96,35 @@ internal fun LabRunner(session: LabSession, renderer: RasterMapRenderer, pose: M
     val loaded by rememberUpdatedState(tiles)
     DisposableEffect(session, renderer) {
         val job = session.scope.launch {
-            renderer.setContent(revision, session.map.config.copy(initialViewport = pose, interactions = MapInteractions(false, false)), session.map.layers)
-            launch {
-                var count = 0
-                renderer.events.collect {
-                    when (val event = it.event) {
-                        is MapEvent.Unavailable -> handler(revision)
-                        is MapEvent.Tap -> tapped(event.position)
-                        is MapEvent.TileLoaded -> loaded(++count)
-                        else -> Unit
+            runLabPane(revision, { handler(it) }) {
+                coroutineScope {
+                    renderer.setContent(revision, session.map.config.copy(initialViewport = pose, interactions = MapInteractions(false, false)), session.map.layers)
+                    launch {
+                        var count = 0
+                        renderer.events.collect {
+                            when (val event = it.event) {
+                                is MapEvent.Unavailable -> handler(revision)
+                                is MapEvent.Tap -> tapped(event.position)
+                                is MapEvent.TileLoaded -> loaded(++count)
+                                else -> Unit
+                            }
+                        }
                     }
+                    renderer.run()
                 }
             }
-            renderer.run()
         }
         onDispose { job.cancel() }
     }
 }
 
+
+internal suspend fun runLabPane(revision: Int, failure: (Int) -> Unit, run: suspend () -> Unit) {
+    try {
+        run()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        failure(revision)
+    }
+}
