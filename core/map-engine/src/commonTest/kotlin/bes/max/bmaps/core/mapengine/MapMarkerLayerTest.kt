@@ -75,6 +75,53 @@ class MapMarkerLayerTest {
     }
 
     @Test
+    fun uniformEqualPriorityBulkQuerySkipsOlderRanksAcrossQuadrants() {
+        val layer = MapMarkerLayer()
+        val markers = List(100_000) { i ->
+            val cell = i * 7919 % 100_000
+            pin.copy(id = "p$i", position = MapPoint((cell % 400 + .5) / 400, (cell / 400 + .5) / 250))
+        }
+        layer.apply(markers)
+        val whole = camera.copy(visibleWindow = MapWindow(-.01, -.01, 1.01, 1.01))
+        val selected = layer.query(whole, MapMarkerMode.Native, true)
+        assertEquals(markers.takeLast(MAX_QUADS), selected.markers)
+        assertEquals(MapMarkerStats(100_000, 100_000, MAX_QUADS, 0, 100_000 - MAX_QUADS, false),
+            selected.stats(selected.markers))
+        assertTrue(selected.examined <= 45_000, "Examined ${selected.examined} of 100,000 visible records")
+    }
+
+    @Test
+    fun hybridRankChangesRetainIndependentCutoffsAndExactVisibility() {
+        val layer = MapMarkerLayer()
+        val markers = List(MAX_QUADS * 3) { i ->
+            pin.copy(id = "p$i", gpu = i % 2 == 0,
+                position = MapPoint(if (i % 3 == 0) .35 else .65, .5),
+                color = if (i % 5 == 0) Color.Transparent else Color.Green)
+        }.toMutableList()
+        fun checkSelection() {
+            val visible = markers.filter { it.position.x <= .75 && (!it.gpu || it.color != Color.Transparent) }
+            val ranked = visible.sortedBy { it.zIndex }
+            val winners = (ranked.filter { it.gpu }.takeLast(MAX_QUADS) +
+                ranked.filter { !it.gpu }.takeLast(MAX_QUADS)).toHashSet()
+            val selected = layer.query(camera, MapMarkerMode.Hybrid, true)
+            assertEquals(ranked.filter { it in winners }, selected.markers)
+            assertEquals(visible.size, selected.visible)
+        }
+        layer.apply(markers)
+        checkSelection()
+        markers[1] = markers[1].copy(zIndex = 5f, gpu = true)
+        markers[2] = markers[2].copy(zIndex = 4f, position = MapPoint(.98, .5))
+        markers[markers.lastIndex] = markers.last().copy(gpu = true, color = Color.Transparent)
+        layer.apply(listOf(markers[1], markers[2], markers.last()))
+        checkSelection()
+        layer.apply(removals = setOf(markers[1].id))
+        val reinserted = markers.removeAt(1).copy(zIndex = 0f, gpu = false)
+        markers.add(reinserted)
+        layer.apply(listOf(reinserted))
+        checkSelection()
+    }
+
+    @Test
     fun hybridAndReferenceFallbackUseOneOwnerPerVisibleRecord() {
         val layer = MapMarkerLayer()
         layer.apply(listOf(pin, pin.copy(id = "custom", gpu = false), pin.copy(id = "edge", position = MapPoint(.78, .5))))

@@ -104,7 +104,7 @@ class MapMarkerLayer(val composeOverscanPx: Int = 0) {
             window.right - artMargin * dx, window.bottom - artMargin * dy)
         val search = MapWindow(window.left - margin * dx, window.top - margin * dy,
             window.right + margin * dx, window.bottom + margin * dy)
-        val admission = Admission(effectiveMode)
+        val admission = Admission(effectiveMode, records.size > MAX_QUADS)
         root.visit(interior, search, admission) { entry ->
             val native = admission.isNative(entry)
             if (inView(entry, native, camera, dx, dy)) admission.offer(entry, native)
@@ -146,13 +146,16 @@ class MapMarkerLayer(val composeOverscanPx: Int = 0) {
         }
     }
 
-    private class Admission(val mode: MapMarkerMode) {
+    private class Admission(val mode: MapMarkerMode, val mayOverflow: Boolean) {
         val native = MarkerHeap()
         val compose = MarkerHeap()
         var visible = 0
         var examined = 0
 
         fun isNative(entry: Entry) = mode == MapMarkerMode.Native || mode == MapMarkerMode.Hybrid && entry.marker.gpu
+
+        fun canImprove(rank: Entry, nativeCount: Int, composeCount: Int): Boolean =
+            nativeCount > 0 && native.canAdmit(rank) || composeCount > 0 && compose.canAdmit(rank)
 
         fun offer(entry: Entry, toNative: Boolean) {
             visible++
@@ -170,7 +173,7 @@ class MapMarkerLayer(val composeOverscanPx: Int = 0) {
 
     private class MarkerHeap {
         val entries = ArrayList<Entry>()
-        val cutoff: Float get() = if (entries.size == MAX_QUADS) entries[0].marker.zIndex else Float.NEGATIVE_INFINITY
+        fun canAdmit(rank: Entry) = entries.size < MAX_QUADS || rank > entries[0]
 
         fun offer(entry: Entry) {
             if (entries.size < MAX_QUADS) {
@@ -203,8 +206,9 @@ class MapMarkerLayer(val composeOverscanPx: Int = 0) {
         private var children: Array<Cell?>? = null
         private var size = 0
         private var gpuCount = 0
-        private var maxZ = Float.NEGATIVE_INFINITY
-        private var maxDirty = false
+        private var maxRank: Entry? = null
+        private var rankedChildren: List<Cell>? = null
+        private var rankedLeaf: List<Entry>? = null
         private var transparent = 0
         private var transparentGpu = 0
 
@@ -247,14 +251,15 @@ class MapMarkerLayer(val composeOverscanPx: Int = 0) {
         }
 
         private fun updateCount(entry: Entry, delta: Int) {
+            rankedChildren = null
+            rankedLeaf = null
             size += delta
             if (entry.marker.gpu) gpuCount += delta
-            val z = entry.marker.zIndex
-            if (delta > 0 && z >= maxZ) {
-                maxZ = z
-                maxDirty = false
-            } else if (delta < 0 && z == maxZ) {
-                maxDirty = true
+            val maximum = maxRank
+            if (delta > 0 && (size == 1 || maximum != null && entry >= maximum)) {
+                maxRank = entry
+            } else if (delta < 0 && entry === maximum) {
+                maxRank = null
             }
             if (entry.transparent) {
                 transparent += delta
@@ -263,20 +268,17 @@ class MapMarkerLayer(val composeOverscanPx: Int = 0) {
         }
 
         // A batch can lower or remove many maxima. Refresh an affected subtree once when pruning needs it.
-        private fun maximumZ(): Float {
-            if (maxDirty) {
-                val branch = children
-                maxZ = if (branch == null) leaf.values.maxOfOrNull { it.marker.zIndex } ?: Float.NEGATIVE_INFINITY
-                    else branch.maxOf { it?.maximumZ() ?: Float.NEGATIVE_INFINITY }
-                maxDirty = false
-            }
-            return maxZ
+        private fun maximum(): Entry {
+            maxRank?.let { return it }
+            val highest = children?.filterNotNull()?.maxOf { it.maximum() } ?: leaf.values.max()
+            maxRank = highest
+            return highest
         }
 
         fun visit(window: MapWindow, search: MapWindow, admission: Admission, accept: (Entry) -> Unit) {
             if (left > search.right || top > search.bottom || left + span < search.left || top + span < search.top) return
             val interior = left > window.left && top > window.top && left + span < window.right && top + span < window.bottom
-            if (interior) {
+            if (interior && admission.mayOverflow) {
                 val nativeCount = when (admission.mode) {
                     MapMarkerMode.Native -> size - transparent
                     MapMarkerMode.Hybrid -> gpuCount - transparentGpu
@@ -287,24 +289,47 @@ class MapMarkerLayer(val composeOverscanPx: Int = 0) {
                     MapMarkerMode.Hybrid -> size - gpuCount
                     MapMarkerMode.Compose -> size
                 }
-                val cutoff = minOf(
-                    if (nativeCount == 0) Float.POSITIVE_INFINITY else admission.native.cutoff,
-                    if (composeCount == 0) Float.POSITIVE_INFINITY else admission.compose.cutoff,
-                )
-                if (cutoff > Float.NEGATIVE_INFINITY && maximumZ() < cutoff) {
+                if (!admission.canImprove(maximum(), nativeCount, composeCount)) {
                     admission.visible += nativeCount + composeCount
+                    return
+                }
+                if (children == null) {
+                    visitRankedLeaf(admission, nativeCount, composeCount, accept)
                     return
                 }
             }
             val branch = children
             if (branch != null) {
-                for (child in branch) child?.visit(window, search, admission, accept)
+                if (admission.mayOverflow) {
+                    val ordered = rankedChildren ?: branch.filterNotNull().sortedByDescending { it.maximum() }
+                        .also { rankedChildren = it }
+                    for (child in ordered) child.visit(window, search, admission, accept)
+                } else {
+                    for (child in branch) child?.visit(window, search, admission, accept)
+                }
             } else {
                 for (entry in leaf.values) {
                     admission.examined++
                     accept(entry)
                 }
             }
+        }
+
+        private fun visitRankedLeaf(admission: Admission, nativeCount: Int, composeCount: Int, accept: (Entry) -> Unit) {
+            val ordered = rankedLeaf ?: leaf.values.sortedDescending().also { rankedLeaf = it }
+            var nativeLeft = nativeCount
+            var composeLeft = composeCount
+            for (entry in ordered) {
+                if (!admission.canImprove(entry, nativeLeft, composeLeft)) break
+                if (admission.isNative(entry)) {
+                    if (!entry.transparent) nativeLeft--
+                } else {
+                    composeLeft--
+                }
+                admission.examined++
+                accept(entry)
+            }
+            admission.visible += nativeLeft + composeLeft
         }
     }
 
