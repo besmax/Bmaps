@@ -18,6 +18,7 @@ plugins {
 check(project.path == ":shared") { "Only :shared may generate the application framework" }
 
 val mirLinkSmoke = providers.gradleProperty("mir.linkSmoke").orNull == "true"
+val mirRenderer = providers.gradleProperty("mir.renderer").orNull == "true"
 val catalog = extensions.getByType<VersionCatalogsExtension>().named("libs")
 val mirCore = catalog.findLibrary("mir-core").get()
 
@@ -40,6 +41,12 @@ kotlin {
         binaries.framework {
             baseName = "Shared"
             isStatic = true
+            if (mirRenderer) {
+                val iosMinimum = catalog.findVersion("mir-ios-minVersion").get().requiredVersion
+                linkTaskProvider.configure {
+                    toolOptions.freeCompilerArgs.add("-Xoverride-konan-properties=minVersion.ios=$iosMinimum")
+                }
+            }
         }
         if (mirLinkSmoke) {
             binaries.framework("mirLinkSmoke", listOf(NativeBuildType.RELEASE)) {

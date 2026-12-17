@@ -34,6 +34,16 @@ Content or nonzero layout-size changes cancel and join the previous session befo
 
 The configured worker count is 8, matched by the default provider concurrency and native per-host request/connection limits. Provider-specific concurrency and request pacing still apply independently; the default request-start interval is zero. The generic transport retains its global limit of 16.
 
+## Experimental Mir renderer
+
+For a local comparison build enable all three flags together with the [prepared graphics dependencies](../mir/GRAPHICS.md#offline-shaders).
+
+```sh
+./gradlew -Pmir.mobile=true -Pmir.samples=true -Pmir.renderer=true :androidApp:assembleDebug
+```
+
+Omit the flags for the standard MapComposeMP build. Keep the comparison flags out of production builds. Mir owns the Android SurfaceView and iOS Metal layer only during attachment. The renderer retains the logical viewport across size changes and rejects camera commands from a retired session. Coordinates use normalized pyramid space and physical viewport pixels. Android recovery chooses Vulkan or GLES. The platform adapters submit ordered premultiplied RGBA quads with a maximum of 64 texture slots and 8 MiB uploaded per submission. Presentation timing, synchronized selection and on-device parity require separate verification.
+
 ## Ownership and failure handling
 
 `RasterTileSession` owns opened sources and active read jobs. Partial initialization closes already-opened sources. Disposal shuts down MapState, cancels and joins reads, and closes all sources once, including when cleanup of another source fails. Suspending cancellation remains cancellation.

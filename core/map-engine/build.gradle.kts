@@ -12,6 +12,7 @@ plugins {
     id("app.serialization")
     id("app.di")
     id("app.proj.ios")
+    id("app.mir-renderer")
 }
 
 kotlin {

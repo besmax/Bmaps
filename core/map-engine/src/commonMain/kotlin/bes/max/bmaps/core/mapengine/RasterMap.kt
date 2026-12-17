@@ -49,6 +49,14 @@ fun RasterMap(
     markerContent: @Composable (MapMarker) -> Unit = {},
 ) {
     val state by renderer.state.collectAsStateWithLifecycle()
+    if (renderer.usesMir) {
+        Box(modifier.onSizeChanged(renderer::resize)) {
+            state.mir?.let { scene ->
+                MirGraphicsSurface(scene.frame, Modifier.fillMaxSize(), scene.unavailable)
+            }
+        }
+        return
+    }
     val clicked by rememberUpdatedState(onOverlayClick)
     val marker by rememberUpdatedState(markerContent)
     val markerItems by rememberUpdatedState(markers.associateBy(MapMarker::id))

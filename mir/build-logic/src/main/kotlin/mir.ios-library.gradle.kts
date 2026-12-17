@@ -12,14 +12,22 @@ val catalog = extensions.getByType<VersionCatalogsExtension>().named("libs")
 val iosMinimum = catalog.findVersion("ios-minVersion").get().requiredVersion
 val mirRoot = rootProject.layout.projectDirectory
 val samplesEnabled = providers.gradleProperty("mir.samples").orNull == "true"
+val rendererEnabled = providers.gradleProperty("mir.renderer").orNull == "true"
+val graphicsEnabled = samplesEnabled || rendererEnabled
 
 extensions.configure<KotlinMultiplatformExtension> {
+    if (rendererEnabled) {
+        sourceSets.configureEach {
+            if (name == "iosMain") kotlin.srcDir("src/mirIos/kotlin")
+        }
+    }
     mapOf(iosArm64() to "iphoneos", iosSimulatorArm64() to "iphonesimulator").forEach { (target, sdk) ->
         val archiveDirectory = layout.buildDirectory.dir("native/${target.name}/archive")
         val buildArchive = tasks.register<MirIosArchive>("buildMirArchiveFor${target.name.replaceFirstChar(Char::uppercaseChar)}") {
             sourceDirectory.set(mirRoot)
             withSamples.set(samplesEnabled)
-            if (samplesEnabled) {
+            withRenderer.set(rendererEnabled)
+            if (graphicsEnabled) {
                 val cache = providers.environmentVariable("MIR_DEPS_DIR")
                     .orElse(mirRoot.dir("build/deps").asFile.absolutePath)
                 sources.from(mirRoot.dir("deps"), mirRoot.dir("native/shaders"))
@@ -33,13 +41,21 @@ extensions.configure<KotlinMultiplatformExtension> {
             cmakeDirectory.set(layout.buildDirectory.dir("native/${target.name}/cmake"))
             this.archiveDirectory.set(archiveDirectory)
         }
-        val libraries = if (samplesEnabled) listOf("mir_core", "bgfx", "bimg", "bx", "mir_bgfx_shaders") else listOf("mir_core")
+        val libraries = if (graphicsEnabled) listOf("mir_core", "bgfx", "bimg", "bx", "mir_bgfx_shaders") else listOf("mir_core")
         val archives = libraries.map { name -> buildArchive.flatMap { it.archiveDirectory.file("lib$name.a") } }
         target.compilerOptions.freeCompilerArgs.add("-Xoverride-konan-properties=minVersion.ios=$iosMinimum")
         target.compilations.named("main") {
             val interop = cinterops.create("mir") {
-                definitionFile.set(layout.projectDirectory.file("src/nativeInterop/cinterop/mir.def"))
+                val definition = if (rendererEnabled) "mir-renderer.def" else "mir.def"
+                definitionFile.set(layout.projectDirectory.file("src/nativeInterop/cinterop/$definition"))
                 includeDirs(mirRoot.dir("native/include"))
+                if (rendererEnabled) {
+                    linkerOpts(
+                        "-framework", "OpenGLES", "-framework", "Metal", "-framework", "UIKit",
+                        "-framework", "CoreGraphics", "-framework", "QuartzCore", "-framework", "IOKit",
+                        "-framework", "CoreFoundation", "-framework", "Foundation",
+                    )
+                }
                 extraOpts("-libraryPath", archiveDirectory.get().asFile.absolutePath)
                 libraries.forEach { extraOpts("-staticLibrary", "lib$it.a") }
             }

@@ -14,6 +14,7 @@ plugins {
 val catalog = extensions.getByType<VersionCatalogsExtension>().named("libs")
 
 val withSamples = providers.gradleProperty("mir.samples").orNull == "true"
+val withRenderer = providers.gradleProperty("mir.renderer").orNull == "true"
 
 android {
     namespace = "bes.max.mir.nativecore"
@@ -29,6 +30,7 @@ android {
         externalNativeBuild.cmake {
             arguments += listOf("-DANDROID_STL=c++_static", "-DBUILD_TESTING=OFF")
             arguments += "-DMIR_BGFX_PROBE=" + if (withSamples) "ON" else "OFF"
+            arguments += "-DMIR_RENDERER=" + if (withRenderer) "ON" else "OFF"
             targets += "mir_core"
         }
     }

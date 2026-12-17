@@ -1,0 +1,200 @@
+/*
+SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+Required Notice: Copyright (c) 2026 Maksim Bespalov.
+Required Notice: Bmaps — https://github.com/besmax/Bmaps
+License: https://polyformproject.org/licenses/noncommercial/1.0.0
+Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
+*/
+
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class, kotlinx.cinterop.BetaInteropApi::class)
+
+package bes.max.bmaps.core.mapengine
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.viewinterop.UIKitInteropProperties
+import androidx.compose.ui.viewinterop.UIKitView
+import bes.max.mir.MirIosBgfxRaster
+import bes.max.mir.MirIosRasterQuad
+import platform.CoreGraphics.CGRectIsEmpty
+import platform.CoreGraphics.CGRectMake
+import platform.CoreGraphics.CGSizeMake
+import platform.Foundation.NSHomeDirectory
+import platform.Foundation.NSNotificationCenter
+import platform.Foundation.NSOperationQueue
+import platform.Foundation.NSProcessInfo
+import platform.QuartzCore.CAMetalLayer
+import platform.QuartzCore.CATransaction
+import platform.UIKit.UIApplication
+import platform.UIKit.UIApplicationDidBecomeActiveNotification
+import platform.UIKit.UIApplicationState
+import platform.UIKit.UIApplicationWillResignActiveNotification
+import platform.UIKit.UIView
+import platform.darwin.dispatch_async
+import platform.darwin.dispatch_get_main_queue
+
+@Composable
+internal actual fun MirGraphicsSurface(frame: MirGraphicsFrame, modifier: Modifier, unavailable: () -> Unit) {
+    val onUnavailable = rememberUpdatedState(unavailable)
+    UIKitView(
+        factory = { MirMetalRasterView { onUnavailable.value() } },
+        modifier = modifier,
+        properties = UIKitInteropProperties(interactionMode = null),
+        update = { it.update(frame) },
+        onRelease = { it.dispose() },
+    )
+}
+
+private class MirMetalRasterView(private val unavailable: () -> Unit) : UIView(frame = CGRectMake(0.0, 0.0, 0.0, 0.0)) {
+    private val metal = CAMetalLayer().apply { presentsWithTransaction = true }
+    private val raster = MirIosBgfxRaster(metal)
+    private val cache = MirSlotCache()
+    private var pendingFrame: MirGraphicsFrame? = null
+    private var submitted: MirGraphicsFrame? = null
+    private var started = false
+    private var failed = false
+    private var disposed = false
+    private var active = UIApplication.sharedApplication.applicationState == UIApplicationState.UIApplicationStateActive
+    private val notifications = NSNotificationCenter.defaultCenter
+    private val pause = notifications.addObserverForName(
+        UIApplicationWillResignActiveNotification, null, NSOperationQueue.mainQueue,
+    ) {
+        active = false
+        stopSurface()
+    }
+    private val resume = notifications.addObserverForName(
+        UIApplicationDidBecomeActiveNotification, null, NSOperationQueue.mainQueue,
+    ) {
+        active = true
+        setNeedsLayout()
+    }
+
+    init {
+        userInteractionEnabled = false
+        clipsToBounds = true
+        layer.addSublayer(metal)
+    }
+
+    fun update(frame: MirGraphicsFrame) {
+        if (failed || disposed) return
+        pendingFrame = frame
+        setNeedsLayout()
+    }
+
+    override fun didMoveToWindow() {
+        super.didMoveToWindow()
+        if (window == null) stopSurface() else setNeedsLayout()
+    }
+
+    override fun layoutSubviews() {
+        super.layoutSubviews()
+        if (failed || disposed) return
+        val scale = window?.screen?.scale
+        if (!active || scale == null || CGRectIsEmpty(bounds)) {
+            stopSurface()
+            return
+        }
+        val frame = pendingFrame ?: return
+        if (frame.width <= 0 || frame.height <= 0) {
+            stopSurface()
+            return
+        }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        try {
+            metal.contentsScale = scale
+            metal.frame = bounds
+            if (frame !== submitted) {
+                val previous = submitted
+                if (previous == null || previous.width != frame.width || previous.height != frame.height) {
+                    metal.drawableSize = CGSizeMake(frame.width.toDouble(), frame.height.toDouble())
+                }
+                if (render(frame)) submitted = frame else stopSurface(failed = true)
+            }
+        } finally {
+            CATransaction.commit()
+        }
+    }
+
+    fun dispose() {
+        disposed = true
+        notifications.removeObserver(pause)
+        notifications.removeObserver(resume)
+        stopSurface()
+        pendingFrame = null
+        metal.removeFromSuperlayer()
+    }
+
+    private fun render(frame: MirGraphicsFrame): Boolean {
+        if (!started) {
+            if (!MirIosGraphicsHost.start(raster, frame.width, frame.height)) return false
+            started = true
+        } else if (!raster.resize(frame.width, frame.height)) {
+            return false
+        }
+        return cache.render(frame, upload = { slot, pixels ->
+            raster.upload(slot, pixels.width, pixels.height, pixels.rgba)
+        }, submit = { slots ->
+            slots.size == frame.draws.size && raster.submit(frame.draws.mapIndexed { index, draw ->
+                MirIosRasterQuad(slots[index], draw.xy, draw.opacity)
+            })
+        })
+    }
+
+    private fun stopSurface(failed: Boolean = false) {
+        val stopped = MirIosGraphicsHost.stop(raster, failed)
+        started = false
+        submitted = null
+        cache.reset()
+        if (failed || !stopped) reportUnavailable()
+    }
+
+    private fun reportUnavailable() {
+        if (failed || disposed) return
+        failed = true
+        pendingFrame = null
+        // A fallback can replace this composable, so wait for the UIKit callback to return.
+        dispatch_async(dispatch_get_main_queue()) { if (!disposed) unavailable() }
+    }
+}
+
+private object MirIosGraphicsHost {
+    private val recovery by lazy {
+        MirIosRecovery("${NSHomeDirectory()}/Library", NSProcessInfo.processInfo.arguments.filterIsInstance<String>())
+    }
+    private var owner: MirIosBgfxRaster? = null
+    private var pendingStop = false
+    private var failed = false
+
+    fun start(raster: MirIosBgfxRaster, width: Int, height: Int): Boolean {
+        owner?.let { if (!pendingStop || !stop(it, failed)) return false }
+        val token = recovery.beginAttempt() ?: return false
+        return when (raster.start(width, height, recovery.fatalPath, token)) {
+            MirIosBgfxRaster.Start.Started -> {
+                owner = raster
+                true
+            }
+            MirIosBgfxRaster.Start.Busy -> {
+                recovery.finishAttempt(failed = false)
+                false
+            }
+            MirIosBgfxRaster.Start.Failed -> {
+                recovery.finishAttempt(failed = true)
+                false
+            }
+        }
+    }
+
+    fun stop(raster: MirIosBgfxRaster, failed: Boolean): Boolean {
+        if (owner !== raster) return true
+        this.failed = this.failed || failed
+        pendingStop = true
+        if (!raster.stop()) return false
+        recovery.finishAttempt(this.failed)
+        owner = null
+        pendingStop = false
+        this.failed = false
+        return true
+    }
+}

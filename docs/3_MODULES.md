@@ -18,7 +18,7 @@ This document serves as the single source of truth for the project's module topo
 
 ## Mir composite build
 
-The root settings include the [independent Mir build](../mir/README.md) for local dependency substitution. Mir owns its convention plugins, version catalog, JVM test support, KMP core and opt-in Android native library and sample hosts. See [mobile targets and linkage](../mir/MOBILE.md) for the iOS archives and Android ABI configuration. Default Bmaps builds have no Mir dependency. MapComposeMP remains the renderer.
+The root settings include the [independent Mir build](../mir/README.md) for local dependency substitution. Mir owns its convention plugins, version catalog, JVM test support, KMP core and opt-in Android native library and sample hosts. See [mobile targets and linkage](../mir/MOBILE.md) for the iOS archives and Android ABI configuration. Default Bmaps builds have no Mir dependency. MapComposeMP remains the default. The [experimental renderer](9_MAP_ENGINE.md#experimental-mir-renderer) adds a composite dependency from :core:map-engine to :mir-core and shares the recovery policy sources. Native surface code stays in the corresponding platform source sets.
 
 The opt-in link check adds Mir to the iOS source set of `:shared` for one Gradle invocation. It exports the composite dependency from a separate dynamic framework and forces both graphics entry points to resolve against the embedded archives. Keep the flags out of production builds. After [preparing the pinned graphics tools](../mir/GRAPHICS.md#offline-shaders), use JDK 21 with CMake and Ninja on PATH.
 

@@ -1,0 +1,114 @@
+/*
+SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+Required Notice: Copyright (c) 2026 Maksim Bespalov.
+Required Notice: Bmaps — https://github.com/besmax/Bmaps
+License: https://polyformproject.org/licenses/noncommercial/1.0.0
+Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
+*/
+
+package bes.max.bmaps.core.mapengine
+
+import bes.max.mir.sample.RendererBackend
+import bes.max.mir.sample.RendererLaunch
+import bes.max.mir.sample.RendererPlatform
+import bes.max.mir.sample.RendererRecovery
+import bes.max.mir.sample.RendererStore
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class AndroidMirRendererTest {
+    @Test fun startupPersistsDistinctTokensAndRetriesVulkanFailureWithGles() {
+        val store = MemoryStore()
+        val recovery = recovery(store)
+        val renderer = AndroidMirRenderer(recovery) { AndroidMirStatus.OK }
+        val attempted = mutableListOf<RendererBackend>()
+        val tokens = mutableSetOf<String>()
+
+        val owner = renderer.start { attempt, output ->
+            attempted += attempt.backend
+            assertTrue(tokens.add(attempt.token))
+            assertEquals(attempt.token, store.published)
+            if (attempt.backend == RendererBackend.Vulkan) AndroidMirStatus.INIT else {
+                output[0] = 17
+                AndroidMirStatus.OK
+            }
+        }
+
+        assertEquals(17L, owner)
+        assertEquals(listOf(RendererBackend.Vulkan, RendererBackend.Gles), attempted)
+        assertTrue(renderer.stop(owner))
+    }
+
+    @Test fun stopFailureRetainsTheOwnerAndBlocksReplacementUntilTeardown() {
+        val recovery = recovery()
+        var canStop = false
+        val stopped = mutableListOf<Long>()
+        val renderer = AndroidMirRenderer(recovery) { owner ->
+            stopped += owner
+            if (canStop) AndroidMirStatus.OK else AndroidMirStatus.BUSY
+        }
+        val owner = renderer.start { _, output ->
+            output[0] = 11
+            AndroidMirStatus.OK
+        }
+        val attempt = recovery.active
+        assertEquals(0L, renderer.start { _, _ -> error("An active surface owns bgfx") })
+        assertFalse(renderer.stop(owner + 1))
+        assertFalse(renderer.stop(owner))
+        assertEquals(0L, renderer.start { _, _ -> error("Teardown must succeed first") })
+        assertEquals(attempt, recovery.active)
+
+        canStop = true
+        val replacement = renderer.start { _, output ->
+            output[0] = 12
+            AndroidMirStatus.OK
+        }
+        assertEquals(12L, replacement)
+        assertEquals(listOf(11L, 11L, 11L), stopped)
+    }
+
+    @Test fun nativeContentionDoesNotExhaustRecoveryButRuntimeResourceFailureDoes() {
+        val recovery = recovery()
+        val renderer = AndroidMirRenderer(recovery) { AndroidMirStatus.OK }
+        assertEquals(0L, renderer.start { _, _ -> AndroidMirStatus.BUSY })
+        assertFalse(recovery.effectiveSafe)
+        val owner = renderer.start { _, output ->
+            output[0] = 23
+            AndroidMirStatus.OK
+        }
+        assertTrue(renderer.stop(owner, AndroidMirStatus.RESOURCES))
+        assertTrue(recovery.effectiveSafe)
+        assertEquals(0L, renderer.start { _, _ -> error("Recovery selected safe mode") })
+    }
+
+    @Test fun packedPixelsArePremultipliedRgbaInTopToBottomOrder() {
+        val pixels = intArrayOf(0x80402010.toInt(), 0x00ffffff, 0xffff8201.toInt(), 0x010000ff)
+        assertContentEquals(
+            byteArrayOf(32, 16, 8, -128, 0, 0, 0, 0, -1, -126, 1, -1, 0, 0, 1, 1),
+            packMirPremultipliedPixels(pixels),
+        )
+    }
+
+    private fun recovery(store: MemoryStore = MemoryStore()) = RendererRecovery(
+        store, RendererPlatform.Android30Plus, RendererLaunch("test", 10, "bmaps", 100), null, emptyList(),
+    )
+
+    private class MemoryStore : RendererStore {
+        var published: String? = null
+        private var value: String? = null
+
+        override fun read(): String? = value
+
+        override fun write(state: String): Boolean {
+            value = state
+            return true
+        }
+
+        override fun publishAttempt(token: String) {
+            published = token
+        }
+    }
+}

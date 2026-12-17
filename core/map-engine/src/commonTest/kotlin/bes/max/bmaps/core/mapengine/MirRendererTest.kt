@@ -1,0 +1,33 @@
+/*
+SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+Required Notice: Copyright (c) 2026 Maksim Bespalov.
+Required Notice: Bmaps — https://github.com/besmax/Bmaps
+License: https://polyformproject.org/licenses/noncommercial/1.0.0
+Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
+*/
+
+package bes.max.bmaps.core.mapengine
+
+import androidx.compose.ui.unit.IntSize
+import kotlin.test.*
+
+class MirRendererTest {
+    @Test fun onlyExplicitDebugBuildsSelectMir() {
+        assertFalse(useMir(false, true))
+        assertFalse(useMir(true, false))
+        assertTrue(useMir(true, true))
+    }
+
+    @Test fun cameraTranslationDoesNotMaterializeThePixelPyramid() {
+        val pyramid = TilePyramid(ZoomRange(1, 52), columns = 2)
+        val viewport = MapViewport(MapPoint(.25,.5), 4.0)
+        val camera = mirCamera(5, 9, RasterMapConfig(pyramid), IntSize(800, 600), viewport)
+        assertEquals(MapWindow(.125,.3125,.375,.6875), camera.visibleWindow)
+        assertEquals(5L, camera.session)
+        assertEquals(9, camera.generation)
+        assertEquals(viewport, camera.viewport)
+        assertTrue(camera.fitScale > 0.0)
+        assertEquals(.25, camera.point(400.0,300.0)?.x)
+        assertNull(camera.point(-1.0,300.0))
+    }
+}

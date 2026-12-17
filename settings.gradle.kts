@@ -58,7 +58,11 @@ dependencyResolutionManagement {
     }
 }
 
-includeBuild("mir")
+includeBuild("mir") {
+    dependencySubstitution {
+        substitute(module("bes.max.mir:mir-core")).using(project(":mir-core"))
+    }
+}
 
 include(":androidApp")
 include(":shared")

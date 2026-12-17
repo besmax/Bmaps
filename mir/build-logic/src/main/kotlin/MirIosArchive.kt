@@ -40,6 +40,9 @@ abstract class MirIosArchive @Inject constructor(
     @get:Input
     abstract val withSamples: Property<Boolean>
 
+    @get:Input
+    abstract val withRenderer: Property<Boolean>
+
     @get:LocalState
     abstract val cmakeDirectory: DirectoryProperty
 
@@ -60,6 +63,7 @@ abstract class MirIosArchive @Inject constructor(
                 "-DCMAKE_ARCHIVE_OUTPUT_DIRECTORY=${archiveDirectory.get().asFile}",
                 "-DBUILD_TESTING=OFF",
                 "-DMIR_BGFX_PROBE=" + if (withSamples.get()) "ON" else "OFF",
+                "-DMIR_RENDERER=" + if (withRenderer.get()) "ON" else "OFF",
             )
         }
         execOperations.exec {

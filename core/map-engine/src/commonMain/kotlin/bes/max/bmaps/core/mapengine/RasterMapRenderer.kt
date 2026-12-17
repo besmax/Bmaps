@@ -23,10 +23,21 @@ import ovh.plrapps.mapcompose.ui.state.MapState
 import kotlin.math.max
 import kotlin.math.min
 
-internal data class RasterRendererState(val engine: MapState? = null)
+internal data class MirPresentation(
+    val camera: MapCameraSnapshot,
+    val frame: MirGraphicsFrame,
+    val interactions: MapInteractions,
+    val move: (MapViewport) -> Unit,
+    val tap: (MapPoint) -> Unit,
+    val unavailable: () -> Unit,
+)
+
+internal data class RasterRendererState(val engine: MapState? = null, val mir: MirPresentation? = null)
 data class RasterRendererEvent(val generation: Int, val event: MapEvent)
 
 class RasterMapRenderer {
+    val usesMir: Boolean = useMir(mirRequested, true)
+
     private data class Content(val generation: Int, val config: RasterMapConfig, val layers: List<RasterLayer>)
     private val content = MutableStateFlow<Content?>(null)
     private val size = MutableStateFlow(IntSize.Zero)
@@ -55,7 +66,81 @@ class RasterMapRenderer {
         if (value.width > 0 && value.height > 0) size.value = value
     }
 
-    suspend fun run() = runner.withLock {
+    suspend fun run() {
+        if (usesMir) runMir() else runLegacy()
+    }
+
+    internal suspend fun runMir() = runner.withLock {
+        combine(content, size) { scene, bounds -> scene to bounds }.collectLatest { (scene, bounds) ->
+            if (scene == null) {
+                retainedContent = null
+            } else if (bounds.width > 0 && bounds.height > 0) {
+                if (retainedContent !== scene) {
+                    retainedContent = scene
+                    retainedViewport = scene.config.initialViewport
+                }
+                mirSession(scene, bounds)
+            }
+        }
+    }
+
+    private suspend fun mirSession(scene: Content, bounds: IntSize) = coroutineScope {
+        val session = ++sessionCounter
+        val config = scene.config
+        val viewport = MutableStateFlow(retainedViewport)
+        fun active() = content.value === scene && session == sessionCounter && isActive
+        fun emit(event: MapEvent) {
+            if (active()) eventChannel.trySend(RasterRendererEvent(scene.generation, event))
+        }
+        fun camera(value: MapViewport) = mirCamera(session, scene.generation, config, bounds, value)
+        fun move(value: MapViewport) {
+            if (!active()) return
+            val next = camera(value)
+            retainedViewport = next.viewport
+            viewport.value = next.viewport
+            mutableCamera.value = next
+            emit(MapEvent.ViewportChanged(next.viewport, next.visibleWindow))
+        }
+        try {
+            move(retainedViewport)
+            launch {
+                controller.commands.collectLatest { command ->
+                    if (!controller.isCurrent(command)) return@collectLatest
+                    val current = camera(viewport.value)
+                    val target = when (command) {
+                        is CameraCommand.Cancel -> null
+                        is CameraCommand.Zoom -> current.viewport.copy(scale = current.viewport.scale * command.factor)
+                        is CameraCommand.Move -> command.viewport.takeIf { session == command.session }
+                    }?.let { cameraDestination(current, it) }
+                    if (target == null || !active()) {
+                        controller.finish(command, CameraMoveOutcome.REJECTED)
+                    } else {
+                        move(target)
+                        controller.finish(command, CameraMoveOutcome.COMPLETED, camera(target))
+                    }
+                }
+            }
+            viewport.collectLatest { value ->
+                val snapshot = camera(value)
+                val frame = MirGraphicsFrame(bounds.width, bounds.height, emptyList())
+                if (active()) mutableState.value = RasterRendererState(mir = MirPresentation(
+                    snapshot, frame, config.interactions, ::move,
+                    { emit(MapEvent.Tap(it)) },
+                    { emit(MapEvent.Unavailable(MapUnavailableReason.INITIALIZATION)) },
+                ))
+            }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            emit(MapEvent.Unavailable(MapUnavailableReason.INITIALIZATION))
+        } finally {
+            mutableState.value = RasterRendererState()
+            controller.retire(session)
+            if (mutableCamera.value?.session == session) mutableCamera.value = null
+        }
+    }
+
+    private suspend fun runLegacy() = runner.withLock {
         combine(content, size) { content, size -> content to size }.collectLatest { (content, size) ->
             if (content != null && size.width > 0 && size.height > 0) {
                 if (retainedContent != content) {
