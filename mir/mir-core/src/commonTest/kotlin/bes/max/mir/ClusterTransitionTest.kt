@@ -142,4 +142,16 @@ class ClusterTransitionTest {
         assertEquals(group, transition.sample(Long.MAX_VALUE))
         assertFalse(transition.isRunning)
     }
+
+    @Test
+    fun rapidZoomCanDiscardRetiredKeysWithoutDisablingSplitMotion() {
+        transition.retarget(group, 0)
+        transition.retarget(members, 10, parents, animateExits = false)
+        val split = transition.sample(60)
+        assertEquals(members.keys, split.keys)
+        assertTrue(split.getValue("a").point.x in 21.0..99.0)
+        transition.retarget(group, 60, animateExits = false)
+        assertEquals(group, transition.sample(60))
+        assertFalse(transition.isRunning)
+    }
 }

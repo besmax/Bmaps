@@ -32,7 +32,8 @@ class ClusterTransition<K : Any>(private val durationMillis: Long = 240L) {
 
     /**
      * New keys appear immediately unless [origins] supplies their collapsed parent center.
-     * Removed keys shrink into [exits] or fade in place. Reappearing keys reverse from the
+     * Set [animateExits] to false to discard removed keys immediately while retaining split motion.
+     * By default, removed keys shrink into [exits] or fade in place. Reappearing keys reverse from the
      * sampled pose. Unchanged destinations retain their deadlines across other updates.
      */
     fun retarget(
@@ -41,6 +42,7 @@ class ClusterTransition<K : Any>(private val durationMillis: Long = 240L) {
         origins: Map<K, ClusterPoint> = emptyMap(),
         exits: Map<K, ClusterPoint> = emptyMap(),
         reducedMotion: Boolean = false,
+        animateExits: Boolean = true,
     ) {
         if (reducedMotion || durationMillis == 0L || nowMillis == Long.MAX_VALUE || time == Long.MAX_VALUE) {
             time = maxOf(time, nowMillis)
@@ -62,6 +64,7 @@ class ClusterTransition<K : Any>(private val durationMillis: Long = 240L) {
                     else Motion(start, target, time, deadline, departing = false)
                 }
             }
+            if (!animateExits) return@buildMap
             for ((key, start) in displayed) {
                 if (key in targets || start.opacity == 0.0 || start.scale == 0.0) continue
                 val active = motions[key]?.takeIf { it.departing }

@@ -15,7 +15,6 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.zIndex
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.IntOffset
@@ -116,7 +115,7 @@ private class LabMotion {
 }
 
 @Composable
-internal fun animatedClusters(frame: MirLabVisible, window: MapWindow?, size: IntSize): MirLabVisible {
+internal fun animatedClusters(frame: MirLabVisible): MirLabVisible {
     val motion = remember { LabMotion() }
     var poses by remember { mutableStateOf(emptyMap<Long, ClusterPose>()) }
     val targets = remember(frame) {
@@ -127,27 +126,15 @@ internal fun animatedClusters(frame: MirLabVisible, window: MapWindow?, size: In
     val origins = remember(targets) { motion.previous?.let { frame.originsFrom(it) }.orEmpty() }
     var pending by remember(targets) { mutableStateOf(true) }
     LaunchedEffect(targets) {
-        val exits = motion.previous?.originsFrom(frame).orEmpty()
         motion.previous = frame
         val start = motion.now()
-        motion.transition.retarget(targets, start, origins, exits)
+        motion.transition.retarget(targets, start, origins, animateExits = false)
         poses = motion.transition.sample(start)
         pending = false
         while (motion.transition.isRunning) {
             poses = withFrameNanos { motion.transition.sample(motion.now()) }
         }
         poses = emptyMap()
-    }
-    if (window != null && poses.isNotEmpty()) {
-        val color = MaterialTheme.colorScheme.primary
-        Canvas(Modifier.fillMaxSize().zIndex(1f)) {
-            for ((key, pose) in poses) {
-                if (key in targets) continue
-                val point = MapPoint(pose.point.x, pose.point.y).screen(window, size)
-                drawCircle(color, 12.dp.toPx() * pose.scale.toFloat(),
-                    Offset(point.x.toFloat(), point.y.toFloat()), alpha = pose.opacity.toFloat())
-            }
-        }
     }
     return frame.posed(poses, if (pending) origins else emptyMap())
 }

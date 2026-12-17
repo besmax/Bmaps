@@ -124,7 +124,7 @@ internal fun LabLayer(
         val track = scene.preset == MirLabPreset.TRACK
         val base = clusteredObjects(scene, window, size, time.selectedId, (56 * unit).roundToInt(),
             LAB_SCENE_MARKER_LIMIT - if (track) 1 else 0) { clusterFailed = true }
-        val groups = if (options.animated && !time.paused) key(scene) { animatedClusters(base, window, size) } else base
+        val groups = if (options.animated && !time.paused) key(scene) { animatedClusters(base) } else base
         val cursor = if (track) scene.objectById(0, positionTime) else null
         if (cursor != null && window != null && cursor.position.x in window.left..window.right &&
             cursor.position.y in window.top..window.bottom) groups.withCursor(cursor) else groups
