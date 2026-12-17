@@ -3,4 +3,12 @@
     <string name="lab_back">‹ Library</string>
     <string name="lab_world">Blue Marble · NASA</string>
     <string name="lab_failed">Cannot compare this map. Choose another source above.</string>
+    <string name="lab_split">Split</string>
+    <string name="lab_single">Single</string>
+    <string name="lab_play">Replay</string>
+    <string name="lab_stop">Pause</string>
+    <string name="lab_error">Renderer unavailable</string>
+    <string name="lab_reset">Reset</string>
+    <string name="lab_credits">Image credits</string>
+    <string name="lab_done">Done</string>
 </resources>

@@ -88,23 +88,11 @@ private fun SourceItem(item: LabSource, select: (LabSource) -> Unit) {
 internal class LabSession(val map: LabMap, val scope: CoroutineScope)
 
 @Composable
-internal fun LabWorkspace(session: LabSession) {
-    var host by remember { mutableStateOf(MirLabHost(viewport = session.map.config.initialViewport)) }
-    val renderer = remember(host.revision) { RasterMapRenderer(host.mir) }
-    val snapshot by renderer.camera.collectAsStateWithLifecycle()
-    Button({ host = host.copy(viewport = snapshot?.viewport ?: host.viewport).switch() }) {
-        Text(if (renderer.usesMir) "Mir → MapComposeMP" else "MapComposeMP → Mir")
-    }
-    LabRunner(session, renderer, host.viewport, host.revision) { host = host.failed(it) }
-    RasterMap(renderer, Modifier.fillMaxSize())
-}
-
-@Composable
 internal fun LabRunner(session: LabSession, renderer: RasterMapRenderer, pose: MapViewport, revision: Int, failure: (Int) -> Unit) {
     val handler by rememberUpdatedState(failure)
     DisposableEffect(session, renderer) {
         val job = session.scope.launch {
-            renderer.setContent(revision, session.map.config.copy(initialViewport = pose), session.map.layers)
+            renderer.setContent(revision, session.map.config.copy(initialViewport = pose, interactions = MapInteractions(false, false)), session.map.layers)
             launch { renderer.events.collect {
                 if (it.event is MapEvent.Unavailable) handler(revision)
             } }
