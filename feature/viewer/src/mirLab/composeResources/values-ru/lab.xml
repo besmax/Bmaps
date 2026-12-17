@@ -1,0 +1,29 @@
+<resources>
+    <string name="lab_entry">Mir Lab · Сравнение карт</string>
+    <string name="lab_back">‹ Библиотека</string>
+    <string name="lab_world">Blue Marble · НАСА</string>
+    <string name="lab_failed">Не удалось открыть карту для сравнения. Выберите другой источник вверху.</string>
+    <string name="lab_split">Две карты</string>
+    <string name="lab_single">Одна карта</string>
+    <string name="lab_play">Воспроизвести</string>
+    <string name="lab_stop">Пауза</string>
+    <string name="lab_error">Движок карты недоступен</string>
+    <string name="lab_reset">Сброс</string>
+    <string name="lab_credits">Авторы изображений</string>
+    <string name="lab_done">Готово</string>
+    <string name="lab_move">Переместить</string>
+    <string name="lab_tap">Коснитесь нового места</string>
+    <string name="lab_insert">Добавить в центре</string>
+    <string name="lab_remove">Удалить</string>
+    <string name="lab_undo">Отменить</string>
+    <string name="lab_raster">Только карта</string>
+    <string name="lab_points">Много точек</string>
+    <string name="lab_cards">Анимированные карточки</string>
+    <string name="lab_hybrid">Гибридные метки</string>
+    <string name="lab_photos">Группы фото</string>
+    <string name="lab_clusters">Кластеры</string>
+    <string name="lab_track">Трек</string>
+    <string name="lab_edit">Правка маршрута</string>
+    <string name="lab_motion">Анимация</string>
+    <string name="lab_stats">Статистика</string>
+</resources>

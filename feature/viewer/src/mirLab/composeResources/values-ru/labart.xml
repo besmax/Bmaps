@@ -1,0 +1,10 @@
+<resources>
+    <string name="mir_lab_art_marker">Метка на карте</string>
+    <string name="mir_lab_art_cluster">Группа меток</string>
+    <string name="mir_lab_art_location">Метка местоположения</string>
+    <string name="mir_lab_art_photo">Метка с фотографией</string>
+    <string name="mir_lab_art_grand_canyon">Большой каньон</string>
+    <string name="mir_lab_art_mount_rainier">Гора Рейнир</string>
+    <string name="mir_lab_art_yosemite">Долина Йосемити</string>
+    <string name="mir_lab_art_yellowstone">Большой призматический источник, Йеллоустон</string>
+</resources>

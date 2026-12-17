@@ -10,11 +10,16 @@ package bes.max.bmaps.feature.viewer.lab
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import bes.max.bmaps.core.mapengine.*
@@ -22,13 +27,17 @@ import bmaps.feature.viewer.generated.resources.*
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import kotlinx.coroutines.*
 import org.jetbrains.compose.resources.stringResource
+import org.jetbrains.compose.resources.StringResource
 
 const val mirLabEnabled = true
 
 @Composable
 fun MirLabEntry(open: () -> Unit) {
     OutlinedButton(open, Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-        Text(stringResource(Res.string.lab_entry))
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(stringResource(Res.string.lab_entry))
+            Text(stringResource(Res.string.lab_entry_hint), style = MaterialTheme.typography.bodySmall)
+        }
     }
 }
 
@@ -39,6 +48,7 @@ fun MirLabScreen(back: () -> Unit) {
     val bundled = LabSource(null, stringResource(Res.string.lab_world))
     val source = model.comparison.source ?: bundled
     var menu by remember { mutableStateOf(false) }
+    var showTour by rememberSaveable { mutableStateOf(false) }
     var current by remember(source) { mutableStateOf<LabSession?>(null) }
     var failed by remember(source) { mutableStateOf(false) }
     LaunchedEffect(source) {
@@ -67,6 +77,7 @@ fun MirLabScreen(back: () -> Unit) {
                         SourceList(listOf(bundled) + sources) { model.comparison.select(it); menu = false }
                     }
                 }
+                TextButton({ showTour = true }) { Text(stringResource(Res.string.lab_help)) }
             }
             val session = current
             if (session != null) key(session) { LabWorkspace(session, model.comparison.workspace(session.map.config.initialViewport)) }
@@ -74,6 +85,34 @@ fun MirLabScreen(back: () -> Unit) {
                 if (failed) Text(stringResource(Res.string.lab_failed)) else CircularProgressIndicator()
             }
         }
+    }
+    if (showTour) LabTour { showTour = false }
+}
+
+@Composable
+private fun LabTour(close: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text(stringResource(Res.string.lab_tour_title)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                LabTourSection(Res.string.lab_tour_start_title, Res.string.lab_tour_start)
+                LabTourSection(Res.string.lab_tour_single_title, Res.string.lab_tour_single)
+                LabTourSection(Res.string.lab_tour_split_title, Res.string.lab_tour_split)
+                LabTourSection(Res.string.lab_tour_examples_title, Res.string.lab_tour_examples)
+                LabTourSection(Res.string.lab_tour_limits_title, Res.string.lab_tour_limits)
+                LabTourSection(Res.string.lab_tour_feedback_title, Res.string.lab_tour_feedback)
+            }
+        },
+        confirmButton = { TextButton(close) { Text(stringResource(Res.string.lab_done)) } },
+    )
+}
+
+@Composable
+private fun LabTourSection(title: StringResource, body: StringResource) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(stringResource(title), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall)
+        Text(stringResource(body), style = MaterialTheme.typography.bodyMedium)
     }
 }
 
