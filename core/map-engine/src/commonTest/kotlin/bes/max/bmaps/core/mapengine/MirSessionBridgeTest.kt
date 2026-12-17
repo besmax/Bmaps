@@ -56,6 +56,42 @@ class MirSessionBridgeTest {
         assertSame(fresh, transition.project(zoomed))
     }
 
+    @Test fun localOverviewReplacesWorldViewAfterInitialLocationJump() {
+        val config = RasterMapConfig(TilePyramid(ZoomRange(0, 20)))
+        fun at(scale: Double) = mirCamera(1, 1, config, layout, MapViewport(scale = scale))
+        fun frame() = MirGraphicsFrame(256, 256, listOf(quad(0f, 0f, 256f, 256f, 1f)))
+        val blend = MirZoomBlend()
+        val local = frame()
+        blend.update(MirTileFrame(at(1.0), frame(), false))
+        blend.update(MirTileFrame(at(1024.0), local, false))
+        blend.advance(120_000_000)
+        blend.update(MirTileFrame(at(16384.0), frame(), false))
+        blend.advance(120_000_000)
+        val scene = blend.project(at(4096.0))!!
+        assertSame(local.draws.single().image, scene.backdrop.single().image)
+    }
+
+    @Test fun pinchingBackOutRevealsTheWideMapBeforeAnyTileReadCompletes() {
+        val wide = mirCamera(1, 1, zoomConfig, layout, MapViewport())
+        val zoomed = mirCamera(1, 1, zoomConfig, layout, MapViewport(scale = 2.0))
+        val full = MirGraphicsFrame(256, 256, listOf(quad(0f, 0f, 256f, 256f, 1f)))
+        val detail = full.copy(draws = listOf(quad(0f, 0f, 256f, 256f, 1f)))
+        val blend = MirZoomBlend()
+        blend.update(MirTileFrame(wide, full, false))
+        blend.update(MirTileFrame(zoomed, detail, false))
+        blend.advance(120_000_000)
+        val cache = MirSlotCache()
+        val scene = blend.project(wide)!!.withBackground(Color.Black)
+        val shown = cache.stage(scene)
+        assertEquals(3, shown.draws.size)
+        assertSame(full.draws.single().image, shown.draws[1].image)
+        assertContentEquals(full.draws.single().xy, shown.draws[1].xy)
+        assertEquals(64f, shown.draws[2].xy[0])
+        assertFalse(cache.canAdvance(scene, shown))
+        blend.update(MirTileFrame(wide, full.copy(draws = emptyList()), false))
+        assertTrue(cache.stage(blend.project(wide)!!).draws.isEmpty())
+    }
+
     @Test fun reversingAfterAQuarterFadePreservesTheDisplayedMix() {
         val camera = mirCamera(1, 1, zoomConfig, layout, MapViewport())
         val zoomed = mirCamera(1, 1, zoomConfig, layout, MapViewport(scale = 2.0))

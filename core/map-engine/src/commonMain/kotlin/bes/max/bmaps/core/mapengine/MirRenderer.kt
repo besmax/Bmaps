@@ -62,6 +62,7 @@ internal fun MirGraphicsFrame.reproject(previous: MapWindow, next: MapWindow): M
 
 /** One settled grid and one incoming grid, always projected from their original cameras. */
 internal class MirZoomBlend {
+    private var overview: MirTileFrame? = null
     private var stable: MirTileFrame? = null
     private var incoming: MirTileFrame? = null
     private var outgoing: MirTileFrame? = null
@@ -86,7 +87,20 @@ internal class MirZoomBlend {
             // A reversed pinch returned to the grid we were holding.
             outgoing = null
         }
-        if (!next.pending) stable = next.takeIf { it.frame.draws.isNotEmpty() }
+        if (!next.pending) {
+            stable = next.takeIf { it.frame.draws.isNotEmpty() }
+            val wide = overview
+            if (stable == null || !next.opaque()) {
+                overview = null
+            } else if (wide == null || next.camera.viewport.scale <= wide.camera.viewport.scale ||
+                next.camera.viewport.scale > wide.camera.viewport.scale * MAX_OVERVIEW_MAGNIFICATION ||
+                !wide.camera.visibleWindow.containsCenter(next.camera.viewport.center)) {
+                val previews = next.frame.draws.map { draw ->
+                    draw.image.preview?.let { draw.copy(image = it) } ?: draw
+                }
+                overview = next.copy(frame = next.frame.copy(draws = previews)).takeIf { it.opaque() }
+            }
+        }
     }
 
     fun advance(nanos: Long) {
@@ -97,12 +111,21 @@ internal class MirZoomBlend {
 
     fun project(camera: MapCameraSnapshot): MirGraphicsFrame? {
         val next = incoming ?: return null
-        val current = next.at(camera)
+        val projected = next.at(camera)
+        val wide = overview
+        val widening = camera.viewport.scale < next.camera.viewport.scale
+        val detailScale = stable?.camera?.viewport?.scale ?: next.camera.viewport.scale
+        val current = if (wide != null && next.opaque() && (next.pending || widening) &&
+            wide.camera.viewport.scale < detailScale) {
+            projected.copy(backdrop = wide.at(camera).draws, rasterEnd = projected.draws.size)
+        } else projected
         val old = outgoing ?: return current
         val fraction = elapsed.toFloat() / DURATION
         val alpha = 1f - fraction * fraction * (3f - 2f * fraction)
         return current.copy(rasterEnd = current.draws.size, outgoing = old.at(camera).draws.map { it.copy(opacity = alpha) })
     }
+
+    private fun MapWindow.containsCenter(center: MapPoint) = center.x in left..right && center.y in top..bottom
 
     private fun MirTileFrame.at(target: MapCameraSnapshot) =
         if (camera.visibleWindow == target.visibleWindow) frame else frame.reproject(camera.visibleWindow, target.visibleWindow)
@@ -122,6 +145,7 @@ internal class MirZoomBlend {
     }
 
     private companion object {
+        const val MAX_OVERVIEW_MAGNIFICATION = 32.0
         const val DURATION = 120_000_000L
     }
 }

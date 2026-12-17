@@ -26,6 +26,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -111,6 +112,21 @@ class MirInteractionTest {
 
     private fun portraitCamera(viewport: MapViewport = MapViewport()): MapCameraSnapshot =
         mirCamera(1, 0, RasterMapConfig(TilePyramid(ZoomRange(0, 3))), IntSize(1920, 3000), viewport)
+
+    @Test fun repeatedOffCenterPinchKeepsTheSameWorldPointUnderBothFingersMidpoint() {
+        val config = RasterMapConfig(TilePyramid(ZoomRange(0, 20)))
+        val size = IntSize(1920, 3000)
+        var snapshot = mirCamera(1, 1, config, size, MapViewport(scale = 8.0))
+        val midpoint = Offset(670f, 1160f)
+        val anchor = assertNotNull(mirTapPosition(snapshot, midpoint))
+        repeat(70) { step ->
+            val ratio = (161f + step * 2f) / (159f + step * 2f)
+            val viewport = mirGestureViewport(snapshot, MapInteractions(), midpoint, midpoint, ratio)
+            assertTrue(viewport.scale > snapshot.viewport.scale)
+            snapshot = mirCamera(1, 1, config, size, viewport)
+            assertTrue((mirScreenPosition(snapshot, anchor) - midpoint).getDistance() < 0.01f)
+        }
+    }
 
     @Test fun movingPinchKeepsTheOriginalPointUnderTheNewCentroidAtClampedScale() {
         val previous = Offset(600f, 50f)

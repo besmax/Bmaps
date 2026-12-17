@@ -35,7 +35,7 @@ internal fun MirGraphicsFrame.withBackground(color: Color): MirGraphicsFrame {
     val right = width.toFloat()
     val bottom = height.toFloat()
     val quad = MirGraphicsQuad(image, floatArrayOf(0f, 0f, right, 0f, right, bottom, 0f, bottom), 1f)
-    return copy(draws = listOf(quad) + draws, rasterEnd = rasterEnd + 1)
+    return copy(draws = listOf(quad) + draws, rasterEnd = rasterEnd + 1, rasterStart = rasterStart + 1)
 }
 
 private fun solid(rgb: Int) =

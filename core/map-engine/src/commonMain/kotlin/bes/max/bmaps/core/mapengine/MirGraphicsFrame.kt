@@ -14,6 +14,8 @@ internal data class MirGraphicsFrame(
     val draws: List<MirGraphicsQuad>,
     val outgoing: List<MirGraphicsQuad> = emptyList(),
     val rasterEnd: Int = 0,
+    val backdrop: List<MirGraphicsQuad> = emptyList(),
+    val rasterStart: Int = 0,
 )
 
 internal fun MirGraphicsFrame.atlasMask(slots: IntArray): Long {
@@ -49,8 +51,21 @@ internal class MirSlotCache {
     /** Show exactly one image per placement while the remaining pages await another submission. */
     fun stage(frame: MirGraphicsFrame): MirGraphicsFrame {
         val current = selectPages(frame)
+        val faded = fade(current)
+        if (frame.backdrop.isEmpty() || faded.draws.size + frame.backdrop.size > MAX_QUADS) return faded
+        val resident = slots.filterNotNullTo(mutableSetOf())
+        val images = faded.draws.mapTo(mutableSetOf()) { it.image }
+        frame.backdrop.mapTo(images) { it.image }
+        if (images.size > SLOT_COUNT || images.sumOf { if (it in resident) 0 else it.rgba.size } > UPLOAD_BUDGET) return faded
+        return faded.copy(
+            draws = faded.draws.toMutableList().apply { addAll(frame.rasterStart, frame.backdrop) },
+            rasterStart = frame.rasterStart + frame.backdrop.size,
+        )
+    }
+
+    private fun fade(frame: MirGraphicsFrame): MirGraphicsFrame {
         val old = frame.outgoing
-        if (old.isEmpty() || old.size + current.draws.size > MAX_QUADS) return current
+        if (old.isEmpty() || old.size + frame.draws.size > MAX_QUADS) return frame
         // Never upload an obsolete tile after context loss or evict part of the incoming frame.
         val resident = slots.filterNotNullTo(mutableSetOf())
         val retained = old.mapNotNull { draw ->
@@ -60,11 +75,11 @@ internal class MirSlotCache {
                 else -> null
             }
         }
-        if (retained.isEmpty()) return current
-        val images = current.draws.mapTo(mutableSetOf()) { it.image }
+        if (retained.isEmpty()) return frame
+        val images = frame.draws.mapTo(mutableSetOf()) { it.image }
         retained.mapTo(images) { it.image }
-        if (images.size > SLOT_COUNT) return current
-        return current.copy(draws = current.draws.toMutableList().apply { addAll(frame.rasterEnd, retained) })
+        if (images.size > SLOT_COUNT) return frame
+        return frame.copy(draws = frame.draws.toMutableList().apply { addAll(frame.rasterEnd, retained) })
     }
 
     private fun selectPages(frame: MirGraphicsFrame): MirGraphicsFrame {
@@ -93,7 +108,11 @@ internal class MirSlotCache {
     fun canAdvance(frame: MirGraphicsFrame, staged: MirGraphicsFrame): Boolean =
         frame !== staged && frame.draws.indices.any { index ->
             val image = frame.draws[index].image
-            val shift = if (index < frame.rasterEnd) 0 else staged.draws.size - frame.draws.size
+            val shift = when {
+                index < frame.rasterStart -> 0
+                index < frame.rasterEnd -> staged.rasterStart - frame.rasterStart
+                else -> staged.draws.size - frame.draws.size
+            }
             image !== staged.draws[index + shift].image && image.rgba.size <= UPLOAD_BUDGET
         }
 
