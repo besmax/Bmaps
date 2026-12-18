@@ -31,6 +31,17 @@ class MapVectorNameTest {
     }
 
     @Test
+    fun offscreenRoadsLeaveTheMeasurementBudgetForVisibleRoads() {
+        val road = fragment(.2)
+        val hidden = List(32) { road.copy(text = "road $it", point = MapPoint(.1,.1),
+            path = listOf(MapPoint(.01,.1), MapPoint(.2,.1))) }
+        val measured = mutableListOf<String>()
+        val draws = vectorNameDraws(hidden + road, camera) { measured.add(it); image }
+        assertEquals(listOf(road.text), measured)
+        assertTrue(draws.isNotEmpty())
+    }
+
+    @Test
     fun shortReversedFragmentsJoinOnlyWhenCompatibleAndPreserveAtlasSampling() {
         val a = fragment(-.1)
         val b = fragment(.1)

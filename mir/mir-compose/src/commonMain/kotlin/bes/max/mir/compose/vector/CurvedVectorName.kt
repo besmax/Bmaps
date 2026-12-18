@@ -50,6 +50,7 @@ fun curvedVectorName(
     val middle = line.nearest(preferred).coerceIn(half + 4f, line.length - half - 4f)
     val start = middle - half
     val end = middle + half
+    if (!(start < middle && middle < end && end <= line.length)) return null
     val bend = line.bend(start, end)
     if (bend > .873f) return null
     val axis = line.at(end) - line.at(start)
@@ -89,6 +90,8 @@ private class LabelLine(private val points: List<Offset>) {
     val length = distances.last()
 
     fun at(distance: Float): Offset {
+        if (distance <= 0f) return points.first()
+        if (distance >= length) return points.last()
         val index = distances.binarySearch(distance)
         if (index >= 0) return points[index]
         val i = -index-1

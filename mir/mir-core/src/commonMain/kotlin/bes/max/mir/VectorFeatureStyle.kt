@@ -80,6 +80,13 @@ class VectorFeatureStyle private constructor(
 
     init { VectorStyle(background, rules.map { it.paint }) }
 
+    /** Compare visible and hidden rules so equivalent styles share cache entries. */
+    override fun equals(other: Any?): Boolean = other is VectorFeatureStyle &&
+        background == other.background && rules == other.rules && hidden == other.hidden
+
+    /** Structural hash of the palette, ordered rules and hidden layers. */
+    override fun hashCode(): Int = 31 * (31 * background + rules.hashCode()) + hidden.hashCode()
+
     /** Preserve rule order while hiding or restoring an entire source layer. */
     fun withVisibility(layer: String, visible: Boolean): VectorFeatureStyle {
         require(rules.any { it.paint.layer == layer })

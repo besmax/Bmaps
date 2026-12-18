@@ -150,13 +150,16 @@ internal fun vectorNameDraws(
         if (name.road && name.text in roads) continue
         val center = camera.screenPosition(name.point)
         if (name.path.isEmpty() && (!view.contains(center) || boxes.any { it.contains(center) })) continue
+        val projected = name.path.map(camera::screenPosition)
+        if (projected.isNotEmpty() && (projected.all { it.x < view.left } || projected.all { it.x >= view.right } ||
+            projected.all { it.y < view.top } || projected.all { it.y >= view.bottom })) continue
         measured++
         val image = texture(name.text) ?: continue
         if (bytes + image.rgba.size > 1024 * 1024) continue
         val visible: MapVectorName
         val strips: List<MirGraphicsQuad>
         if (name.road) {
-            val path = if (name.path.isNotEmpty()) name.path.map(camera::screenPosition) else {
+            val path = if (projected.isNotEmpty()) projected else {
                 val axis = camera.screenPosition(MapPoint(name.point.x + name.dx, name.point.y + name.dy)) - center
                 listOf(center - axis/2f, center + axis/2f)
             }

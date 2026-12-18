@@ -14,6 +14,15 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
 class VectorStyleTest {
+    @Test fun equivalentFeatureStylesShareACacheKey() {
+        val road = VectorRule(VectorPaint("road", -1, 2.0))
+        val style = VectorFeatureStyle(-1, listOf(road))
+        val restored = style.withVisibility("road", false).withVisibility("road", true)
+        assertEquals(style, restored)
+        assertEquals(style.hashCode(), restored.hashCode())
+        assertEquals(style, VectorFeatureStyle(-1, listOf(road)))
+    }
+
     @Test fun visibilityRestoresRepeatedPaintsInOrderAndSnapshotsCallerInput() {
         val road = VectorPaint("road", 0xffc7af88.toInt(), 4.0)
         val water = VectorPaint("water", 0xff91baca.toInt())

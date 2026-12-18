@@ -25,6 +25,13 @@ class CurvedVectorNameTest {
     private val measurer = TextMeasurer(createFontFamilyResolver(), Density(1f), LayoutDirection.Ltr)
 
     @Test
+    fun rejectsCollapsedRunAtFloatPrecisionLimit() {
+        val end = Offset(268435488f, 0f)
+        val image = bes.max.mir.graphics.TextureImage(16, 16, ByteArray(1024))
+        assertNull(curvedVectorName(image, listOf(Offset.Zero, end), end))
+    }
+
+    @Test
     fun mixedDirectionRunKeepsWholeTextureAndContinuousUvsWhenPathReverses() {
         val image = assertNotNull(vectorNameTexture(measurer, "شارع 12 東京 Café\u0301", 18f))
         val path = listOf(Offset(-200f, 20f), Offset.Zero, Offset(200f, 20f))
