@@ -18,5 +18,6 @@ fun ProviderStyleId.onlineMapAvailability(): OnlineMapAvailability = when {
     provider.value == "arcgis" && style.value == "world-imagery" -> OnlineMapAvailability.AVAILABLE
     provider.value == "yandex" && style.value == "map" -> OnlineMapAvailability.ACCOUNT_KEY_REQUIRED
     provider.value == "osm" && style.value == "osmand-hd" -> OnlineMapAvailability.AVAILABLE
+    provider.value == "openfreemap" && style.value == "vector" -> OnlineMapAvailability.AVAILABLE
     else -> OnlineMapAvailability.PROVIDER_PERMISSION_REQUIRED
 }

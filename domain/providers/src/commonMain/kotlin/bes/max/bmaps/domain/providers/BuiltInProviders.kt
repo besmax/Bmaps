@@ -10,6 +10,7 @@ package bes.max.bmaps.domain.providers
 
 import bes.max.bmaps.core.mapengine.RasterTileFormat
 import bes.max.bmaps.core.mapengine.TileContentDescriptor
+import bes.max.bmaps.core.mapengine.TileContentKind
 
 object BuiltInProviders {
     private val osmAttribution =
@@ -136,5 +137,30 @@ object BuiltInProviders {
         ),
     )
 
-    val all: List<TileProvider> = listOf(osm, arcGis, yandex, thunderforest)
+    val openFreeMap = TileProvider(
+        id = ProviderId("openfreemap"),
+        name = "OpenFreeMap",
+        styles = listOf(
+            TileStyle(
+                id = StyleId("vector"),
+                name = "Vector",
+                endpoint = TileEndpoint(OpenFreeMapTiles.CATALOG),
+                content = TileContentDescriptor(TileContentKind.VECTOR, emptySet(), TileContentDescriptor.BASIC_VECTOR_STYLE),
+            ),
+        ),
+        config = ProviderConfig(
+            levelLimits = LevelLimitsConfig(0, 14),
+            scaleLimits = ScaleLimitsConfig(maxScale = 32768.0),
+            tileMatrix = TileMatrixConfig(tileWidth = 512, tileHeight = 512),
+        ),
+        requestPolicy = TileRequestPolicy(cachePublicResponses = true, maxConcurrentRequests = 4, maxTileBytes = 2097152),
+        attribution = listOf(
+            Attribution("OpenFreeMap", "https://openfreemap.org/"),
+            Attribution("© OpenMapTiles", "https://openmaptiles.org/"),
+            osmAttribution,
+        ),
+        capabilities = ProviderCapabilities(policyUrl = "https://openfreemap.org/"),
+    )
+
+    val all: List<TileProvider> = listOf(osm, arcGis, yandex, thunderforest, openFreeMap)
 }

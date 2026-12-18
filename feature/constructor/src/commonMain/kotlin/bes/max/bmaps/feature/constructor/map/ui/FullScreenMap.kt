@@ -177,7 +177,7 @@ fun FullScreenMap(
                     enabled = selection.bounds != null,
                     confirmation = true
                 )
-            } else {
+            } else if (state.selected?.supportsAreaSelection == true) {
                 MapIconButton(
                     onClick = { interacted(); area.choose() },
                     iconResId = Res.drawable.ic_crop_area,

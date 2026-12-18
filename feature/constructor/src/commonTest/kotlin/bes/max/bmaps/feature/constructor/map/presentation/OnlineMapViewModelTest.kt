@@ -18,6 +18,18 @@ import kotlin.test.*
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class OnlineMapViewModelTest {
+    @Test fun vectorPreviewKeepsStreetZoomWithoutOfferingRasterDownload() {
+        val provider = BuiltInProviders.openFreeMap
+        val choice = MapChoice(provider, provider.styles.single())
+        assertNull(choice.unavailableReason)
+        assertFalse(choice.supportsAreaSelection)
+        val config = assertNotNull(rasterConfig(provider.config, MapViewport(scale = 131072.0)))
+        assertEquals(ZoomRange(0, 14), config.pyramid.levels)
+        assertEquals(512, config.pyramid.tileSize)
+        assertTrue(config.initialViewport.scale >= 16384.0)
+        assertTrue(MapChoice(BuiltInProviders.osm, BuiltInProviders.osm.styles.first()).supportsAreaSelection)
+    }
+
     @Test fun fullWorldNeverChangesSourceLevelsWhenZoomingOrRotating() {
         val source = BuiltInProviders.osm.config.copy(levelLimits = LevelLimitsConfig(0, 52))
         for (scale in listOf(1.0, 65_536.0)) {

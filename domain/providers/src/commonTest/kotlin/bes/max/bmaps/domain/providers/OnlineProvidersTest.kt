@@ -22,6 +22,41 @@ import kotlinx.io.readByteArray
 @OptIn(ExperimentalCoroutinesApi::class)
 class OnlineProvidersTest {
     @Test
+    fun openFreeMapResolvesOneVersionForConcurrentReadsAndRejectsForeignTemplates() = runTest {
+        val registry = ProviderRegistry.builtIn()
+        val provider = assertNotNull(registry.find(ProviderId("openfreemap")))
+        val style = provider.styles.single()
+        assertTrue(style.content.isBasicVector)
+        assertEquals(512, provider.config.tileMatrix.tileWidth)
+        assertEquals(LevelLimitsConfig(0, 14), provider.config.levelLimits)
+        assertEquals(OnlineMapAvailability.AVAILABLE, id(provider).onlineMapAvailability())
+        assertFalse(provider.capabilities.offlineDownload == OfflineDownloadPermission.ALLOWED)
+        val root = "https://tiles.openfreemap.org/planet"
+        var host = root
+        val requests = mutableListOf<String>()
+        val tile = ByteString(byteArrayOf(26, 2, 120, 2))
+        val sourceFactory = OnlineTileSourceFactory(registry, credentials, HttpTransport {
+            requests.add(it.url)
+            if (it.url == root) {
+                yield()
+                val json = """{"tiles":["$host/20261214_190122_pt/{z}/{x}/{y}.pbf"],"minzoom":0,"maxzoom":14}"""
+                HttpResourceResult.Content(ByteString(json.encodeToByteArray()), "application/json")
+            } else HttpResourceResult.Content(tile, "application/x-protobuf")
+        })
+        val source = assertIs<OnlineSourceResult.Available>(sourceFactory.open(id(provider))).source
+        val key = TileKey(14, 123, 456)
+        val reads = List(2) { async { source.read(key) } }.awaitAll()
+        reads.forEach { assertEquals(tile, assertIs<TileReadResult.Vector>(it).bytes) }
+        assertEquals(listOf(root, "$root/20261214_190122_pt/14/123/456.pbf", "$root/20261214_190122_pt/14/123/456.pbf"), requests)
+        source.close()
+        host = "https://foreign.invalid"
+        val invalid = assertIs<OnlineSourceResult.Available>(sourceFactory.open(id(provider))).source
+        assertIs<TileReadResult.Failed>(invalid.read(key))
+        assertEquals(root, requests.last())
+        invalid.close()
+    }
+
+    @Test
     fun providerBuildersPreserveAxesAndEncodeCredentialsExactlyOnce() {
         val registry = ProviderRegistry.builtIn()
         for (provider in BuiltInProviders.all) {

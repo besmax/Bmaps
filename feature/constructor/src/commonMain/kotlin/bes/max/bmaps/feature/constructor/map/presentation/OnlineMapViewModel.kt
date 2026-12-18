@@ -33,6 +33,7 @@ import kotlinx.coroutines.launch
 
 
 data class MapChoice(val provider: TileProvider, val style: TileStyle) {
+    val supportsAreaSelection get() = style.content.kind == TileContentKind.RASTER
     val id get() = ProviderStyleId(provider.id, style.id)
     val unavailableReason: StringResource? get() = when (id.onlineMapAvailability()) {
         OnlineMapAvailability.AVAILABLE, OnlineMapAvailability.ACCOUNT_KEY_REQUIRED -> null
@@ -278,7 +279,7 @@ internal fun rasterConfig(config: ProviderConfig, viewport: MapViewport? = null)
     val side = 1 shl root
     RasterMapConfig(
         pyramid = TilePyramid(ZoomRange(root, maximum), columns = side, rows = side, tileSize = matrix.tileWidth),
-        initialViewport = world,
+        initialViewport = config.scaleLimits.maxScale?.let { world.copy(scale = world.scale.coerceAtMost(it)) } ?: world,
         minScale = config.scaleLimits.minScale ?: 1.0,
         maxScale = config.scaleLimits.maxScale,
         availableLevels = if (root == minimum) null else (minimum..maximum).toSet(),
