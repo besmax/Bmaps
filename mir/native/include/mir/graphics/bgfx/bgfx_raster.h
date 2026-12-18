@@ -48,7 +48,7 @@ int mir_bgfx_raster_upload(uint64_t owner, uint64_t generation, uint32_t slot,
  * 12-byte vertices (float32 x,y in [0,1] from top left and premultiplied RGBA8)
  * and uint16 triangle indices. At most 65535 vertices and 65535 triangles.
  * Expanded buffers have separate 8 MiB per-frame and 32 MiB resident limits,
- * including deferred destruction. Failure leaves the raster usable. The next
+ * including deferred destruction. Failure preserves any previous attachment for the same raster. The next
  * successful raster upload or release of this slot drops its geometry. */
 int mir_bgfx_indexed_upload(uint64_t owner, uint64_t generation, uint32_t slot,
                             const uint8_t* data, size_t bytes);
@@ -60,7 +60,7 @@ int mir_bgfx_indexed_upload(uint64_t owner, uint64_t generation, uint32_t slot,
 int mir_bgfx_indexed_stats(uint64_t owner, uint64_t generation, uint64_t* values, size_t count);
 
 /** Set comparison mode for the primary window generation before submitting
- * atlas frames. With enabled = 1, each eligible raster quad is followed by
+ * atlas frames. The setting survives resize. With enabled = 1, each eligible raster quad is followed by
  * its indexed overlay clipped to the right half of the window and the plan's
  * clip. With enabled = 0 (default), eligible draws use indexed geometry alone. */
 int mir_bgfx_indexed_split(uint64_t owner, uint64_t generation, int enabled);

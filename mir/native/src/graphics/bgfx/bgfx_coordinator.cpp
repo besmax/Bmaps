@@ -102,7 +102,6 @@ struct IndexedTiles {
     }
 
     int upload(uint32_t slot, const uint8_t* data, size_t bytes, const bgfx::VertexLayout& layout) {
-        retire(slot);
         if (!data || bytes < 8) return MIR_BGFX_INVALID;
         const auto vertices = readWord(data), indices = readWord(data + 4);
         if (vertices > 65535 || indices > 3 * 65535) return MIR_BGFX_LIMIT;
@@ -120,6 +119,7 @@ struct IndexedTiles {
         reserved += size;
         auto buffer = mir::mvt::IndexedBuffer::create(batch, layout);
         if (!buffer) return MIR_BGFX_RESOURCES;
+        retire(slot);
         retired -= size;
         uploaded += size;
         resident += size;
@@ -410,7 +410,9 @@ int mir_bgfx_resize(uint64_t owner, uint64_t generation, int width, int height, 
         resize.formatDepthStencil = bgfx::TextureFormat::Count;
         bgfx::reset(resetFlags, &resize);
     }
+    const bool split = slot->indexedSplit;
     *slot = {++renderer.serial, slot->handle, uint16_t(width), uint16_t(height), slot->target};
+    slot->indexedSplit = split;
     *next = slot->generation;
     return MIR_BGFX_OK;
 }

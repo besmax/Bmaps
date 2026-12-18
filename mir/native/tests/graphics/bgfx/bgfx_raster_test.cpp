@@ -426,6 +426,21 @@ void splitTiles() {
     plan = scene(owner);
     frame();
     checkStats(owner, {3, 1, bytes, 0});
+    assert(mir_bgfx_indexed_split(owner, owner, 1) == MIR_BGFX_OK);
+    uint64_t next{};
+    assert(mir_bgfx_resize(owner, owner, 130, 64, &next) == MIR_BGFX_OK);
+    plan = scene(next);
+    // Noop recreates the device during resize.
+    assert(upload(owner, next) == MIR_BGFX_OK);
+    assert(mir_bgfx_indexed_upload(owner, next, 31, data.data(), data.size()) == MIR_BGFX_OK);
+    frame();
+    uint64_t result[4]{};
+    assert(mir_bgfx_indexed_stats(owner, next, result, 4) == MIR_BGFX_OK);
+    assert(result[0] == 2 && result[1] == 3 && result[2] == bytes);
+    assert(mir_bgfx_indexed_upload(owner, next, 31, data.data(), data.size()-1) == MIR_BGFX_INVALID);
+    frame();
+    assert(mir_bgfx_indexed_stats(owner, next, result, 4) == MIR_BGFX_OK);
+    assert(result[0] == 2 && result[2] == bytes);
     assert(mir_bgfx_stop(owner) == MIR_BGFX_OK);
 }
 
