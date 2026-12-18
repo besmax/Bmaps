@@ -149,7 +149,7 @@ python3 -B mir/verification/collect_packaged_sizes.py "$apk" "$sim"
 
 **Stage 7, M78c in progress.** After Gemini review, host replay covers local PBF input through ordered hybrid commands, opacity and picking during motion. Shared corners match submitted float vertices through 180 camera poses. The mobile viewer does not yet submit these batches.
 
-**Stage 7, M78b in progress.** Host fixtures cover raw and gzip PBF payloads, corrupt trailers, decompression limits and a cold open of a local PBF with typed paint rules. The application still imports raster MBTiles only.
+**Stage 7, M78b in progress.** Host fixtures cover raw and gzip PBF payloads, corrupt trailers, decompression limits and a cold open of a local PBF with typed paint rules. A Bmaps host test verifies preservation of raw and gzip PBF bytes and reader limits across a SQLite close and reopen. The application still imports raster MBTiles only.
 
 **Stage 7, M78a.** Host fixtures check shared fragment corners through 180 camera poses, half-open anchor ownership and disjoint source mesh clipping. Device seam checks remain pending.
 

@@ -8,6 +8,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 plugins {
     id("app.android.library")
+    id("app.sqlite-host-test")
 }
 
 kotlin {
