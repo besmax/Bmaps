@@ -145,6 +145,8 @@ python3 -B mir/verification/collect_packaged_sizes.py "$apk" "$sim"
 
 ### Mir integration and stability
 
+**Stage 7, M77.** JVM tests exercise combining marks, Arabic direction and bounded label sizes. Native host tests cover atlas reuse, delayed release and image cache regression cases. Mobile transport and actual GPU uploads remain pending.
+
 **Stage 7, M76a.** Host fixtures cover typed rule evaluation, property matching, zoom boundaries, draw ordering and unsupported rules. JSON style import remains outside this subset.
 
 **Stage 7, M76.** Host fixtures cover polygon holes, open line joins, clipping and ordered mesh batches. Device image comparisons and cross-tile continuity checks remain pending.
