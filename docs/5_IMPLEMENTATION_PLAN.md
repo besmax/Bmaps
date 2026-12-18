@@ -147,9 +147,20 @@ python3 -B mir/verification/collect_packaged_sizes.py "$apk" "$sim"
 
 **OpenFreeMap.** The constructor supports [online MVT and two detail modes](9_MAP_ENGINE.md#online-vector-detail). Five public sample tiles covering Rome at z0, z5, z9, z12 and z14 decoded into paths on the host. The Android arm64 debug app on Honor ROD2-W09 opened the live source with linked credits and displayed streets, water and local names. Switching detail in place preserved the viewport. The iOS simulator exercised the dense tile renderer, child clipping and 16 versus four draws on a synthetic 2048 px viewport.
 
-**Offline vector baseline.** The [area downloader](12_DOWNLOAD_PIPELINE.md#openfreemap-offline-areas) saved a z9–14 area on Honor ROD2-W09. The library reported 1.1 MB. An isolated arm64 debug APK with no INTERNET permission opened the saved map after a cold start, zoomed and switched between Economy and High detail. Focused Android host tests covered selection, provider policy, downloads and display levels. The iOS simulator storage tests exercised vector package reopening and .bmaps export and reimport. These checks establish offline functionality. Release gesture comparisons remain pending.
+**Offline vector baseline.** The [area downloader](12_DOWNLOAD_PIPELINE.md#openfreemap-offline-areas) saved a z9–14 area on Honor ROD2-W09. The library reported 1.1 MB. An isolated arm64 debug APK with no INTERNET permission opened the saved map after a cold start, zoomed and switched between Economy and High detail. Focused Android host tests covered selection, provider policy, downloads and display levels. The iOS simulator storage tests exercised vector package reopening and .bmaps export and reimport. These checks establish offline functionality.
 
 **Native contour replay.** Five previously saved OpenFreeMap samples completed Mir’s CPU scan conversion on macOS at z0, z5, z9, z12 and z14. The host harness reported 19,267,584 bytes peak RSS including decode and buffers. C++ checks cover winding, joins, child clipping, malformed paths and budget rejection. JNI tests cover paint order and child selection. The iOS simulator compared a horizontal road against Canvas. In two cold debug launches on Honor ROD2-W09, four process PSS samples during the same offline zoom sequence reached 438,295 KiB with Canvas and 424,707 KiB with Mir. These are sample maxima for the entire app, not continuous peak measurements or a release performance claim.
+
+**Stage 7.1 offline gesture sample.** Honor ROD2-W09 ran an isolated, debug-signed arm64 release build with the downloaded z9–14 area. Day → Night → Day retained the same camera. Road names followed road directions. Android host and iOS simulator checks covered collision retention, readable rotation, page reuse and immutability during cache turnover. The iOS simulator also checked both tile budgets and a day/night/day round trip with one underlying source read. These checks do not measure physical iOS pacing. Owner visual acceptance remains open.
+
+Each mode used four injected two-finger gestures centered at (960, 1500), alternating radius 200 → 390 and back twice, about two seconds per gesture with 650 ms rests. High detail ran first. Count distinct SurfaceFlinger presentation timestamps for the map SurfaceView inside each gesture. Compute intervals only within each gesture. The test excludes idle gaps and does not measure input latency. The earlier online debug sample differs in build, cache state and network access.
+
+| Mode | Presentations | Gesture seconds | Mean presentations/s | p95 interval | Longest interval | Intervals over 25 ms |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| High detail | 470 | 8.168 | 57.54 | 16.63 ms | 66.52 ms | 4 |
+| Economy | 469 | 8.121 | 57.75 | 16.63 ms | 33.26 ms | 2 |
+
+This short replay supports keeping High detail as the default. The difference in rare stalls needs more samples before drawing a general performance conclusion.
 
 **Online gesture sample.** On Honor, SurfaceFlinger reported 304 map presentations in High detail and 419 in Economy over four approximately two-second pinch gestures per mode. The p95 intervals within gestures were 49.89 ms and 33.26 ms respectively. High detail ran first. Cache warmth, live networking and the debug runtime limit comparisons. This sample excludes first-frame response and idle gaps.
 
