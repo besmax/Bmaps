@@ -17,6 +17,7 @@ import zipfile
 
 
 RESOURCE = "composeResources/bmaps.feature.viewer.generated.resources/files/lab/"
+LAB_KEY = re.compile(rb"^[^|\r\n]+\|lab_[^|\r\n]+\|", re.MULTILINE)
 LAB_VALUES = re.compile(
     r"(?:^|/)composeResources/bmaps\.feature\.viewer\.generated\.resources/"
     r"values(?:-[^/]+)?/(?:offline_renderer|lab(?:admission|art|diag|tour)?)\.commonMain\.cvr$"
@@ -106,7 +107,7 @@ def check_normal(paths, read):
     for path in sorted(paths):
         if "/files/lab/" in "/" + path or LAB_VALUES.search(path):
             errors.append(f"unexpected lab asset: {path}")
-        elif path.endswith(".cvr") and b"string|lab_" in read(path):
+        elif path.endswith(".cvr") and LAB_KEY.search(read(path)):
             errors.append(f"unexpected lab strings: {path}")
         elif (re.fullmatch(r"classes[0-9]*\.dex", path) or path == "Bmaps"
               or path.endswith(".dylib") or ".framework/" in path and Path(path).stem == Path(path).parent.stem):
@@ -127,7 +128,7 @@ def check_entries(paths, read, root, expect, require_ui):
         values = root + RESOURCE.split("files/")[0] + "values/"
         for table in ("lab", "labdiag", "labart", "labtour", "labadmission"):
             path = f"{values}{table}.commonMain.cvr"
-            if paths.count(path) != 1 or b"string|lab_" not in read(path):
+            if paths.count(path) != 1 or not LAB_KEY.search(read(path)):
                 errors.append(f"missing or invalid lab table: {path}")
     for path, name in expected.items():
         if entries[path] != 1:

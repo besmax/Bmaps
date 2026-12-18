@@ -16,10 +16,11 @@ plugins {
 
 val libs = extensions.getByType<VersionCatalogsExtension>().named("libs")
 
-val labEnabled = providers.gradleProperty("mir.lab")
-    .orElse(providers.environmentVariable("BMAPS_MIR_LAB"))
-    .orNull == "true"
 if (project.path == ":feature:viewer") {
+    val labSetting = gradle.startParameter.projectProperties["mir.lab"]
+        ?: providers.environmentVariable("BMAPS_MIR_LAB").orNull
+        ?: providers.gradleProperty("mir.lab").orNull
+    val labEnabled = labSetting == "true"
     if (!labEnabled) {
         // Compose 1.12 overlays Android assets and leaves files from the preceding lab build.
         val copyTask = "copyAndroidMainComposeResourcesToAndroidAssets"

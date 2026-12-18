@@ -155,3 +155,13 @@ class MirLabAssetsTest(unittest.TestCase):
         for name in ("lab", "labdiag", "labart", "labtour", "labadmission"):
             (tables / f"{name}.commonMain.cvr").write_bytes(b"version:0\nstring|lab_entry|YWJj")
         self.assertEqual([], check_package(app, "lab", require_ui=True))
+
+    def test_normal_detects_non_string_lab_keys_in_shared_tables(self):
+        app = self.package("ios", {})
+        table = app / "strings.commonMain.cvr"
+        table.write_bytes(b"version:0\nplurals|collab_examples|other:YWJj")
+        self.assertEqual(0, self.run_check(app, "normal").returncode)
+        for kind in ("plurals", "string-array"):
+            with self.subTest(kind=kind):
+                table.write_bytes(f"version:0\n{kind}|lab_examples|YWJj".encode())
+                self.assertIn("lab strings", self.run_check(app, "normal").stderr)

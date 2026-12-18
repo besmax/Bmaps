@@ -10,6 +10,7 @@ from pathlib import Path
 import shlex
 import shutil
 import subprocess
+import tempfile
 import zipfile
 
 from check_mir_apk import ABIS, check_apk
@@ -48,7 +49,15 @@ def main():
         print(output)
         return
     subprocess.run(command, cwd=ROOT, check=True)
-    errors = check_package(artifact, args.profile, require_ui=True)
+    verified = False
+    try:
+        errors = check_package(artifact, args.profile, require_ui=True)
+        verified = not errors
+    finally:
+        if args.platform == "ios" and not verified and artifact.exists():
+            rejected = Path(tempfile.mkdtemp(prefix="unverified-", dir=artifact.parent))
+            artifact.rename(rejected / "Bmaps.app.rejected")
+            print(f"Unverified iOS product moved to {rejected}")
     if args.platform == "android":
         with zipfile.ZipFile(artifact) as archive:
             media = "standard" if args.profile == "normal" else "lab"

@@ -36,3 +36,21 @@ class ProfileTest(unittest.TestCase):
             self.assertIn("-configuration Release", command)
             self.assertIn(profile + "/DerivedData", command)
             self.assertIn("Release-iphonesimulator/Bmaps.app", command)
+
+    def test_failed_ios_verification_removes_product_from_success_path(self):
+        import tempfile
+        from unittest.mock import patch
+        import build_mir_profile as profile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp) / "build/mir-profiles/normal/DerivedData/Build/Products"
+            app = directory / "Release-iphonesimulator/Bmaps.app"
+            app.mkdir(parents=True)
+            (app / "Info.plist").write_bytes(b"fixture")
+            (app / "Bmaps").write_bytes(b"files/lab/world.bin")
+            with patch.object(profile, "ROOT", Path(tmp)), patch.object(sys, "argv", ["profile", "ios"]), \
+                    patch.object(profile.subprocess, "run") as run:
+                with self.assertRaisesRegex(SystemExit, "lab code"):
+                    profile.main()
+                run.assert_called_once()
+            self.assertFalse(app.exists())
