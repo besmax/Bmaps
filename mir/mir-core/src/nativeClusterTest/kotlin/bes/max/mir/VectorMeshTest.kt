@@ -33,4 +33,20 @@ class VectorMeshTest {
         assertEquals(VectorFailure.Limit, decodeVectorTile(raw, rules, 256, 1))
         assertEquals(VectorFailure.Limit, decodeVectorTile(ByteArray(1048577), rules, 256))
     }
+
+    @Test
+    fun projectIntoRotatedFrameAndReuseTextures() {
+        val mesh = assertIs<VectorMesh>(decodeVectorTile(raw, rules, 256))
+        val tile = VectorTileBatch(mesh)
+        val a = ScenePoint(256.0, 0.0)
+        val b = ScenePoint(256.0, 512.0)
+        val c = ScenePoint(-256.0, 0.0)
+        val first = tile.project(a, b, c)
+        assertEquals(2, first.size)
+        assertEquals(setOf(-4f,4f), first.flatMap { it.xy.toList().filterIndexed { i,_ -> i%2 == 0 } }.toSet())
+        assertEquals(128f / 255, first[0].opacity)
+        assertEquals(first.first().image, tile.project(a,b,c).last().image)
+        assertEquals(first.first().xy[4], first.first().xy[6])
+        assertEquals(first.first().xy[5], first.first().xy[7])
+    }
 }
