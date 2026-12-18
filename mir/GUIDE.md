@@ -65,6 +65,8 @@ val moved = view.apply(CameraCommand.Pan(40.0, 12.0))
 val bounded = moved.copy(camera = image.centerInside(moved.camera))
 ```
 
+For resistance during a drag, resolve the pointer delta along each world axis first. Pass the displayed position back on each step. For example, `elasticAxis(4.0, -20.0, 0.0, 1024.0, 32.0)` lets the center travel a short distance past zero. Convert the desired pixel limit to world units at the current scale. On release animate the temporary displacement to zero, retaining only the result of `centerInside` for restoration.
+
 To fit an unrotated image, put the camera at the bounds midpoint and use the smaller of viewport width divided by world width and viewport height divided by world height. At a quarter turn, swap the world extents for that calculation. For a rotated view query, unproject all four viewport corners and bound the results. The enclosing rectangle can include objects outside the visible quadrilateral.
 
 For live follow, let a deliberate gesture stop recentering. Continue updating the cursor while the user inspects the route. An explicit return action can set the camera center to the last reliable fix and preserve scale and rotation. See [live navigation](COOKBOOK.md#live-navigation).

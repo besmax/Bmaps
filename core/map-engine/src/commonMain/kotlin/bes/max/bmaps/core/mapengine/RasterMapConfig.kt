@@ -66,6 +66,8 @@ data class MapInteractions(
     val expandMirPinTargets: Boolean = false,
     val rotation: Boolean = false,
     val cameraBounds: MapCameraBounds = MapCameraBounds.ViewportInside,
+    /** Applies resistance during CenterInside drags and restores the boundary on release. */
+    val elasticOverscroll: Boolean = false,
 )
 data class RasterMapConfig(
     val pyramid: TilePyramid,

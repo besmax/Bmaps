@@ -275,10 +275,12 @@ class RasterMapRenderer {
                     mutableState.value = RasterRendererState(mir = visible.copy(camera = next, frame = frame))
                 }
             }
-            retainedViewport = next.viewport
+            // Only the presentation can move beyond coverage. Retention and editing require a valid center.
+            retainedViewport = next.viewport.centerInside()
             viewport.value = next.viewport
-            mutableCamera.value = next
-            if (notify) emit(MapEvent.ViewportChanged(next.viewport, next.visibleWindow))
+            val logical = if (retainedViewport === next.viewport) next else camera(retainedViewport)
+            mutableCamera.value = logical
+            if (notify) emit(MapEvent.ViewportChanged(logical.viewport, logical.visibleWindow))
         }
         var tiles: RasterTileSession? = null
         try {
@@ -294,6 +296,7 @@ class RasterMapRenderer {
                         if (!controller.isCurrent(command) || !active()) return@collect
                         animation?.cancelAndJoin()
                         if (!controller.isCurrent(command) || !active()) return@collect
+                        if (!viewport.value.center.isValid) move(retainedViewport, notify = false)
                         val current = camera(viewport.value)
                         if (command is CameraCommand.Zoom) {
                             animation = launch zoomAnimation@{

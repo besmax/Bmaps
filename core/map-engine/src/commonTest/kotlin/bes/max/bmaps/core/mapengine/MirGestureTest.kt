@@ -67,6 +67,44 @@ class MirGestureTest {
         assertEquals(MapViewport(MapPoint(.5, 1.0), 2.0, 90.0), last)
     }
 
+    private val elastic = offline.copy(elasticOverscroll = true)
+
+    @Test fun resistanceIsOptInAndDoesNotDisturbInteriorPinchFocus() {
+        val pixel = Offset(435f, 90f)
+        val moved = mirGestureViewport(camera, elastic, pixel, center, 1.5f, 23f)
+        assertEquals(mirGestureViewport(camera, enabled, pixel, center, 1.5f, 23f), moved)
+        val far = Offset(4000f, 100f)
+        assertEquals(0.0, mirGestureViewport(camera, offline, center, far, 1f).center.x)
+        assertEquals(.25, mirGestureViewport(camera, enabled.copy(elasticOverscroll = true), center, far, 1f).center.x)
+    }
+
+    @Test fun elasticCornerSettlesExactlyEvenWithoutFlingVelocity() = runTest {
+        val start = camera.withViewport(camera.viewport.copy(rotation = 90.0))
+        val drag = mirGestureViewport(start, elastic, center, Offset(5000f, 5000f), 1f)
+        assertTrue(drag.center.x < 0 && drag.center.y > 1)
+        val edge = MapPoint(0.0, 1.0)
+        val frame = start.withViewport(drag)
+        assertTrue((frame.screenPosition(edge) - center).getDistance() < 60f)
+        var now = 0L
+        var last = drag
+        mirGestureFling(frame, elastic, Offset.Zero, { now += 16_000_000L; now }) {
+            assertTrue(it.center.x >= last.center.x && it.center.y <= last.center.y)
+            last = it
+        }
+        assertEquals(drag.copy(center = edge), last)
+        assertTrue(now in 100_000_000L..400_000_000L)
+    }
+
+    @Test fun flingAlongAnOverscrolledEdgeContinuesWhileTheNormalAxisReturns() = runTest {
+        val drag = mirGestureViewport(camera, elastic, center, Offset(1500f, 100f), 1f)
+        var now = 0L
+        var last = drag
+        mirGestureFling(camera.withViewport(drag), elastic, Offset(1000f, 400f),
+            { now += 16_000_000L; now }) { last = it }
+        assertEquals(0.0, last.center.x)
+        assertTrue(last.center.y in 0.449..0.452)
+    }
+
     @Test fun clockwiseProjectionAndPanUseScreenAxes() {
         val rotated = camera.withViewport(camera.viewport.copy(rotation = 90.0))
         assertEquals(Offset(400f, 150f), mirScreenPosition(rotated, MapPoint(0.53125, 0.5)))
