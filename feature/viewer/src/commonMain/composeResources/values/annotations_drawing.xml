@@ -1,0 +1,15 @@
+<resources>
+    <string name="drawing_tap">Tap</string>
+    <string name="drawing_crosshair">Crosshair</string>
+    <string name="drawing_redo">Redo</string>
+    <string name="drawing_add_center">Add point at crosshair</string>
+    <string name="drawing_move_center">Move point to crosshair</string>
+    <string name="drawing_move_tap">Tap the map to move the selected point</string>
+    <string name="drawing_one_point">1 point</string>
+    <string name="drawing_points">%1$d points</string>
+    <string name="drawing_meters">%1$d m</string>
+    <string name="drawing_kilometers">%1$s km</string>
+    <string name="drawing_square_meters">%1$d m²</string>
+    <string name="drawing_hectares">%1$s ha</string>
+    <string name="drawing_square_kilometers">%1$s km²</string>
+</resources>
