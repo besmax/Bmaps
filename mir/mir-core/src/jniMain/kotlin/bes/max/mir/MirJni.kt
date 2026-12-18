@@ -35,6 +35,7 @@ internal object MirJni {
     external fun clusterReleaseResult(result: Long)
     external fun clusterDestroy(handle: Long)
     external fun vectorRender(paths: FloatArray, length: Int, rules: IntArray, scale: Int, x: Int, y: Int, rgba: ByteArray): Boolean
+    external fun vectorIndexed(paths: FloatArray, length: Int, rules: IntArray, scale: Int, x: Int, y: Int, rgba: ByteArray): Int
     external fun vectorPaths(bytes: ByteArray, names: ByteArray, output: FloatArray, labels: ByteArray): Int
     external fun vectorMeshNames(bytes: ByteArray, names: ByteArray, widths: DoubleArray, pixels: Int, output: FloatArray, labels: ByteArray): Int
 }

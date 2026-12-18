@@ -27,6 +27,8 @@ internal fun denseVectorImage(
     detail: VectorDetail = VectorDetail(),
     style: DenseStyle = denseStyle(14 + detail.factor.countTrailingZeroBits()),
     native: Boolean = true,
+    indexed: Boolean = false,
+    inspect: Boolean = false,
     checkActive: () -> Unit = {},
 ): RasterTileBytes.Dense? {
     val contours = decodeVectorPaths(bytes, denseVectorLayers, lineNames = style.lineNames) ?: return null
@@ -36,12 +38,14 @@ internal fun denseVectorImage(
     } else null
     checkActive()
     val rgba = pixels ?: canvasPixels(contours, detail, style, checkActive)
+    val geometry = if (indexed) contours.indexed(style.palette, detail.factor, detail.x, detail.y) else null
+    checkActive()
     val names = contours.names.mapNotNull { name ->
         val x = name.x * detail.factor - detail.x
         val y = name.y * detail.factor - detail.y
         if (x >= 0 && x < 1 && y >= 0 && y < 1) name.copy(x = x, y = y, dx = name.dx * detail.factor, dy = name.dy * detail.factor) else null
     }
-    return RasterTileBytes.Dense(MirPixels(SIDE, SIDE, rgba, preview(rgba), quadrantAtlas = false), names)
+    return RasterTileBytes.Dense(MirPixels(SIDE, SIDE, rgba, preview(rgba), quadrantAtlas = false, indexed = geometry), names)
 }
 
 private fun canvasPixels(

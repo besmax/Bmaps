@@ -9,10 +9,9 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 #pragma once
 
 #include "bgfx_plan.hpp"
+#include "reference_vertex.hpp"
 
 namespace mir::reference {
-
-struct Pixel { uint8_t r, g, b, a; };
 
 inline Pixel gpuMarkerPixel(int x, int y) {
     const float dx = x + 0.5f - markerAnchorX;

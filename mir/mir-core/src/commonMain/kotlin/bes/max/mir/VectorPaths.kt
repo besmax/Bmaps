@@ -32,6 +32,21 @@ class VectorPaths internal constructor(
      * Returns null on invalid style, invalid child or exhausted work budget.
      */
     fun renderRgba(paints: List<VectorPaint>, background: Int, scale: Int = 1, x: Int = 0, y: Int = 0): ByteArray? {
+        val rules = encodeRules(paints, background, scale, x, y) ?: return null
+        return ByteArray(512 * 512 * 4).takeIf { nativeRender(values, length, rules, scale, x, y, it) }
+    }
+
+    /** Prepare an optional indexed representation on a worker for the same child as [renderRgba].
+     * Pass the result unchanged to a matching texture. Null requests ordinary texture sampling.
+     */
+    fun indexed(style: VectorStyle, scale: Int = 1, x: Int = 0, y: Int = 0): ByteArray? {
+        val rules = encodeRules(style.paints, style.background, scale, x, y) ?: return null
+        val output = ByteArray(1024 * 1024)
+        val used = nativeIndexed(values, length, rules, scale, x, y, output)
+        return if (used in 1..output.size) output.copyOf(used) else null
+    }
+
+    private fun encodeRules(paints: List<VectorPaint>, background: Int, scale: Int, x: Int, y: Int): IntArray? {
         if (paints.size > 64 || background ushr 24 != 255 || scale !in 1..8 ||
             x !in 0 until scale || y !in 0 until scale) return null
         val rules = IntArray(3 + 3 * paints.size)
@@ -47,7 +62,7 @@ class VectorPaths internal constructor(
                 rules[offset + 2] = (it * 1000 + 0.5).toInt()
             }
         }
-        return ByteArray(512 * 512 * 4).takeIf { nativeRender(values, length, rules, scale, x, y, it) }
+        return rules
     }
 
     /** Visit each contour with layer index, polygon flag, first point index and point count. */
@@ -102,3 +117,5 @@ fun decodeVectorPaths(bytes: ByteArray, layers: List<String>, lineNames: Boolean
     }
     return VectorPaths(output, write, layers.toList(), labels.unpackNames())
 }
+
+internal expect fun nativeIndexed(paths: FloatArray, length: Int, rules: IntArray, scale: Int, x: Int, y: Int, rgba: ByteArray): Int

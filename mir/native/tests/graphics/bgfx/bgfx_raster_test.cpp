@@ -8,6 +8,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 #include <mir/graphics/bgfx/bgfx_raster.h>
 #include <mir/graphics/bgfx/marker_quad.hpp>
+#include <mir/vector/vector.h>
 #include "../../../src/graphics/bgfx/bgfx_raster.hpp"
 
 #include <cassert>
@@ -322,6 +323,174 @@ void atlasSampling() {
     assert(mir_bgfx_stop(owner) == MIR_BGFX_OK);
 }
 
+constexpr mir_raster_quad rotated{31, {72, 16, 72, 48, 40, 48, 40, 16},
+                                   {0, 0, 1, 0, 1, 1, 0, 1}, 255};
+
+std::vector<uint8_t> indexedTile(uint16_t vertices = 4) {
+    const int32_t rules[]{0x603000, 0, 0};
+    std::vector<uint8_t> data(68);
+    assert(mir_vector_indexed(nullptr, 0, rules, 3, 1, 0, 0, data.data(), data.size()) == 68);
+    if (vertices > 4) {
+        data[0] = uint8_t(vertices);
+        data[1] = uint8_t(vertices >> 8);
+        data.insert(data.end() - 12, size_t(vertices - 4) * 12, 0);
+    }
+    return data;
+}
+
+void checkStats(uint64_t owner, std::array<uint64_t, 4> expected) {
+    std::array<uint64_t, 4> stats{};
+    assert(mir_bgfx_indexed_stats(owner, owner, stats.data(), stats.size()) == MIR_BGFX_OK);
+    assert(stats == expected);
+}
+
+void mixedTiles() {
+    const auto owner = start();
+    const auto plan = scene(owner);
+    const auto data = indexedTile();
+    constexpr size_t bytes = 4 * sizeof(mir::reference::Vertex) + 12;
+    const std::array<uint8_t, 16> page{};
+    assert(mir_bgfx_raster_upload(owner, owner, 31, 2, 2, page.data(), page.size()) == MIR_BGFX_OK);
+    assert(mir_bgfx_indexed_upload(owner, owner, 31, data.data(), data.size()) == MIR_BGFX_OK);
+    checkStats(owner, {0, 0, bytes, 0});
+    auto faded = rotated, cropped = rotated, warped = rotated, collapsed = rotated;
+    faded.opacity = 254;
+    cropped.uv[0] = .00001f;
+    warped.xy[4] += 1;
+    collapsed.xy[2] = collapsed.xy[4] = collapsed.xy[0];
+    collapsed.xy[3] = collapsed.xy[5] = collapsed.xy[1];
+    collapsed.xy[6] = collapsed.xy[0];
+    const mir_raster_quad mixed[]{faded, cropped, rotated, warped, collapsed, rotated, cropped};
+    auto frame = [&](uint64_t mask) {
+        assert(mir_bgfx_raster_atlas_frame(owner, &plan, mixed, std::size(mixed), mask) == MIR_BGFX_OK);
+    };
+    frame(0);
+    checkStats(owner, {2, 3, bytes, bytes});
+    assert(mir_bgfx_raster_atlas_frame(owner, &plan, nullptr, 1, 0) == MIR_BGFX_INVALID);
+    checkStats(owner, {2, 3, bytes, bytes});
+    frame(0);
+    checkStats(owner, {2, 3, bytes, 0});
+    assert(bgfx::getStats()->numDrawCallsPeak == 5);
+    assert(bgfx::getStats()->transientVbUsed == 30 * sizeof(mir::reference::Vertex));
+    frame(uint64_t{1} << 31);
+    checkStats(owner, {0, 1, bytes, 0});
+    assert(mir_bgfx_raster_frame(owner, &plan, &rotated, 1) == MIR_BGFX_OK);
+    checkStats(owner, {0, 1, bytes, 0});
+    assert(mir_bgfx_raster_atlas_frame(owner, &plan, &rotated, 1, 0) == MIR_BGFX_OK);
+    checkStats(owner, {1, 0, bytes, 0});
+    assert(mir_bgfx_raster_upload(owner, owner, 31, 2, 2, page.data(), page.size()) == MIR_BGFX_OK);
+    frame(0);
+    checkStats(owner, {0, 1, 0, 0});
+    assert(upload(owner, owner) == MIR_BGFX_OK);
+    assert(mir_bgfx_indexed_upload(owner, owner, 31, data.data(), data.size()) == MIR_BGFX_OK);
+    assert(mir_bgfx_raster_release(owner, owner, 31) == MIR_BGFX_OK);
+    assert(mir_bgfx_raster_atlas_frame(owner, &plan, &rotated, 1, 0) == MIR_BGFX_RESOURCES);
+    assert(upload(owner, owner) == MIR_BGFX_OK);
+    frame(0);
+    checkStats(owner, {0, 1, 0, bytes});
+    assert(mir_bgfx_stop(owner) == MIR_BGFX_OK);
+}
+
+void splitTiles() {
+    const auto owner = start();
+    auto plan = scene(owner);
+    const auto data = indexedTile();
+    constexpr size_t bytes = 4 * sizeof(mir::reference::Vertex) + 12;
+    assert(upload(owner, owner) == MIR_BGFX_OK);
+    assert(mir_bgfx_indexed_upload(owner, owner, 31, data.data(), data.size()) == MIR_BGFX_OK);
+    assert(mir_bgfx_indexed_split(owner, owner + 1, 1) == MIR_BGFX_STALE);
+    assert(mir_bgfx_indexed_split(owner, owner, 1) == MIR_BGFX_OK);
+    assert(mir_bgfx_indexed_split(owner, owner, 2) == MIR_BGFX_INVALID);
+    auto left = rotated;
+    for (size_t i = 0; i < 8; i += 2) left.xy[i] -= 8;
+    const mir_raster_quad layers[]{rotated, rotated, tile, left};
+    auto frame = [&] {
+        assert(mir_bgfx_raster_atlas_frame(owner, &plan, layers, std::size(layers), 0) == MIR_BGFX_OK);
+    };
+    frame();
+    checkStats(owner, {2, 3, bytes, bytes});
+    frame();
+    checkStats(owner, {2, 3, bytes, 0});
+    assert(bgfx::getStats()->numDrawCallsPeak == 5);
+    assert(bgfx::getStats()->transientVbUsed == 24 * sizeof(mir::reference::Vertex));
+    plan.clip = {4, 8, 60, 54};
+    frame();
+    checkStats(owner, {0, 1, bytes, 0});
+    plan.clip = {72, 0, 56, 64};
+    frame();
+    checkStats(owner, {0, 1, bytes, 0});
+    plan.clip = {68, 0, 4, 64};
+    frame();
+    checkStats(owner, {2, 3, bytes, 0});
+    assert(mir_bgfx_indexed_split(owner, owner, 0) == MIR_BGFX_OK);
+    plan = scene(owner);
+    frame();
+    checkStats(owner, {3, 1, bytes, 0});
+    assert(mir_bgfx_stop(owner) == MIR_BGFX_OK);
+}
+
+void indexedFallback() {
+    const auto owner = start();
+    const auto plan = scene(owner);
+    const auto data = indexedTile();
+    uint64_t stats[4]{};
+    assert(mir_bgfx_indexed_stats(owner, owner, nullptr, 4) == MIR_BGFX_INVALID);
+    assert(mir_bgfx_indexed_stats(owner, owner, stats, 3) == MIR_BGFX_INVALID);
+    assert(mir_bgfx_indexed_stats(owner, owner + 1, stats, 4) == MIR_BGFX_STALE);
+    assert(mir_bgfx_indexed_upload(owner, owner, 31, data.data(), data.size()) == MIR_BGFX_RESOURCES);
+    assert(mir_bgfx_indexed_upload(owner, owner, 64, data.data(), data.size()) == MIR_BGFX_LIMIT);
+    assert(upload(owner, owner) == MIR_BGFX_OK);
+    std::thread worker([&] {
+        assert(mir_bgfx_indexed_upload(owner, owner, 31, data.data(), data.size()) == MIR_BGFX_THREAD);
+        assert(mir_bgfx_indexed_stats(owner, owner, stats, 4) == MIR_BGFX_THREAD);
+        assert(mir_bgfx_indexed_split(owner, owner, 1) == MIR_BGFX_THREAD);
+    });
+    worker.join();
+    assert(mir_bgfx_indexed_upload(owner, owner + 1, 31, data.data(), data.size()) == MIR_BGFX_STALE);
+    assert(mir_bgfx_indexed_upload(owner, owner, 31, nullptr, data.size()) == MIR_BGFX_INVALID);
+    for (size_t size : {size_t(7), data.size() - 1, SIZE_MAX})
+        assert(mir_bgfx_indexed_upload(owner, owner, 31, data.data(), size) != MIR_BGFX_OK);
+    constexpr std::pair<size_t, uint8_t> mutations[]{
+        {0, 0}, {3, 255}, {4, 5}, {11, 64}, {15, 255}, {19, 42}, {19, 128}, {66, 4}, {66, 1}
+    };
+    for (auto [offset, value] : mutations) {
+        auto bad = data;
+        bad[offset] = value;
+        assert(mir_bgfx_indexed_upload(owner, owner, 31, bad.data(), bad.size()) != MIR_BGFX_OK);
+    }
+    assert(mir_bgfx_raster_atlas_frame(owner, &plan, &rotated, 1, 0) == MIR_BGFX_OK);
+    checkStats(owner, {0, 1, 0, 0});
+    assert(mir_bgfx_stop(owner) == MIR_BGFX_OK);
+}
+
+void indexedLimits() {
+    const auto owner = start();
+    const auto plan = scene(owner);
+    const auto data = indexedTile(65535);
+    constexpr size_t bytes = 65535 * sizeof(mir::reference::Vertex) + 12;
+    auto prepare = [&](uint32_t slot) {
+        assert(upload(owner, owner, slot) == MIR_BGFX_OK);
+        return mir_bgfx_indexed_upload(owner, owner, slot, data.data(), data.size());
+    };
+    auto drain = [&] { assert(mir_bgfx_raster_atlas_frame(owner, &plan, nullptr, 0, 0) == MIR_BGFX_OK); };
+    for (uint32_t i = 0; i < 8; i += 2) {
+        assert(prepare(i) == MIR_BGFX_OK);
+        assert(prepare(i+1) == MIR_BGFX_OK);
+        assert(prepare(8) == MIR_BGFX_LIMIT);
+        drain();
+        checkStats(owner, {0, 0, (i+2)*bytes, 2*bytes});
+    }
+    assert(prepare(8) == MIR_BGFX_LIMIT);
+    assert(mir_bgfx_raster_release(owner, owner, 0) == MIR_BGFX_OK);
+    assert(prepare(8) == MIR_BGFX_LIMIT);
+    drain();
+    assert(prepare(8) == MIR_BGFX_OK);
+    assert(mir_bgfx_stop(owner) == MIR_BGFX_OK);
+    const auto fresh = start();
+    checkStats(fresh, {});
+    assert(mir_bgfx_stop(fresh) == MIR_BGFX_OK);
+}
+
 void uploadAndResidencyLimits() {
     const auto owner = start();
     auto p = scene(owner);
@@ -372,5 +541,9 @@ int main() {
     invalidInputs();
     ownershipAndLoss();
     atlasSampling();
+    mixedTiles();
+    splitTiles();
+    indexedFallback();
+    indexedLimits();
     uploadAndResidencyLimits();
 }

@@ -13,7 +13,7 @@ import androidx.compose.ui.Modifier
 
 @Composable
 internal expect fun MirGraphicsSurface(
-    session: Long?, frame: MirGraphicsFrame?, capture: MapPresentationCapture?, modifier: Modifier, unavailable: () -> Unit,
+    session: Long?, frame: MirGraphicsFrame?, capture: MapPresentationCapture?, modifier: Modifier, lab: MapVectorLab, unavailable: () -> Unit,
 )
 
 internal expect fun decodeMirPixels(bytes: ByteArray): MirPixels?

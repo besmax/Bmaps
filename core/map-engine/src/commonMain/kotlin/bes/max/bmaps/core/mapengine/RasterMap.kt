@@ -119,7 +119,7 @@ private fun RasterMapContent(
             surface = { surfaceModifier ->
                 if (generation != null) {
                     if (canvasPreview) MirCanvasPreview(overlays?.frame)
-                    else MirGraphicsSurface(scene?.camera?.session, overlays?.frame, capture, surfaceModifier,
+                    else MirGraphicsSurface(scene?.camera?.session, overlays?.frame, capture, surfaceModifier, renderer.lab,
                         scene?.unavailable ?: {})
                 }
             },

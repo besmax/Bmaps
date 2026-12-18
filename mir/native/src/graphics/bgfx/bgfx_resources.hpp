@@ -15,14 +15,6 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 namespace mir::reference {
 
-struct Vertex {
-    float x, y, z, u, v;
-    uint8_t r, g, b, a;
-    float localX = 0, localY = 0, halfWidth = 0, halfHeight = 0;
-    float radius = 0, scale = 0;
-    float minU = 0, minV = 0, maxU = 0, maxV = 0;
-};
-
 inline bgfx::TextureHandle createTexture(Texture kind) {
     std::array<Pixel, textureEdge * textureEdge> pixels;
     const int edge = kind == Texture::White ? 1 : textureEdge;

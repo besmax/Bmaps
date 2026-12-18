@@ -25,7 +25,7 @@ import kotlinx.coroutines.cancel
 
 @Composable
 internal actual fun MirGraphicsSurface(
-    session: Long?, frame: MirGraphicsFrame?, capture: MapPresentationCapture?, modifier: Modifier, unavailable: () -> Unit,
+    session: Long?, frame: MirGraphicsFrame?, capture: MapPresentationCapture?, modifier: Modifier, lab: MapVectorLab, unavailable: () -> Unit,
 ) {
     val currentUnavailable = rememberUpdatedState(unavailable)
     AndroidView(
@@ -33,6 +33,7 @@ internal actual fun MirGraphicsSurface(
         modifier = modifier,
         onRelease = MirRasterView::release,
         update = {
+            it.lab = lab
             it.observe(capture)
             it.update(session, frame)
         },
@@ -111,6 +112,8 @@ private class MirRasterView(context: Context, private val unavailable: () -> Uni
         super.onDetachedFromWindow()
     }
 
+    lateinit var lab: MapVectorLab
+
     fun observe(next: MapPresentationCapture?) {
         if (released || capture === next) return
         capture?.breakSubmissionSeries()
@@ -171,8 +174,11 @@ private class MirRasterView(context: Context, private val unavailable: () -> Uni
         if (owner == 0L || frame === submitted || frame.width != widthPixels || frame.height != heightPixels) return
         var result = AndroidMirStatus.OK
         val staged = slots.stage(frame)
+        val timed = if (lab.active.value) kotlin.time.TimeSource.Monotonic.markNow() else null
+        MirAndroidNative.indexedSplit(owner, lab.path.value == MapVectorPath.Split)
         val rendered = slots.render(staged, upload = { slot, pixels ->
             result = MirAndroidNative.upload(owner, slot, pixels.width, pixels.height, pixels.rgba)
+            if (result == AndroidMirStatus.OK) pixels.indexed?.let { MirAndroidNative.indexedUpload(owner, slot, it) }
             result == AndroidMirStatus.OK
         }, submit = { indices ->
             val vertices = vertexBuffer.pack(staged)
@@ -188,6 +194,11 @@ private class MirRasterView(context: Context, private val unavailable: () -> Uni
             result == AndroidMirStatus.OK
         })
         if (!rendered) return retrySubmission(result, frame)
+        if (timed != null) {
+            val elapsed = timed.elapsedNow().inWholeNanoseconds
+            val stats = LongArray(4).takeIf { MirAndroidNative.indexedStats(owner, it) == AndroidMirStatus.OK }
+            lab.submitted(staged, elapsed, stats, capture)
+        }
         delayedFrames = 0
         capture?.recordSubmission()
         val more = slots.canAdvance(frame, staged)

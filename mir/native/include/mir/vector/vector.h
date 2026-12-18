@@ -57,6 +57,17 @@ int mir_vector_paths(const uint8_t* bytes, size_t size, const int8_t* layers, si
  * Discard partial output on failure. */
 int mir_vector_render(const float* paths, size_t length, const int32_t* rules, size_t words,
                       int scale, int x, int y, uint8_t* output, size_t capacity);
+/** Prepare indexed triangles on a worker using the compact paths, rules and
+ * child coordinates of mir_vector_render. rule_count counts int32_t words.
+ * The opaque background precedes the paints in rule order. Widths use the
+ * same 512-pixel child grid. Use disjoint buffers and pass capacity in bytes.
+ * Returns bytes used or zero without writing on invalid input, unsupported
+ * geometry or exhausted capacity/work limits. Fall back for the whole tile.
+ * Little-endian output starts with uint32 vertex and index counts followed by
+ * 12-byte vertices (float32 x,y in [0,1] and premultiplied RGBA8), then
+ * uint16 triangle indices. At most 65535 vertices and 65535 triangles. */
+int mir_vector_indexed(const float* paths, size_t length, const int32_t* rules, size_t rule_count,
+                       int scale, int x, int y, uint8_t* output, size_t capacity);
 #ifdef __cplusplus
 }
 #endif

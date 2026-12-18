@@ -41,6 +41,30 @@ int mir_bgfx_raster_upload(uint64_t owner, uint64_t generation, uint32_t slot,
                            uint32_t width, uint32_t height,
                            const uint8_t* premultiplied_rgba, size_t bytes);
 
+/** Optionally attach matching triangle geometry immediately after a successful
+ * raster upload. Start with two opaque triangles covering the unit square,
+ * followed by ordered paints, as produced by mir_vector_indexed.
+ * The little-endian payload contains uint32 vertex and index counts, then
+ * 12-byte vertices (float32 x,y in [0,1] from top left and premultiplied RGBA8)
+ * and uint16 triangle indices. At most 65535 vertices and 65535 triangles.
+ * Expanded buffers have separate 8 MiB per-frame and 32 MiB resident limits,
+ * including deferred destruction. Failure leaves the raster usable. The next
+ * successful raster upload or release of this slot drops its geometry. */
+int mir_bgfx_indexed_upload(uint64_t owner, uint64_t generation, uint32_t slot,
+                            const uint8_t* data, size_t bytes);
+
+/** On the coordinator thread, write four values (count >= 4). Returns indexed
+ * draws and raster batches in the last submitted frame, current live indexed
+ * buffer bytes and indexed bytes uploaded for that frame. Byte counts use
+ * expanded GPU vertices and indices. Rejected frames do not advance counters. */
+int mir_bgfx_indexed_stats(uint64_t owner, uint64_t generation, uint64_t* values, size_t count);
+
+/** Set comparison mode for the primary window generation before submitting
+ * atlas frames. With enabled = 1, each eligible raster quad is followed by
+ * its indexed overlay clipped to the right half of the window and the plan's
+ * clip. With enabled = 0 (default), eligible draws use indexed geometry alone. */
+int mir_bgfx_indexed_split(uint64_t owner, uint64_t generation, int enabled);
+
 /** Idempotent. The slot becomes unavailable immediately. Its bytes remain
  * charged until the next successful frame drains the destruction queue. */
 int mir_bgfx_raster_release(uint64_t owner, uint64_t generation, uint32_t slot);
@@ -53,7 +77,9 @@ int mir_bgfx_raster_frame(uint64_t owner, const mir_bgfx_plan* plan,
                           const mir_raster_quad* quads, size_t count);
 
 /** As above. Bit i marks slot i as a 2x2 page of independent tiles. Sampling
- * clamps to texel centers within each quadrant. Both dimensions must be even. */
+ * clamps to texel centers within each quadrant. Both dimensions must be even.
+ * Matching indexed geometry replaces only opaque, full-UV, affine quads on
+ * non-page slots, in submission order. */
 int mir_bgfx_raster_atlas_frame(uint64_t owner, const mir_bgfx_plan* plan,
                                 const mir_raster_quad* quads, size_t count, uint64_t atlas_slots);
 

@@ -67,6 +67,7 @@ target_sources(mir_core PRIVATE
     native/src/vector/offline_scene.cpp
     native/src/vector/vector_api.cpp
     native/src/vector/contours.cpp
+    native/src/vector/indexed_tile.cpp
     native/src/vector/hybrid_frame.cpp
 )
 find_package(Threads REQUIRED)
@@ -175,7 +176,7 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     mir_test(core abi_thread_test)
     mir_test(camera plane_test)
     mir_test(cartography cartography_test)
-    foreach(test IN ITEMS geometry_cache geometry_tile contours vector_api hybrid_frame offline_tile vector_fragments label_layout glyph_atlas mvt_style mvt_mesh mvt_pipeline mvt)
+    foreach(test IN ITEMS geometry_cache geometry_tile contours indexed_tile vector_api hybrid_frame offline_tile vector_fragments label_layout glyph_atlas mvt_style mvt_mesh mvt_pipeline mvt)
         mir_test(vector ${test}_test)
         target_include_directories(mir_${test}_test PRIVATE native/src)
         target_compile_options(mir_${test}_test PRIVATE -UNDEBUG)

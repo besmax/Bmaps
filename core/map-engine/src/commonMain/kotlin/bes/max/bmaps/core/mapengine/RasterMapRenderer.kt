@@ -100,7 +100,8 @@ internal class MirTileTransition(private val clock: TimeSource = TimeSource.Mono
         val previous = displayed
         if (update.pending && previous != null && previous.frame.draws.isNotEmpty()) {
             val zooming = previous.camera.viewport.scale != update.camera.viewport.scale
-            if (zooming || previous.camera.vectorNight != update.camera.vectorNight || previous.camera.vectorEconomy != update.camera.vectorEconomy || current.draws.isEmpty()) {
+            if (zooming || previous.camera.vectorPath != update.camera.vectorPath ||
+                previous.camera.vectorInspection != update.camera.vectorInspection || previous.camera.vectorNight != update.camera.vectorNight || previous.camera.vectorEconomy != update.camera.vectorEconomy || current.draws.isEmpty()) {
                 val fallback = previous.at(snapshot)
                 val coverage = fallback.visibleTileArea()
                 if (zooming) {
@@ -144,6 +145,29 @@ internal class MirTileTransition(private val clock: TimeSource = TimeSource.Mono
 
 class RasterMapRenderer {
     val usesMir: Boolean get() = true
+    internal val lab = MapVectorLab()
+    val vectorPath = lab.path.asStateFlow()
+    val vectorStats = lab.stats.asStateFlow()
+    val vectorCategories = lab.categories.asStateFlow()
+    val hiddenVectorCategories = lab.hidden.asStateFlow()
+    val selectedVectorFeature = lab.selection.asStateFlow()
+
+    private var labCapture: MapPresentationCapture? = null
+
+    fun setVectorInspection(enabled: Boolean) {
+        if (enabled && presentationCapture.value == null) labCapture = startPresentationProfiling()
+        if (!enabled) {
+            labCapture?.let { stopPresentationProfiling(it) }
+            labCapture = null
+        }
+        lab.inspection(enabled)
+    }
+    fun setVectorPath(path: MapVectorPath) { lab.path.value = path }
+    fun clearVectorFeature() { lab.selection.value = null }
+    fun setVectorCategoryVisible(id: String, visible: Boolean) {
+        lab.hidden.update { if (visible) it - id else it + id }
+    }
+
     private val night = MutableStateFlow(false)
     val vectorNight = night.asStateFlow()
 
@@ -378,8 +402,8 @@ class RasterMapRenderer {
                     } else {
                         val frames = MirTileFrames(sourceSession, layers, ::decodeMirPixels, config.availableLevels)
                         val plans = if (sourceSession.denseGrid) {
-                            combine(viewport, economy, night) { value, saving, dark ->
-                                camera(value).copy(vectorEconomy = saving, vectorNight = dark)
+                            combine(viewport, economy, night, lab.path, lab.active) { value, saving, dark, path, inspect ->
+                                camera(value).copy(vectorEconomy = saving, vectorNight = dark, vectorPath = path, vectorInspection = inspect)
                             }
                         } else viewport.map(::camera)
                         frames.loadRefined(plans).collect { publish(it) }

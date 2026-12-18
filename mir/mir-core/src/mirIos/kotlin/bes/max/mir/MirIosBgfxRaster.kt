@@ -125,6 +125,30 @@ class MirIosBgfxRaster(private val layer: CAMetalLayer) {
         true
     }
 
+    /** Attach optional geometry to a texture just uploaded on the same thread. */
+    fun indexedUpload(slot: Int, bytes: ByteArray): Boolean {
+        if (!NSThread.isMainThread || owner == 0uL || slot !in 0..63 || bytes.size !in 1..1048576) return false
+        return bytes.usePinned {
+            bes.max.mir.cinterop.mir_bgfx_indexed_upload(
+                owner, generation, slot.toUInt(), it.addressOf(0).reinterpret(), bytes.size.toULong(),
+            ) == 0
+        }
+    }
+
+    /** Compare CPU and indexed drawing in the left and right halves of the same view. */
+    fun indexedSplit(enabled: Boolean): Boolean = NSThread.isMainThread && owner != 0uL &&
+        bes.max.mir.cinterop.mir_bgfx_indexed_split(owner, generation, if (enabled) 1 else 0) == 0
+
+    /** Read indexed draws, raster draws, resident bytes and uploaded bytes for the latest frame. */
+    fun indexedStats(): LongArray? {
+        if (!NSThread.isMainThread || owner == 0uL) return null
+        return LongArray(4).takeIf { data ->
+            data.usePinned {
+                bes.max.mir.cinterop.mir_bgfx_indexed_stats(owner, generation, it.addressOf(0).reinterpret(), 4uL) == 0
+            }
+        }
+    }
+
     /**
      * Copies tightly packed premultiplied RGBA8 from [rgba] into [slot] on the main thread.
      * [width] and [height] are positive texel dimensions. Slots are in 0..63. The native budget

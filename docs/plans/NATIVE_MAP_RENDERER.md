@@ -453,6 +453,8 @@ Each numbered step starts with regression tests and ends in a separate local com
 
 **Decision after 7.2.6.** Compare matched release builds on Honor and visual correctness on the iOS simulator. Keep 7.1 as the default until visual parity, bounded recovery and a measured benefit in sharpness, CPU time or upload traffic are demonstrated without unacceptable pacing or memory regressions. Record a retain, revise or promote decision before building 7.2.B on the candidate. Keep 7.1 selectable after promotion. Missing GPU timings or energy data stay unknown. At 60 Hz investigate 59–60 presentations/s, p95 ≤ 16.7 ms and longest interval ≤ 33.4 ms as targets. Treat 120 Hz as exploratory.
 
+**7.2.A decision — retain 7.1.** Keep indexed rendering opt-in for evaluation. In an initial host probe the five saved inputs all needed CPU fallback at whole-tile and 2× child scale. The candidate also retains its CPU textures for immediate fallback. Continue improvements independently, with 7.2.B operating on the CPU path as well. Promotion requires matched mobile evidence and owner acceptance.
+
 #### 7.2.B. Styling and interaction
 
 | Step | Commit subject | Scope and exit evidence | Recommended model |

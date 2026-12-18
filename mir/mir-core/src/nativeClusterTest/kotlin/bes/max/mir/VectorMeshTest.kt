@@ -29,6 +29,18 @@ class VectorMeshTest {
     }
 
     private val raw = byteArrayOf(26,19,120,2,10,1,114,40,16,18,10,24,2,34,6,9,0,16,10,32,0)
+    @Test fun indexedCandidateUsesSamePaintOrderAndRejectsInvalidChildren() {
+        val paths = requireNotNull(decodeVectorPaths(raw, listOf("r")))
+        val style = VectorStyle(-1, listOf(VectorPaint("r", 0xff223344.toInt(), 6.0)))
+        val bytes = requireNotNull(paths.indexed(style))
+        fun word(i: Int) = (0..3).sumOf { (bytes[i+it].toInt() and 255) shl (8*it) }
+        assertEquals(8 + word(0)*12 + word(4)*2, bytes.size)
+        assertEquals(0x443322, word(8 + (word(0)-1)*12 + 8) and 0xffffff)
+        assertEquals(null, paths.indexed(style, 2, 2, 0))
+        assertEquals(null, paths.indexed(VectorStyle(-1, listOf(VectorPaint("missing", -1)))))
+        assertEquals(512*512*4, paths.renderRgba(style)?.size)
+    }
+
     @Test fun hidingLayerRestoresBackgroundWithoutDecodingAgain() {
         val paths = requireNotNull(decodeVectorPaths(raw, listOf("r")))
         val style = VectorStyle(-1, listOf(VectorPaint("r", 0xff000000.toInt(), 4.0)))

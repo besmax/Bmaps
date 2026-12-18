@@ -127,3 +127,39 @@ Java_bes_max_mir_graphics_MirBgfxAndroidNative_stop(JNIEnv*, jobject, jlong owne
     if (!status) active.reset();
     return status;
 }
+
+extern "C" JNIEXPORT jint JNICALL
+Java_bes_max_mir_graphics_MirBgfxAndroidNative_indexedUpload(
+    JNIEnv* env, jobject, jlong owner, jint slot, jbyteArray payload) {
+    if (!owns(owner)) return MIR_BGFX_STALE;
+    if (!payload || slot < 0 || slot >= 64) return MIR_BGFX_INVALID;
+    const auto length = env->GetArrayLength(payload);
+    if (!length || length > 1048576) return MIR_BGFX_LIMIT;
+    auto* bytes = env->GetByteArrayElements(payload, nullptr);
+    if (!bytes) return MIR_BGFX_IO;
+    const int status = mir_bgfx_indexed_upload(active->owner, active->generation, slot,
+        reinterpret_cast<const uint8_t*>(bytes), length);
+    env->ReleaseByteArrayElements(payload, bytes, JNI_ABORT);
+    return status;
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_bes_max_mir_graphics_MirBgfxAndroidNative_indexedSplit(
+    JNIEnv*, jobject, jlong owner, jboolean enabled) {
+    if (!owns(owner)) return MIR_BGFX_STALE;
+    return mir_bgfx_indexed_split(active->owner, active->generation, enabled);
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_bes_max_mir_graphics_MirBgfxAndroidNative_indexedStats(
+    JNIEnv* env, jobject, jlong owner, jlongArray output) {
+    if (!owns(owner)) return MIR_BGFX_STALE;
+    if (!output || env->GetArrayLength(output) != 4) return MIR_BGFX_INVALID;
+    uint64_t values[4]{};
+    const int status = mir_bgfx_indexed_stats(active->owner, active->generation, values, 4);
+    if (status == MIR_BGFX_OK) {
+        const jlong results[]{jlong(values[0]), jlong(values[1]), jlong(values[2]), jlong(values[3])};
+        env->SetLongArrayRegion(output, 0, 4, results);
+    }
+    return status;
+}

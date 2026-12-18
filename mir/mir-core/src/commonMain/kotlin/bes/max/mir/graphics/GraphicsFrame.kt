@@ -61,6 +61,8 @@ class TextureImage(
     val preview: TextureImage? = null,
     /** Set false for a continuous texture whose preview covers the same normalized UV range. */
     val quadrantAtlas: Boolean = preview != null,
+    /** Optional immutable packed geometry from VectorPaths.indexed for this exact texture. */
+    val indexed: ByteArray? = null,
 ) {
     /** True when every alpha byte is 255. Computed once at construction. */
     val opaque: Boolean = (3 until rgba.size step 4).all { rgba[it] == (-1).toByte() }

@@ -336,6 +336,27 @@ JNIEXPORT void MIR_JNI(clusterDestroy)(JNIEnv*, jobject, jlong handle) {
     mir_clusters_destroy(fromHandle<mir_clusters>(handle));
 }
 
+JNIEXPORT jint MIR_JNI(vectorIndexed)(
+    JNIEnv* env, jobject, jfloatArray paths, jint length, jintArray rules, jint scale, jint x, jint y, jbyteArray output
+) try {
+    if (!paths || !rules || !output || length < 0 || length > 1048576 ||
+        length > env->GetArrayLength(paths) || env->GetArrayLength(output) != 512*512*4) return JNI_FALSE;
+    const auto words = env->GetArrayLength(rules);
+    if (words < 3 || words > 195) return JNI_FALSE;
+    std::vector<jint> paints(words);
+    env->GetIntArrayRegion(rules, 0, words, paints.data());
+    if (env->ExceptionCheck()) return JNI_FALSE;
+    std::vector<uint8_t> pixels(512*512*4);
+    auto* data = env->GetFloatArrayElements(paths, nullptr);
+    if (!data) return JNI_FALSE;
+    int ok = mir_vector_indexed(data, length, paints.data(), words, scale, x, y, pixels.data(), pixels.size());
+    env->ReleaseFloatArrayElements(paths, data, JNI_ABORT);
+    if (ok > 0 && size_t(ok) <= pixels.size()) env->SetByteArrayRegion(output, 0, ok, reinterpret_cast<const jbyte*>(pixels.data()));
+    return ok;
+} catch (...) {
+    return JNI_FALSE;
+}
+
 JNIEXPORT jboolean MIR_JNI(vectorRender)(
     JNIEnv* env, jobject, jfloatArray paths, jint length, jintArray rules, jint scale, jint x, jint y, jbyteArray output
 ) try {

@@ -48,7 +48,7 @@ internal class MirFrameGeometry(private val draws: List<MirGraphicsQuad>) : MirI
 
 @Composable
 internal actual fun MirGraphicsSurface(
-    session: Long?, frame: MirGraphicsFrame?, capture: MapPresentationCapture?, modifier: Modifier, unavailable: () -> Unit,
+    session: Long?, frame: MirGraphicsFrame?, capture: MapPresentationCapture?, modifier: Modifier, lab: MapVectorLab, unavailable: () -> Unit,
 ) {
     val onUnavailable = rememberUpdatedState(unavailable)
     UIKitView(
@@ -56,6 +56,7 @@ internal actual fun MirGraphicsSurface(
         modifier = modifier,
         properties = UIKitInteropProperties(interactionMode = null),
         update = {
+            it.lab = lab
             it.observe(capture)
             it.update(session, frame)
         },
@@ -108,6 +109,8 @@ private class MirMetalRasterView(private val unavailable: () -> Unit) : UIView(f
         clipsToBounds = true
         layer.addSublayer(metal)
     }
+
+    lateinit var lab: MapVectorLab
 
     fun observe(next: MapPresentationCapture?) {
         if (disposed || capture === next) return
@@ -216,11 +219,17 @@ private class MirMetalRasterView(private val unavailable: () -> Unit) : UIView(f
 
     private fun render(frame: MirGraphicsFrame): Boolean {
         if (!raster.resize(frame.width, frame.height)) return false
-        return cache.render(frame, upload = { slot, pixels ->
-            raster.upload(slot, pixels.width, pixels.height, pixels.rgba)
+        val timed = if (lab.active.value) kotlin.time.TimeSource.Monotonic.markNow() else null
+        raster.indexedSplit(lab.path.value == MapVectorPath.Split)
+        val rendered = cache.render(frame, upload = { slot, pixels ->
+            raster.upload(slot, pixels.width, pixels.height, pixels.rgba).also { ok ->
+                if (ok) pixels.indexed?.let { raster.indexedUpload(slot, it) }
+            }
         }, submit = { slots ->
             raster.submit(slots, MirFrameGeometry(frame.draws), cache.atlasSlots)
         })
+        if (rendered && timed != null) lab.submitted(frame, timed.elapsedNow().inWholeNanoseconds, raster.indexedStats(), capture)
+        return rendered
     }
 
     private fun stopSurface(failed: Boolean = false) {

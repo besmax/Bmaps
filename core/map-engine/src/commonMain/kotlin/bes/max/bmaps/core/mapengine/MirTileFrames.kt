@@ -322,13 +322,13 @@ internal class MirTileFrames(
                 fun corner(i: Int) = ScenePoint(xy[i].toDouble(), xy[i + 1].toDouble())
                 draws.addAll(batch.project(corner(0), corner(2), corner(6)))
             }
-            val coarse = MirTileFrame(camera, MirGraphicsFrame(camera.layout.width, camera.layout.height, draws), pending, names)
+            val coarse = MirTileFrame(camera, MirGraphicsFrame(camera.layout.width, camera.layout.height, draws, rasterEnd = draws.size), pending, names)
             return PlannedFrame(coarse, addresses, placements.size, refinementLevel, vector)
         }
     }
 
     private suspend fun read(address: Address, size: Int, flatten: Boolean = false): TileImage {
-        val bytes = when (val result = session.readBytes(address.layer, address.row, address.column, address.level, address.night)) {
+        val bytes = when (val result = session.readBytes(address.layer, address.row, address.column, address.level, address.night, address.indexed, address.inspect)) {
             is RasterTileBytes.Dense -> return TileImage.Available(result.image, vector = true, names = result.names)
             is RasterTileBytes.Vector -> {
                 val mesh = result.mesh
@@ -400,7 +400,8 @@ internal class MirTileFrames(
         cachedBytes -= cache.remove(address)?.cost ?: 0
         cachedBytes += image.cost
         cache[address] = image
-        while (cachedBytes > cacheLimit || cache.size > 2 * FRAME_TILES) {
+        val limit = if (address.indexed) cacheLimit + 24 * 1024 * 1024 else cacheLimit
+        while (cachedBytes > limit || cache.size > 2 * FRAME_TILES) {
             val oldest = cache.entries.iterator()
             cachedBytes -= oldest.next().value.cost
             oldest.remove()
@@ -446,7 +447,8 @@ internal class MirTileFrames(
                     val bottom = y.pixel(row, 1)
                     val xy = floatArrayOf(left, top, right, top, right, bottom, left, bottom)
                     if (xy.all { (it * 2f).isFinite() }) {
-                        add(Placement(Address(layer.id, level, row, column, night = camera.vectorNight), layer.opacity, xy))
+                        add(Placement(Address(layer.id, level, row, column, night = camera.vectorNight,
+                            indexed = camera.vectorPath != MapVectorPath.Cpu, inspect = camera.vectorInspection), layer.opacity, xy))
                     }
                 }
             }
@@ -495,6 +497,7 @@ internal class MirTileFrames(
     private data class Address(
         val layer: String, val level: Int, val row: Long, val column: Long,
         val stride: Int = 1, val columns: Int = 1, val rows: Int = 1, val night: Boolean = false,
+        val indexed: Boolean = false, val inspect: Boolean = false,
     )
     private class PlannedFrame(val coarse: MirTileFrame, val addresses: List<Address>, val expected: Int, val refinementLevel: Int, val vector: Boolean)
     private class Placement(val address: Address, val opacity: Float, val xy: FloatArray)
@@ -509,7 +512,7 @@ internal class MirTileFrames(
             val batch: VectorTileBatch? = null,
             val names: List<bes.max.mir.VectorName> = emptyList(),
         ) : TileImage {
-            val cost = image.rgba.size + (image.preview?.rgba?.size ?: 0) + names.sumOf { 128 + it.text.length * 2 } + (batch?.let { 4096 + 80 * it.mesh.size } ?: 0)
+            val cost = image.rgba.size + (image.indexed?.size ?: 0) + (image.preview?.rgba?.size ?: 0) + names.sumOf { 128 + it.text.length * 2 } + (batch?.let { 4096 + 80 * it.mesh.size } ?: 0)
         }
         data object Missing : TileImage
         data object Failed : TileImage

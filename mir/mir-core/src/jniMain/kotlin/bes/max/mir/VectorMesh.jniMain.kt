@@ -16,3 +16,6 @@ internal actual fun nativePaths(bytes: ByteArray, names: ByteArray, output: Floa
 
 internal actual fun nativeRender(paths: FloatArray, length: Int, rules: IntArray, scale: Int, x: Int, y: Int, rgba: ByteArray) =
     MirJni.vectorRender(paths, length, rules, scale, x, y, rgba)
+
+internal actual fun nativeIndexed(paths: FloatArray, length: Int, rules: IntArray, scale: Int, x: Int, y: Int, rgba: ByteArray) =
+    MirJni.vectorIndexed(paths, length, rules, scale, x, y, rgba)

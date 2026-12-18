@@ -24,6 +24,12 @@ object MirDirectAndroidNative {
     external fun upload(owner: Long, slot: Int, width: Int, height: Int, pixels: ByteArray): Int
     /** Submit ordered slots and packed quad vertices for one physical viewport. */
     external fun frame(owner: Long, width: Int, height: Int, slots: IntArray, vertices: FloatArray, atlasSlots: Long): Int
+    /** Direct uses the fallback texture and reports unsupported. */
+    fun indexedUpload(owner: Long, slot: Int, bytes: ByteArray): Int = -1
+    /** Direct uses the fallback texture and reports unsupported. */
+    fun indexedSplit(owner: Long, enabled: Boolean): Int = -1
+    /** Direct uses the fallback texture and reports unsupported. */
+    fun indexedStats(owner: Long, output: LongArray): Int = -1
     /** Release the surface and its device resources for this owner. */
     external fun stop(owner: Long): Int
 }
