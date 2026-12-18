@@ -63,6 +63,7 @@ fun MirSceneCanvas(
                         val item = items[i]
                         if (item.opacity <= 0.0) continue
                         when (item) {
+                            is ImageItem -> drawSceneImage(item, images)
                             is PathItem -> drawScenePath(item)
                             is MarkerItem -> drawSceneMarker(item, images)
                         }
@@ -137,6 +138,8 @@ private fun rememberSceneBitmaps(items: List<SceneItem>, runs: List<SceneRun>): 
     for (run in runs) {
         if (run !is CanvasRun) continue
         for (index in run.start until run.end) {
+            val tile = items[index] as? ImageItem
+            if (tile != null && tile.opacity > 0) images.prepare(tile.image)
             val item = items[index] as? MarkerItem ?: continue
             if (item.opacity <= 0.0 || item.sizePx <= 0.0) continue
             if (item.imageMix > 0) images.prepare(item.image)
@@ -176,6 +179,18 @@ private fun DrawScope.drawScenePath(item: PathItem) {
     if (item.closed) drawPath(path, color, alpha)
     if (item.widthPx > 0.0) drawPath(path, color, alpha,
         style = Stroke(item.widthPx.toFloat(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+}
+
+private fun DrawScope.drawSceneImage(item: ImageItem, images: Map<SceneImage, ImageBitmap>) {
+    if (item.widthPx <= 0.0 || item.heightPx <= 0.0) return
+    val bitmap = images.getValue(item.image)
+    withTransform({
+        translate(item.center.x.toFloat(), item.center.y.toFloat())
+        rotate((item.rotation % 360.0).toFloat(), Offset.Zero)
+        scale((item.widthPx / bitmap.width).toFloat(), (item.heightPx / bitmap.height).toFloat(), Offset.Zero)
+    }) {
+        drawImage(bitmap, Offset(-bitmap.width * .5f, -bitmap.height * .5f), item.opacity.toFloat())
+    }
 }
 
 private fun DrawScope.drawSceneMarker(item: MarkerItem, images: Map<SceneImage, ImageBitmap>) {

@@ -60,6 +60,12 @@ class SceneTimelineTest {
         assertEquals(base.items.first(), marker(50))
     }
 
+    @Test fun rotationCrossesNorthAfterMultipleTurns() {
+        clock.animate("a", ScenePose(rotation = 1070.0), 0, 0)
+        clock.animate("a", ScenePose(rotation = -710.0), 0, 100)
+        assertEquals(0.0, marker(50).rotation, 1e-8)
+    }
+
     @Test fun followsNativeEasingAndShortestTurn() {
         clock.animate("a", ScenePose(rotation = 350.0), 0, 100)
         assertEquals(-1.5625, marker(25).rotation, 1e-8)

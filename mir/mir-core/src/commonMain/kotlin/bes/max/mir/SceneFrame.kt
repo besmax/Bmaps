@@ -29,10 +29,26 @@ sealed interface SceneItem {
     val opacity: Double
 }
 
+/**
+ * A nonpickable image in screen pixels. Draw at [center] with the given unrotated dimensions,
+ * then rotate clockwise by [rotation] degrees about that center.
+ */
+data class ImageItem(
+    override val id: String,
+    override val opacity: Double,
+    val image: SceneImage,
+    val center: ScenePoint,
+    val widthPx: Double,
+    val heightPx: Double,
+    val rotation: Double,
+) : SceneItem
+
 data class MarkerItem(
     override val id: String, val center: ScenePoint, val image: SceneImage, val sizePx: Double,
     val rotation: Double, override val opacity: Double, val detail: ClusterLod, val members: List<String>,
     val previousImage: SceneImage? = null, val imageMix: Double = 1.0,
+    /** Leaf layer that owns this marker or cluster, for scoped content customization. */
+    val layerId: String = "",
 ) : SceneItem
 
 data class PathItem(
@@ -46,6 +62,7 @@ class SceneFrame internal constructor(val viewport: SceneViewport, val items: Li
         if (pixel.x < 0 || pixel.x >= viewport.width || pixel.y < 0 || pixel.y >= viewport.height) return null
         return items.lastOrNull { item ->
             item.opacity > 0 && when (item) {
+                is ImageItem -> false
                 is MarkerItem -> item.hit(pixel)
                 is PathItem -> item.hit(pixel)
             }

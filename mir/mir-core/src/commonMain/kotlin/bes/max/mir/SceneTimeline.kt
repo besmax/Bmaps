@@ -45,8 +45,8 @@ private data class Motion(
         val t = (now - start).toDouble() / duration
         val eased = t * t * (3 - 2 * t)
         fun mix(a: Double, b: Double) = a * (1 - eased) + b * eased
-        val angle = from.rotation.IEEErem(360.0)
-        val turn = (to.rotation.IEEErem(360.0) - angle).IEEErem(360.0)
+        val angle = from.rotation.signedDegrees()
+        val turn = (to.rotation.signedDegrees() - angle).signedDegrees()
         val progress = if (spring) {
             1 - exp(-6 * t) * (1 - eased) * (cos(12 * t) + .5 * sin(12 * t))
         } else eased
@@ -117,11 +117,13 @@ class SceneTimeline {
             val pose = motion.at(now)
             val alpha = item.opacity * pose.opacity
             when (item) {
+                is ImageItem -> item.copy(
+                    center = base.viewport.translate(item.center, pose),
+                    widthPx = item.widthPx * pose.scale, heightPx = item.heightPx * pose.scale,
+                    rotation = item.rotation + pose.rotation, opacity = alpha,
+                )
                 is MarkerItem -> {
-                    val center = if (pose.x == 0.0 && pose.y == 0.0) item.center else {
-                        val point = base.viewport.unproject(item.center)
-                        base.viewport.project(ScenePoint(point.x + pose.x, point.y + pose.y))
-                    }
+                    val center = base.viewport.translate(item.center, pose)
                     item.copy(center = center, sizePx = item.sizePx * pose.scale, opacity = alpha,
                         rotation = item.rotation + pose.rotation, imageMix = pose.imageMix,
                         previousImage = motion.previous.takeIf { pose.imageMix < 1.0 })
@@ -131,6 +133,12 @@ class SceneTimeline {
             }
         })
     }
+}
+
+private fun SceneViewport.translate(center: ScenePoint, pose: ScenePose): ScenePoint {
+    if (pose.x == 0.0 && pose.y == 0.0) return center
+    val point = unproject(center)
+    return project(ScenePoint(point.x + pose.x, point.y + pose.y))
 }
 
 private fun revealed(fraction: Double, path: PathItem): List<ScenePoint> {
@@ -153,4 +161,10 @@ private fun revealed(fraction: Double, path: PathItem): List<ScenePoint> {
             left -= distance
         }
     }
+}
+
+// Two turns preserve ties to even at half turns and keep arithmetic bounded.
+private fun Double.signedDegrees(): Double {
+    val degrees = this % 720.0
+    return degrees - round(degrees / 360.0) * 360.0
 }

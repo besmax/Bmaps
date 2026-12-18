@@ -55,24 +55,30 @@ class MirScene(
 ) {
     init { require(clusterCellPx.isFinite() && clusterCellPx > 0.0) }
 
-    private var layers = emptyList<SceneLayer>()
+    private var layers = emptyList<PaintLayer>()
     private var details = emptyMap<String, ClusterLod>()
 
     fun replace(next: List<SceneLayer>) {
-        val layerIds = mutableSetOf<String>()
-        val ids = mutableSetOf<String>()
-        layers = next.map { layer ->
-            require(layer.id.isNotBlank() && layerIds.add(layer.id) && layer.opacity in 0.0..1.0)
-            layer.copy(objects = layer.objects.map { item ->
-                require(item.id.isNotBlank() && !item.id.startsWith(GROUP_PREFIX) && ids.add(item.id))
-                require(item.opacity in 0.0..1.0)
-                when (item) {
-                    is ScenePath -> item.copy(points = item.points.toList())
-                    is SceneMarker -> item.copy(images = item.images.toMap())
-                }
-            })
-        }
-        details = details.filterKeys { it in ids }
+        val snapshot = LayerSnapshot()
+        next.forEach(snapshot::append)
+        install(snapshot)
+    }
+
+    /**
+     * Replaces the scene atomically in depth-first paint order. Lists and marker image maps are copied.
+     * Layer IDs are unique across the tree. Object IDs and image layer IDs share a separate namespace
+     * with generated tile IDs. The prefix `@mir:group:` is reserved for clusters.
+     * Invalid IDs, opacity or geometry throw [IllegalArgumentException] and leave the scene unchanged.
+     */
+    fun replaceLayers(layers: List<LayerNode>) {
+        val snapshot = LayerSnapshot()
+        snapshot.append(layers)
+        install(snapshot)
+    }
+
+    private fun install(snapshot: LayerSnapshot) {
+        layers = snapshot.layers
+        details = details.filterKeys { it in snapshot.itemIds }
     }
 
     private data class Cell(val group: String, val x: Double, val y: Double)
@@ -83,7 +89,11 @@ class MirScene(
         val next = mutableMapOf<String, ClusterLod>()
         val items = buildList<SceneItem> {
             for (layer in layers) {
-                if (!layer.visible || layer.opacity == 0.0) continue
+                val tile = layer.tile
+                if (tile != null) {
+                    add(tile.project(viewport, layer.id, layer.opacity))
+                    continue
+                }
                 val groups = mutableMapOf<Cell, MutableList<MarkerItem>>()
                 val slots = mutableListOf<Pair<Int, List<MarkerItem>>>()
                 for (obj in layer.objects) {
@@ -98,7 +108,7 @@ class MirScene(
                             next[obj.id] = level
                             val center = viewport.project(obj.point)
                             val marker = MarkerItem(obj.id, center, obj.images[level] ?: obj.image,
-                                obj.sizePx, obj.rotation, alpha, level, listOf(obj.id))
+                                obj.sizePx, obj.rotation, alpha, level, listOf(obj.id), layerId = layer.id)
                             if (selected || obj.clusterGroup == null) {
                                 add(marker)
                                 continue
@@ -127,6 +137,13 @@ class MirScene(
         val center = ScenePoint(sumOf { it.center.x / size }, sumOf { it.center.y / size })
         return first().copy(id = key, members = ids, center = center)
     }
+}
 
-    private companion object { const val GROUP_PREFIX = "@mir:group:" }
+private fun SceneTile.project(viewport: SceneViewport, id: String, opacity: Double): ImageItem {
+    val width = bounds.right - bounds.left
+    val height = bounds.bottom - bounds.top
+    val center = ScenePoint(bounds.left + width * .5, bounds.top + height * .5)
+    val camera = viewport.camera
+    return ImageItem(id, opacity, image, viewport.project(center),
+        width * camera.pixelsPerUnit, height * camera.pixelsPerUnit, camera.clockwiseDegrees)
 }
