@@ -11,7 +11,7 @@ Bmaps is an offline-first, privacy-focused map constructor and viewer. It allows
 
 ## 2. Core Features (MVP)
 * **Tile Provider Selection:** Users can select from multiple raster tile providers (e.g., OSM, Satellite). The system must be designed to easily register new providers.
-    * A provider has stable identity and one or more separately identified styles. Initial definitions: OSM (WorldStreetMap and OsmAndHd), ArcGIS (World Imagery satellite), Yandex (Map), and Thunderforest (Atlas).
+    * A provider has stable identity and one or more separately identified styles. Initial definitions: OSM (WorldStreetMap and OsmAndHd), ArcGIS (World Imagery satellite), Yandex (Map), Thunderforest (Atlas) and OpenFreeMap (Vector).
     * Raster content supports PNG and JPEG. Provider/style configuration includes geographic boundaries, initial scale/scroll, scale limits, source level limits, tile matrix details, and endpoint parameters. Credentials are runtime inputs, not package contents.
 * **Offline Constructor:** Users define a bounding box and zoom levels to download map segments for offline use.
     * There is no application-wide zoom cap of 18. Rendering must accommodate all available source/package levels, including level 0, with display scaling separate from source availability. Provider-specific limits still apply to tile requests.
@@ -40,7 +40,7 @@ The [package format](6_CONTRACTS_AND_PACKAGE_FORMAT.md) defines the manifest and
 
 ## 4. Architectural Future-Proofing
 The architecture must remain highly modular to accommodate the following future expansions without requiring fundamental rewrites:
-* **Vector tiles.** The offline viewer supports a [bounded MBTiles subset](19_PACKAGE_TRANSFER.md#standalone-mbtiles-subset). The online constructor uses raster providers.
+* **Vector tiles.** The offline viewer supports a [bounded MBTiles subset](19_PACKAGE_TRANSFER.md#standalone-mbtiles-subset). The online constructor offers [OpenFreeMap](8_PROVIDER_NETWORKING_AND_CREDENTIALS.md#online-constructor-and-provider-availability) alongside the raster providers. Area downloads support raster sources only.
 * **Map rendering.** Mir draws online and offline maps, editing overlays, navigation and activity review in standard Android and iOS builds. `core:map-engine` exposes coordinates, camera controls and layer contracts to Bmaps features. Compose provides controls, interactive cards and accessible marker content. [Mir Lab](9_MAP_ENGINE.md#mir-lab-offline-comparison) is an optional diagnostic screen.
 * **Professional Grids:** Future UI/UX will include geospatial grid overlays for professional navigation.
 

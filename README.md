@@ -36,7 +36,7 @@ Detailed routes belong to the map. Recordings and frozen route snapshots belong 
 
 ## Inside Mir
 
-Mir renders raster imagery, offline MVT tiles and map objects. To try the built-in vector style, choose **Your maps → + → Import map file** and open a [supported MBTiles file](docs/19_PACKAGE_TRANSFER.md#standalone-mbtiles-subset). Dense marker sets use batched drawing and clustering. Selected objects can use Compose for custom visuals, animation and interaction. Bmaps owns offline packages, location and editing policy.
+Mir renders raster imagery, online and offline MVT tiles and map objects. For online vectors, choose **Your maps → + → Build a map → OpenFreeMap · Vector → Open map**. Tap **High detail** to switch to **Economy** or tap again to restore detail. To try the built-in vector style, choose **Your maps → + → Import map file** and open a [supported MBTiles file](docs/19_PACKAGE_TRANSFER.md#standalone-mbtiles-subset). Dense marker sets use batched drawing and clustering. Selected objects can use Compose for custom visuals, animation and interaction. Bmaps owns offline packages, location and editing policy.
 
 | Explore | Start here |
 | --- | --- |

@@ -64,6 +64,12 @@ If the lowest level exceeds the preview budget, Mir combines aligned groups of 2
 
 In the offline viewer, a change of native cluster ownership brings the destination marker from 76% to full opacity over 160 ms. The first frame already carries the starting opacity. This also applies when a visible Compose marker hands off to native artwork. Returning to Compose clears the effect. Panning new markers into view does not trigger it. The pose offset, hit target and selected Compose content stay unchanged. Disabling system animations skips the effect.
 
+### Online vector detail
+
+The [OpenFreeMap source](8_PROVIDER_NETWORKING_AND_CREDENTIALS.md#online-constructor-and-provider-availability) requests MVT only through z14. For display levels 15–17, four parent cache slots share encoded z14 responses across neighboring children. Mir returns [normalized contours](../mir/README.md#vector-tile-decoding). Two workers project the requested fragment and draw it with the built-in paints into 512 px textures. Point names use half-open ownership. Closer views redraw existing geometry without adding server data.
+
+**High detail** is the initial setting. The top-right chip switches the active renderer to **Economy** and back while keeping the camera and tile source alive. High detail admits up to 24 tiles, Economy up to six. Both use a 32 MiB decoded cache, 256 px previews and the normal 8 MiB upload cap. Actual detail depends on viewport size and tile alignment. The setting lasts for the renderer lifetime. Raster sources and imported packages retain their own budgets.
+
 ### Offline vector tiles
 
 The [built-in style](../core/map-engine/src/commonMain/kotlin/bes/max/bmaps/core/mapengine/OfflineVectorStyle.kt) supplies ordered fills for ocean, land, landcover, landuse, park, water and building. It strokes waterway, boundary, transportation and road. Unknown geometry layers are ignored. Point features may supply a UTF-8 `name`. The app uses this packaged style for [imported MVT](19_PACKAGE_TRANSFER.md#standalone-mbtiles-subset). External JSON styles and arbitrary feature inspection are outside this profile.

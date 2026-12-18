@@ -237,6 +237,16 @@ See [graphics dependencies and checks](GRAPHICS.md) for the pinned bgfx sources 
 
 ## Vector tile decoding
 
+Use [decodeVectorPaths](mir-core/src/commonMain/kotlin/bes/max/mir/VectorPaths.kt) on a worker for dense tiles. The path API accepts 2 MiB of raw or gzip MVT (same expanded limit), up to 64 distinct layer names, a 20 MiB native decode budget and 1,048,576 output floats. Coordinates include buffers up to eight tile widths. Clip at display time. Use nonzero winding and close polygon rings. The [executable example](mir-core/src/nativeClusterTest/kotlin/bes/max/mir/VectorMeshTest.kt) covers layer order, coordinates, malformed input and high compression.
+
+```kotlin
+val paths = requireNotNull(decodeVectorPaths(bytes, listOf("water", "transportation")))
+paths.forEachPath { layer, polygon, start, count ->
+    val points = List(count) { i -> paths.x(start + i) to paths.y(start + i) }
+    println("Layer $layer, closed=$polygon, points=$points")
+}
+```
+
 Call [decodeVectorTile](mir-core/src/commonMain/kotlin/bes/max/mir/VectorMesh.kt) on a worker with up to 1 MiB of raw or gzip MVT. Supply ordered fills and strokes after evaluating zoom. A null width selects fill. A line width uses tile pixels. Read each triangle's three corners and multiply coverage by the paint alpha. The bridge rejects the whole tile on unsupported geometry, including individual shapes above 512 points. Keep the last complete frame on failure. The [mobile example](mir-core/src/nativeClusterTest/kotlin/bes/max/mir/VectorMeshTest.kt) runs against JNI and Kotlin/Native.
 
 

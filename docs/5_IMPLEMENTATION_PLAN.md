@@ -145,6 +145,10 @@ python3 -B mir/verification/collect_packaged_sizes.py "$apk" "$sim"
 
 ### Mir integration and stability
 
+**OpenFreeMap.** The constructor supports [online MVT and two detail modes](9_MAP_ENGINE.md#online-vector-detail). Five public sample tiles covering Rome at z0, z5, z9, z12 and z14 decoded into paths on the host. The Android arm64 debug app on Honor ROD2-W09 opened the live source with linked credits and displayed streets, water and local names. Switching detail in place preserved the viewport. The iOS simulator exercised the dense tile renderer, child clipping and 16 versus four draws on a synthetic 2048 px viewport.
+
+**Online gesture sample.** On Honor, SurfaceFlinger reported 304 map presentations in High detail and 419 in Economy over four approximately two-second pinch gestures per mode. The p95 intervals within gestures were 49.89 ms and 33.26 ms respectively. High detail ran first. Cache warmth, live networking and the debug runtime limit comparisons. This sample excludes first-frame response and idle gaps.
+
 **Stage 7 integration.** The ordinary offline viewer now supports the [local MVT profile](9_MAP_ENGINE.md#offline-vector-tiles). The native and Kotlin paths are implemented. Visual owner acceptance, sustained pacing and visual parity on iOS remain open. Geometry outside the [supported budgets](../mir/README.md#vector-tile-decoding) may be rejected.
 
 **M78c.** Host replay covers ordered hybrid commands, opacity and picking during motion. Gemini review led to shared color textures and foreground admission before inserting the [Lab vector layer](9_MAP_ENGINE.md#mir-lab-offline-comparison). A test verifies the shifted path hit ranges under pressure. The Honor ROD2-W09 displayed four adjoining MVT tiles above the Blue Marble raster and below hybrid markers. A pan and ten two-pointer zoom gestures exercised that combination.
