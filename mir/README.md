@@ -239,6 +239,8 @@ See [graphics dependencies and checks](GRAPHICS.md) for the pinned bgfx sources 
 
 Use [decodeVectorPaths](mir-core/src/commonMain/kotlin/bes/max/mir/VectorPaths.kt) on a worker for dense tiles. The path API accepts 2 MiB of raw or gzip MVT (same expanded limit), up to 64 distinct layer names, a 20 MiB native decode budget and 1,048,576 output floats. Coordinates include buffers up to eight tile widths. Clip at display time. Use nonzero winding and close polygon rings. The [executable example](mir-core/src/nativeClusterTest/kotlin/bes/max/mir/VectorMeshTest.kt) covers layer order, coordinates, malformed input and high compression.
 
+Call `paths.renderRgba(paints, background, scale, x, y)` to draw a child tile on a worker. The [example](mir-core/src/nativeClusterTest/kotlin/bes/max/mir/VectorMeshTest.kt) uses ordered opaque strokes. The CPU scan converter produces a 512 × 512 RGBA8 image with 4 × 4 coverage samples, nonzero polygon winding and round caps and joins. The per-call budgets are two million edge crossings and 32 million covered subsamples across paints. Invalid styles and exhausted budgets return null. The caller retains the contours for fallback.
+
 ```kotlin
 val paths = requireNotNull(decodeVectorPaths(bytes, listOf("water", "transportation")))
 paths.forEachPath { layer, polygon, start, count ->

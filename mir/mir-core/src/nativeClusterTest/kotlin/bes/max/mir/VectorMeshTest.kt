@@ -29,6 +29,20 @@ class VectorMeshTest {
     }
 
     private val raw = byteArrayOf(26,19,120,2,10,1,114,40,16,18,10,24,2,34,6,9,0,16,10,32,0)
+    @Test fun nativeContourPixelsRespectScaleAndPaintOrder() {
+        val paths = requireNotNull(decodeVectorPaths(raw, listOf("r")))
+        val paints = listOf(VectorPaint("r", 0xff223344.toInt(), 6.0), VectorPaint("r", 0xffffffff.toInt(), 2.0))
+        val background = 0xff000000.toInt()
+        val rgba = requireNotNull(paths.renderRgba(paints, background))
+        fun red(y: Int) = rgba[512 * y * 4].toInt() and 255
+        assertEquals(255, red(256))
+        assertEquals(34, red(258))
+        assertEquals(0, red(260))
+        assertEquals(null, paths.renderRgba(paints, background, scale = 2, x = 2))
+        assertEquals(null, paths.renderRgba(paints, 0))
+        assertEquals(0, requireNotNull(paths.renderRgba(paints, background, 2, 1, 0))[256*512*4].toInt())
+    }
+
     @Test fun densePathsPreserveBufferedTileCoordinatesAndKind() {
         val paths = requireNotNull(decodeVectorPaths(raw, listOf("water", "r")))
         val samples = mutableListOf<Float>()

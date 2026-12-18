@@ -45,6 +45,15 @@ int mir_vector_mesh_names(const uint8_t* bytes, size_t size, const int8_t* layer
  * Ignore output on error. Use disjoint buffers valid for the duration of this call. */
 int mir_vector_paths(const uint8_t* bytes, size_t size, const int8_t* layers, size_t length,
                      float* output, size_t capacity, uint8_t* names, size_t names_capacity);
+/** Render an opaque 512-square RGBA8 tile. Paths are compact float records:
+ * signed one-based layer (negative for fill), count, then normalized xy pairs.
+ * Rules start with background RGB and two zeros, followed by up to 64 triples
+ * of zero-based layer, RGB and stroke width in thousandths of a pixel (0 fills).
+ * Lengths count elements. Use disjoint buffers. Scale is 1..8 with child x,y
+ * in [0,scale). Returns 1 on success, 0 on invalid input or budget exhaustion.
+ * Discard partial output on failure. */
+int mir_vector_render(const float* paths, size_t length, const int32_t* rules, size_t words,
+                      int scale, int x, int y, uint8_t* output, size_t capacity);
 #ifdef __cplusplus
 }
 #endif

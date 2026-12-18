@@ -8,15 +8,43 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.mir
 
+internal expect fun nativeRender(paths: FloatArray, length: Int, rules: IntArray, scale: Int, x: Int, y: Int, rgba: ByteArray): Boolean
+
 internal expect fun nativePaths(bytes: ByteArray, names: ByteArray, output: FloatArray, labels: ByteArray): Int
 
 /** Tile-local contours in requested layer order, with normalized buffered coordinates. */
 class VectorPaths internal constructor(
     private val values: FloatArray,
     private val length: Int,
+    private val layers: List<String>,
     /** Up to 64 tile-owned point names from the requested layers. */
     val names: List<VectorName>,
 ) {
+    /** Render a 512 × 512 opaque RGBA8 tile on a worker, with nonzero fills and round strokes.
+     * [paints] selects up to 64 decoded layers in paint order. Use opaque colors and widths
+     * from 0.001 to 64 output pixels. [background] is opaque ARGB. [scale] divides each axis
+     * into 1..8 children. [x] and [y] select a zero-based child from the top left.
+     * Returns null on invalid style, invalid child or exhausted work budget.
+     */
+    fun renderRgba(paints: List<VectorPaint>, background: Int, scale: Int = 1, x: Int = 0, y: Int = 0): ByteArray? {
+        if (paints.size > 64 || background ushr 24 != 255 || scale !in 1..8 ||
+            x !in 0 until scale || y !in 0 until scale) return null
+        val rules = IntArray(3 + 3 * paints.size)
+        rules[0] = background
+        paints.forEachIndexed { index, paint ->
+            val layer = layers.indexOf(paint.layer)
+            if (layer < 0 || paint.argb ushr 24 != 255) return null
+            val offset = 3 + index * 3
+            rules[offset] = layer
+            rules[offset + 1] = paint.argb
+            paint.width?.let {
+                if (it !in 0.001..64.0) return null
+                rules[offset + 2] = (it * 1000 + 0.5).toInt()
+            }
+        }
+        return ByteArray(512 * 512 * 4).takeIf { nativeRender(values, length, rules, scale, x, y, it) }
+    }
+
     /** Visit each contour with layer index, polygon flag, first point index and point count. */
     fun forEachPath(visit: (Int, Boolean, Int, Int) -> Unit) {
         var offset = 0
@@ -66,5 +94,5 @@ fun decodeVectorPaths(bytes: ByteArray, layers: List<String>): VectorPaths? {
         read += count * 2
         write += count * 2
     }
-    return VectorPaths(output, write, labels.unpackNames())
+    return VectorPaths(output, write, layers.toList(), labels.unpackNames())
 }

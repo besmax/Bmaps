@@ -48,3 +48,15 @@ internal actual fun nativePaths(bytes: ByteArray, names: ByteArray, output: Floa
             }
         }
     }
+
+internal actual fun nativeRender(paths: FloatArray, length: Int, rules: IntArray, scale: Int, x: Int, y: Int, rgba: ByteArray) =
+    paths.usePinned { input ->
+        rules.usePinned { paints ->
+            rgba.usePinned { output ->
+                bes.max.mir.cinterop.mir_vector_render(
+                    input.addressOf(0), length.toULong(), paints.addressOf(0), rules.size.toULong(),
+                    scale, x, y, output.addressOf(0).reinterpret(), rgba.size.toULong(),
+                ) != 0
+            }
+        }
+    }

@@ -60,6 +60,17 @@ class OfflineVectorFrameTest {
         } finally { session.close() }
     }
 
+    @Test fun nativeAndCanvasAgreeOnAxisAlignedStrokeAndPreview() {
+        val road = byteArrayOf(26,22,120,2,10,4,114,111,97,100,40,16,18,10,24,2,34,6,9,0,16,10,32,0)
+        val native = requireNotNull(denseVectorImage(road, native = true)).image
+        val canvas = requireNotNull(denseVectorImage(road, native = false)).image
+        for (y in listOf(0, 254, 255, 256, 257, 511)) for (channel in 0..3) {
+            val i = (512*y+256)*4+channel
+            assertTrue(kotlin.math.abs((native.rgba[i].toInt() and 255) - (canvas.rgba[i].toInt() and 255)) <= 2)
+        }
+        assertEquals(canvas.preview?.rgba?.size, native.preview?.rgba?.size)
+    }
+
     @Test fun childReprojectsTheOriginalPathAndExcludesTheOtherHalf() {
         val road = byteArrayOf(26,22,120,2,10,4,114,111,97,100,40,16,18,10,24,2,34,6,9,0,8,10,32,0)
         fun sample(y: Int): List<Int> {

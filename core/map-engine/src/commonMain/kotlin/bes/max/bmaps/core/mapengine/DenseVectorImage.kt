@@ -25,10 +25,31 @@ internal val denseVectorLayers = listOf("place") + OfflineVectorStyle.paints.map
 internal fun denseVectorImage(
     bytes: ByteArray,
     detail: VectorDetail = VectorDetail(),
+    native: Boolean = true,
     checkActive: () -> Unit = {},
 ): RasterTileBytes.Dense? {
     val contours = decodeVectorPaths(bytes, denseVectorLayers) ?: return null
     checkActive()
+    val pixels = if (native) {
+        val widthScale = kotlin.math.sqrt(detail.factor.toDouble())
+        val paints = OfflineVectorStyle.paints.map { it.copy(width = it.width?.times(widthScale)) }
+        contours.renderRgba(paints, 0xfff5f3ea.toInt(), detail.factor, detail.x, detail.y)
+    } else null
+    checkActive()
+    val rgba = pixels ?: canvasPixels(contours, detail, checkActive)
+    val names = contours.names.mapNotNull { name ->
+        val x = name.x * detail.factor - detail.x
+        val y = name.y * detail.factor - detail.y
+        if (x >= 0 && x < 1 && y >= 0 && y < 1) name.copy(x = x, y = y) else null
+    }
+    return RasterTileBytes.Dense(MirPixels(SIDE, SIDE, rgba, preview(rgba)), names)
+}
+
+private fun canvasPixels(
+    contours: bes.max.mir.VectorPaths,
+    detail: VectorDetail,
+    checkActive: () -> Unit,
+): ByteArray {
     fun x(index: Int) = (contours.x(index) * detail.factor - detail.x) * SIDE
     fun y(index: Int) = (contours.y(index) * detail.factor - detail.y) * SIDE
     val paths = arrayOfNulls<Path>(denseVectorLayers.size)
@@ -69,24 +90,19 @@ internal fun denseVectorImage(
         pixels[i * 4 + 2] = color.toByte()
         pixels[i * 4 + 3] = -1
     }
-    val names = contours.names.mapNotNull { name ->
-        val x = name.x * detail.factor - detail.x
-        val y = name.y * detail.factor - detail.y
-        if (x >= 0 && x < 1 && y >= 0 && y < 1) name.copy(x = x, y = y) else null
-    }
-    return RasterTileBytes.Dense(MirPixels(SIDE, SIDE, pixels, preview(colors)), names)
+    return pixels
 }
 
-private fun preview(colors: IntArray): MirPixels {
+private fun preview(colors: ByteArray): MirPixels {
     val edge = SIDE / 2
     val rgba = ByteArray(edge * edge * 4)
     for (row in 0 until edge) for (column in 0 until edge) {
-        val src = row * 2 * SIDE + column * 2
+        val src = (row * 2 * SIDE + column * 2) * 4
         val dst = (row * edge + column) * 4
         for (c in 0..2) {
-            val shift = 16 - c * 8
-            val sum = ((colors[src] ushr shift) and 255) + ((colors[src + 1] ushr shift) and 255) +
-                ((colors[src + SIDE] ushr shift) and 255) + ((colors[src + SIDE + 1] ushr shift) and 255)
+            val i = src + c
+            val sum = (colors[i].toInt() and 255) + (colors[i+4].toInt() and 255) +
+                (colors[i+SIDE*4].toInt() and 255) + (colors[i+SIDE*4+4].toInt() and 255)
             rgba[dst + c] = ((sum + 2) / 4).toByte()
         }
         rgba[dst + 3] = -1
