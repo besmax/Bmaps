@@ -41,6 +41,15 @@ class MirInteractionTest {
         maxScale = 4.0,
     )
 
+    @Test fun heldPointUsesRotatedProjectionAndIgnoresOutsideTouches() {
+        val rotated = camera.copy(viewport = camera.viewport.copy(rotation = 90.0))
+        val point = MapPoint(0.53125, 0.4375)
+        val hits = mutableListOf<MapPoint>()
+        dispatchMapHold(rotated, mirScreenPosition(rotated, point), hits::add)
+        dispatchMapHold(camera.copy(layout = IntSize.Zero), Offset.Zero, hits::add)
+        assertEquals(listOf(point), hits)
+    }
+
     @Test fun projectedMarkerAndTapUseTheSameVisibleWindow() {
         val point = MapPoint(0.625, 0.4375)
         val pixel = Offset(600f, 50f)

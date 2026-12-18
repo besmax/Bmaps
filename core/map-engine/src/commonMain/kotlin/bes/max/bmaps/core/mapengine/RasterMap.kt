@@ -32,12 +32,13 @@ fun RasterMap(
     paths: List<MapPath> = emptyList(),
     onOverlayClick: (String, MapPoint) -> Unit = { _, _ -> },
     onGestureStart: () -> Unit = {},
-    onLongPress: () -> Unit = {},
+    onLongPress: (MapPoint) -> Unit = {},
     onPan: () -> Unit = {},
+    rotationEnabled: Boolean? = null,
     markerContent: @Composable (MapMarker) -> Unit = {},
 ) {
     RasterMapContent(renderer, modifier, markers, null, MapMarkerMode.Hybrid, {}, paths,
-        onOverlayClick, onGestureStart, onLongPress, onPan, false, markerContent)
+        onOverlayClick, onGestureStart, onLongPress, onPan, false, rotationEnabled, markerContent)
 }
 
 @Composable
@@ -51,12 +52,13 @@ fun RasterMap(
     paths: List<MapPath> = emptyList(),
     onOverlayClick: (String, MapPoint) -> Unit = { _, _ -> },
     onGestureStart: () -> Unit = {},
-    onLongPress: () -> Unit = {},
+    onLongPress: (MapPoint) -> Unit = {},
     onPan: () -> Unit = {},
+    rotationEnabled: Boolean? = null,
     markerContent: @Composable (MapMarker) -> Unit = {},
 ) {
     RasterMapContent(renderer, modifier, emptyList(), markerLayer, markerMode, onMarkerStats, paths,
-        onOverlayClick, onGestureStart, onLongPress, onPan, canvasPreview, markerContent)
+        onOverlayClick, onGestureStart, onLongPress, onPan, canvasPreview, rotationEnabled, markerContent)
 }
 
 @Composable
@@ -70,9 +72,10 @@ private fun RasterMapContent(
     paths: List<MapPath>,
     onOverlayClick: (String, MapPoint) -> Unit,
     onGestureStart: () -> Unit,
-    onLongPress: () -> Unit,
+    onLongPress: (MapPoint) -> Unit,
     onPan: () -> Unit,
     canvasPreview: Boolean,
+    rotationEnabled: Boolean?,
     markerContent: @Composable (MapMarker) -> Unit,
 ) {
     val state by renderer.state.collectAsStateWithLifecycle()
@@ -113,7 +116,7 @@ private fun RasterMapContent(
             overlayModifier = { sizes ->
                 if (scene == null || overlays == null) Modifier
                 else mirInteractionModifier(
-                    scene.camera, scene.interactions, overlays, onOverlayClick, renderer.controller,
+                    scene.camera, rotationEnabled?.let { scene.interactions.copy(rotation = it) } ?: scene.interactions, overlays, onOverlayClick, renderer.controller,
                     { renderer.controller.cancelMove(); onGestureStart() }, onLongPress, onPan,
                     scene.move, scene.tap, sizes,
                 )

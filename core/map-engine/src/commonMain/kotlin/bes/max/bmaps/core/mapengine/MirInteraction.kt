@@ -49,6 +49,10 @@ internal fun mirTapPosition(camera: MapCameraSnapshot, pixel: Offset): MapPoint?
     return camera.point(pixel.x.toDouble(), pixel.y.toDouble())
 }
 
+internal fun dispatchMapHold(camera: MapCameraSnapshot, pixel: Offset, onHold: (MapPoint) -> Unit) {
+    mirTapPosition(camera, pixel)?.let(onHold)
+}
+
 internal fun mirMarkerBounds(camera: MapCameraSnapshot, marker: MapMarker, size: IntSize): Rect {
     val anchor = mirScreenPosition(camera, marker.position)
     val left = anchor.x - size.width / 2f
@@ -135,7 +139,7 @@ internal fun mirInteractionModifier(
     onOverlayClick: (String, MapPoint) -> Unit,
     controller: RasterMapController,
     onGestureStart: () -> Unit,
-    onLongPress: () -> Unit,
+    onLongPress: (MapPoint) -> Unit,
     onPan: () -> Unit,
     onViewport: (MapViewport) -> Unit,
     onTap: (MapPoint) -> Unit,
@@ -172,6 +176,11 @@ internal fun mirInteractionModifier(
                 var travel = Offset.Zero
                 tracker.addPosition(down.uptimeMillis, travel)
                 var frame = latestCamera
+                val settledStart = frame.viewport.centerInside()
+                if (settledStart != frame.viewport) {
+                    frame = frame.withViewport(settledStart)
+                    viewportChanged(settledStart)
+                }
                 var transforming = false
                 var held = false
                 var remaining = viewConfiguration.longPressTimeoutMillis
@@ -179,10 +188,14 @@ internal fun mirInteractionModifier(
                     val event = if (transforming || held) awaitPointerEvent() else withTimeoutOrNull(remaining) { awaitPointerEvent() }
                     if (event == null) {
                         held = true
-                        longPress()
+                        dispatchMapHold(latestCamera, down.position, longPress)
                         continue
                     }
-                    if (event.changes.any { it.isConsumed }) break
+                    if (event.changes.any { it.isConsumed }) {
+                        val settled = frame.viewport.centerInside()
+                        if (settled != frame.viewport && revision == controller.inputRevision) viewportChanged(settled)
+                        break
+                    }
                     val primary = event.changes.first()
                     if (event.changes.none { it.pressed }) {
                         val angle = frame.viewport.rotation

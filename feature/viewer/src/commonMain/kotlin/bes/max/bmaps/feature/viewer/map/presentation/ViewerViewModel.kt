@@ -434,9 +434,11 @@ class ViewerViewModel(private val packages: PackageRepository) : ViewModel() {
             selected == null && it.size < next.levels.max - next.levels.min + 1
         }?.toSet()
         val config = RasterMapConfig(next, initialViewport = initial, minScale = minimumScale, availableLevels = availableLevels,
-            cameraBounds = MapCameraBounds.CenterInside,
-            elasticOverscroll = true,
-            interactions = MapInteractions(expandMirPinTargets = true))
+            interactions = MapInteractions(
+                expandMirPinTargets = true,
+                cameraBounds = MapCameraBounds.CenterInside,
+                elasticOverscroll = true,
+            ))
         setScene(config, layers.map { item ->
             RasterLayer(item.id.value, TileSourceFactory {
                 when (val result = session.openTiles(item.id)) {
