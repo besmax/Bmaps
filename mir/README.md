@@ -235,6 +235,12 @@ Use one immutable C camera snapshot per frame for projection and hit testing. Su
 
 See [graphics dependencies and checks](GRAPHICS.md) for the pinned bgfx sources and their notices.
 
+## Vector tile decoding
+
+The internal [MVT decoder](native/src/vector/mvt.hpp) accepts one uncompressed [MVT 2.1](https://github.com/mapbox/vector-tile-spec/tree/master/2.1) protobuf payload. It owns the decoded feature attributes, tile-local integer coordinates and path offsets. Polygon rings close implicitly. Keep coordinates outside the extent for clipping. Validate geometry commands and winding order here. Topology checks and triangulation belong to the geometry stage.
+
+The caller supplies the same `TileDecodeLimits` byte limits used for raster input. The decoder charges growing arrays, temporary geometry words and strings cumulatively, including previous capacities. Its conservative payload budget excludes allocator metadata. A rejected tile returns a status with no layers. The [host fixtures](native/tests/vector/mvt_test.cpp) run as `mir_mvt_test`. Scheduling, GPU submission and map source selection are pending.
+
 ## Raster cartography
 
 [TileMatrix](native/include/mir/cartography/cartography.hpp) describes one source level. Image inputs use pixels from the top left. Web Mercator uses longitude and latitude in degrees at levels 0 through 52. Forward projection clamps valid polar latitudes. Geographic lookup rejects positions beyond the Mercator cutoff. In a bounded world the eastern and southern endpoints select the last tile. Horizontal wrapping maps the eastern seam to the first column. Plane queries use half-open extents. Check coverage after wrapping and use the actual dimensions of partial image tiles.

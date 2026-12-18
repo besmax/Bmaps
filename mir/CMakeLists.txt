@@ -55,6 +55,7 @@ target_sources(mir_core PRIVATE
     native/src/core/session.cpp
     native/src/raster/raster.cpp
     native/src/raster/tile_decode.cpp
+    native/src/vector/mvt.cpp
 )
 find_package(Threads REQUIRED)
 find_package(ZLIB REQUIRED)
@@ -162,6 +163,9 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     mir_test(core abi_thread_test)
     mir_test(camera plane_test)
     mir_test(cartography cartography_test)
+    mir_test(vector mvt_test)
+    target_include_directories(mir_mvt_test PRIVATE native/src)
+    target_compile_options(mir_mvt_test PRIVATE -UNDEBUG)
     mir_test(markers clusters_test)
     target_compile_options(mir_clusters_test PRIVATE -UNDEBUG)
     mir_test(markers symbols_test)
