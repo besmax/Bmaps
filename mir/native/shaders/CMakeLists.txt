@@ -16,7 +16,7 @@ set(MIR_BGFX_SHADER_INCLUDE "" CACHE PATH "src directory of the pinned bgfx sour
 if(MIR_RENDERER AND "${MIR_SHADERC}" STREQUAL "")
     set(binaries "")
     function(mir_verify_shader_input relative expected)
-        set(path "${CMAKE_CURRENT_SOURCE_DIR}/${relative}")
+        get_filename_component(path "${relative}" ABSOLUTE BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
         set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${path}")
         file(SHA256 "${path}" digest)
         if(NOT digest STREQUAL expected)
