@@ -112,12 +112,17 @@ private fun HttpResourceResult.retryable(): Boolean = when (this) {
     is HttpResourceResult.Failed -> reason == HttpFailure.NETWORK || reason == HttpFailure.TIMEOUT
 }
 
+private val vectorMediaTypes = setOf(
+    "application/vnd.mapbox-vector-tile", "application/x-protobuf", "application/protobuf",
+    "application/octet-stream", "application/gzip", "application/x-gzip",
+)
+
 private fun HttpResourceResult.toTileResult(content: TileContentDescriptor): TileReadResult = when (this) {
     is HttpResourceResult.Content -> {
         if (content.isBasicVector) {
             when {
                 bytes.size == 0 -> TileReadResult.Missing
-                mediaType == "text/html" || mediaType == "application/json" ->
+                mediaType != null && mediaType !in vectorMediaTypes ->
                     TileReadResult.Failed(TileReadFailure.CORRUPT_DATA)
                 else -> TileReadResult.Vector(bytes, dense = true)
             }

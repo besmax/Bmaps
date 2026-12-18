@@ -14,6 +14,20 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 
 class VectorMeshTest {
+    @Test fun highlyCompressedContoursUseExpandedSizeBudget() {
+        // 10,000 copies of the two-point line below in one gzip tile.
+        val tile = kotlin.io.encoding.Base64.decode(
+            "H4sIAAAAAAAC/+3GsQ2AIBAAQKCA+BWxIlTGyvmsWMlJXMsBXOGuuvk+bZXI99X3GOWsW+pxJHd3d3d3d3d3d3d3d3d3d3d3d3d3" +
+            "d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3" +
+            "d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3" +
+            "d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3d3f//wPcKMkQy9QBAA=="
+        )
+        val paths = requireNotNull(decodeVectorPaths(tile, listOf("r")))
+        var count = 0
+        paths.forEachPath { _, _, _, _ -> count++ }
+        assertEquals(10000, count)
+    }
+
     private val raw = byteArrayOf(26,19,120,2,10,1,114,40,16,18,10,24,2,34,6,9,0,16,10,32,0)
     @Test fun densePathsPreserveBufferedTileCoordinatesAndKind() {
         val paths = requireNotNull(decodeVectorPaths(raw, listOf("water", "r")))

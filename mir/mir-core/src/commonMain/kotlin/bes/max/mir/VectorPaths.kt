@@ -13,13 +13,14 @@ internal expect fun nativePaths(bytes: ByteArray, names: ByteArray, output: Floa
 /** Tile-local contours in requested layer order, with normalized buffered coordinates. */
 class VectorPaths internal constructor(
     private val values: FloatArray,
+    private val length: Int,
     /** Up to 64 tile-owned point names from the requested layers. */
     val names: List<VectorName>,
 ) {
     /** Visit each contour with layer index, polygon flag, first point index and point count. */
     fun forEachPath(visit: (Int, Boolean, Int, Int) -> Unit) {
         var offset = 0
-        while (offset < values.size) {
+        while (offset < length) {
             val count = values[offset + 1].toInt()
             val layer = values[offset].toInt()
             visit(kotlin.math.abs(layer) - 1, layer < 0, offset / 2 + 1, count)
@@ -48,7 +49,8 @@ fun decodeVectorPaths(bytes: ByteArray, layers: List<String>): VectorPaths? {
     val encoded = keys.toString().encodeToByteArray()
     if (encoded.size > 16384) return null
     val labels = ByteArray(16897)
-    val output = FloatArray((bytes.size * 6).coerceIn(65536, 1048576))
+    val gzip = bytes.size >= 2 && bytes[0] == 31.toByte() && bytes[1] == (-117).toByte()
+    val output = FloatArray(if (gzip) 1048576 else (bytes.size * 2).coerceIn(1024, 1048576))
     val used = nativePaths(bytes, encoded, output, labels)
     if (used !in 0..output.size) return null
     // Compact the three-field native header into one point slot.
@@ -64,5 +66,5 @@ fun decodeVectorPaths(bytes: ByteArray, layers: List<String>): VectorPaths? {
         read += count * 2
         write += count * 2
     }
-    return VectorPaths(output.copyOf(write), labels.unpackNames())
+    return VectorPaths(output, write, labels.unpackNames())
 }

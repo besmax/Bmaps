@@ -32,6 +32,7 @@ class OnlineProvidersTest {
         assertEquals(OnlineMapAvailability.AVAILABLE, id(provider).onlineMapAvailability())
         assertFalse(provider.capabilities.offlineDownload == OfflineDownloadPermission.ALLOWED)
         val root = "https://tiles.openfreemap.org/planet"
+        var mime = "application/x-protobuf"
         var host = root
         val requests = mutableListOf<String>()
         val tile = ByteString(byteArrayOf(26, 2, 120, 2))
@@ -41,13 +42,15 @@ class OnlineProvidersTest {
                 yield()
                 val json = """{"tiles":["$host/20261214_190122_pt/{z}/{x}/{y}.pbf"],"minzoom":0,"maxzoom":14}"""
                 HttpResourceResult.Content(ByteString(json.encodeToByteArray()), "application/json")
-            } else HttpResourceResult.Content(tile, "application/x-protobuf")
+            } else HttpResourceResult.Content(tile, mime)
         })
         val source = assertIs<OnlineSourceResult.Available>(sourceFactory.open(id(provider))).source
         val key = TileKey(14, 123, 456)
         val reads = List(2) { async { source.read(key) } }.awaitAll()
         reads.forEach { assertEquals(tile, assertIs<TileReadResult.Vector>(it).bytes) }
         assertEquals(listOf(root, "$root/20261214_190122_pt/14/123/456.pbf", "$root/20261214_190122_pt/14/123/456.pbf"), requests)
+        mime = "text/plain"
+        assertIs<TileReadResult.Failed>(source.read(key))
         source.close()
         host = "https://foreign.invalid"
         val invalid = assertIs<OnlineSourceResult.Available>(sourceFactory.open(id(provider))).source
