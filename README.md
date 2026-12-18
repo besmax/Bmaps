@@ -1,6 +1,8 @@
 # Bmaps
 
-Build offline maps for Android and iOS, record a trip and review it on the map. Bmaps uses Kotlin Multiplatform and Compose Multiplatform. Downloaded maps, annotations and recorded activities live on the device.
+Build a layered map before a trip, record your route without a network connection and review it alongside elevation and speed charts. **Bmaps** runs on Android and iOS. Downloaded maps, annotations and recorded activities stay on the device.
+
+This repository contains two projects. **Bmaps** is a Kotlin Multiplatform app with a shared Compose UI. **[Mir](mir/README.md)** is its rendering engine, built with Kotlin and C++. Mir has its own Gradle build and can be used independently of Bmaps.
 
 [Roadmap](docs/ROADMAP.md) · [Implementation status](docs/5_IMPLEMENTATION_PLAN.md) · [Known issues](docs/KNOWN_ISSUES.md) · [Project architecture](docs/2_ARCHITECTURE.md) · [Code style](CODE_STYLE.md) · [Contributing](CONTRIBUTING.md)
 
@@ -15,7 +17,7 @@ The [300 MB raster layer limit](docs/6_CONTRACTS_AND_PACKAGE_FORMAT.md#raster-la
 
 ## Use maps in the field
 
-- Add markers, lines and polygons. [Map objects](docs/15_ANNOTATIONS_AND_GEOJSON.md) support editing, clustering and import with a confirmation step.
+- Hold a point to drop a marker, or use the crosshair and enter exact coordinates. Draw lines and areas with live measurements. Search [map objects](docs/15_ANNOTATIONS_AND_GEOJSON.md#object-browser) by name, type or visible area.
 - Display coordinates in WGS 84, Pulkovo 1942 or PZ-90.11 where an [offline transformation](docs/9_MAP_ENGINE.md#phase-9-proj-integration--2026-09-29) is available.
 - [Record a phone activity](docs/22_TRACK_MODE_AND_TELEMETRY.md#3-map-entry-points-and-layout) with or without a route. Follow your position, pause and resume, or use the recorded path for return guidance.
 - Review completed activities with synchronized charts, a map and a timeline. See [BM-01](docs/KNOWN_ISSUES.md#bm-01) for a reported history issue when reusing a recorded route.
@@ -32,6 +34,23 @@ The [300 MB raster layer limit](docs/6_CONTRACTS_AND_PACKAGE_FORMAT.md#raster-la
 
 Detailed routes belong to the map. Recordings and frozen route snapshots belong to the application and survive deletion of the source map. Export activities separately from map packages. Provider secrets stay on the device.
 
+## Inside Mir
+
+Mir renders raster tiles and map objects through a native graphics pipeline. Dense marker sets use batched drawing and clustering. Selected objects can use Compose for custom visuals, animation and interaction. Bmaps owns offline packages, location and editing policy.
+
+| Explore | Start here |
+| --- | --- |
+| Build a scene with layers and a camera | [Developer guide](mir/GUIDE.md) and [examples](mir/COOKBOOK.md) |
+| Follow a frame from Kotlin to the GPU | [Graphics architecture](mir/GRAPHICS.md) and [Bmaps integration](docs/9_MAP_ENGINE.md#raster-api-and-engine-limits) |
+| Inspect performance experiments | [Benchmarks and reproduction steps](benchmarks/mir/README.md), including the 100,000-object workload |
+| Try the diagnostic scenes | [Mir Lab build instructions](docs/9_MAP_ENGINE.md#mir-lab-offline-comparison). Standard builds omit the lab and its sample data. |
+
+## An experiment in agent-led development
+
+The project explores how far a developer can take a mobile app by directing coding agents. The maintainer defines the product, sets constraints and evaluates builds. Agents plan and implement changes, write tests and review patches. The [working agreements](AGENTS.md), [Mir implementation plan and decision log](docs/plans/NATIVE_MAP_RENDERER.md) and [recorded results](docs/5_IMPLEMENTATION_PLAN.md#mir-integration-and-stability) document that process.
+
+One example is the [graphics backend experiment](benchmarks/mir/graphics/honor-vulkan-m61.json). We compared a direct Vulkan implementation against bgfx on the same device. The results informed the decision to keep bgfx as the default and pause further work on the direct backend.
+
 ## Development
 
 The [module registry](docs/3_MODULES.md) describes the native hosts, the `shared` Metro graph and iOS framework, the shell, constructor, library and viewer features, and the providers, map-builder and activity domains. Shared infrastructure lives in `core`. Gradle conventions live in `build-logic` and use the [version catalog](gradle/libs.versions.toml).
@@ -42,7 +61,13 @@ Android requires API 30 or newer. Install the SDK and NDK versions from the cata
 
 Local project builds and local device runs belong to the user. Agents run focused tests without devices and ask before a full test run; see the [verification policy](AGENTS.md#verification-policy). Documentation changes use the [local documentation checks](CONTRIBUTING.md#documentation-maintenance), also run in CI.
 
-Before the first native build, run `python3 -B scripts/ci/prepare_mir.py` to populate the pinned graphics source cache. Install CMake and Ninja from the Android SDK. The raster renderer includes verified precompiled shaders.
+Use JDK 21 and Python 3.11 or newer. Install the Android SDK and NDK versions in both [Bmaps](gradle/libs.versions.toml) and [Mir](mir/gradle/libs.versions.toml) catalogs, including SDK CMake 3.22.1 with Ninja. Set `ANDROID_HOME` or configure `sdk.dir` in both builds as explained in [Android Studio sync](mir/MOBILE.md#android-studio-sync).
+
+Before the first IDE sync or native build, fetch and verify the pinned graphics sources. The raster renderer includes precompiled shaders.
+
+```sh
+python3 -B scripts/ci/prepare_mir.py
+```
 
 Use Android Studio with the configured JDK/Android SDK to run `androidApp`, or build its APK:
 
