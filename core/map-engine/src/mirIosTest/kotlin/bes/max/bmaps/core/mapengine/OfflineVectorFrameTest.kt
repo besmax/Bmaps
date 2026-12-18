@@ -36,6 +36,16 @@ class OfflineVectorFrameTest {
         }
     }
 
+    @Test fun denseOnlineRoadHasAnOpaqueBaseAndOrderedStroke() {
+        val road = byteArrayOf(26,22,120,2,10,4,114,111,97,100,40,16,18,10,24,2,34,6,9,0,16,10,32,0)
+        val tile = requireNotNull(denseVectorImage(road))
+        assertTrue(tile.image.opaque)
+        assertEquals(512, tile.image.width)
+        val index = (256 * 512 + 256) * 4
+        assertEquals(listOf(255, 248, 230), (0..2).map { tile.image.rgba[index + it].toInt() and 255 })
+        assertEquals(null, denseVectorImage(road.copyOf(road.size - 1)))
+    }
+
     @Test fun overviewUsesTheSameRoadPaintOnAnOpaqueBase() {
         val mesh = requireNotNull(OfflineVectorStyle.mesh(byteArrayOf(
             26,22,120,2,10,4,114,111,97,100,40,16,18,10,24,2,34,6,9,0,16,10,32,0,

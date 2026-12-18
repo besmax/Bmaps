@@ -16,6 +16,7 @@ import kotlinx.io.RawSource
 
 internal sealed interface RasterTileBytes {
     class Available(val bytes: ByteArray) : RasterTileBytes
+    class Dense(val image: MirPixels, val names: List<bes.max.mir.VectorName>) : RasterTileBytes
     class Vector(val mesh: bes.max.mir.VectorMesh) : RasterTileBytes
     data object Missing : RasterTileBytes
     data class Failed(val reason: TileReadFailure) : RasterTileBytes
@@ -50,10 +51,13 @@ internal class RasterTileSession private constructor(
                 is TileReadResult.Available -> validatedBytes(result)?.let { RasterTileBytes.Available(it) }
                     ?: RasterTileBytes.Failed(TileReadFailure.CORRUPT_DATA)
                 is TileReadResult.Vector -> when {
-                    result.bytes.size > OfflineVectorStyle.MAX_BYTES -> RasterTileBytes.Failed(TileReadFailure.RESPONSE_TOO_LARGE)
+                    result.bytes.size > (if (result.dense) DENSE_TILE_BYTES else OfflineVectorStyle.MAX_BYTES) -> RasterTileBytes.Failed(TileReadFailure.RESPONSE_TOO_LARGE)
                     pyramid.tileSize != 512 -> RasterTileBytes.Failed(TileReadFailure.UNSUPPORTED_CONTENT)
                     else -> withContext(Dispatchers.Default) {
-                        OfflineVectorStyle.mesh(result.bytes.toByteArray())?.let { RasterTileBytes.Vector(it) }
+                        val bytes = result.bytes.toByteArray()
+                        val tile = if (result.dense) denseVectorImage(bytes)
+                            else OfflineVectorStyle.mesh(bytes)?.let { RasterTileBytes.Vector(it) }
+                        tile
                             ?: RasterTileBytes.Failed(TileReadFailure.CORRUPT_DATA)
                     }
                 }
@@ -83,7 +87,7 @@ internal class RasterTileSession private constructor(
         currentCoroutineContext().ensureActive()
         if (closed) return@withLock RasterTileBytes.Failed(TileReadFailure.CLOSED)
         onEvent(when (outcome) {
-            is RasterTileBytes.Available, is RasterTileBytes.Vector -> MapEvent.TileLoaded(layer, key)
+            is RasterTileBytes.Available, is RasterTileBytes.Vector, is RasterTileBytes.Dense -> MapEvent.TileLoaded(layer, key)
             RasterTileBytes.Missing -> MapEvent.TileMissing(layer, key)
             is RasterTileBytes.Failed -> MapEvent.TileFailed(layer, key, outcome.reason)
         })

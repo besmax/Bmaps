@@ -326,6 +326,7 @@ internal class MirTileFrames(
 
     private suspend fun read(address: Address, size: Int, flatten: Boolean = false): TileImage {
         val bytes = when (val result = session.readBytes(address.layer, address.row, address.column, address.level)) {
+            is RasterTileBytes.Dense -> return TileImage.Available(result.image, vector = true, names = result.names)
             is RasterTileBytes.Vector -> {
                 val mesh = result.mesh
                 // At 512 px the planner admits at most six tiles per frame.

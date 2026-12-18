@@ -16,7 +16,7 @@ import bes.max.mir.decodeVectorTile
 object OfflineVectorStyle {
     const val MAX_BYTES = 1_048_576
 
-    private val paints = listOf(
+    internal val paints = listOf(
         VectorPaint("ocean", 0xff98cce4.toInt()),
         VectorPaint("land", 0xfff1eee4.toInt()),
         VectorPaint("landcover", 0xffc7dfb4.toInt()),
