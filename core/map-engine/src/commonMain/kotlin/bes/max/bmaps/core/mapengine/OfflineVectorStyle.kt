@@ -1,0 +1,38 @@
+/*
+SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+Required Notice: Copyright (c) 2026 Maksim Bespalov.
+Required Notice: Bmaps — https://github.com/besmax/Bmaps
+License: https://polyformproject.org/licenses/noncommercial/1.0.0
+Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
+*/
+
+package bes.max.bmaps.core.mapengine
+
+import bes.max.mir.VectorMesh
+import bes.max.mir.VectorPaint
+import bes.max.mir.decodeVectorTile
+
+/** Fixed local style for the first offline vector package profile. */
+object OfflineVectorStyle {
+    const val MAX_BYTES = 1_048_576
+
+    private val paints = listOf(
+        VectorPaint("land", 0xfff1eee4.toInt()),
+        VectorPaint("landcover", 0xffc7dfb4.toInt()),
+        VectorPaint("landuse", 0xffdfdfce.toInt()),
+        VectorPaint("park", 0xffb7daa2.toInt()),
+        VectorPaint("water", 0xff98cce4.toInt()),
+        VectorPaint("waterway", 0xff7bb6d7.toInt(), 1.5),
+        VectorPaint("building", 0xffd5c9bb.toInt()),
+        VectorPaint("boundary", 0xff766785.toInt(), 1.25),
+        VectorPaint("transportation", 0xffd5bc8d.toInt(), 4.0),
+        VectorPaint("road", 0xffd5bc8d.toInt(), 4.0),
+        VectorPaint("transportation", 0xfffff8e6.toInt(), 2.5),
+        VectorPaint("road", 0xfffff8e6.toInt(), 2.5),
+    )
+
+    internal fun mesh(bytes: ByteArray): VectorMesh? =
+        decodeVectorTile(bytes, paints, pixels = 512, maxTriangles = 16384) as? VectorMesh
+
+    fun accepts(bytes: ByteArray): Boolean = mesh(bytes) != null
+}

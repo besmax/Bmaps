@@ -23,6 +23,7 @@ class TileSourceStreamProvider(
         val key = TileKey(zoomLvl, col, row)
         return when (val result = source.read(key)) {
             is TileReadResult.Available -> Buffer().apply { write(result.bytes.toByteArray()) }
+            is TileReadResult.Vector -> { onFailure(key, TileReadFailure.UNSUPPORTED_CONTENT); null }
             TileReadResult.Missing -> null
             is TileReadResult.Failed -> { onFailure(key, result.reason); null }
         }

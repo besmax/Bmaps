@@ -48,6 +48,7 @@ internal class RasterTileSession private constructor(
             val outcome = when (val result = sources.getValue(layer).read(key)) {
                 is TileReadResult.Available -> validatedBytes(result)?.let { RasterTileBytes.Available(it) }
                     ?: RasterTileBytes.Failed(TileReadFailure.CORRUPT_DATA)
+                is TileReadResult.Vector -> RasterTileBytes.Failed(TileReadFailure.UNSUPPORTED_CONTENT)
                 TileReadResult.Missing -> RasterTileBytes.Missing
                 is TileReadResult.Failed -> RasterTileBytes.Failed(result.reason)
             }

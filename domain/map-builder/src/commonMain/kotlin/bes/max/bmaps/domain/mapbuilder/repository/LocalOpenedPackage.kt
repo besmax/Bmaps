@@ -166,11 +166,17 @@ private class LocalTileSource(private val database: MbTiles, val layer: PackageL
         if (key.level !in layer.zoomRange.min..layer.zoomRange.max ||
             (layer.zoomLevels.isNotEmpty() && key.level !in layer.zoomLevels)) return TileReadResult.Missing
         return try {
-            val bytes = database.read(TileAddress(key.level, key.column, key.row)) ?: return TileReadResult.Missing
+            val address = TileAddress(key.level, key.column, key.row)
+            if (layer.content.isBasicVector) {
+                val data = database.read(address, OfflineVectorStyle.MAX_BYTES) ?: return TileReadResult.Missing
+                return TileReadResult.Vector(ByteString(data))
+            }
+            val bytes = database.read(address) ?: return TileReadResult.Missing
             val format = rasterFormat(bytes) ?: return TileReadResult.Failed(TileReadFailure.CORRUPT_DATA)
             if (format !in layer.content.rasterFormats) TileReadResult.Failed(TileReadFailure.UNSUPPORTED_CONTENT)
             else TileReadResult.Available(ByteString(bytes), format)
         } catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: MbTilesSizeExceeded) { TileReadResult.Failed(TileReadFailure.RESPONSE_TOO_LARGE) }
         catch (_: ClosedMbTiles) { TileReadResult.Failed(TileReadFailure.CLOSED) }
         catch (_: Exception) { TileReadResult.Failed(TileReadFailure.IO) }
     }

@@ -395,6 +395,41 @@ internal class PackageStorageScenarios(private val database: (String) -> Package
     }
 
 
+    suspend fun vectorMbTilesRoundTrip() = fixture { root ->
+        val db = database(Path(root, "catalog.db").toString())
+        val files = PackageFileStorage(PackageStorageLocation(Path(root, "packages").toString()))
+        val repository = LocalPackageRepository(PackageCatalog(db), files, DemReaderFactory(), PackageUseGuard())
+        val bytes = byteArrayOf(26,22,120,2,10,4,114,111,97,100,40,16,18,10,24,2,34,6,9,0,16,10,32,0)
+        suspend fun input(name: String, data: ByteArray): Buffer {
+            val path = Path(SystemFileSystem.resolve(root), name)
+            val source = MbTiles.create(path.toString(), mapOf("format" to "pbf", "bounds" to "-180,-85,180,85"))
+            try {
+                source.write(listOf(TileWrite(TileAddress(0,0,0), data)), emptyList(), 1_000_000)
+            } finally { source.close() }
+            return Buffer().apply { SystemFileSystem.source(path).use { transferFrom(it) } }
+        }
+        try {
+            assertIs<PackageResult.Failure>(repository.importMbTiles(input("bad.mbtiles", bytes.copyOf(8)), "Invalid"))
+            val id = repository.importMbTiles(input("grid.mbtiles", bytes), "Vector").success()
+            val archive = Buffer()
+            repository.exportPackage(id, archive).success()
+            val copy = repository.importPackage(archive).success()
+            assertNotEquals(id, copy)
+            for (key in listOf(id, copy)) {
+                val opened = repository.open(key).success()
+                try {
+                    val layer = opened.manifest.layers.single()
+                    assertEquals(TileContentKind.VECTOR, layer.content.kind)
+                    assertTrue(layer.content.rasterFormats.isEmpty())
+                    val source = opened.openTiles(layer.id).success()
+                    val value = assertIs<TileReadResult.Vector>(source.read(TileKey(0,0,0)))
+                    assertContentEquals(bytes, value.bytes.toByteArray())
+                    source.close()
+                } finally { opened.close() }
+            }
+        } finally { db.close() }
+    }
+
     suspend fun transferRoundTripAndInterruptedImport() = fixture { root ->
         var db = database(Path(root, "catalog.db").toString())
         val files = PackageFileStorage(PackageStorageLocation(Path(root, "packages").toString()))

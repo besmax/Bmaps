@@ -88,7 +88,14 @@ enum class ManifestCompatibility { SUPPORTED, UNSUPPORTED_VERSION, UNSUPPORTED_T
 
 fun PackageManifest.compatibility(): ManifestCompatibility = when {
     schemaVersion != PackageManifest.CURRENT_SCHEMA_VERSION -> ManifestCompatibility.UNSUPPORTED_VERSION
-    layers.any { it.content.kind != TileContentKind.RASTER || it.content.rasterFormats.isEmpty() } ->
+    layers.any { layer ->
+        val content = layer.content
+        when (content.kind) {
+            TileContentKind.RASTER -> content.rasterFormats.isEmpty() || content.vectorStyle != null
+            TileContentKind.VECTOR -> !content.isBasicVector || layer.source != null || layer.tileWidth != 512 ||
+                layer.tileHeight != 512 || layer.zoomRange.max > 30 || layer.elevationRelief != null
+        }
+    } ->
         ManifestCompatibility.UNSUPPORTED_TILE_CONTENT
     else -> ManifestCompatibility.SUPPORTED
 }
