@@ -14,12 +14,15 @@ internal expect fun nativePaths(bytes: ByteArray, names: ByteArray, output: Floa
 
 /** Tile-local contours in requested layer order, with normalized buffered coordinates. */
 class VectorPaths internal constructor(
-    private val values: FloatArray,
-    private val length: Int,
+    values: FloatArray,
+    internal val length: Int,
     private val layers: List<String>,
     /** Up to 64 tile-owned names from the requested layers. */
     val names: List<VectorName>,
 ) {
+    // Both native painters pin element zero even when a filtered tile only has a background.
+    internal val values = if (values.isEmpty()) FloatArray(1) else values
+
     /** Apply [style] to already decoded contours using the same child and budget rules as the paint overload. */
     fun renderRgba(style: VectorStyle, scale: Int = 1, x: Int = 0, y: Int = 0): ByteArray? =
         renderRgba(style.paints, style.background, scale, x, y)
@@ -87,7 +90,20 @@ class VectorPaths internal constructor(
  * Enable [lineNames] to append line anchors after point names, sharing the 64-name limit.
  * Specify 1..64 distinct layer names. Close polygon rings and preserve nonzero winding during fill.
  */
-fun decodeVectorPaths(bytes: ByteArray, layers: List<String>, lineNames: Boolean = false): VectorPaths? {
+fun decodeVectorPaths(bytes: ByteArray, layers: List<String>, lineNames: Boolean = false): VectorPaths? =
+    decodePathData(bytes, layers, lineNames, null)
+
+// The gzip trailer only sizes scratch buffers. Native inflation checks both size and checksum.
+internal fun ByteArray.vectorSizeHint(): Int {
+    if (size < 18 || this[0] != 31.toByte() || this[1] != (-117).toByte()) return size
+    var hint = 0
+    for (i in 0..3) hint = hint or ((this[size - 4 + i].toInt() and 255) shl (8 * i))
+    return hint.coerceIn(0, 2097152)
+}
+
+internal fun decodePathData(
+    bytes: ByteArray, layers: List<String>, lineNames: Boolean, sidecar: ByteArray?,
+): VectorPaths? {
     if (bytes.size > 2097152 || layers.size !in 1..64) return null
     val keys = StringBuilder()
     for (name in layers) {
@@ -98,9 +114,9 @@ fun decodeVectorPaths(bytes: ByteArray, layers: List<String>, lineNames: Boolean
     val encoded = keys.toString().encodeToByteArray()
     if (encoded.size > 16384) return null
     val labels = ByteArray(if (lineNames) 17409 else 16897)
-    val gzip = bytes.size >= 2 && bytes[0] == 31.toByte() && bytes[1] == (-117).toByte()
-    val output = FloatArray(if (gzip) 1048576 else (bytes.size * 2).coerceIn(1024, 1048576))
-    val used = nativePaths(bytes, encoded, output, labels)
+    val output = FloatArray((bytes.vectorSizeHint() * 2).coerceIn(1024, 1048576))
+    val used = if (sidecar == null) nativePaths(bytes, encoded, output, labels)
+        else nativeFeatures(bytes, encoded, output, labels, sidecar)
     if (used !in 0..output.size) return null
     // Compact the three-field native header into one point slot.
     var read = 0
@@ -115,7 +131,8 @@ fun decodeVectorPaths(bytes: ByteArray, layers: List<String>, lineNames: Boolean
         read += count * 2
         write += count * 2
     }
-    return VectorPaths(output, write, layers.toList(), labels.unpackNames())
+    val values = if (sidecar == null) output else output.copyOf(write)
+    return VectorPaths(values, write, layers.toList(), labels.unpackNames())
 }
 
 internal expect fun nativeIndexed(paths: FloatArray, length: Int, rules: IntArray, scale: Int, x: Int, y: Int, rgba: ByteArray): Int

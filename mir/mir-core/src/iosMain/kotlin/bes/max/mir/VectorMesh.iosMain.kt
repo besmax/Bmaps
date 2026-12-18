@@ -10,6 +10,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.mir
 
+import bes.max.mir.cinterop.mir_vector_features
 import bes.max.mir.cinterop.mir_vector_mesh_names
 import bes.max.mir.cinterop.mir_vector_paths
 import kotlinx.cinterop.addressOf
@@ -48,6 +49,28 @@ internal actual fun nativePaths(bytes: ByteArray, names: ByteArray, output: Floa
             }
         }
     }
+
+internal actual fun nativeFeatures(
+    bytes: ByteArray, names: ByteArray, output: FloatArray, labels: ByteArray, sidecar: ByteArray,
+): Int {
+    if (names.isEmpty() || output.isEmpty() || labels.isEmpty() || sidecar.isEmpty()) return -1
+    return bytes.usePinned { input ->
+        names.usePinned { layers ->
+            output.usePinned { paths ->
+                labels.usePinned { buffer ->
+                    sidecar.usePinned { features ->
+                        mir_vector_features(
+                            if (bytes.isEmpty()) null else input.addressOf(0).reinterpret(), bytes.size.toULong(),
+                            layers.addressOf(0), names.size.toULong(), paths.addressOf(0), output.size.toULong(),
+                            buffer.addressOf(0).reinterpret(), labels.size.toULong(),
+                            features.addressOf(0).reinterpret(), sidecar.size.toULong(),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
 
 internal actual fun nativeRender(paths: FloatArray, length: Int, rules: IntArray, scale: Int, x: Int, y: Int, rgba: ByteArray) =
     paths.usePinned { input ->

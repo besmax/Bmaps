@@ -378,26 +378,52 @@ JNIEXPORT jboolean MIR_JNI(vectorRender)(
     return JNI_FALSE;
 }
 
-JNIEXPORT jint MIR_JNI(vectorPaths)(
-    JNIEnv* env, jobject, jbyteArray bytes, jbyteArray names, jfloatArray output, jbyteArray labels
+static jint readVectorPaths(
+    JNIEnv* env, jbyteArray bytes, jbyteArray names, jfloatArray output, jbyteArray labels, jbyteArray sidecar
 ) try {
     if (!bytes || !names || !output || !labels || (env->GetArrayLength(labels) != 16897 && env->GetArrayLength(labels) != 17409)) return MIR_VECTOR_INVALID;
     const auto size = env->GetArrayLength(bytes);
     const auto length = env->GetArrayLength(names);
     const auto capacity = env->GetArrayLength(output);
-    if (size > 2097152 || length > 16384 || capacity > 1048576) return MIR_VECTOR_LIMIT;
+    const auto sidecarSize = sidecar ? env->GetArrayLength(sidecar) : 0;
+    if (size > 2097152 || length > 16384 || capacity > 1048576 || sidecarSize > 8388608)
+        return MIR_VECTOR_LIMIT;
+    if (sidecar && sidecarSize < 4) return MIR_VECTOR_LIMIT;
     std::vector<jbyte> input(size), layers(length), buffer(env->GetArrayLength(labels));
     if (size) env->GetByteArrayRegion(bytes, 0, size, input.data());
     env->GetByteArrayRegion(names, 0, length, layers.data());
     jfloat* paths = env->GetFloatArrayElements(output, nullptr);
     if (!paths) return MIR_VECTOR_LIMIT;
-    const int result = mir_vector_paths(reinterpret_cast<const uint8_t*>(input.data()), size, layers.data(),
-                                       length, paths, capacity, reinterpret_cast<uint8_t*>(buffer.data()), buffer.size());
+    auto* metadata = sidecar ? env->GetByteArrayElements(sidecar, nullptr) : nullptr;
+    if (sidecar && !metadata) {
+        env->ReleaseFloatArrayElements(output, paths, JNI_ABORT);
+        return MIR_VECTOR_LIMIT;
+    }
+    const auto* source = reinterpret_cast<const uint8_t*>(input.data());
+    auto* labelData = reinterpret_cast<uint8_t*>(buffer.data());
+    const int result = metadata
+        ? mir_vector_features(source, size, layers.data(), length, paths, capacity, labelData, buffer.size(),
+                              reinterpret_cast<uint8_t*>(metadata), sidecarSize)
+        : mir_vector_paths(source, size, layers.data(), length, paths, capacity, labelData, buffer.size());
+    if (metadata) env->ReleaseByteArrayElements(sidecar, metadata, result >= 0 ? 0 : JNI_ABORT);
     env->ReleaseFloatArrayElements(output, paths, result > 0 ? 0 : JNI_ABORT);
     if (result >= 0) env->SetByteArrayRegion(labels, 0, buffer.size(), buffer.data());
     return result;
 } catch (...) {
     return MIR_VECTOR_LIMIT;
+}
+
+JNIEXPORT jint MIR_JNI(vectorPaths)(
+    JNIEnv* env, jobject, jbyteArray bytes, jbyteArray names, jfloatArray output, jbyteArray labels
+) {
+    return readVectorPaths(env, bytes, names, output, labels, nullptr);
+}
+
+JNIEXPORT jint MIR_JNI(vectorFeatures)(
+    JNIEnv* env, jobject, jbyteArray bytes, jbyteArray names, jfloatArray output, jbyteArray labels, jbyteArray sidecar
+) {
+    if (!sidecar) return MIR_VECTOR_INVALID;
+    return readVectorPaths(env, bytes, names, output, labels, sidecar);
 }
 
 JNIEXPORT jint MIR_JNI(vectorMeshNames)(

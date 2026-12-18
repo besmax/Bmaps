@@ -14,6 +14,10 @@ internal actual fun nativeMesh(bytes: ByteArray, names: ByteArray, widths: Doubl
 internal actual fun nativePaths(bytes: ByteArray, names: ByteArray, output: FloatArray, labels: ByteArray) =
     MirJni.vectorPaths(bytes, names, output, labels)
 
+internal actual fun nativeFeatures(
+    bytes: ByteArray, names: ByteArray, output: FloatArray, labels: ByteArray, sidecar: ByteArray,
+) = MirJni.vectorFeatures(bytes, names, output, labels, sidecar)
+
 internal actual fun nativeRender(paths: FloatArray, length: Int, rules: IntArray, scale: Int, x: Int, y: Int, rgba: ByteArray) =
     MirJni.vectorRender(paths, length, rules, scale, x, y, rgba)
 

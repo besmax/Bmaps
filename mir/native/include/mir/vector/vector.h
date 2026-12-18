@@ -48,6 +48,22 @@ int mir_vector_mesh_names(const uint8_t* bytes, size_t size, const int8_t* layer
  * Ignore output on error. Use disjoint buffers valid for the duration of this call. */
 int mir_vector_paths(const uint8_t* bytes, size_t size, const int8_t* layers, size_t length,
                      float* output, size_t capacity, uint8_t* names, size_t names_capacity);
+/** Same inputs, outputs and float-count result as mir_vector_paths, plus a
+ * disjoint sidecar of up to 8 MiB. Discard all outputs on error. Point xy
+ * pairs share the 1048576-float budget and the [-8,9] coordinate limit.
+ * The first uint32 is the total sidecar bytes used, including this word.
+ * All words are little-endian uint32 unless specified. Each present layer
+ * in requested order writes its request index, extent, key count, value
+ * count and feature count, then the keys, values and features in source order.
+ * Strings are byte counts followed by UTF-8. Each value has a byte tag then
+ * a payload (1 string, 2 float32, 3 float64, 4 int64, 5 uint64, 6 byte bool).
+ * A feature writes a kind byte (1 point, 2 line, 3 polygon) with bit 7 set
+ * for a following uint64 ID, tag pair count, key/value index pairs, then
+ * either point count and normalized float32 xy pairs or path count in the
+ * parallel path stream. The zero-based feature ordinal restarts per layer. */
+int mir_vector_features(const uint8_t* bytes, size_t size, const int8_t* layers, size_t length,
+                        float* output, size_t capacity, uint8_t* names, size_t names_capacity,
+                        uint8_t* sidecar, size_t sidecar_capacity);
 /** Render an opaque 512-square RGBA8 tile. Paths are compact float records:
  * signed one-based layer (negative for fill), count, then normalized xy pairs.
  * Rules start with background RGB and two zeros, followed by up to 64 triples

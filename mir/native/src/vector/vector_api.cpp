@@ -11,6 +11,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 #include "geometry_tile.hpp"
 
 #include <algorithm>
+#include <bit>
 #include <map>
 #include <cstring>
 
@@ -119,26 +120,88 @@ void appendLineNames(const mir::mvt::Layer& layer, std::vector<mir::mvt::PointNa
         }
     }
 }
-}
 
-extern "C" int mir_vector_paths(const uint8_t* bytes, size_t size, const int8_t* layers, size_t length,
-                                float* output, size_t capacity, uint8_t* labels, size_t labelBytes) try {
-    using namespace mir;
+class FeatureWriter {
+public:
+    explicit FeatureWriter(std::span<uint8_t> bytes) : buffer(bytes) {
+        word(0);
+    }
+
+    void layer(size_t index, const mir::mvt::Layer& source) {
+        word(index);
+        word(source.extent);
+        word(source.keys.size());
+        word(source.values.size());
+        word(source.features.size());
+        for (const auto& key : source.keys) text(key);
+        for (const auto& item : source.values)
+            std::visit([this](const auto& data) { value(data); }, item);
+    }
+
+    void feature(const mir::mvt::Feature& item, double scale) {
+        byte(static_cast<uint8_t>(item.kind) | (item.id ? 0x80 : 0));
+        if (item.id) wide(*item.id);
+        word(item.tags.size() / 2);
+        for (auto index : item.tags) word(index);
+        if (item.kind != mir::mvt::Kind::point) {
+            word(item.starts.size());
+            return;
+        }
+        word(item.points.size());
+        for (auto point : item.points) {
+            const double x = point.x * scale, y = point.y * scale;
+            if (x < -8 || x > 9 || y < -8 || y > 9) throw MIR_VECTOR_LIMIT;
+            word(std::bit_cast<uint32_t>(static_cast<float>(x)));
+            word(std::bit_cast<uint32_t>(static_cast<float>(y)));
+        }
+        pointFloats += 2 * item.points.size();
+    }
+
+    void finish(size_t pathFloats) {
+        if (pathFloats + pointFloats > 1048576) throw MIR_VECTOR_LIMIT;
+        const auto size = used;
+        used = 0;
+        word(size);
+    }
+
+private:
+    std::span<uint8_t> buffer;
+    size_t used = 0;
+    size_t pointFloats = 0;
+
+    void byte(uint8_t data) {
+        if (used == buffer.size()) throw MIR_VECTOR_LIMIT;
+        buffer[used++] = data;
+    }
+
+    void word(uint32_t data) {
+        if (buffer.size() - used < 4) throw MIR_VECTOR_LIMIT;
+        for (unsigned i = 0; i < 4; ++i) buffer[used++] = uint8_t(data >> (8 * i));
+    }
+
+    void wide(uint64_t data) {
+        word(uint32_t(data));
+        word(uint32_t(data >> 32));
+    }
+
+    void text(const std::string& data) {
+        word(data.size());
+        if (data.size() > buffer.size() - used) throw MIR_VECTOR_LIMIT;
+        std::copy(data.begin(), data.end(), buffer.data() + used);
+        used += data.size();
+    }
+
+    void value(const std::string& data) { byte(1); text(data); }
+    void value(float data) { byte(2); word(std::bit_cast<uint32_t>(data)); }
+    void value(double data) { byte(3); wide(std::bit_cast<uint64_t>(data)); }
+    void value(int64_t data) { byte(4); wide(static_cast<uint64_t>(data)); }
+    void value(uint64_t data) { byte(5); wide(data); }
+    void value(bool data) { byte(6); byte(data); }
+};
+
+int writePaths(const mir::mvt::GeometryTile& tile, std::string_view keys, std::span<float> output,
+               std::span<uint8_t> labels, FeatureWriter* features) try {
     using namespace mir::mvt;
-    if (size > 2097152 || length > 16384 || capacity > 1048576) return MIR_VECTOR_LIMIT;
-    if ((!bytes && size) || !layers || !length || !output || !capacity || !labels || labelBytes < 16897)
-        return MIR_VECTOR_INVALID;
-    const auto decoded = decodeGeometry({bytes, size});
-    if (!decoded.tile)
-        return decoded.status == TileStatus::tooLarge ? MIR_VECTOR_LIMIT : MIR_VECTOR_INVALID;
-    return writeGeometryPaths(*decoded.tile, {reinterpret_cast<const char*>(layers), length},
-                              {output, capacity}, {labels, labelBytes});
-} catch (...) {
-    return MIR_VECTOR_LIMIT;
-}
-
-int mir::mvt::writeGeometryPaths(const GeometryTile& tile, std::string_view keys, std::span<float> output,
-                                 std::span<uint8_t> labels) try {
     if (keys.size() > 16384 || output.size() > 1048576) return MIR_VECTOR_LIMIT;
     if (keys.empty() || output.empty() || labels.size() < 16897) return MIR_VECTOR_INVALID;
     const auto layersView = tile.layers();
@@ -149,15 +212,18 @@ int mir::mvt::writeGeometryPaths(const GeometryTile& tile, std::string_view keys
     for (size_t rule = 0; !keys.empty(); ++rule) {
         const auto end = keys.find('\0');
         if (rule >= 64 || !end || end == keys.npos) return MIR_VECTOR_INVALID;
-        auto found = sources.find(keys.substr(0, end));
+        // Remember missing layers too, so a repeated request is always invalid.
+        auto [found, missing] = sources.try_emplace(keys.substr(0, end), nullptr);
         keys.remove_prefix(end + 1);
-        if (found == sources.end()) continue;
+        if (missing) continue;
         if (!found->second) return MIR_VECTOR_INVALID;
         const auto& layer = *found->second;
         found->second = nullptr;
+        if (features) features->layer(rule, layer);
         appendNames(layer, names);
         const double scale = 1.0 / layer.extent;
         for (const auto& feature : layer.features) {
+            if (features) features->feature(feature, scale);
             if (feature.kind == Kind::point) continue;
             for (size_t i = 0; i < feature.starts.size(); ++i) {
                 const auto start = feature.starts[i];
@@ -187,8 +253,47 @@ int mir::mvt::writeGeometryPaths(const GeometryTile& tile, std::string_view keys
             std::memcpy(dest+4, &names[i].dy, 4);
         }
     }
+    if (features) features->finish(used);
     writeNames(labels.data(), names);
     return static_cast<int>(used);
+} catch (...) {
+    return MIR_VECTOR_LIMIT;
+}
+
+int decodePaths(const uint8_t* bytes, size_t size, const int8_t* layers, size_t length,
+                float* output, size_t capacity, uint8_t* labels, size_t labelBytes, FeatureWriter* features) try {
+    using namespace mir;
+    using namespace mir::mvt;
+    if (size > 2097152 || length > 16384 || capacity > 1048576) return MIR_VECTOR_LIMIT;
+    if ((!bytes && size) || !layers || !length || !output || !capacity || !labels || labelBytes < 16897)
+        return MIR_VECTOR_INVALID;
+    const auto decoded = decodeGeometry({bytes, size});
+    if (!decoded.tile)
+        return decoded.status == TileStatus::tooLarge ? MIR_VECTOR_LIMIT : MIR_VECTOR_INVALID;
+    return writePaths(*decoded.tile, {reinterpret_cast<const char*>(layers), length},
+                      {output, capacity}, {labels, labelBytes}, features);
+} catch (...) {
+    return MIR_VECTOR_LIMIT;
+}
+}
+
+int mir::mvt::writeGeometryPaths(const GeometryTile& tile, std::string_view keys, std::span<float> output,
+                                 std::span<uint8_t> labels) {
+    return writePaths(tile, keys, output, labels, nullptr);
+}
+
+extern "C" int mir_vector_paths(const uint8_t* bytes, size_t size, const int8_t* layers, size_t length,
+                                float* output, size_t capacity, uint8_t* labels, size_t labelBytes) {
+    return decodePaths(bytes, size, layers, length, output, capacity, labels, labelBytes, nullptr);
+}
+
+extern "C" int mir_vector_features(const uint8_t* bytes, size_t size, const int8_t* layers, size_t length,
+                                   float* output, size_t capacity, uint8_t* labels, size_t labelBytes,
+                                   uint8_t* sidecar, size_t sidecarBytes) try {
+    if (!sidecar) return MIR_VECTOR_INVALID;
+    if (sidecarBytes > 8388608) return MIR_VECTOR_LIMIT;
+    FeatureWriter writer({sidecar, sidecarBytes});
+    return decodePaths(bytes, size, layers, length, output, capacity, labels, labelBytes, &writer);
 } catch (...) {
     return MIR_VECTOR_LIMIT;
 }
