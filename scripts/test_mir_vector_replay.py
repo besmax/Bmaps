@@ -82,6 +82,17 @@ class VectorReplayTest(unittest.TestCase):
         report = summarize(EVENTS, dump(10000000) + dump(0) + dump(30000000))
         self.assertEqual([[0, 2]], report["snapshot_gaps"])
 
+    def test_intervals_must_be_observed_in_one_dump(self):
+        report = summarize(EVENTS, dump(10000000, 20000000) + dump(90000000, 100000000))
+        for stats in (report["gestures"][0], report["pooled"]):
+            self.assertEqual(2, stats["interval_count"])
+            self.assertEqual(10000000, stats["max_interval_ns"])
+            self.assertEqual(0, stats["intervals_over_25ms"])
+
+    def test_cleared_history_is_flagged_even_without_a_later_dump(self):
+        report = summarize(EVENTS, dump(0) + dump(10000000) + dump(0))
+        self.assertEqual([2], report["history_resets"])
+
     def test_invalid_or_incomplete_events_are_rejected(self):
         for invalid in (
             EVENTS.replace("INSTRUMENTATION_RESULT: end1=800000000\n", ""),

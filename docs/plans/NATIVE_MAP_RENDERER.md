@@ -655,3 +655,4 @@ Record a defect here only when its resolution affects later design choices or pr
 - M78a. Mesh triangles could inflate a partially loaded grid’s apparent coverage and retire the zoom fallback early. Count the tile base once and ignore the triangular paint commands.
 - M78c. Dense online tiles exceeded the triangle budget and low-resolution textures blurred street detail. Decode bounded contours, redraw local subdivisions and stage previews before full-resolution uploads. Keep the smaller grid selectable.
 - M78s. On Honor, whole parent tiles exposed neighboring streets while panning near an offline boundary. Use the finest saved tile envelope for camera fit, elastic movement and clipping across active, fading and overview grids.
+- 7.2.1. Missing SurfaceFlinger history could look like a slow frame. Require both presentations in one snapshot and exclude runs with gaps or resets from comparisons.

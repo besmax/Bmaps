@@ -100,11 +100,18 @@ def summarize(events_text, pacing_text):
     snapshot_gaps = [[left, right] for left, right in zip(populated, populated[1:])
                      if snapshots[left].isdisjoint(snapshots[right])]
 
+    resets = [i for i in range(1, len(snapshots)) if snapshots[i - 1] and not snapshots[i]]
+    observed = set()
+    for snapshot in snapshots:
+        ordered = sorted(snapshot)
+        observed.update(zip(ordered, ordered[1:]))
+
     gestures = []
     pooled_intervals = []
     for index, (start, end) in enumerate(windows):
         accepted = [actual for actual in presentations if start <= actual <= end]
-        intervals = [current - previous for previous, current in zip(accepted, accepted[1:])]
+        intervals = [current - previous for previous, current in zip(accepted, accepted[1:])
+                     if (previous, current) in observed]
         gestures.append({
             "index": index,
             "start_ns": start,
@@ -118,6 +125,7 @@ def summarize(events_text, pacing_text):
         "refresh_period_ns": refresh_period,
         "snapshot_count": len(snapshots),
         "snapshot_gaps": snapshot_gaps,
+        **({"history_resets": resets} if resets else {}),
         "gestures": gestures,
         "pooled": timing(sum(gesture["duration_ns"] for gesture in gestures),
                          sum(gesture["presentation_count"] for gesture in gestures), pooled_intervals),
