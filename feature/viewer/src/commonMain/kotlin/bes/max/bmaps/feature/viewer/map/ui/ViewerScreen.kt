@@ -8,6 +8,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.viewer.map.ui
 
+import bes.max.bmaps.feature.viewer.map.presentation.supportsVectorDetail
 import bes.max.bmaps.feature.viewer.annotations.presentation.AnnotationEditorViewModel
 import bes.max.bmaps.feature.viewer.annotations.presentation.MapObjectsViewModel
 import bes.max.bmaps.feature.viewer.annotations.presentation.MapObjectsEvent
@@ -398,6 +399,17 @@ fun ViewerScreen(
                 { track.closeStartPick(true) }, { track.closeStartPick(false) }, track::nextStartPick,
                 Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(start = 16.dp, end = 80.dp, bottom = 16.dp)
                     .heightIn(max = maxHeight * 0.5f))
+            val activeLayers = if (state.layersVisible) state.layerDraft else state.manifest?.layers.orEmpty()
+            if (offline && state.selectedLevel == null && activeLayers.supportsVectorDetail()) {
+                val economy by renderer.vectorEconomy.collectAsStateWithLifecycle()
+                FilterChip(
+                    selected = economy,
+                    onClick = { renderer.setVectorEconomy(!economy) },
+                    label = { Text(stringResource(if (economy) Res.string.viewer_vector_economy else Res.string.viewer_vector_detail)) },
+                    colors = FilterChipDefaults.filterChipColors(containerColor = MaterialTheme.colorScheme.surface),
+                    modifier = Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(top = 16.dp),
+                )
+            }
             ViewerMapControls(model, state, annotations, {
                 when {
                     trackState.pickingStart -> track.closeStartPick(false)

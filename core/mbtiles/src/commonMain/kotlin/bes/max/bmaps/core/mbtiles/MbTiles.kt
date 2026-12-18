@@ -245,7 +245,7 @@ class MbTiles private constructor(private val connection: SQLiteConnection, priv
     private fun execute(sql: String) { connection.prepare(sql).use { it.step() } }
 
     companion object {
-        const val MAX_TILE_BYTES = 2_000_000
+        const val MAX_TILE_BYTES = 2 * 1024 * 1024
         const val MAX_BATCH_BYTES = 4_000_000L
 
         suspend fun create(path: String, metadata: Map<String, String>): MbTiles = open(path, true, true, metadata)

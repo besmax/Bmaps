@@ -74,14 +74,14 @@ An identified source-open failure keeps its provider error and bypasses automati
 
 | Source | Online configuration | Production offline download setting |
 | --- | --- | --- |
-| OpenFreeMap / Vector | XYZ MVT, levels 0–14, 512 px, no key, public cache, linked OpenFreeMap, OpenMapTiles and OSM credit | `REQUIRES_VERIFICATION`, preview only |
+| OpenFreeMap / Vector | XYZ MVT, levels 0–14, 512 px, no key, public cache, linked OpenFreeMap, OpenMapTiles and OSM credit | `ALLOWED` for [user-selected areas](12_DOWNLOAD_PIPELINE.md#openfreemap-offline-areas) |
 | OSM / WorldStreetMap | Levels 0–19, linked attribution, identifying User-Agent and native HTTP cache | `PROHIBITED` |
 | Thunderforest / Atlas | Levels 0–22, masked API key and linked Thunderforest and OSM attribution | `ALLOWED` |
 | OsmAnd / OsmAndHd | Levels 1–19, 512 px tiles, separate endpoint | `REQUIRES_VERIFICATION` through the style override |
 | ArcGIS / World Imagery | JPEG, levels 0–19, service attribution | `ALLOWED` |
 | Yandex / Map | Levels 0–20, masked API key, attribution and logo | `ALLOWED` |
 
-[OpenFreeMap](https://openfreemap.org/) provides a free public instance. Each source resolves the [planet TileJSON](https://tiles.openfreemap.org/planet) lazily and shares one version across concurrent reads. The resolver accepts only the expected HTTPS host, version segment and XYZ path. Retry reopens the source. Metadata is capped at 512 KiB. Tile responses are capped at 2 MiB with four concurrent requests. The [display grid](9_MAP_ENGINE.md#online-vector-detail) can subdivide z14 locally. The constructor hides area selection for vector content even in debug builds.
+[OpenFreeMap](https://openfreemap.org/) provides a free public instance. Each source resolves the [planet TileJSON](https://tiles.openfreemap.org/planet) lazily and shares one version across concurrent reads. The resolver accepts only the expected HTTPS host, version segment and XYZ path. Retry reopens the source. Metadata is capped at 512 KiB. Tile responses are capped at 2 MiB with four concurrent requests. The [display grid](9_MAP_ENGINE.md#online-vector-detail) can subdivide z14 locally. The online and download clients share the provider gate and the identifying Bmaps User-Agent. Retry can pick up a newer publication when the provider updates its catalog.
 
 These defaults come from [BuiltInProviders](../domain/providers/src/commonMain/kotlin/bes/max/bmaps/domain/providers/BuiltInProviders.kt). The [registry](../domain/providers/src/commonMain/kotlin/bes/max/bmaps/domain/providers/ProviderRegistry.kt) temporarily sets offline permission to `ALLOWED` for every built-in style in debuggable Android applications and debug Kotlin/Native binaries. The constructor and background downloads share this setting. API keys, attribution, request limits and custom registrations remain unchanged. Review this override before distribution.
 

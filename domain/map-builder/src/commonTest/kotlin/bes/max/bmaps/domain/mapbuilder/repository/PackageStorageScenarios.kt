@@ -395,6 +395,40 @@ internal class PackageStorageScenarios(private val database: (String) -> Package
     }
 
 
+    suspend fun vectorDownloadReopensWithoutNetwork() = fixture { root ->
+        val db = database(Path(root, "catalog.db").toString())
+        val files = PackageFileStorage(PackageStorageLocation(Path(root, "packages").toString()))
+        val repository = LocalPackageRepository(PackageCatalog(db), files, DemReaderFactory(), PackageUseGuard())
+        val (request, manifest) = fixtureRequest(ZoomRange(0, 0))
+        val provider = BuiltInProviders.openFreeMap
+        val style = provider.styles.single()
+        val source = ProviderStyleId(provider.id, style.id)
+        val layer = manifest.layers.single().copy(source = source, content = style.content, tileWidth = 512,
+            tileHeight = 512, attribution = provider.attribution)
+        val build = request.copy(layers = listOf(request.layers.single().copy(source = source, config = provider.config)))
+        val bytes = ByteString(byteArrayOf(26,22,120,2,10,4,114,111,97,100,40,16,18,10,24,2,34,6,9,0,16,10,32,0))
+        val key = TileKey(0, 0, 0)
+        try {
+            repository.prepare(build, manifest.copy(layers = listOf(layer))).success()
+            repository.write(request.packageId, layer.id, listOf(DownloadedTile(key, bytes)), emptyList(), bytes.size.toLong()).success()
+            repository.finalize(request.packageId).success()
+            val opened = repository.open(request.packageId).success()
+            try {
+                assertEquals(provider.attribution, opened.manifest.layers.single().attribution)
+                val tiles = opened.openTiles(layer.id).success()
+                assertEquals(TileReadResult.Vector(bytes, dense = true), tiles.read(key))
+                tiles.close()
+            } finally { opened.close() }
+            val archive = Buffer()
+            repository.exportPackage(request.packageId, archive).success()
+            val restored = repository.open(repository.importPackage(archive).success()).success()
+            try {
+                assertEquals(provider.attribution, restored.manifest.layers.single().attribution)
+                assertEquals(TileReadResult.Vector(bytes, dense = true), restored.openTiles(layer.id).success().read(key))
+            } finally { restored.close() }
+        } finally { db.close() }
+    }
+
     suspend fun vectorMbTilesRoundTrip() = fixture { root ->
         val db = database(Path(root, "catalog.db").toString())
         val files = PackageFileStorage(PackageStorageLocation(Path(root, "packages").toString()))

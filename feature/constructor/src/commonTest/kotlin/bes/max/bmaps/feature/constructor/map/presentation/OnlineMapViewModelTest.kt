@@ -33,11 +33,11 @@ class OnlineMapViewModelTest {
         }
     }
 
-    @Test fun vectorPreviewKeepsStreetZoomWithoutOfferingRasterDownload() {
+    @Test fun vectorSourceKeepsStreetZoomAndSupportsAreaSelection() {
         val provider = BuiltInProviders.openFreeMap
         val choice = MapChoice(provider, provider.styles.single())
         assertNull(choice.unavailableReason)
-        assertFalse(choice.supportsAreaSelection)
+        assertTrue(choice.supportsAreaSelection)
         val config = assertNotNull(rasterConfig(provider.config, MapViewport(scale = 131072.0)))
         assertEquals(ZoomRange(0, 14), config.pyramid.levels)
         assertEquals(512, config.pyramid.tileSize)

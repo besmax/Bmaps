@@ -421,6 +421,21 @@ Start with typed MapLibre fill and line rules, source-layer selection, zoom inte
 | M78b | Open offline vector maps | Connect local vector tiles and packaged style resources. | Verify cold launch without network and bounded failure on missing assets. | GPT-6.2 Sol High |
 | M78c | Combine vector and raster layers | Interleave imagery, vector features and labels. | Compare ordering, opacity and picking during gestures. | GPT-6.3 Astra High |
 
+### Stage 7.1. Native vector rendering
+
+Start with a downloaded OpenFreeMap area that can replay the same camera motion without network timing. Preserve the existing tile path for comparison and fallback. Keep provider and package policy in Bmaps.
+
+| ID | Commit subject | Check or exit evidence | Recommended model |
+| --- | --- | --- | --- |
+| M78l | Replay downloaded vector areas offline | Save, restore and reopen a real area with networking unavailable. | GPT-6.3 Astra High |
+| M78m | Render dense contours in Mir | Compare holes, joins, clipping and peak memory with the fallback. | GPT-6.3 Astra High |
+| M78n | Submit shaped glyph atlas pages | Verify reuse, eviction and bounded uploads on both platforms. | GPT-6.3 Astra High |
+| M78o | Place road names along paths | Replay collisions, rotation and tile transitions. | GPT-6.3 Astra High |
+| M78p | Style roads, buildings and places by zoom | Review neighborhood, city and country scales. | GPT-6.3 Astra High |
+| M78q | Expose style and visibility controls | Exercise the public API from examples and Bmaps. | GPT-6.3 Astra High |
+| M78r | Switch day and night themes in place | Preserve the source session and camera. | GPT-6.3 Astra High |
+| M78s | Compare both quality modes in release | Replay identical gestures on Honor and check iOS simulator parity before owner acceptance. | GPT-6.3 Astra High |
+
 ### Stage 8. Extend map graphics
 
 Expose effects through reusable layers with bounded resource use.
@@ -520,6 +535,9 @@ Record missing required evidence as pending and keep the gate open. Resolve revi
 | M61af–M61aj | M61aj | Review portable and graphics consumption, public APIs and the application boundary with Gemini, then Claude after fixes. | Check delivery guards, host tests, interaction ownership and integration evidence. |
 | M75–M78 | M78 | Review bounded MVT decoding, tessellation, glyph atlases and label continuity. | Require malformed fixtures, replay and device evidence. |
 | M78a–M78c | M78c | Review offline and hybrid vector maps. | Require cross-tile continuity and offline replay. |
+| M78l–M78m | M78m | Review the offline baseline, bounded geometry and fallback. | Require offline replay and resource evidence. |
+| M78n–M78o | M78o | Review glyph lifetime and label continuity. | Require collision replays across boundaries. |
+| M78p–M78s | M78s | Review style API, themes and pacing. | Require comparable device measurements and visual acceptance. |
 | M78d–M78g | M78g | Review visual effects and GPU resource budgets. | Require deterministic images and fallback tests. |
 | M78h–M78k | M78k | Review perspective, terrain and depth. | Preserve 2D parity and bounded memory. |
 | M79 | M79, before M80 | Audit isolated export, API stability, CI independence, provenance and Bmaps consumption. | Require separate extraction authorization. |

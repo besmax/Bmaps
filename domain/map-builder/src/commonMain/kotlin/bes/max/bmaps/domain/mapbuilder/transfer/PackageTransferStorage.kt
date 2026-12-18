@@ -15,6 +15,7 @@ import bes.max.bmaps.domain.mapbuilder.annotations.AnnotationGeoJson
 import bes.max.bmaps.domain.mapbuilder.annotations.boundingBox
 import bes.max.bmaps.domain.mapbuilder.download.PackageTileCoverage
 import bes.max.bmaps.domain.mapbuilder.model.LayerId
+import bes.max.bmaps.domain.mapbuilder.model.isDownloadedVector
 import bes.max.bmaps.domain.mapbuilder.model.PackageAsset
 import bes.max.bmaps.domain.mapbuilder.model.PackageFailure
 import bes.max.bmaps.domain.mapbuilder.model.PackageId
@@ -88,9 +89,11 @@ internal suspend fun PackageFiles.readTransfer(source: RawSource, id: PackageId)
         val database = MbTiles.open(asset(id.value, true, layer.tiles.relativePath).toString(), writable = true)
         try {
             require(layer.tileWidth in setOf(256, 512) && layer.tileHeight == layer.tileWidth)
-            val vectors = if (layer.content.isBasicVector) VectorCoverage() else null
+            val vectors = if (layer.content.isBasicVector && !layer.isDownloadedVector) VectorCoverage() else null
             database.visitTiles { tile ->
-                if (vectors != null) {
+                if (layer.isDownloadedVector) {
+                    if (!OfflineVectorStyle.acceptsDense(tile.bytes)) throw PackageStorageException(PackageFailure.UnsupportedContent)
+                } else if (vectors != null) {
                     vectors.inspect(tile.bytes)
                 } else {
                     require(rasterFormat(tile.bytes) in layer.content.rasterFormats)

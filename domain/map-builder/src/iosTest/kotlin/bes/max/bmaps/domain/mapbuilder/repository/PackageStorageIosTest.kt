@@ -23,6 +23,7 @@ class PackageStorageIosTest {
     @Test fun dirtyReadyPackageIsDeeplyCheckedAndRecovered() = runBlocking { scenarios.dirtyReadyPackageIsDeeplyCheckedAndRecovered() }
     @Test fun cancelledFullVerificationPreservesTrustAndReleasesResources() = runBlocking { scenarios.cancelledFullVerificationPreservesTrustAndReleasesResources() }
     @Test fun generatedElevationLayerReplacementAndSizeAccounting() = runBlocking { scenarios.generatedElevationLayerReplacementAndSizeAccounting() }
+    @Test fun vectorDownloadReopensWithoutNetwork() = runBlocking { scenarios.vectorDownloadReopensWithoutNetwork() }
     @Test fun vectorMbTilesRoundTrip() = runBlocking { scenarios.vectorMbTilesRoundTrip() }
     @Test fun transferRoundTripAndInterruptedImport() = runBlocking { scenarios.transferRoundTripAndInterruptedImport() }
     @Test fun disabledLayerLimitPreservesOversizedTileAndCountsAllAssets() = runBlocking { scenarios.disabledLayerLimitPreservesOversizedTileAndCountsAllAssets() }

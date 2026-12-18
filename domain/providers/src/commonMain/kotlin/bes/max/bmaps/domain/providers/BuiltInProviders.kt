@@ -137,12 +137,16 @@ object BuiltInProviders {
         ),
     )
 
+    val openFreeMapId = ProviderStyleId(ProviderId("openfreemap"), StyleId("vector"))
+    const val VECTOR_AREA_TILES = 3000L
+    const val VECTOR_AREA_BYTES = 50_000_000L
+
     val openFreeMap = TileProvider(
-        id = ProviderId("openfreemap"),
+        id = openFreeMapId.provider,
         name = "OpenFreeMap",
         styles = listOf(
             TileStyle(
-                id = StyleId("vector"),
+                id = openFreeMapId.style,
                 name = "Vector",
                 endpoint = TileEndpoint(OpenFreeMapTiles.CATALOG),
                 content = TileContentDescriptor(TileContentKind.VECTOR, emptySet(), TileContentDescriptor.BASIC_VECTOR_STYLE),
@@ -159,7 +163,11 @@ object BuiltInProviders {
             Attribution("© OpenMapTiles", "https://openmaptiles.org/"),
             osmAttribution,
         ),
-        capabilities = ProviderCapabilities(policyUrl = "https://openfreemap.org/"),
+        capabilities = ProviderCapabilities(
+            policyUrl = "https://openfreemap.org/tos/",
+            requiresIdentifyingUserAgent = true,
+            offlineDownload = OfflineDownloadPermission.ALLOWED,
+        ),
     )
 
     val all: List<TileProvider> = listOf(osm, arcGis, yandex, thunderforest, openFreeMap)

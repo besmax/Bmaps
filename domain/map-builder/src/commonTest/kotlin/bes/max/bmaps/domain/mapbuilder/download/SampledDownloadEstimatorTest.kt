@@ -24,6 +24,17 @@ class SampledDownloadEstimatorTest {
         ProviderConfig(levelLimits = LevelLimitsConfig(0, 4)), ZoomRange(0, 2))
     private val request = BuildRequest(PackageId("sample"), "Sample", bounds, listOf(layer))
 
+    @Test fun openFreeMapEstimateDoesNotFetchSpeculativeTiles() = runTest {
+        var opens = 0
+        val estimator = SampledDownloadEstimator(DownloadSourceOpener {
+            opens++
+            error("Unexpected tile source")
+        })
+        val area = request.copy(layers = listOf(layer.copy(source = BuiltInProviders.openFreeMapId)))
+        assertTrue(estimator.estimates(area).single().tileCount > 0)
+        assertEquals(0, opens)
+    }
+
     @Test fun samplesAreBoundedDistinctAndInsideCoverageIncludingDateline() {
         for (area in listOf(bounds, BoundingBox(170.0, -10.0, -170.0, 10.0))) {
             val coverage = PackageTileCoverage(area, ZoomRange(4, 4), setOf(4))

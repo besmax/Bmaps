@@ -17,6 +17,7 @@ import bes.max.bmaps.core.datastore.ProviderCredentials
 import bes.max.bmaps.core.di.AppScope
 import bes.max.bmaps.core.mapengine.*
 import bes.max.bmaps.domain.mapbuilder.download.BuildLayerRequest
+import bes.max.bmaps.domain.mapbuilder.download.TileAreaEstimate
 import bes.max.bmaps.domain.mapbuilder.download.BuildRequest
 import bes.max.bmaps.domain.mapbuilder.download.DownloadExecutor
 import bes.max.bmaps.domain.mapbuilder.download.DownloadPlanner
@@ -150,12 +151,19 @@ internal fun validateDownload(settings: MapSaveSettings, config: ProviderConfig)
 internal fun validateComposition(settings: MapSaveSettings, root: MapChoice): StringResource? {
     if (settings.layers.size > 31) return Res.string.layer_limit
     if (settings.layers.map { it.id }.let { ids -> ids.distinct().size != ids.size || "base" in ids }) return Res.string.layer_alignment_error
+    if (root.id == BuiltInProviders.openFreeMapId) {
+        if (settings.layers.isNotEmpty()) return Res.string.layer_alignment_error
+        if (TileAreaEstimate.estimate(settings.bounds, settings.levels, 0).tileCount > BuiltInProviders.VECTOR_AREA_TILES) {
+            return Res.string.vector_download_area_limit
+        }
+    }
     val config = root.provider.configFor(root.style)
     return (listOf(root) + settings.layers.map { it.choice }).firstNotNullOfOrNull { choice ->
         val source = choice.provider.configFor(choice.style)
         validateDownload(settings, source) ?: when {
             source.tileMatrix.tileWidth != config.tileMatrix.tileWidth ||
-                choice.style.content.kind != TileContentKind.RASTER || choice.style.content.rasterFormats.isEmpty() -> Res.string.layer_alignment_error
+                (choice.id != BuiltInProviders.openFreeMapId &&
+                    (choice.style.content.kind != TileContentKind.RASTER || choice.style.content.rasterFormats.isEmpty())) -> Res.string.layer_alignment_error
             choice.provider.capabilitiesFor(choice.style).offlineDownload != OfflineDownloadPermission.ALLOWED -> Res.string.download_permission_unverified
             else -> null
         }

@@ -25,16 +25,19 @@ class VectorTileReadTest {
         try {
             val pbf = byteArrayOf(26, 7, 120, 2, 10, 1, 97, 40, 16)
             val gzip = ByteArrayOutputStream().apply { GZIPOutputStream(this).use { it.write(pbf) } }.toByteArray()
+            val dense = ByteArray(2 * 1024 * 1024)
             val north = TileAddress(2, 1, 0)
             val south = TileAddress(2, 1, 3)
             val writer = MbTiles.create(path.toString(), mapOf("format" to "pbf"))
             try {
                 writer.write(listOf(TileWrite(north, gzip), TileWrite(south, pbf)), emptyList(), 1_000_000)
+                writer.write(listOf(TileWrite(TileAddress(2, 0, 0), dense)), emptyList(), 3_000_000)
             } finally {
                 writer.close()
             }
             val reader = MbTiles.open(path.toString())
             try {
+                assertEquals(dense.size, reader.read(TileAddress(2, 0, 0))?.size)
                 assertEquals("pbf", reader.metadata()["format"])
                 assertContentEquals(gzip, reader.read(north, gzip.size))
                 assertContentEquals(pbf, reader.read(south, pbf.size))

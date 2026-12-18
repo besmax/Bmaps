@@ -13,6 +13,7 @@ import bes.max.bmaps.core.mbtiles.*
 import bes.max.bmaps.core.storage.*
 import bes.max.bmaps.domain.mapbuilder.elevation.ElevationDiagnostics
 import bes.max.bmaps.domain.mapbuilder.elevation.PackageElevation
+import bes.max.bmaps.domain.mapbuilder.model.isDownloadedVector
 import bes.max.bmaps.domain.mapbuilder.model.LayerId
 import bes.max.bmaps.domain.mapbuilder.model.PackageFailure
 import bes.max.bmaps.domain.mapbuilder.model.PackageLayer
@@ -168,8 +169,8 @@ private class LocalTileSource(private val database: MbTiles, val layer: PackageL
         return try {
             val address = TileAddress(key.level, key.column, key.row)
             if (layer.content.isBasicVector) {
-                val data = database.read(address, OfflineVectorStyle.MAX_BYTES) ?: return TileReadResult.Missing
-                return TileReadResult.Vector(ByteString(data))
+                val data = if (layer.isDownloadedVector) database.read(address) else database.read(address, OfflineVectorStyle.MAX_BYTES)
+                return if (data == null) TileReadResult.Missing else TileReadResult.Vector(ByteString(data), dense = layer.isDownloadedVector)
             }
             val bytes = database.read(address) ?: return TileReadResult.Missing
             val format = rasterFormat(bytes) ?: return TileReadResult.Failed(TileReadFailure.CORRUPT_DATA)

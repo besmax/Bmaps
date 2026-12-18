@@ -40,7 +40,7 @@ The [package format](6_CONTRACTS_AND_PACKAGE_FORMAT.md) defines the manifest and
 
 ## 4. Architectural Future-Proofing
 The architecture must remain highly modular to accommodate the following future expansions without requiring fundamental rewrites:
-* **Vector tiles.** The offline viewer supports a [bounded MBTiles subset](19_PACKAGE_TRANSFER.md#standalone-mbtiles-subset). The online constructor offers [OpenFreeMap](8_PROVIDER_NETWORKING_AND_CREDENTIALS.md#online-constructor-and-provider-availability) alongside the raster providers. Area downloads support raster sources only.
+* **Vector tiles.** The offline viewer supports a [bounded MBTiles subset](19_PACKAGE_TRANSFER.md#standalone-mbtiles-subset). The online constructor offers [OpenFreeMap](8_PROVIDER_NETWORKING_AND_CREDENTIALS.md#online-constructor-and-provider-availability) alongside the raster providers. The constructor can [save an OpenFreeMap area](12_DOWNLOAD_PIPELINE.md#openfreemap-offline-areas) for offline viewing.
 * **Map rendering.** Mir draws online and offline maps, editing overlays, navigation and activity review in standard Android and iOS builds. `core:map-engine` exposes coordinates, camera controls and layer contracts to Bmaps features. Compose provides controls, interactive cards and accessible marker content. [Mir Lab](9_MAP_ENGINE.md#mir-lab-offline-comparison) is an optional diagnostic screen.
 * **Professional Grids:** Future UI/UX will include geospatial grid overlays for professional navigation.
 

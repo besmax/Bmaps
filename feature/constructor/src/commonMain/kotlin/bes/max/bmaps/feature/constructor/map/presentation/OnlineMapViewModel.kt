@@ -36,7 +36,7 @@ data class MapChoice(val provider: TileProvider, val style: TileStyle) {
     val detailLevel get() = provider.configFor(style).levelLimits.levelMax?.takeIf {
         style.content.isBasicVector && it in 0..49
     }
-    val supportsAreaSelection get() = style.content.kind == TileContentKind.RASTER
+    val supportsAreaSelection get() = style.content.kind == TileContentKind.RASTER || id == BuiltInProviders.openFreeMapId
     val id get() = ProviderStyleId(provider.id, style.id)
     val unavailableReason: StringResource? get() = when (id.onlineMapAvailability()) {
         OnlineMapAvailability.AVAILABLE, OnlineMapAvailability.ACCOUNT_KEY_REQUIRED -> null

@@ -30,7 +30,8 @@ class OnlineProvidersTest {
         assertEquals(512, provider.config.tileMatrix.tileWidth)
         assertEquals(LevelLimitsConfig(0, 14), provider.config.levelLimits)
         assertEquals(OnlineMapAvailability.AVAILABLE, id(provider).onlineMapAvailability())
-        assertFalse(provider.capabilities.offlineDownload == OfflineDownloadPermission.ALLOWED)
+        assertEquals(OfflineDownloadPermission.ALLOWED, provider.capabilities.offlineDownload)
+        assertTrue(provider.requestPolicy.maxConcurrentRequests <= 4)
         val root = "https://tiles.openfreemap.org/planet"
         var mime = "application/x-protobuf"
         var host = root

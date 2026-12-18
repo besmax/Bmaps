@@ -20,19 +20,19 @@ import bes.max.mir.decodeVectorPaths
 
 private const val SIDE = 512
 internal const val DENSE_TILE_BYTES = 2 * 1024 * 1024
-private val layers = listOf("place") + OfflineVectorStyle.paints.map { it.layer }.distinct()
+internal val denseVectorLayers = listOf("place") + OfflineVectorStyle.paints.map { it.layer }.distinct()
 
 internal fun denseVectorImage(
     bytes: ByteArray,
     detail: VectorDetail = VectorDetail(),
     checkActive: () -> Unit = {},
 ): RasterTileBytes.Dense? {
-    val contours = decodeVectorPaths(bytes, layers) ?: return null
+    val contours = decodeVectorPaths(bytes, denseVectorLayers) ?: return null
     checkActive()
     fun x(index: Int) = (contours.x(index) * detail.factor - detail.x) * SIDE
     fun y(index: Int) = (contours.y(index) * detail.factor - detail.y) * SIDE
-    val paths = arrayOfNulls<Path>(layers.size)
-    val fill = layers.map { layer -> OfflineVectorStyle.paints.any { it.layer == layer && it.width == null } }
+    val paths = arrayOfNulls<Path>(denseVectorLayers.size)
+    val fill = denseVectorLayers.map { layer -> OfflineVectorStyle.paints.any { it.layer == layer && it.width == null } }
     contours.forEachPath { layer, polygon, start, count ->
         if (polygon == fill[layer]) {
             val path = paths[layer] ?: Path().also { paths[layer] = it }
@@ -53,7 +53,7 @@ internal fun denseVectorImage(
     }
     canvas.drawRect(0f, 0f, SIDE.toFloat(), SIDE.toFloat(), paint)
     for (rule in OfflineVectorStyle.paints) {
-        val path = paths[layers.indexOf(rule.layer)] ?: continue
+        val path = paths[denseVectorLayers.indexOf(rule.layer)] ?: continue
         paint.color = Color(rule.argb)
         paint.style = if (rule.width == null) PaintingStyle.Fill else PaintingStyle.Stroke
         paint.strokeWidth = (rule.width?.toFloat() ?: 0f) * kotlin.math.sqrt(detail.factor.toFloat())

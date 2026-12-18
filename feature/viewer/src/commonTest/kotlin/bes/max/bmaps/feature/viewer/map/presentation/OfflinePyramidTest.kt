@@ -15,6 +15,26 @@ import bes.max.bmaps.domain.mapbuilder.model.PackageLayer
 import kotlin.test.*
 
 class OfflinePyramidTest {
+    @Test fun downloadedVectorKeepsSourceCoverageAndExtendsOnlyTheDisplayGrid() {
+        val provider = bes.max.bmaps.domain.providers.BuiltInProviders.openFreeMap
+        val base = layer(BoundingBox(12.49, 41.89, 12.50, 41.90), ZoomRange(12, 14)).copy(
+            source = bes.max.bmaps.domain.providers.BuiltInProviders.openFreeMapId,
+            content = provider.styles.single().content, tileWidth = 512, tileHeight = 512,
+            zoomLevels = setOf(12, 14),
+        )
+        val overlay = layer(base.bounds, base.zoomRange)
+        assertTrue(listOf(base, overlay.copy(visible = false)).supportsVectorDetail())
+        assertTrue(listOf(base, overlay.copy(opacity = 0.0)).supportsVectorDetail())
+        assertFalse(listOf(base, overlay).supportsVectorDetail())
+        assertFalse(listOf(base.copy(visible = false)).supportsVectorDetail())
+        assertEquals(14, offlineCoverage(base, detail = false)?.mirPyramid()?.levels?.max)
+        val coverage = requireNotNull(offlineCoverage(base))
+        assertEquals(listOf(12, 14), coverage.levels)
+        assertEquals(ZoomRange(12, 17), coverage.mirPyramid()?.levels)
+        assertEquals(setOf(12, 14, 15, 16, 17), coverage.displayLevels())
+        assertEquals(ZoomRange(12, 12), coverage.mirPyramid(12)?.levels)
+    }
+
     @Test fun regionalLevelsBeyondEighteenKeepAbsoluteTileAddresses() {
         val bounds = assertNotNull(WebMercator.tileBounds(TileKey(23, 4_194_304, 4_194_304)))
         val pyramid = assertNotNull(offlinePyramid(layer(bounds, ZoomRange(23, 23)), 23))

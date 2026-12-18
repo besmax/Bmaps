@@ -19,6 +19,16 @@ class DownloadValidationTest {
     private val settings = MapSaveSettings("2026-09-11_15:38", BoundingBox(-10.0, -10.0, 10.0, 10.0), setOf(0, 1, 2))
     private val config = ProviderConfig(levelLimits = LevelLimitsConfig(0, 4))
 
+    @Test fun vectorDownloadsAcceptSmallAreasAndRejectBulkSelection() {
+        val provider = BuiltInProviders.openFreeMap
+        val root = MapChoice(provider, provider.styles.single())
+        assertNull(validateComposition(settings.copy(bounds = BoundingBox(12.49, 41.89, 12.50, 41.90),
+            levels = setOf(12, 13, 14)), root))
+        assertNull(validateComposition(settings.copy(levels = setOf(9)), root))
+        assertNotNull(validateComposition(settings.copy(levels = setOf(14)), root))
+        assertNotNull(validateComposition(settings.copy(levels = setOf(15)), root))
+    }
+
     @Test fun validatesElevationBeforeSubmissionWithoutBlockingTileOnlyDateLineMaps() {
         val crossing = settings.copy(bounds = BoundingBox(179.0, 0.0, -179.0, 1.0))
         assertNull(validateDownload(crossing, config))

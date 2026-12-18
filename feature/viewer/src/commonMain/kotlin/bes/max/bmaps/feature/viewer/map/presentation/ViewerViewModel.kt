@@ -14,6 +14,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import bes.max.bmaps.core.di.AppScope
 import bes.max.bmaps.core.mapengine.*
+import bes.max.bmaps.domain.mapbuilder.model.isDownloadedVector
 import bes.max.bmaps.domain.mapbuilder.model.LayerId
 import bes.max.bmaps.domain.mapbuilder.model.MapAvatar
 import bes.max.bmaps.domain.mapbuilder.model.PackageFailure
@@ -406,7 +407,7 @@ class ViewerViewModel(private val packages: PackageRepository) : ViewModel() {
         }
         val layer = manifest.layers.first()
         val region = state.value.region
-        val coverage = offlineCoverage(layer)
+        val coverage = offlineCoverage(layer, layers.supportsVectorDetail())
         val automatic = coverage?.mirPyramid(region = region)
         val selected = if (level == null && automatic == null) state.value.levels.firstOrNull() else level
         val next = if (selected == null) automatic else coverage?.mirPyramid(selected, region)
@@ -430,7 +431,7 @@ class ViewerViewModel(private val packages: PackageRepository) : ViewModel() {
         annotationChannel.trySend(QueuedAnnotation(renderer, next, RasterRendererEvent(generation, changed)))
         mutableState.update { it.copy(annotationPyramid = next, automaticAvailable = automatic != null,
             selectedLevel = selected, loading = true, error = null, tileWarning = null) }
-        val availableLevels = coverage?.levels?.takeIf {
+        val availableLevels = coverage?.displayLevels()?.takeIf {
             selected == null && it.size < next.levels.max - next.levels.min + 1
         }?.toSet()
         val config = RasterMapConfig(next, initialViewport = initial, minScale = minimumScale, availableLevels = availableLevels,
@@ -442,7 +443,9 @@ class ViewerViewModel(private val packages: PackageRepository) : ViewModel() {
         setScene(config, layers.map { item ->
             RasterLayer(item.id.value, TileSourceFactory {
                 when (val result = session.openTiles(item.id)) {
-                    is PackageResult.Success -> result.value
+                    is PackageResult.Success -> if (item.isDownloadedVector && selected == null) {
+                        VectorDetailSource(result.value, requireNotNull(coverage).levels.last())
+                    } else result.value
                     is PackageResult.Failure -> error("Cannot open local tile source")
                 }
             }, item.opacity.toFloat(), visible = item.visible)
