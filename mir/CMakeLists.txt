@@ -62,6 +62,7 @@ target_sources(mir_core PRIVATE
     native/src/vector/glyph_atlas.cpp
     native/src/vector/label_layout.cpp
     native/src/vector/vector_fragments.cpp
+    native/src/vector/offline_tile.cpp
 )
 find_package(Threads REQUIRED)
 find_package(ZLIB REQUIRED)
@@ -169,11 +170,12 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     mir_test(core abi_thread_test)
     mir_test(camera plane_test)
     mir_test(cartography cartography_test)
-    foreach(test IN ITEMS vector_fragments label_layout glyph_atlas mvt_style mvt_mesh mvt_pipeline mvt)
+    foreach(test IN ITEMS offline_tile vector_fragments label_layout glyph_atlas mvt_style mvt_mesh mvt_pipeline mvt)
         mir_test(vector ${test}_test)
         target_include_directories(mir_${test}_test PRIVATE native/src)
         target_compile_options(mir_${test}_test PRIVATE -UNDEBUG)
     endforeach()
+    target_link_libraries(mir_offline_tile_test PRIVATE ZLIB::ZLIB)
     mir_test(markers clusters_test)
     target_compile_options(mir_clusters_test PRIVATE -UNDEBUG)
     mir_test(markers symbols_test)
