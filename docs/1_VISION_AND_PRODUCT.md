@@ -26,7 +26,7 @@ Bmaps is an offline-first, privacy-focused map constructor and viewer. It allows
 Maps are stored entirely locally to maintain offline capabilities. Each downloaded map is packaged into an isolated folder within the device's internal storage.
 **Folder Structure Standard:**
 * `/{package_id}/` (stable storage identity, independent of the display name)
-  * `map_data.mbtiles`: The core SQLite database containing the raster tiles.
+  * `map_data.mbtiles`: The core SQLite database containing the base tiles.
   * `layers/{layer_id}.mbtiles`: Additional raster layers with identical geographic bounds, listed in rendering order in the versioned manifest.
   * `annotations.db`: A localized SQLite database storing user markers, routes, and polygons. The schema is specifically designed to map directly to GeoJSON geometries and properties. This ensures high-performance spatial queries (viewport bounding box filtering) while allowing frictionless serialization to standard `.geojson` files during package export.
   * `routes.json`: Optional registered auxiliary asset for full imported/recording-derived user routes; travels with the map and is removed on map deletion.
@@ -40,7 +40,7 @@ The [package format](6_CONTRACTS_AND_PACKAGE_FORMAT.md) defines the manifest and
 
 ## 4. Architectural Future-Proofing
 The architecture must remain highly modular to accommodate the following future expansions without requiring fundamental rewrites:
-* **Vector Tiles:** Current implementation is strictly raster, but data contracts and storage models must anticipate vector tile `.mbtiles` support.
+* **Vector tiles.** The offline viewer supports a [bounded MBTiles subset](19_PACKAGE_TRANSFER.md#standalone-mbtiles-subset). The online constructor uses raster providers.
 * **Map rendering.** Mir draws online and offline maps, editing overlays, navigation and activity review in standard Android and iOS builds. `core:map-engine` exposes coordinates, camera controls and layer contracts to Bmaps features. Compose provides controls, interactive cards and accessible marker content. [Mir Lab](9_MAP_ENGINE.md#mir-lab-offline-comparison) is an optional diagnostic screen.
 * **Professional Grids:** Future UI/UX will include geospatial grid overlays for professional navigation.
 
