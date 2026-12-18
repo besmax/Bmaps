@@ -49,4 +49,17 @@ class VectorMeshTest {
         assertEquals(first.first().xy[4], first.first().xy[6])
         assertEquals(first.first().xy[5], first.first().xy[7])
     }
+
+    @Test
+    fun gzipAndRawTilesShareOnePaintAndSkipInvisibleDraws() {
+        val gzip = byteArrayOf(31, -117, 8, 0, 0, 0, 0, 0, 2, -1, -109, 18, -82, 96, -30, 98, 44, -46, 16, 16, -30, -110, 96, 82, 98, -29, 100, 16, -32, 82, 96, 0, 0, 61, 62, 35, -89, 21, 0, 0, 0)
+        fun project(data: ByteArray, paints: List<VectorPaint>) =
+            VectorTileBatch(assertIs<VectorMesh>(decodeVectorTile(data, paints, 256)))
+                .project(ScenePoint(0.0, 0.0), ScenePoint(256.0, 0.0), ScenePoint(0.0, 256.0))
+        val first = project(gzip, rules)
+        val second = project(raw, listOf(VectorPaint("r", 0xff445566.toInt(), 2.0)))
+        assertEquals(2, first.size)
+        assertEquals(first.first().image, second.first().image)
+        assertEquals(0, project(raw, listOf(VectorPaint("r", 0, 2.0))).size)
+    }
 }

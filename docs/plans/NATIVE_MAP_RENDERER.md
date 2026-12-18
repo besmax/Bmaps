@@ -598,3 +598,4 @@ Record a defect here only when its resolution affects later design choices or pr
 - M61al. A second touch during edge recovery could move the map before a hold was projected. Catch the displayed pose at touch down and settle only when the gesture ends or is retired.
 - M61am. Switching from Lab to normal could leave merged Android resources behind. Remove only generated Lab resources and verify the resulting package before handing it off.
 - PR #5. Android API 35 ranchu aborted inside Vulkan swapchain debug naming. Disable bgfx object names on Android and retain the crash buffer separately from normal test output.
+- M78c. Per-tile color textures could exhaust all 64 slots and displace markers. Share RGB texels, reserve foreground draws first and shift path hit ranges when inserting vector geometry.

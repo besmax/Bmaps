@@ -168,9 +168,9 @@ internal fun LabWorkspace(session: LabSession, state: LabWorkspaceState) {
     var failedPanes by remember(session, host.revision) { mutableStateOf(emptySet<Pane>()) }
     var credits by remember { mutableStateOf(false) }
     var options by state.options
-    val vectors by produceState<List<MapVectorTile>?>(null, session, options.vectors) {
-        value = if (options.showVectors(session.bundled)) labVectorTiles() else null
-    }
+    val vectors = if (options.showVectors(session.bundled)) key(session) {
+        produceState<List<MapVectorTile>?>(null) { value = labVectorTiles() }.value
+    } else null
     val scene = remember(options.preset, options.density) { options.liveScene() }
     val durationScale = rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
     val animateObjects = options.animated && durationScale > 0f && scene.preset != MirLabPreset.RASTER_ONLY

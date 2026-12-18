@@ -84,7 +84,7 @@ fun decodeVectorTile(
     val count = nativeMesh(bytes, encoded, widths, pixels, output)
     return when (count) {
         -2 -> VectorFailure.Limit
-        in 0..maxTriangles -> VectorMesh(output.copyOf(count * 9), IntArray(rules.size) { rules[it].argb }, pixels)
+        in 0..maxTriangles -> VectorMesh(if (count == maxTriangles) output else output.copyOf(count * 9), IntArray(rules.size) { rules[it].argb }, pixels)
         else -> VectorFailure.Invalid
     }
 }

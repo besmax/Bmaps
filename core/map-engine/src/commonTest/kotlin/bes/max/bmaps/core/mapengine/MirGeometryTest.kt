@@ -44,6 +44,19 @@ class MirGeometryTest {
         assertSame(base, base.withVectorDraws(emptyList()))
     }
 
+    @Test
+    fun insertVectorsBehindExistingObjectsWithoutChangingTheirHitTargets() {
+        val path = MapPath("test", listOf(MapPoint(.3,.5), MapPoint(.7,.5)), Color.Red, clickable = true)
+        val overlays = frame.copy(draws = listOf(raster)).retained(camera, listOf(path), emptyList())
+        val grid = raster.copy(opacity = .5f)
+        val inserted = overlays.insertVectors(1, listOf(grid))
+        assertSame(grid, inserted.frame.draws[1])
+        assertEquals(overlays.paths.single().first + 1, inserted.paths.single().first)
+        assertSame(path, mirHitPath(inserted, Offset(50f,40f), 1f))
+        assertNull(mirHitPath(inserted, Offset(50f,5f), 1f))
+        assertSame(overlays, overlays.insertVectors(1, List(MAX_QUADS) { grid }))
+    }
+
     private val cache = MirGeometryCache()
 
     private fun MirGraphicsFrame.retained(view: MapCameraSnapshot, paths: List<MapPath>, markers: List<MapMarker>) =

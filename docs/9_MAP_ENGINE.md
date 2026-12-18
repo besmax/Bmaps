@@ -14,6 +14,8 @@ Floating-point geographic/tile conversions support levels 0–52; higher levels 
 
 ## Raster API and engine limits
 
+`RasterMap` accepts decoded [MapVectorTile](../core/map-engine/src/commonMain/kotlin/bes/max/bmaps/core/mapengine/MapVectorTile.kt) batches with normalized bounds. Supply at most 4,096 candidates with at most 256 in the rotated coverage window. The adapter projects in double precision before packing float vertices. It admits paths and markers first, then inserts all vector draws between raster and foreground if they fit the remaining quad, texture and upload budgets. Otherwise the frame omits this layer. Path hit ranges shift with the insertion. Vector features themselves are currently display-only.
+
 Features configure the map through `core:map-engine`. Camera, tile and event contracts stay independent of the native graphics binding.
 
 - `TilePyramid` describes an inclusive source range, `Long` column and row origins, positive `Int` tile counts at the base level and a square tile side of 1–4096 pixels.
@@ -63,6 +65,8 @@ If the lowest level exceeds the preview budget, Mir combines aligned groups of 2
 In the offline viewer, a change of native cluster ownership brings the destination marker from 76% to full opacity over 160 ms. The first frame already carries the starting opacity. This also applies when a visible Compose marker hands off to native artwork. Returning to Compose clears the effect. Panning new markers into view does not trigger it. The pose offset, hit target and selected Compose content stay unchanged. Disabling system animations skips the effect.
 
 ### Mir Lab offline comparison
+
+On the bundled Blue Marble world, select **Vector grid** to overlay four MVT tiles at level one. Two original encoded fixtures describe the northern and southern hemispheres. Each repeats across both columns. The translucent fill covers the tropics, gold strokes mark the equator and both tropics, and the grid steps by 15° latitude and 30° longitude. Zoom across the equator and prime meridian to check adjacent edges. The toggle starts off and is hidden on user maps.
 
 The **normal** profile is the default for Debug and Release. It excludes the Mir Lab implementation, diagnostics entry, string tables, sample map and photos. The **lab** profile enables them. Both use the same application ID, so installing a compatible build replaces the previous profile.
 

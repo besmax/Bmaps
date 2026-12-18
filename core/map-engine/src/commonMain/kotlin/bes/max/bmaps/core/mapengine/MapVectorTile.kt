@@ -19,19 +19,32 @@ class MapVectorTile(val bounds: MapWindow, val batch: VectorTileBatch) {
     }
 }
 
-internal fun MirGraphicsFrame.withVectors(camera: MapCameraSnapshot, tiles: List<MapVectorTile>): MirGraphicsFrame {
-    if (tiles.isEmpty() || tiles.size > 256) return this
+internal fun projectVectors(camera: MapCameraSnapshot, tiles: List<MapVectorTile>): List<MirGraphicsQuad> {
+    if (tiles.isEmpty() || tiles.size > 4096) return emptyList()
     val area = camera.coverageWindow
     val commands = mutableListOf<MirGraphicsQuad>()
-    fun corner(x: Double, y: Double): ScenePoint {
-        val p = camera.screenPosition(MapPoint(x, y))
-        return ScenePoint(p.x.toDouble(), p.y.toDouble())
+    val window = camera.visibleWindow
+    val rotation = MirGestureRotation(camera.viewport.rotation)
+    val width = camera.layout.width.toDouble()
+    val height = camera.layout.height.toDouble()
+    fun corner(x: Double, y: Double): ScenePoint? {
+        val dx = (x - window.left) / (window.right - window.left) * width - width * .5
+        val dy = (y - window.top) / (window.bottom - window.top) * height - height * .5
+        val px = width * .5 + rotation.c * dx - rotation.s * dy
+        val py = height * .5 + rotation.s * dx + rotation.c * dy
+        if (!(px.toFloat() * 8).isFinite() || !(py.toFloat() * 8).isFinite()) return null
+        return ScenePoint(px, py)
     }
+    var visible = 0
     for (tile in tiles) {
         val b = tile.bounds
         if (b.right <= area.left || b.bottom <= area.top || b.left >= area.right || b.top >= area.bottom) continue
-        if (tile.batch.mesh.size > MAX_QUADS - draws.size - commands.size) return this
-        commands.addAll(tile.batch.project(corner(b.left, b.top), corner(b.right, b.top), corner(b.left, b.bottom)))
+        if (++visible > 256 || tile.batch.quadCount > MAX_QUADS - commands.size) return emptyList()
+        commands.addAll(tile.batch.project(
+            corner(b.left, b.top) ?: return emptyList(),
+            corner(b.right, b.top) ?: return emptyList(),
+            corner(b.left, b.bottom) ?: return emptyList(),
+        ))
     }
-    return withVectorDraws(commands)
+    return commands
 }
