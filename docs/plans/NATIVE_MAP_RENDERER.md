@@ -436,6 +436,34 @@ Start with a downloaded OpenFreeMap area that can replay the same camera motion 
 | M78r | Switch day and night themes in place | Preserve the source session and camera. | GPT-6.3 Astra High |
 | M78s | Compare both quality modes in release | Replay identical gestures on Honor and check iOS simulator parity before owner acceptance. | GPT-6.3 Astra High |
 
+### Stage 7.2. GPU vector maps
+
+Each numbered step starts with regression tests and ends in a separate local commit. Use Gemini Neon High for the checkpoints below. GPT-6.3 Astra High evaluates findings and decides which changes to accept. Keep the existing bgfx abstraction, Direct experiments and Stage 7.1 CPU path available. Bmaps owns providers, palettes, package policy and diagnostics UI. Mir owns reusable geometry, GPU resources, styling and interaction. Preserve the existing public layer API and document additions in English with working examples.
+
+#### 7.2.A. Validate the GPU path
+
+| Step | Commit subject | Scope and exit evidence | Recommended model |
+| --- | --- | --- | --- |
+| 7.2.1 | Freeze offline vector replays | Record Stage 7.1 provenance, camera motion, quality modes and nearest-rank timing. Include small, dense, sparse and edge scenes. Separate historical samples from matched comparisons. | GPT-6.2 Sol High |
+| 7.2.2 | Retain decoded tile geometry | Reuse the bounded MVT decoder. Keep feature identity, properties, layer extents and paths independent of styles, camera and graphics backend. Test malformed data, gzip, duplicate IDs and lifetime. | GPT-6.3 Astra High |
+| 7.2.3 | Cache resident geometry | Separate source revision, tile, geometry and device generations. Bound staging, resident bytes and uploads. Exercise cancellation, fence retirement, eviction, low memory and context recovery. | GPT-6.3 Astra High |
+| 7.2.4 | Draw GPU polygon batches | Submit reusable indexed fills through bgfx. Compare winding, holes, seams, clipping and antialiasing against 7.1 on Android and iOS. Reject unsupported tiles atomically. | GPT-6.3 Astra High |
+| 7.2.5 | Draw GPU road batches | Expand strokes at display scale. Preserve casing order, width, joins and caps through zoom, rotation and tile boundaries. Check thick and degenerate lines. | GPT-6.3 Astra High |
+| 7.2.6 | Replay continuous zoom and LOD | Add a Lab path selector and replay the same camera against both paths. Keep parents until children are ready, clip every grid to saved bounds and preserve picking. Record cold and warm runs, fallback counts and resource costs. | GPT-6.3 Astra High |
+
+**Decision after 7.2.6.** Compare matched release builds on Honor and visual correctness on the iOS simulator. Keep 7.1 as the default until visual parity, bounded recovery and a measured benefit in sharpness, CPU time or upload traffic are demonstrated without unacceptable pacing or memory regressions. Record a retain, revise or promote decision before building 7.2.B on the candidate. Keep 7.1 selectable after promotion. Missing GPU timings or energy data stay unknown. At 60 Hz investigate 59–60 presentations/s, p95 ≤ 16.7 ms and longest interval ≤ 33.4 ms as targets. Treat 120 Hz as exploratory.
+
+#### 7.2.B. Styling and interaction
+
+| Step | Commit subject | Scope and exit evidence | Recommended model |
+| --- | --- | --- | --- |
+| 7.2.7 | Evaluate styles over feature properties | Add typed filters, zoom interpolation, ordered layers, visibility and animated theme changes. Recolor resident geometry without source reads or decoding. Test missing values and style invalidation. | GPT-6.3 Astra High |
+| 7.2.8 | Place shaped text across tiles | Join compatible fragments, follow curves with bend limits and keep readable multilingual runs. Check priorities, density, fades, collisions, rotation and label stability during LOD changes. | GPT-6.3 Astra High |
+| 7.2.9 | Display points of interest | Share bounded icon pages with category controls and label placement. Check missing icons, scale, overlap and recycling. | GPT-6.2 Astra High |
+| 7.2.10 | Query displayed features | Add layer-filtered point queries, selection and highlighting. Return source attributes from the presented frame. Test holes, clipped edges, overlaps, stale frames and absent IDs. | GPT-6.3 Astra High |
+| 7.2.11 | Integrate Bmaps and Mir Lab | Support online and saved maps, multiple palettes, categories and feature details. Add synchronized split views, path switching and available CPU, GPU, memory and pacing diagnostics in Lab. | GPT-6.2 Astra High |
+| 7.2.12 | Verify both paths and document rollout | Repeat matched trials in both quality modes. Compare images and budgets, document API examples, recovery and known limits, then request owner acceptance. | GPT-6.3 Astra High |
+
 ### Stage 8. Extend map graphics
 
 Expose effects through reusable layers with bounded resource use.
@@ -538,6 +566,12 @@ Record missing required evidence as pending and keep the gate open. Resolve revi
 | M78l–M78m | M78m | Review the offline baseline, bounded geometry and fallback. | Require offline replay and resource evidence. |
 | M78n–M78o | M78o | Review glyph lifetime and label continuity. | Require collision replays across boundaries. |
 | M78p–M78s | M78s | Review style API, themes and pacing. | Require comparable device measurements and visual acceptance. |
+| 7.2.1–7.2.2 | 7.2.2 | Review replay reproducibility and geometry ownership. | Require deterministic fixtures, identity checks and memory limits. |
+| 7.2.3–7.2.4 | 7.2.4 | Audit GPU lifetime, clipping and polygon parity. | Require recovery tests and matched images. |
+| 7.2.5–7.2.6 | 7.2.6 | Review strokes, LOD and measured tradeoffs. | Record the 7.2.A decision with device evidence. |
+| 7.2.7–7.2.8 | 7.2.8 | Review style invalidation and shaped text continuity. | Require recolor and boundary replays. |
+| 7.2.9–7.2.10 | 7.2.10 | Review icon budgets and picking against displayed content. | Require overlap, attribute and stale-frame tests. |
+| 7.2.11–7.2.12 | 7.2.12 | Review integration, fallback and performance evidence. | Require matched release runs, simulator parity and owner acceptance. |
 | M78d–M78g | M78g | Review visual effects and GPU resource budgets. | Require deterministic images and fallback tests. |
 | M78h–M78k | M78k | Review perspective, terrain and depth. | Preserve 2D parity and bounded memory. |
 | M79 | M79, before M80 | Audit isolated export, API stability, CI independence, provenance and Bmaps consumption. | Require separate extraction authorization. |
