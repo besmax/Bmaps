@@ -51,6 +51,13 @@ internal data class AnnotationEditorState(
     val draft: Annotation? = null,
     val markerPlacementVersion: Long = 0,
     val history: List<Annotation> = emptyList(),
+    val redoHistory: List<Annotation> = emptyList(),
+    val centerMode: Boolean = false,
+    val newMarker: Boolean = false,
+    val undoMarkerId: String? = null,
+    val choosing: Boolean = false,
+    val pressedPoint: GeographicCoordinate? = null,
+    val discardRequested: Boolean = false,
     val propertiesOpen: Boolean = false,
     val clusterMembers: List<Annotation> = emptyList(),
     val replacingVertex: Int? = null,
@@ -104,10 +111,14 @@ class AnnotationEditorViewModel(
     private var expansion: ClusterExpansion? = null
     private var expansionController: RasterMapController? = null
     private var requestId = 0L
+    private var markerColor = "#E53935"
+    private var markerIcon = "place"
 
     init {
         viewModelScope.launch {
             preferences.preferences.retryWhen { _, _ -> delay(1000); true }.collect { saved ->
+                markerColor = saved.markerColor
+                markerIcon = saved.markerIcon
                 if (saved.clusterMapObjects != state.value.clusteringEnabled) cancelExpansion()
                 mutableState.update { it.copy(clusteringEnabled = saved.clusterMapObjects, clusterMembers = emptyList()) }
             }
@@ -249,7 +260,7 @@ class AnnotationEditorViewModel(
         mapPyramid = pyramid
         when (event) {
             is MapEvent.Tap -> {
-                if (awaitingRenderer) return
+                if (awaitingRenderer || state.value.centerMode) return
                 val movingId = state.value.activeObject?.id?.takeIf { state.value.objectUi(it)?.moving == true }
                 if (movingId != null) moveObjectTo(movingId, event.position)
                 else pyramid.coordinateAt(event.position)?.let(::addPoint)
@@ -401,6 +412,58 @@ class AnnotationEditorViewModel(
         }
     }
 
+    fun chooseObject(point: GeographicCoordinate? = null) {
+        if (state.value.busy || state.value.draft != null) return
+        dismissSelection()
+        mutableState.update { it.copy(choosing = true, pressedPoint = point, panel = false, clusterMembers = emptyList()) }
+    }
+
+    fun closeChooser() {
+        mutableState.update { it.copy(choosing = false, pressedPoint = null) }
+    }
+
+    fun create(kind: AnnotationKind) {
+        val point = state.value.pressedPoint
+        if (!state.value.choosing || state.value.busy) return
+        if (kind == AnnotationKind.MARKER && point != null) {
+            quickMarker(point)
+            return
+        }
+        start(kind)
+        centerMode(kind == AnnotationKind.MARKER)
+        if (point != null) addPoint(point)
+    }
+
+    fun centerMode(enabled: Boolean) {
+        if (state.value.busy || state.value.draft == null) return
+        mutableState.update { it.copy(centerMode = enabled) }
+    }
+
+    fun quickMarker(point: GeographicCoordinate) {
+        if (state.value.busy || state.value.draft != null || !point.isValidMarkerPoint()) return
+        start(AnnotationKind.MARKER)
+        placeMarker(point)
+    }
+
+    fun placeMarker(point: GeographicCoordinate) {
+        if (!state.value.newMarker || state.value.busy || !point.isValidMarkerPoint()) return
+        centerMode(false)
+        addPoint(point)
+        save()
+    }
+
+    private fun GeographicCoordinate.isValidMarkerPoint() =
+        latitude in -90.0..90.0 && longitude in -180.0..180.0
+
+    fun undoMarker(id: String) {
+        if (state.value.busy || state.value.undoMarkerId != id) return
+        mutate { repository.deleteAnnotation(it, id) }
+    }
+
+    fun expireUndo(id: String) {
+        mutableState.update { if (it.undoMarkerId == id) it.copy(undoMarkerId = null) else it }
+    }
+
     fun start(kind: AnnotationKind) {
         if (state.value.busy) return
         cancelExpansion()
@@ -409,8 +472,17 @@ class AnnotationEditorViewModel(
             it.copy(
                 layers = managers.map { layer -> layer.state },
                 overlayRevision = it.overlayRevision + 1,
-                draft = Annotation(kind = kind, coordinates = emptyList()),
+                draft = if (kind == AnnotationKind.MARKER)
+                    Annotation(kind = kind, coordinates = emptyList(), color = markerColor, icon = markerIcon)
+                else Annotation(kind = kind, coordinates = emptyList()),
+                newMarker = kind == AnnotationKind.MARKER,
+                undoMarkerId = null,
+                choosing = false,
+                pressedPoint = null,
                 history = emptyList(),
+                redoHistory = emptyList(),
+                centerMode = false,
+                discardRequested = false,
                 panel = false,
                 clusterMembers = emptyList(),
                 propertiesOpen = false,
@@ -429,8 +501,13 @@ class AnnotationEditorViewModel(
             it.copy(
                 overlayRevision = it.overlayRevision + 1,
                 draft = value,
+                newMarker = false,
+                undoMarkerId = null,
                 layers = managers.map { layer -> layer.state },
                 history = emptyList(),
+                redoHistory = emptyList(),
+                centerMode = false,
+                discardRequested = false,
                 propertiesOpen = true,
                 replacingVertex = null
             )
@@ -491,6 +568,7 @@ class AnnotationEditorViewModel(
                 overlayRevision = it.overlayRevision + 1,
                 draft = value,
                 history = (it.history + previous).takeLast(1000),
+                redoHistory = emptyList(),
                 error = null
             )
         }
@@ -520,10 +598,32 @@ class AnnotationEditorViewModel(
                 overlayRevision = it.overlayRevision + 1,
                 draft = previous,
                 history = it.history.dropLast(1),
+                redoHistory = it.redoHistory + listOfNotNull(it.draft),
                 replacingVertex = null,
                 error = null
             )
         }
+    }
+
+    fun redo() {
+        if (state.value.busy) return
+        val next = state.value.redoHistory.lastOrNull() ?: return
+        mutableState.update {
+            it.copy(
+                overlayRevision = it.overlayRevision + 1,
+                draft = next,
+                redoHistory = it.redoHistory.dropLast(1),
+                history = it.history + listOfNotNull(it.draft),
+                replacingVertex = null,
+                error = null,
+            )
+        }
+    }
+
+    fun requestDiscard(show: Boolean = true) {
+        if (state.value.busy) return
+        if (show && state.value.history.isEmpty() && state.value.draft?.coordinates.isNullOrEmpty()) cancel()
+        else mutableState.update { it.copy(discardRequested = show) }
     }
 
     fun removeVertex(index: Int) {
@@ -547,7 +647,11 @@ class AnnotationEditorViewModel(
             it.copy(
                 overlayRevision = it.overlayRevision + 1,
                 draft = null,
+                newMarker = false,
                 history = emptyList(),
+                redoHistory = emptyList(),
+                centerMode = false,
+                discardRequested = false,
                 propertiesOpen = false,
                 replacingVertex = null,
                 error = null
@@ -560,7 +664,9 @@ class AnnotationEditorViewModel(
         if (AnnotationValidation.error(draft) != null) {
             mutableState.update { it.copy(error = Res.string.annotations_invalid) }; return
         }
-        mutate { id -> repository.saveAnnotations(id, elevations.resolve(id, listOf(draft))) }
+        mutate(savedMarker = draft.takeIf { it.kind == AnnotationKind.MARKER }) { id ->
+            repository.saveAnnotations(id, elevations.resolve(id, listOf(draft)))
+        }
     }
 
     fun confirmDelete(id: String, show: Boolean) {
@@ -581,21 +687,29 @@ class AnnotationEditorViewModel(
         }
     }
 
-    private fun mutate(action: suspend (PackageId) -> PackageResult<Unit>) {
+    private fun mutate(savedMarker: Annotation? = null, action: suspend (PackageId) -> PackageResult<Unit>) {
         val id = packageId ?: return
         if (state.value.busy) return
         mutableState.update { it.copy(busy = true) }
         mutation = viewModelScope.launch {
             try {
-                when (action(id)) {
+                val result = action(id)
+                ensureActive()
+                when (result) {
                     is PackageResult.Success -> {
                         pendingImport = null
+                        if (savedMarker != null) rememberStyle(savedMarker)
                         managers.forEach { it.clearInteractions() }
                         mutableState.update {
                             it.copy(
                                 overlayRevision = it.overlayRevision + 1,
+                                undoMarkerId = savedMarker?.id?.takeIf { _ -> it.newMarker },
                                 draft = null,
+                                newMarker = false,
                                 history = emptyList(),
+                                redoHistory = emptyList(),
+                                centerMode = false,
+                                discardRequested = false,
                                 clusterMembers = emptyList(),
                                 propertiesOpen = false,
                                 geoJsonOpen = false,
@@ -615,6 +729,21 @@ class AnnotationEditorViewModel(
                 channel.send(Res.string.annotations_save_error)
             } finally {
                 if (packageId == id) mutableState.update { it.copy(busy = false) }
+            }
+        }
+    }
+
+    private fun rememberStyle(marker: Annotation) {
+        if (markerColor == marker.color && markerIcon == marker.icon) return
+        markerColor = marker.color
+        markerIcon = marker.icon
+        viewModelScope.launch {
+            try {
+                preferences.setMarkerStyle(marker.color, marker.icon)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                // A preference write must not turn a committed marker into a failed save.
             }
         }
     }

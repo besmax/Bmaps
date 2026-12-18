@@ -31,6 +31,109 @@ import kotlinx.coroutines.test.*
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AnnotationEditorTest {
+    @Test fun quickMarkersHaveIndependentUndoAndRetainLastStyle() = runTest {
+        withAnnotationOwner { owner ->
+            val repo = MemoryAnnotations()
+            val model = AnnotationEditorViewModel(repo, MemoryPreferences(), AnnotationElevationResolver { _, values -> values })
+            owner.attach(model)
+            model.open(PackageId("one"))
+            runCurrent()
+            val point = GeographicCoordinate(4.0, 5.0)
+            model.start(AnnotationKind.MARKER)
+            model.color("#43A047")
+            model.placeMarker(point)
+            runCurrent()
+            val first = repo.values.single()
+            assertEquals(listOf(point), first.coordinates)
+            assertEquals(first.id, model.state.value.undoMarkerId)
+            model.quickMarker(point)
+            runCurrent()
+            val second = repo.values.last()
+            assertNotEquals(first.id, second.id)
+            assertEquals(first.color, second.color)
+            model.undoMarker(first.id)
+            runCurrent()
+            assertEquals(2, repo.values.size)
+            model.undoMarker(second.id)
+            runCurrent()
+            assertEquals(listOf(first), repo.values)
+            assertNull(model.state.value.undoMarkerId)
+        }
+    }
+
+    @Test fun failedQuickPlacementKeepsExactPointAndNeverOffersDeletion() = runTest {
+        withAnnotationOwner { owner ->
+            val repo = MemoryAnnotations().apply { fail = true }
+            val model = AnnotationEditorViewModel(repo, MemoryPreferences(), AnnotationElevationResolver { _, values -> values })
+            owner.attach(model)
+            model.open(PackageId("one"))
+            runCurrent()
+            val point = GeographicCoordinate(2.0, 3.0)
+            model.quickMarker(point)
+            runCurrent()
+            assertEquals(listOf(point), model.state.value.draft?.coordinates)
+            assertNull(model.state.value.undoMarkerId)
+            assertTrue(repo.values.isEmpty())
+            model.cancel()
+            model.quickMarker(GeographicCoordinate(Double.NaN, 30.0))
+            runCurrent()
+            assertNull(model.state.value.draft)
+        }
+    }
+
+    @Test fun centerDrawingIgnoresTapsAndEditingAfterUndoDropsRedo() = runTest {
+        withAnnotationOwner { owner ->
+            val model = AnnotationEditorViewModel(MemoryAnnotations(), MemoryPreferences(), AnnotationElevationResolver { _, v -> v })
+            owner.attach(model)
+            model.open(PackageId("one"))
+            model.start(AnnotationKind.LINE)
+            model.centerMode(true)
+            model.mapEvent(world, MapEvent.Tap(MapPoint(0.5, 0.5)))
+            assertTrue(model.state.value.draft!!.coordinates.isEmpty())
+            val a = GeographicCoordinate(1.0, 2.0)
+            val b = GeographicCoordinate(2.0, 3.0)
+            model.addPoint(a)
+            model.addPoint(b)
+            model.undo()
+            model.redo()
+            assertEquals(listOf(a, b), model.state.value.draft?.coordinates)
+            model.undo()
+            model.addPoint(GeographicCoordinate(5.0, 6.0))
+            assertTrue(model.state.value.redoHistory.isEmpty())
+            model.cancel()
+            model.start(AnnotationKind.LINE)
+            assertFalse(model.state.value.centerMode)
+        }
+    }
+
+    @Test fun chooserKeepsPressedLocationAndUsesCenterOnlyForUnanchoredMarkers() = runTest {
+        withAnnotationOwner { owner ->
+            val repo = MemoryAnnotations()
+            val model = AnnotationEditorViewModel(repo, MemoryPreferences(), AnnotationElevationResolver { _, values -> values })
+            owner.attach(model)
+            model.open(PackageId("one"))
+            val point = GeographicCoordinate(1.0, 3.0)
+            model.chooseObject(point)
+            model.create(AnnotationKind.LINE)
+            assertEquals(listOf(point), model.state.value.draft?.coordinates)
+            assertFalse(model.state.value.choosing)
+            model.requestDiscard()
+            assertTrue(model.state.value.discardRequested)
+            model.requestDiscard(false)
+            assertNotNull(model.state.value.draft)
+            model.cancel()
+            model.chooseObject()
+            model.create(AnnotationKind.MARKER)
+            assertTrue(model.state.value.centerMode)
+            assertTrue(repo.values.isEmpty())
+            model.cancel()
+            model.chooseObject(point)
+            model.create(AnnotationKind.MARKER)
+            runCurrent()
+            assertEquals(listOf(point), repo.values.single().coordinates)
+        }
+    }
+
     private val world = TilePyramid(ZoomRange(0, 1))
     private val camera = MapCameraSnapshot(1, world, MapViewport(), MapWindow(0.0, 0.25, 1.0, 0.75),
         IntSize(400, 200), 1.0, 4.0)
