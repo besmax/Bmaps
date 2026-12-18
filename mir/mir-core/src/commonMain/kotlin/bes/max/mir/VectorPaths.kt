@@ -20,6 +20,10 @@ class VectorPaths internal constructor(
     /** Up to 64 tile-owned names from the requested layers. */
     val names: List<VectorName>,
 ) {
+    /** Apply [style] to already decoded contours using the same child and budget rules as the paint overload. */
+    fun renderRgba(style: VectorStyle, scale: Int = 1, x: Int = 0, y: Int = 0): ByteArray? =
+        renderRgba(style.paints, style.background, scale, x, y)
+
     /** Render a 512 × 512 opaque RGBA8 tile on a worker, with nonzero fills and round strokes.
      * Fills select polygon rings and widths select line strings.
      * [paints] selects up to 64 decoded layers in paint order. Use opaque colors and widths

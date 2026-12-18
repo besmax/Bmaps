@@ -32,7 +32,7 @@ internal fun denseVectorImage(
     val contours = decodeVectorPaths(bytes, denseVectorLayers, lineNames = style.lineNames) ?: return null
     checkActive()
     val pixels = if (native) {
-        contours.renderRgba(style.paints, style.background, detail.factor, detail.x, detail.y)
+        contours.renderRgba(style.palette, detail.factor, detail.x, detail.y)
     } else null
     checkActive()
     val rgba = pixels ?: canvasPixels(contours, detail, style, checkActive)

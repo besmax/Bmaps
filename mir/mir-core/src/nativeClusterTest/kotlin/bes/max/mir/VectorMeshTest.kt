@@ -29,6 +29,14 @@ class VectorMeshTest {
     }
 
     private val raw = byteArrayOf(26,19,120,2,10,1,114,40,16,18,10,24,2,34,6,9,0,16,10,32,0)
+    @Test fun hidingLayerRestoresBackgroundWithoutDecodingAgain() {
+        val paths = requireNotNull(decodeVectorPaths(raw, listOf("r")))
+        val style = VectorStyle(-1, listOf(VectorPaint("r", 0xff000000.toInt(), 4.0)))
+        val index = 256 * 512 * 4
+        assertEquals(0, requireNotNull(paths.renderRgba(style))[index].toInt())
+        assertEquals(-1, requireNotNull(paths.renderRgba(style.withVisibility("r", false)))[index].toInt())
+    }
+
     @Test fun nativeContourPixelsRespectScaleAndPaintOrder() {
         val paths = requireNotNull(decodeVectorPaths(raw, listOf("r")))
         val paints = listOf(VectorPaint("r", 0xff223344.toInt(), 6.0), VectorPaint("r", 0xffffffff.toInt(), 2.0))

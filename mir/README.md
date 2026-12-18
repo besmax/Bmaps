@@ -241,6 +241,8 @@ Use [decodeVectorPaths](mir-core/src/commonMain/kotlin/bes/max/mir/VectorPaths.k
 
 Enable `decodeVectorPaths(bytes, layers, lineNames = true)` to receive named lines after point labels. The longest segment with its midpoint in the half-open tile supplies the anchor and normalized direction. Use the projected segment length to reject text that does not fit.
 
+Snapshot ordered paints in [VectorStyle](mir-core/src/commonMain/kotlin/bes/max/mir/VectorStyle.kt). Pass `style.withVisibility("road", false)` to `paths.renderRgba(style)` to omit both road passes while retaining the decoded tile. The [example](mir-core/src/commonTest/kotlin/bes/max/mir/VectorStyleTest.kt) restores the original paint order.
+
 Call `paths.renderRgba(paints, background, scale, x, y)` to draw a child tile on a worker. The [example](mir-core/src/nativeClusterTest/kotlin/bes/max/mir/VectorMeshTest.kt) uses ordered opaque strokes. The CPU scan converter produces a 512 × 512 RGBA8 image with 4 × 4 coverage samples, nonzero polygon winding and round caps and joins. The per-call budgets are two million edge crossings and 32 million covered subsamples across paints. Invalid styles and exhausted budgets return null. The caller retains the contours for fallback.
 
 ```kotlin
