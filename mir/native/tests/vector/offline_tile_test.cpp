@@ -7,6 +7,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 */
 
 #include "vector/offline_tile.hpp"
+#include "vector/geometry_tile.hpp"
 
 #include <cassert>
 #include <zlib.h>
@@ -33,6 +34,8 @@ Bytes compressTile(Bytes bytes) {
 int main() {
     const Bytes raw{26, 19, 120, 2, 10, 1, 'a', 40, 128, 32, 18, 9, 8, 42, 24, 1, 34, 3, 9, 2, 3};
     auto gzip = compressTile(raw);
+    const auto retained = decodeGeometry(gzip);
+    assert(retained.tile && retained.tile->feature({0,0})->id == 42);
     assert(decodeOffline(raw).layers.size() == 1);
     assert(decodeOffline(gzip).layers.at(0).features.at(0).id == 42);
     assert(decodeOffline(compressTile({})).status == TileStatus::ok);

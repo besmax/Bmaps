@@ -237,6 +237,8 @@ See [graphics dependencies and checks](GRAPHICS.md) for the pinned bgfx sources 
 
 ## Vector tile decoding
 
+The internal [GeometryTile](native/src/vector/geometry_tile.hpp) owns immutable MVT layers, properties and paths. A layer index and feature ordinal identify a feature within that tile, even when source IDs repeat or are missing. Borrowed views expire with the owner. Its charge includes the owner and decoded storage. The C path bridge creates one owner per call. Native consumers can extract contours in different layer orders from a retained tile. Cross-frame caching and GPU drawing remain pending.
+
 Use [decodeVectorPaths](mir-core/src/commonMain/kotlin/bes/max/mir/VectorPaths.kt) on a worker for dense tiles. The path API accepts 2 MiB of raw or gzip MVT (same expanded limit), up to 64 distinct layer names, a 20 MiB native decode budget and 1,048,576 output floats. Coordinates include buffers up to eight tile widths. Clip at display time. Use nonzero winding and close polygon rings. The [executable example](mir-core/src/nativeClusterTest/kotlin/bes/max/mir/VectorMeshTest.kt) covers layer order, coordinates, malformed input and high compression.
 
 Enable `decodeVectorPaths(bytes, layers, lineNames = true)` to receive named lines after point labels. The longest segment with its midpoint in the half-open tile supplies the anchor and normalized direction. Use the projected segment length to reject text that does not fit.

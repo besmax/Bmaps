@@ -8,7 +8,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 #include <mir/vector/vector.h>
 #include "offline_scene.hpp"
-#include "offline_tile.hpp"
+#include "geometry_tile.hpp"
 
 #include <algorithm>
 #include <map>
@@ -128,17 +128,23 @@ extern "C" int mir_vector_paths(const uint8_t* bytes, size_t size, const int8_t*
     if (size > 2097152 || length > 16384 || capacity > 1048576) return MIR_VECTOR_LIMIT;
     if ((!bytes && size) || !layers || !length || !output || !capacity || !labels || labelBytes < 16897)
         return MIR_VECTOR_INVALID;
-    TileDecodeLimits limits;
-    limits.maxEncodedBytes = 2097152;
-    limits.maxDecodePeakBytes = 28u << 20;
-    limits.maxDecodedBytes = 20u << 20;
-    const auto tile = decodeOffline({bytes, size}, limits);
-    if (tile.status != TileStatus::ok)
-        return tile.status == TileStatus::tooLarge ? MIR_VECTOR_LIMIT : MIR_VECTOR_INVALID;
+    const auto decoded = decodeGeometry({bytes, size});
+    if (!decoded.tile)
+        return decoded.status == TileStatus::tooLarge ? MIR_VECTOR_LIMIT : MIR_VECTOR_INVALID;
+    return writeGeometryPaths(*decoded.tile, {reinterpret_cast<const char*>(layers), length},
+                              {output, capacity}, {labels, labelBytes});
+} catch (...) {
+    return MIR_VECTOR_LIMIT;
+}
+
+int mir::mvt::writeGeometryPaths(const GeometryTile& tile, std::string_view keys, std::span<float> output,
+                                 std::span<uint8_t> labels) try {
+    if (keys.size() > 16384 || output.size() > 1048576) return MIR_VECTOR_LIMIT;
+    if (keys.empty() || output.empty() || labels.size() < 16897) return MIR_VECTOR_INVALID;
+    const auto layersView = tile.layers();
     std::map<std::string_view, const Layer*> sources;
-    for (const auto& layer : tile.layers) sources.emplace(layer.name, &layer);
+    for (const auto& layer : layersView) sources.emplace(layer.name, &layer);
     std::vector<PointName> names;
-    std::string_view keys(reinterpret_cast<const char*>(layers), length);
     size_t used = 0;
     for (size_t rule = 0; !keys.empty(); ++rule) {
         const auto end = keys.find('\0');
@@ -156,7 +162,7 @@ extern "C" int mir_vector_paths(const uint8_t* bytes, size_t size, const int8_t*
             for (size_t i = 0; i < feature.starts.size(); ++i) {
                 const auto start = feature.starts[i];
                 const auto stop = i + 1 < feature.starts.size() ? feature.starts[i+1] : feature.points.size();
-                if (3 + 2 * (stop - start) > capacity - used) return MIR_VECTOR_LIMIT;
+                if (3 + 2 * (stop - start) > output.size() - used) return MIR_VECTOR_LIMIT;
                 output[used++] = static_cast<float>(rule);
                 output[used++] = static_cast<float>(feature.kind);
                 output[used++] = static_cast<float>(stop - start);
@@ -170,18 +176,18 @@ extern "C" int mir_vector_paths(const uint8_t* bytes, size_t size, const int8_t*
             }
         }
     }
-    if (labelBytes == 17409) {
-        for (const auto& layer : tile.layers) {
+    if (labels.size() == 17409) {
+        for (const auto& layer : layersView) {
             auto found = sources.find(layer.name);
             if (found != sources.end() && !found->second) appendLineNames(layer, names);
         }
         for (size_t i = 0; i < names.size(); ++i) {
-            auto dest = labels + 16897 + 8*i;
+            auto dest = labels.data() + 16897 + 8*i;
             std::memcpy(dest, &names[i].dx, 4);
             std::memcpy(dest+4, &names[i].dy, 4);
         }
     }
-    writeNames(labels, names);
+    writeNames(labels.data(), names);
     return static_cast<int>(used);
 } catch (...) {
     return MIR_VECTOR_LIMIT;
