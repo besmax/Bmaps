@@ -29,8 +29,10 @@ internal data class PlacedVectorPoi(val poi: MapVectorPoi, val draw: MirGraphics
         val uv = requireNotNull(draw.uv)
         val u = uv[0] + (uv[2] - uv[0]) * ((x - xy[0]) / (xy[2] - xy[0]))
         val v = uv[1] + (uv[5] - uv[1]) * ((y - xy[1]) / (xy[5] - xy[1]))
-        val col = (u * draw.image.width).toInt()
-        val row = (v * draw.image.height).toInt()
+        fun texel(value: Float, start: Float, end: Float, size: Int) =
+            (value * size).toInt().coerceIn((start * size + .5f).toInt(), (end * size + .5f).toInt() - 1)
+        val col = texel(u, uv[0], uv[2], draw.image.width)
+        val row = texel(v, uv[1], uv[5], draw.image.height)
         return draw.image.rgba[(row * draw.image.width + col) * 4 + 3] != 0.toByte()
     }
 }
@@ -69,11 +71,13 @@ internal fun vectorPoiDraws(
             maxOf(xy[0], xy[2], xy[4], xy[6]), maxOf(xy[1], xy[3], xy[5], xy[7]))
     }
     val visible = mutableListOf<PlacedVectorPoi>()
-    for (poi in pois.asSequence().take(2048)) {
+    var eligible = 0
+    for (poi in pois) {
         if (enabledCategories != null && poi.category !in enabledCategories) continue
         if (!poi.opacity.isFinite() || poi.opacity <= 0f || poi.opacity > 1f) continue
         val center = camera.screenPosition(poi.point)
         if (!viewport.contains(center)) continue
+        if (++eligible > 2048) break
         val bounds = Rect(center.x - half, center.y - half, center.x + half, center.y + half)
         val padded = bounds.inflate(2f)
         if (occupied.any(padded::overlaps)) continue

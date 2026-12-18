@@ -22,6 +22,21 @@ class MapVectorPoiTest {
     private val pages = vectorPoiPages()
     private val cafe = MapVectorPoi("food", MapPoint(.5,.5), .7f)
 
+    @Test fun hiddenAndOffscreenIconsDoNotSpendTheCandidateBudget() {
+        val hospital = cafe.copy(category = "health")
+        val hidden = List(2048) { cafe } + List(2048) { hospital.copy(point = MapPoint(.1,.1)) }
+        val draws = vectorPoiDraws(hidden + hospital, camera, emptyList(), setOf("health"), 16f, pages)
+        assertEquals(hospital, draws.single().poi)
+    }
+
+    @Test fun roundedLastPixelStaysInsideItsAtlasSlot() {
+        val draw = MirGraphicsQuad(MirPixels(2,2,ByteArray(16) { -1 }),
+            floatArrayOf(0f,0f,16f,0f,16f,16f,0f,16f), 1f,
+            floatArrayOf(.5f,.5f,1f,.5f,1f,1f,.5f,1f))
+        val inside = Float.fromBits(16f.toBits() - 1)
+        assertTrue(PlacedVectorPoi(cafe, draw).contains(inside, inside))
+    }
+
     @Test fun filtersAndOverlapsOnlyReturnDisplayedSources() {
         val unknown = cafe.copy(category = "other", point = MapPoint(.68,.5))
         val entries = listOf(cafe, cafe.copy(category = "health"), unknown)
