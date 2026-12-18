@@ -51,9 +51,17 @@ public:
     }
 
     bool store(const GeometryKey& key, std::unique_ptr<const GeometryTile> tile, bool cancelled) {
-        if (cancelled || !tile || entries_.contains(key)) return false;
+        if (cancelled || !tile) return false;
+        if (auto existing = entries_.find(key); existing != entries_.end()) {
+            // The same revision and variant can reuse an immutable, still pinned allocation.
+            if (!existing->second.retired) return false;
+            existing->second.retired = false;
+            existing->second.recent = ++clock_;
+            return true;
+        }
         const Size charge = sizeof(typename Entries::value_type) + key.tile.layer.size() + tile->chargedBytes();
         if (charge > limits_.cpu) return false;
+        if (cpu_ > limits_.cpu - charge && !canFree(cpu_ - (limits_.cpu - charge), false)) return false;
         while (cpu_ > limits_.cpu - charge) {
             auto victim = oldest(false, nullptr);
             if (victim == entries_.end()) return false;
@@ -81,6 +89,7 @@ public:
         if (!entry.buffer) {
             if (!bytes || bytes > limits_.gpu || bytes > uploadLimit_ - uploaded_ ||
                 staging > stagingLimit_ - staging_) return nullptr;
+            if (gpu_ > limits_.gpu - bytes && !canFree(gpu_ - (limits_.gpu - bytes), true)) return nullptr;
             while (gpu_ > limits_.gpu - bytes) {
                 auto victim = oldest(true, &entry);
                 if (victim == entries_.end()) return nullptr;
@@ -129,6 +138,16 @@ public:
     }
 
 private:
+    bool canFree(Size deficit, bool gpuOnly) const {
+        for (const auto& [key, e] : entries_) {
+            if (e.lastUse > completed_) continue;
+            const auto bytes = gpuOnly ? e.gpu : e.charge;
+            if (bytes >= deficit) return true;
+            deficit -= bytes;
+        }
+        return false;
+    }
+
     auto oldest(bool gpuOnly, const Entry* protectedEntry) {
         auto victim = entries_.end();
         for (auto it = entries_.begin(); it != entries_.end(); ++it) {

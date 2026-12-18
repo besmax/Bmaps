@@ -71,4 +71,39 @@ int main() {
     assert(!Buffer::live);
     GeometryCache<Buffer> tiny({1, 1}, 1, 1);
     assert(!tiny.store(a, decode(), false));
+
+    GeometryCache<Buffer> pressure({4096,100}, 100, 200);
+    assert(pressure.store(a, decode(), false));
+    assert(pressure.store(b, decode(), false));
+    assert(pressure.store(mesh, decode(), false));
+    assert(pressure.begin(1,1));
+    auto* warm = pressure.acquire(a, 10, 40, upload);
+    assert(warm);
+    pressure.complete(1,1);
+    assert(pressure.begin(1,2));
+    auto* pinned = pressure.acquire(b, 10, 60, upload);
+    assert(pinned);
+    assert(!pressure.acquire(mesh, 10, 50, upload));
+    assert(pressure.gpuBytes() == 100 && Buffer::live == 2);
+    assert(pressure.acquire(a, 10, 40, upload) == warm);
+    pressure.trim();
+    assert(!pressure.find(b));
+    assert(pressure.store(b, decode(), false));
+    assert(pressure.acquire(b, 10, 60, upload) == pinned);
+    pressure.complete(1,2);
+    assert(pressure.find(b) && pressure.gpuBytes() == 60);
+    pressure.trim();
+
+    const auto charge = cache.cpuBytes();
+    assert(charge == 0);
+    assert(cache.store(a, decode(), false));
+    const auto unit = cache.cpuBytes();
+    GeometryCache<Buffer> full({unit*2,100},100,100);
+    assert(full.store(a, decode(), false) && full.store(b, decode(), false));
+    assert(full.begin(1,1) && full.acquire(b,10,40,upload));
+    auto large = a;
+    large.tile.layer += "extra";
+    assert(!full.store(large, decode(), false));
+    assert(full.find(a) && full.find(b));
+    full.complete(1,1);
 }
