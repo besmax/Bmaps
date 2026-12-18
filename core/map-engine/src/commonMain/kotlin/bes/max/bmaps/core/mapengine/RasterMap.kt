@@ -117,8 +117,8 @@ private fun RasterMapContent(
                 if (scene == null || overlays == null) Modifier
                 else mirInteractionModifier(
                     scene.camera, rotationEnabled?.let { scene.interactions.copy(rotation = it) } ?: scene.interactions, overlays, onOverlayClick, renderer.controller,
-                    { renderer.controller.cancelMove(); onGestureStart() }, onLongPress, onPan,
-                    scene.move, scene.tap, sizes,
+                    onGestureStart, onLongPress, onPan,
+                    { renderer.state.value.mir }, scene.tap, sizes,
                 )
             },
             markerContent = markerContent,

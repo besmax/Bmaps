@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
@@ -141,7 +142,7 @@ internal fun mirInteractionModifier(
     onGestureStart: () -> Unit,
     onLongPress: (MapPoint) -> Unit,
     onPan: () -> Unit,
-    onViewport: (MapViewport) -> Unit,
+    presentation: () -> MirPresentation?,
     onTap: (MapPoint) -> Unit,
     sizes: Map<String, IntSize>,
 ): Modifier {
@@ -158,16 +159,20 @@ internal fun mirInteractionModifier(
             if (path != null) onOverlayClick(path.id, point) else onTap(point)
         }
     }
-    val latestCamera by rememberUpdatedState(camera)
     val gestureStart by rememberUpdatedState(onGestureStart)
     val longPress by rememberUpdatedState(onLongPress)
     val pan by rememberUpdatedState(onPan)
-    val viewportChanged by rememberUpdatedState(onViewport)
+    val currentScene by rememberUpdatedState(presentation)
     return Modifier.pointerInput(camera.session, camera.generation, camera.layout, interactions) {
         coroutineScope {
             var fling: Job? = null
             awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = true)
+                // A frame may have arrived after the last composition and before this down.
+                val scene = currentScene()?.takeIf { it.camera.session == camera.session } ?: return@awaitEachGesture
+                var frame = scene.camera
+                val publish = scene.move
+                controller.beginGesture()
                 fling?.cancel()
                 gestureStart()
                 val revision = controller.inputRevision
@@ -175,73 +180,74 @@ internal fun mirInteractionModifier(
                 val tracker = VelocityTracker()
                 var travel = Offset.Zero
                 tracker.addPosition(down.uptimeMillis, travel)
-                var frame = latestCamera
-                val settledStart = frame.viewport.centerInside()
-                if (settledStart != frame.viewport) {
-                    frame = frame.withViewport(settledStart)
-                    viewportChanged(settledStart)
-                }
+                var handedOff = false
                 var transforming = false
                 var held = false
                 var remaining = viewConfiguration.longPressTimeoutMillis
-                while (true) {
-                    val event = if (transforming || held) awaitPointerEvent() else withTimeoutOrNull(remaining) { awaitPointerEvent() }
-                    if (event == null) {
-                        held = true
-                        dispatchMapHold(latestCamera, down.position, longPress)
-                        continue
-                    }
-                    if (event.changes.any { it.isConsumed }) {
-                        val settled = frame.viewport.centerInside()
-                        if (settled != frame.viewport && revision == controller.inputRevision) viewportChanged(settled)
-                        break
-                    }
-                    val primary = event.changes.first()
-                    if (event.changes.none { it.pressed }) {
-                        val angle = frame.viewport.rotation
-                        if (interactions.rotation && transforming && angle != 0.0 && (angle < 2 || angle > 358)) {
-                            frame = frame.withViewport(frame.viewport.copy(rotation = 0.0))
-                            viewportChanged(frame.viewport)
+                try {
+                    while (true) {
+                        val event = if (transforming || held) awaitPointerEvent() else withTimeoutOrNull(remaining) { awaitPointerEvent() }
+                        if (controller.inputRevision != revision) break
+                        if (event == null) {
+                            held = true
+                            dispatchMapHold(frame, down.position, longPress)
+                            continue
                         }
-                        if (!held && !transforming && (primary.position - down.position).getDistance() <= viewConfiguration.touchSlop) {
-                            primary.consume()
-                            tap(primary.position)
-                        } else if (transforming && interactions.pan) {
-                            tracker.addPosition(primary.uptimeMillis, travel)
-                            val limit = viewConfiguration.maximumFlingVelocity
-                            val velocity = tracker.calculateVelocity(Velocity(limit, limit))
-                            val speed = Offset(velocity.x, velocity.y)
-                            fling = launch {
-                                mirGestureFling(frame, interactions, speed, {
-                                    val now = withFrameNanos { it }
-                                    if (controller.inputRevision != revision) throw kotlinx.coroutines.CancellationException()
-                                    now
-                                }) { viewportChanged(it) }
+                        if (event.changes.any { it.isConsumed }) break
+                        val primary = event.changes.first()
+                        if (event.changes.none { it.pressed }) {
+                            val angle = frame.viewport.rotation
+                            if (interactions.rotation && transforming && angle != 0.0 && (angle < 2 || angle > 358)) {
+                                frame = frame.withViewport(frame.viewport.copy(rotation = 0.0))
+                                publish(frame.viewport)
                             }
+                            if (!held && !transforming && (primary.position - down.position).getDistance() <= viewConfiguration.touchSlop) {
+                                primary.consume()
+                                tap(primary.position)
+                            }
+                            if (interactions.pan && (transforming || !frame.viewport.center.isValid) &&
+                                controller.inputRevision == revision
+                            ) {
+                                val speed = if (transforming) {
+                                    tracker.addPosition(primary.uptimeMillis, travel)
+                                    val limit = viewConfiguration.maximumFlingVelocity
+                                    val velocity = tracker.calculateVelocity(Velocity(limit, limit))
+                                    Offset(velocity.x, velocity.y)
+                                } else Offset.Zero
+                                fling = launch(start = CoroutineStart.UNDISPATCHED) {
+                                    mirGestureFling(frame, interactions, speed, { withFrameNanos { it } },
+                                        { controller.inputRevision == revision }, publish)
+                                }
+                                handedOff = true
+                            }
+                            break
                         }
-                        break
+                        remaining = viewConfiguration.longPressTimeoutMillis - (primary.uptimeMillis - down.uptimeMillis)
+                        val multiple = event.changes.count { it.pressed } > 1
+                        val moved = (primary.position - down.position).getDistance() > viewConfiguration.touchSlop
+                        if (!transforming && !multiple && !moved) continue
+                        val previous = if (!transforming && !multiple) down.position else event.calculateCentroid(useCurrent = false)
+                        val current = event.calculateCentroid(useCurrent = true)
+                        if (!transforming) {
+                            transforming = true
+                            pan()
+                        }
+                        if (previous == Offset.Unspecified || current == Offset.Unspecified) continue
+                        // Integrate shared-pointer deltas so finger changes cannot inject velocity.
+                        travel += current - previous
+                        tracker.addPosition(primary.uptimeMillis, travel)
+                        val rotation = if (interactions.rotation) twist.delta(event.calculateRotation()) else 0f
+                        val next = mirGestureViewport(frame, interactions, previous, current, event.calculateZoom(), rotation)
+                        if (next != frame.viewport) {
+                            frame = frame.withViewport(next)
+                            publish(next)
+                        }
+                        event.changes.forEach { it.consume() }
                     }
-                    remaining = viewConfiguration.longPressTimeoutMillis - (primary.uptimeMillis - down.uptimeMillis)
-                    val multiple = event.changes.count { it.pressed } > 1
-                    val moved = (primary.position - down.position).getDistance() > viewConfiguration.touchSlop
-                    if (!transforming && !multiple && !moved) continue
-                    val previous = if (!transforming && !multiple) down.position else event.calculateCentroid(useCurrent = false)
-                    val current = event.calculateCentroid(useCurrent = true)
-                    if (!transforming) {
-                        transforming = true
-                        pan()
+                } finally {
+                    if (!handedOff && !frame.viewport.center.isValid && controller.inputRevision == revision) {
+                        publish(frame.viewport.centerInside())
                     }
-                    if (previous == Offset.Unspecified || current == Offset.Unspecified) continue
-                    // Integrate shared-pointer deltas so finger changes cannot inject velocity.
-                    travel += current - previous
-                    tracker.addPosition(primary.uptimeMillis, travel)
-                    val rotation = if (interactions.rotation) twist.delta(event.calculateRotation()) else 0f
-                    val next = mirGestureViewport(frame, interactions, previous, current, event.calculateZoom(), rotation)
-                    if (next != frame.viewport) {
-                        frame = frame.withViewport(next)
-                        viewportChanged(next)
-                    }
-                    event.changes.forEach { it.consume() }
                 }
             }
         }

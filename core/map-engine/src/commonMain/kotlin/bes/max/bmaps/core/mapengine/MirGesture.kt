@@ -102,43 +102,77 @@ internal suspend fun mirGestureFling(
     camera: MapCameraSnapshot, interactions: MapInteractions, velocity: Offset,
     nextFrame: suspend () -> Long, move: (MapViewport) -> Unit,
 ) {
+    mirGestureFling(camera, interactions, velocity, nextFrame, { true }, move)
+}
+
+internal suspend fun mirGestureFling(
+    camera: MapCameraSnapshot, interactions: MapInteractions, velocity: Offset,
+    nextFrame: suspend () -> Long, ownsCamera: () -> Boolean, move: (MapViewport) -> Unit,
+) {
     if (!interactions.pan) return
+    var displayed = camera.viewport
+    try {
+        animateRelease(camera, interactions, velocity, nextFrame) {
+            if (!ownsCamera()) throw kotlinx.coroutines.CancellationException()
+            displayed = it
+            move(it)
+        }
+    } finally {
+        if (!displayed.center.isValid && ownsCamera()) move(displayed.centerInside())
+    }
+}
+
+private suspend fun animateRelease(
+    camera: MapCameraSnapshot, interactions: MapInteractions, velocity: Offset,
+    nextFrame: suspend () -> Long, move: (MapViewport) -> Unit,
+) {
     val start = camera.viewport
-    val settled = start.centerInside()
-    var returning = start != settled
     var speed = velocity.takeIf { it.getDistance().isFinite() && it.getDistance() >= 50f } ?: Offset.Zero
-    if (!returning && speed == Offset.Zero) return
+    if (start.center.isValid && speed == Offset.Zero) return
     val hard = interactions.copy(elasticOverscroll = false)
-    var frame = camera.withViewport(settled)
+    var frame = camera
     val begin = nextFrame()
     var last = begin
     val decay = 5.0
-    while (returning || speed.getDistance() > 10f) {
+    while (!frame.viewport.center.isValid || speed.getDistance() > 10f) {
         val now = nextFrame()
         val seconds = (now - last) / 1e9
         if (seconds <= 0.0) continue
         last = now
         val factor = exp(-decay * seconds)
         val delta = speed * ((1.0 - factor) / decay).toFloat()
-        val next = mirGestureViewport(frame, hard, Offset.Zero, delta, 1f)
-        if (next == frame.viewport) {
-            if (!returning) return
-            speed = Offset.Zero
+        val next = if (frame.viewport.center.isValid) {
+            mirGestureViewport(frame, hard, Offset.Zero, delta, 1f)
         } else {
-            frame = frame.withViewport(next)
-            speed *= factor.toFloat()
-        }
-        // Decay only the displacement past the edge. A tangential fling keeps its momentum.
-        val t = ((now - begin) / 220_000_000.0).coerceIn(0.0, 1.0)
-        returning = returning && t < 1.0
-        if (returning) {
+            val t = ((now - begin) / 220_000_000.0).coerceIn(0.0, 1.0)
             val weight = (1 - t) * (1 - t) * (1 - t)
-            move(next.copy(center = MapPoint(
-                next.center.x + (start.center.x - settled.center.x) * weight,
-                next.center.y + (start.center.y - settled.center.y) * weight,
-            )))
-        } else move(next)
+            frame.returningViewport(start.center, delta, weight)
+        }
+        if (next == frame.viewport && next.center.isValid) return
+        move(next)
+        frame = frame.withViewport(next)
+        speed *= factor.toFloat()
     }
+}
+
+private fun MapCameraSnapshot.returningViewport(start: MapPoint, delta: Offset, weight: Double): MapViewport {
+    val axes = MirGestureRotation(viewport.rotation)
+    val dx = delta.x.toDouble()
+    val dy = delta.y.toDouble()
+    val window = visibleWindow
+    // Use the faster inward movement on each axis. Summing both would accelerate a reversing fling.
+    fun axis(initial: Double, current: Double, motion: Double): Double {
+        val target = current + motion
+        return when {
+            current < 0 -> maxOf(if (weight == 0.0) 0.0 else initial * weight, target).coerceAtMost(1.0)
+            current > 1 -> minOf(1 + (initial - 1) * weight, target).coerceAtLeast(0.0)
+            else -> target.coerceIn(0.0, 1.0)
+        }
+    }
+    return viewport.copy(center = MapPoint(
+        axis(start.x, viewport.center.x, -axes.inverseX(dx, dy) * (window.right - window.left) / layout.width),
+        axis(start.y, viewport.center.y, -axes.inverseY(dx, dy) * (window.bottom - window.top) / layout.height),
+    ))
 }
 
 internal fun MapCameraSnapshot.withViewport(next: MapViewport): MapCameraSnapshot {

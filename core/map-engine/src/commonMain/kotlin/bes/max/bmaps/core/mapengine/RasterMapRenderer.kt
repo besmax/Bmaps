@@ -153,6 +153,7 @@ class RasterMapRenderer {
     private val mutableState = MutableStateFlow(RasterRendererState())
     internal val state = mutableState.asStateFlow()
     private val mutableCamera = MutableStateFlow<MapCameraSnapshot?>(null)
+    /** Bounded editing and restoration pose. Pointer projections use the transient presentation pose. */
     val camera = mutableCamera.asStateFlow()
     private val eventChannel = Channel<RasterRendererEvent>(64, BufferOverflow.DROP_OLDEST)
     val events = eventChannel.receiveAsFlow()
@@ -296,6 +297,11 @@ class RasterMapRenderer {
                         if (!controller.isCurrent(command) || !active()) return@collect
                         animation?.cancelAndJoin()
                         if (!controller.isCurrent(command) || !active()) return@collect
+                        if (command is CameraCommand.Cancel && command.gesture) {
+                            zoom.cancel()
+                            controller.finish(command, CameraMoveOutcome.COMPLETED)
+                            return@collect
+                        }
                         if (!viewport.value.center.isValid) move(retainedViewport, notify = false)
                         val current = camera(viewport.value)
                         if (command is CameraCommand.Zoom) {

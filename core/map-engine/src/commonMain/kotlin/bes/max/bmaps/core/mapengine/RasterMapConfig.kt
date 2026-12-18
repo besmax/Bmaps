@@ -131,6 +131,8 @@ class RasterMapController {
         CameraCommand.Seek(session, viewport, (current as? CameraCommand.Seek)?.batch ?: Any())
     }
 
+    internal fun beginGesture() = submit { CameraCommand.Cancel(gesture = true) }
+
     fun cancelMove() = submit { CameraCommand.Cancel() }
 
     private fun submit(create: (CameraCommand?) -> CameraCommand?) {
@@ -193,7 +195,7 @@ internal sealed interface CameraCommand {
     class Zoom(val factor: Double) : CameraCommand
     class Move(val session: Long, val requestId: Long, val viewport: MapViewport) : CameraCommand
     class Seek(val session: Long, val viewport: MapViewport, val batch: Any) : CameraCommand
-    class Cancel : CameraCommand
+    class Cancel(val gesture: Boolean = false) : CameraCommand
 }
 
 enum class CameraMoveOutcome { COMPLETED, CANCELLED, REJECTED }

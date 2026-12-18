@@ -105,6 +105,35 @@ class MirGestureTest {
         assertTrue(last.center.y in 0.449..0.452)
     }
 
+    @Test fun cancelledReleaseSettlesOnlyWhileItOwnsTheCamera() = runTest {
+        val drag = camera.withViewport(MapViewport(MapPoint(-.01, .5), 2.0))
+        for (superseded in listOf(false, true)) {
+            val updates = Channel<MapViewport>(Channel.UNLIMITED)
+            val frames = Channel<Long>()
+            var current = true
+            val job = launch {
+                mirGestureFling(drag, elastic, Offset.Zero, { frames.receive() }, { current }) { updates.trySend(it) }
+            }
+            frames.send(0L)
+            frames.send(16_000_000L)
+            assertTrue(!updates.receive().center.isValid)
+            current = !superseded
+            job.cancel()
+            job.join()
+            assertEquals(if (superseded) null else drag.viewport.centerInside(), updates.tryReceive().getOrNull())
+        }
+    }
+
+    @Test fun inwardFlingDoesNotAddSpringSpeedToFingerVelocity() = runTest {
+        val drag = camera.withViewport(MapViewport(MapPoint(-.01, .5), 2.0))
+        var now = 0L
+        val updates = mutableListOf<MapViewport>()
+        mirGestureFling(drag, elastic, Offset(-1500f, 0f), { now += 16_000_000L; now }, updates::add)
+        val firstPixels = (updates.first().center.x - drag.viewport.center.x) * 1600
+        assertTrue(firstPixels in 22.0..24.0)
+        assertTrue(updates.zipWithNext().all { (a, b) -> b.center.x >= a.center.x })
+    }
+
     @Test fun clockwiseProjectionAndPanUseScreenAxes() {
         val rotated = camera.withViewport(camera.viewport.copy(rotation = 90.0))
         assertEquals(Offset(400f, 150f), mirScreenPosition(rotated, MapPoint(0.53125, 0.5)))

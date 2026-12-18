@@ -25,6 +25,33 @@ class CameraControllerTest {
     private val camera = MapCameraSnapshot(7, TilePyramid(ZoomRange(0, 5)), MapViewport(),
         MapWindow(0.0, 0.0, 1.0, 1.0), IntSize(1024, 1024), 0.125, 32.0)
 
+    @Test fun catchingElasticMotionKeepsTheDisplayedPoseUntilExplicitCancellation() = runTest {
+        val renderer = RasterMapRenderer()
+        val interactions = MapInteractions(cameraBounds = MapCameraBounds.CenterInside, elasticOverscroll = true)
+        renderer.setContent(7, RasterMapConfig(camera.pyramid, interactions = interactions), emptyList())
+        renderer.resize(camera.layout)
+        val job = launch { renderer.runMir() }
+        try {
+            runCurrent()
+            val scene = assertNotNull(renderer.state.value.mir)
+            val outside = MapViewport(MapPoint(-.05, .5))
+            scene.move(outside)
+            renderer.controller.beginGesture()
+            runCurrent()
+            val caught = assertNotNull(renderer.state.value.mir).camera
+            assertEquals(outside, caught.viewport)
+            assertEquals(MapPoint(0.0, .5), renderer.camera.value?.viewport?.center)
+            var held: MapPoint? = null
+            dispatchMapHold(caught, androidx.compose.ui.geometry.Offset(768f, 512f)) { held = it }
+            assertEquals(.2, assertNotNull(held).x, 1e-10)
+            renderer.controller.cancelMove()
+            runCurrent()
+            assertEquals(renderer.camera.value, renderer.state.value.mir?.camera)
+        } finally {
+            job.cancelAndJoin()
+        }
+    }
+
     @Test fun cameraCommandsClampRelativeScaleAndRejectInvalidDestinations() {
         val point = MapPoint(0.2, 0.7)
         assertEquals(MapViewport(point, 32.0), cameraDestination(camera, MapViewport(point, 90.0)))
