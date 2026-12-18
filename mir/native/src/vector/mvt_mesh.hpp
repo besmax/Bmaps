@@ -17,6 +17,7 @@ struct Draw {
     const Feature* feature;
     SymbolId id;
     double fillAlpha, strokePixels, strokeAlpha{1};
+    bool nonzeroFill{};
 };
 
 /// One ordered batch in tile-local physical pixels. Clip buffered geometry

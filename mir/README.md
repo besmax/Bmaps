@@ -241,6 +241,8 @@ The internal [GeometryTile](native/src/vector/geometry_tile.hpp) owns immutable 
 
 Use [decodeVectorPaths](mir-core/src/commonMain/kotlin/bes/max/mir/VectorPaths.kt) on a worker for dense tiles. The path API accepts 2 MiB of raw or gzip MVT (same expanded limit), up to 64 distinct layer names, a 20 MiB native decode budget and 1,048,576 output floats. Coordinates include buffers up to eight tile widths. Clip at display time. Use nonzero winding and close polygon rings. The [executable example](mir-core/src/nativeClusterTest/kotlin/bes/max/mir/VectorMeshTest.kt) covers layer order, coordinates, malformed input and high compression.
 
+The native [indexed fill prototype](native/src/graphics/bgfx/bgfx_geometry.hpp) clips directed contours to the unit tile before placement. The bgfx owner prepares the entire visible set before submitting any draw. The caller must change the variant when geometry or baked colors change. A missing buffer or unsupported shape requires fallback. Payload limits are 32 MiB each for decoded and resident GPU data and 8 MiB each for staging and uploads per frame. Backend allocation overhead and asynchronous driver retirement are outside these counters. The [host example](native/tests/graphics/bgfx/bgfx_geometry_test.cpp) checks coverage against the CPU path and exercises bgfx Noop. MSAA requires a multisampled render target. Physical pixel parity, seam checks and mobile integration are pending.
+
 Enable `decodeVectorPaths(bytes, layers, lineNames = true)` to receive named lines after point labels. The longest segment with its midpoint in the half-open tile supplies the anchor and normalized direction. Use the projected segment length to reject text that does not fit.
 
 Snapshot ordered paints in [VectorStyle](mir-core/src/commonMain/kotlin/bes/max/mir/VectorStyle.kt). Pass `style.withVisibility("road", false)` to `paths.renderRgba(style)` to omit both road passes while retaining the decoded tile. The [example](mir-core/src/commonTest/kotlin/bes/max/mir/VectorStyleTest.kt) restores the original paint order.
@@ -355,7 +357,7 @@ Use the [motion sample](GRAPHICS.md#marker-image-clipping) with `track` in place
 
 ## Clipped polygons
 
-Build a [PolygonMesh](native/include/mir/geometry/polygon.hpp) from back-to-front local pixel rings with unique feature IDs. Simple disjoint contours can nest with either winding. Each even-odd fill precedes its centered bevel stroke. Keep the same `forRaster()` result for drawing and picking to exclude collapsed triangles and zero RGBA8 opacity. Invalid input or budget overflow rejects the batch. Limits include 512 input points per polygon, 1,024 per batch, 8,192 rows and 32,768 triangles. The default batch also permits 1,048,576 stroke edge pairs and band edge visits combined.
+Build a [PolygonMesh](native/include/mir/geometry/polygon.hpp) from back-to-front local pixel rings with unique feature IDs. Simple disjoint contours can nest with either winding. The default even-odd fill precedes its centered bevel stroke. Set `Polygon::nonzeroFill` for directed contours whose winding must be accumulated. Keep the same `forRaster()` result for drawing and picking to exclude collapsed triangles and zero RGBA8 opacity. Invalid input or budget overflow rejects the batch. Limits include 512 input points per polygon, 1,024 per batch, 8,192 rows and 32,768 triangles. The default batch also permits 1,048,576 stroke edge pairs and band edge visits combined.
 
 Use the [motion sample](GRAPHICS.md#marker-image-clipping) with `polygon` in place of `clips`.
 

@@ -12,7 +12,7 @@ namespace mir::mvt {
 namespace {
 std::optional<Polygon> convert(const Draw& draw, double scale) {
     const auto& feature = *draw.feature;
-    Polygon shape{draw.id, {}, draw.fillAlpha, draw.strokePixels, draw.strokeAlpha, feature.kind == Kind::line};
+    Polygon shape{draw.id, {}, draw.fillAlpha, draw.strokePixels, draw.strokeAlpha, feature.kind == Kind::line, draw.nonzeroFill};
     for (std::size_t i = 0; i < feature.starts.size(); ++i) {
         const auto start = feature.starts[i];
         const auto end = i + 1 == feature.starts.size() ? feature.points.size() : feature.starts[i + 1];

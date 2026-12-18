@@ -26,6 +26,8 @@ struct Polygon {
     double fillAlpha{1}, strokeWidth{}, strokeAlpha{1};
     /// Interpret rings as open paths with butt caps. Requires zero fill alpha.
     bool openPaths{};
+    /// Use the nonzero winding rule for directed rings such as vector tile contours.
+    bool nonzeroFill{};
 };
 
 enum class PolygonPart { Fill, Stroke };
@@ -295,6 +297,7 @@ private:
         SymbolId id;
         PolygonPart part;
         double alpha;
+        bool nonzero;
     };
 
     bool band(const std::vector<Edge>& edges, SymbolBox box, double top, double bottom,
@@ -312,7 +315,7 @@ private:
         const auto clip = [&](double x) { return std::clamp(x, box.left, box.right); };
         for (const auto& end : crossings) {
             if (winding == 0) start = end;
-            if (paint.part == PolygonPart::Fill) winding ^= 1;
+            if (paint.part == PolygonPart::Fill && !paint.nonzero) winding ^= 1;
             else winding += end.direction;
             if (winding != 0) continue;
             const LocalPoint a{clip(start.top),top}, b{clip(end.top),top};
@@ -345,7 +348,7 @@ private:
         for (std::size_t i = 1; i < rows.size(); ++i) {
             if (edges.size() > remaining_) return false;
             remaining_ -= edges.size();
-            if (!band(edges, box, rows[i-1], rows[i], crossings, {polygon.id, part, alpha}))
+            if (!band(edges, box, rows[i-1], rows[i], crossings, {polygon.id, part, alpha, polygon.nonzeroFill}))
                 return false;
         }
         return true;

@@ -8,6 +8,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 #include "bgfx_revision_patch.hpp"
 #include "bgfx_raster.hpp"
+#include "bgfx_geometry.hpp"
 #include "bgfx_fatal.hpp"
 #include "bgfx_owner.hpp"
 
@@ -109,6 +110,8 @@ struct Coordinator {
     std::array<Window, MIR_BGFX_MAX_WINDOWS> windows{};
     mir::reference::Resources resources;
     RasterTextures raster;
+    std::optional<mir::mvt::GeometryCache<mir::mvt::IndexedBuffer>> geometry;
+    uint64_t geometryFence{};
 
     int checkPrimary(uint64_t generation) const {
         if (windows.front().generation != generation) return MIR_BGFX_STALE;
@@ -143,6 +146,7 @@ struct Coordinator {
             if (bgfx::isValid(window.target)) bgfx::destroy(window.target);
             window = {};
         }
+        geometry.reset();
         raster.clear();
         resources.release();
         bgfx::shutdown();
@@ -567,4 +571,49 @@ int mir_bgfx_raster_atlas_frame(uint64_t owner, const mir_bgfx_plan* plan,
 int mir_bgfx_marker_frame(uint64_t owner, const mir_bgfx_plan* plan,
                           const mir_marker_quad* quads, size_t count) {
     return quadFrame(owner, plan, quads, count);
+}
+
+int mir::mvt::geometryFrame(uint64_t owner, const mir_bgfx_plan& plan, std::span<GeometrySubmission> tiles) {
+    std::lock_guard lock(renderer.mutex);
+    if (int status = renderer.check(owner)) return status;
+    if (int status = renderer.checkPrimary(plan.generation)) return status;
+    auto& window = renderer.windows.front();
+    if (int status = validate(window, plan)) return status;
+    if (tiles.empty() || tiles.size() > bgfx::getCaps()->limits.maxDrawCalls) return MIR_BGFX_LIMIT;
+    for (const auto& tile : tiles) {
+        std::array<float,16> transform;
+        if (!IndexedBuffer::transform(tile.placement, window.width, window.height, transform))
+            return MIR_BGFX_INVALID;
+    }
+    if (!renderer.geometry)
+        renderer.geometry.emplace(TileLimits{32u << 20, 32u << 20}, 8u << 20, 8u << 20);
+    auto& cache = *renderer.geometry;
+    const auto fence = ++renderer.geometryFence;
+    if (!cache.begin(owner, fence)) return MIR_BGFX_LIMIT;
+    const auto& resources = renderer.resources;
+    std::vector<const IndexedBuffer*> buffers;
+    try {
+        buffers.reserve(tiles.size());
+        for (auto& tile : tiles) {
+            if (!cache.find(tile.key) && !cache.store(tile.key, std::move(tile.tile), false)) break;
+            const auto bytes = tile.batch ? tile.batch->bytes() : 0;
+            auto* buffer = cache.acquire(tile.key, bytes, bytes, [&](const GeometryTile&) {
+                return IndexedBuffer::create(*tile.batch, resources.layout);
+            });
+            if (!buffer) break;
+            buffers.push_back(buffer);
+        }
+    } catch (const std::bad_alloc&) {
+        buffers.clear();
+    }
+    const bool ready = buffers.size() == tiles.size();
+    if (ready) {
+        configureView(0, window, plan.clip);
+        for (size_t i = 0; i < tiles.size(); ++i)
+            buffers[i]->submit(0, resources, tiles[i].placement, window.width, window.height);
+        record(window, plan);
+    }
+    renderer.finishFrame();
+    cache.complete(owner, fence);
+    return ready ? MIR_BGFX_OK : MIR_BGFX_LIMIT;
 }
