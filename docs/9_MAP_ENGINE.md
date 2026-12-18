@@ -50,7 +50,7 @@ The online constructor, offline viewer and vector-only activity map disable gest
 
 Use `MapCameraSnapshot.screenPosition` and `mapPosition` for anchors and picking in physical pixels. `visibleWindow` is the unrotated map rectangle used for scale. `coverageWindow` encloses the rotated viewport for tile and object queries. The camera rotates raster content and path geometry about the viewport center. Marker anchors follow their original map locations. Artwork stays upright unless its pose specifies a rotation. Directional navigation markers account for the camera angle.
 
-Surface identity follows renderer and content generation across layout changes. Dragging constrains each moving axis to the larger of the map and viewport extents. Pinching recomputes these bounds at the destination scale. An untouched axis retains its programmatic center.
+Surface identity follows renderer and content generation across layout changes. The default ViewportInside policy constrains each moving axis to the larger of the map and viewport extents. CenterInside permits the crosshair to reach any edge at any scale. Offline maps also enable elastic overscroll. Pinching recomputes bounds at the destination scale. Holding a covered position uses the rotated camera at touch down. The offline viewer supplies the saved rotation opt-in directly to the gesture recognizer without rebuilding the scene.
 
 The platform adapters submit ordered premultiplied RGBA quads with at most 64 texture slots and 8 MiB of uploads per submission. The slot cache keeps neighboring images with a 32 MiB retention target and reuses the largest unused textures under pressure. Swap-chain resize preserves sampled textures. Context loss invalidates all slots.
 

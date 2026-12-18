@@ -388,6 +388,24 @@ Use the same defaults in a checkout, a renamed composite and Bmaps. Keep a porta
 | M61ai | Move GPU frame preparation into Mir | Extract generic texture admission and frame packing. Preserve application policies. | Test upload budgets, texture identity and packing in Mir and the adapter. | GPT-6.3 Astra High |
 | M61aj | Document independent Mir integration | Update consumer instructions, profile checks and limits. | Verify KDoc, examples, module ownership and focused regressions. | GPT-6.2 Astra High |
 
+### Stage 6.7. Improve offline map interaction
+
+Keep camera mathematics reusable in Mir. Bmaps owns user preferences, controls, object editing and package selection. Review camera and packaging first, then the integrated editor with Gemini Neon High. Verify on Honor and the iOS simulator before recording visual acceptance.
+
+| ID | Commit subject | Scope | Check or exit evidence | Recommended model |
+| --- | --- | --- | --- | --- |
+| M61ak | Reach every map edge | Constrain the camera center independently of fit. | Rotated corner and pinch tests. | GPT-6.3 Astra High |
+| M61al | Resist and settle beyond edges | Preserve tangential motion. | Interrupt and catch a return. | GPT-6.3 Astra High |
+| M61am | Separate normal and Lab packages | Document Android and simulator commands. | Reject leaked Lab resources. | GPT-6.2 Astra |
+| M61an | Persist rotation and marker style | Store independent settings. | Verify defaults and writes. | GPT-6.2 Astra |
+| M61ao | Add compass and settings | Apply rotation only to ordinary offline viewing. | Verify shortest return to north. | GPT-6.3 Astra High |
+| M61ap | Browse objects by category | Separate visibility, search and geometry filters. | Test view intersections and paging. | GPT-6.3 Astra High |
+| M61aq | Enter exact positions | Use the saved CRS and coordinate format. | Test pasted pairs, range and coverage. | GPT-6.3 Astra High |
+| M61ar | Add drawing controls | Measure and draw by tap or crosshair. | Check point count, length, area and history. | GPT-6.2 Astra |
+| M61as | Forward held coordinates | Use the actual camera projection. | Test rotated and invalid positions. | GPT-6.3 Astra High |
+| M61at | Add quick markers and history | Handle failure and undo for the matching ID. | Test stale undo and retry. | GPT-6.3 Astra High |
+| M61au | Connect the viewer | Separate creation and browsing, confirm discard. | Check the nine approved interactions. | GPT-6.3 Astra High |
+
 ### Stage 7. Render vector maps
 
 Decide the supported MapLibre style subset before style implementation. Keep vector inputs optional and reuse raster scheduling and budgets.
@@ -576,3 +594,6 @@ Record a defect here only when its resolution affects later design choices or pr
 - M61r–w. A tile arrival alone cannot prove stable recovery. Keep retries bounded across early failures. Give the secondary diagnostic pane a Canvas preview because two native owners can block each other.
 
 - M61ag. Kotlin/Native omitted framework switches supplied through the cinterop task from the interop manifest. Keep renderer dependencies in the graphics definition so an external consumer receives the same link contract.
+
+- M61al. A second touch during edge recovery could move the map before a hold was projected. Catch the displayed pose at touch down and settle only when the gesture ends or is retired.
+- M61am. Switching from Lab to normal could leave merged Android resources behind. Remove only generated Lab resources and verify the resulting package before handing it off.

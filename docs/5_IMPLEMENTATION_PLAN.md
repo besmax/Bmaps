@@ -145,6 +145,20 @@ python3 -B mir/verification/collect_packaged_sizes.py "$apk" "$sim"
 
 ### Mir integration and stability
 
+**Stage 6.7.** The [offline viewer](13_LIBRARY_AND_OFFLINE_VIEWER.md#offline-rendering-and-lifetime) supports edge positioning and optional rotation. [Object creation and browsing](15_ANNOTATIONS_AND_GEOJSON.md#creation-and-drawing) use separate entry points. [Normal and Lab profiles](9_MAP_ENGINE.md#mir-lab-offline-comparison) have explicit build commands. Gemini Neon High reviewed camera and package handling, then viewer integration. The initial headless review returned no findings because the CLI denied a tool call. Direct patch input produced both reviews. Early integration runs stopped on unresolved camera functions during concurrent edits and misplaced interaction options. The normal Android host run passed 112 tests after switching back from Lab. Kotlin reported an incremental classpath lookup failure for RasterTileFormat during that switch, but compilation and the test task succeeded. The Lab run passed 36 tests, including 27 repeated checks. The standalone Mir run passed two camera tests. The package helper and documentation suites passed 23 and 17 tests respectively. Device acceptance, fresh release packaging and iOS simulator verification remain pending.
+
+```sh
+export JAVA_HOME=/opt/homebrew/opt/openjdk@21
+./gradlew --offline --console=plain --max-workers=2 -p mir :mir-core:jvmTest --tests '*CameraBoundsTest'
+./gradlew --offline --console=plain --max-workers=2 -Pmir.lab=true :feature:viewer:testAndroidHostTest --tests '*MirLabLayerTest' --tests '*ManualCoordinateTest' --tests '*AnnotationEditorTest'
+./gradlew --offline --console=plain --max-workers=2 -Pmir.lab=false :feature:viewer:testAndroidHostTest --tests '*AnnotationEditorTest' --tests '*ViewerViewModelTest' --tests '*Drawing*Test' --tests '*MapObjects*Test' --tests '*Coordinate*Test' --tests '*MapPosition*Test' --tests '*OfflinePyramidTest' --tests '*CalloutLocationViewModelTest' :core:map-engine:testAndroidHostTest --tests '*MirInteractionTest' --tests '*MirGestureTest' --tests '*CameraControllerTest' :core:datastore:testAndroidHostTest --tests '*DataStoreUserPreferencesTest'
+(cd scripts && python3 -B -m unittest test_build_mir_profile test_check_mir_apk test_check_mir_lab_assets)
+python3 -B -m unittest discover -s scripts -p 'test_check_docs.py'
+python3 -B scripts/check_docs.py
+python3 -B scripts/license_headers.py
+git diff --check
+```
+
 **Stage 6.4.** The standard app and optional Mir Lab use Mir. Bmaps owns gestures, package access and bounded recovery. Rotation gestures default to off. The prior dual-renderer revision remains the source rollback point. Before review fixes the standard and Lab Android host runs passed 545 and 644 tests respectively, with overlap. Both viewer test sources compiled for the iOS simulator. See [candidate evidence](../benchmarks/mir/README.md#stage-64-migration-check). The final signed arm64 Lab APK opened the 248.7 MB offline map on Honor. A two-pointer gesture with twist zoomed without rotating the map. Both Lab panes followed shared camera commands, and the photo stack advanced to the second photo. Owner acceptance remains open.
 
 **Stage 6.6.** [Mir source profiles](../mir/README.md#connecting-mir) use the same defaults in standalone and composite builds. The [Bmaps adapter](9_MAP_ENGINE.md#raster-api-and-engine-limits) uses the public Compose surface host and Mir’s GPU frame preparation. Bmaps retains package lifetimes, camera policy, marker admission and gesture handling. The local Maven configuration includes the graphics and Compose artifacts. Publication, final linkage, application assembly, device performance and owner acceptance for this revision remain unverified.
