@@ -34,6 +34,26 @@ import kotlinx.io.Buffer
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class MapObjectsViewModelTest {
+    @Test fun searchIncludesRoutesBeyondFirstPageWithoutDuplicatingLoadedRows() = runTest {
+        fixture { model, routes, _ ->
+            model.context(PackageId("map"))
+            model.pick(document("<gpx version=\"1.1\">" + track() + "</gpx>"))
+            model.await { it.prepared && !it.busy }
+            model.confirmImport()
+            model.await { it.selection != null && !it.busy && !it.loading }
+            val first = routes.values.values.first()
+            routes.values["second"] = first.copy(id = "second", name = "North")
+            routes.splitPages = true
+            model.refresh()
+            model.await { it.more && !it.loading }
+            assertEquals(1, model.state.value.routes.size)
+            assertEquals("North", model.state.value.catalogRoutes.last().name)
+            model.more()
+            model.await { !it.more && !it.loading }
+            assertEquals(2, model.state.value.catalogRoutes.size)
+        }
+    }
+
     @Test fun routeCalloutUsesTapAndEditingPreservesFullGeometryAndSourceData() = runTest {
         fixture { model, routes, objects ->
             model.context(PackageId("map"))
@@ -194,9 +214,17 @@ class MapObjectsViewModelTest {
             imports += routes; routes.forEach { values[it.id] = it }; return ActivityResult.Success(Unit)
         }
         override suspend fun get(id: String): ActivityResult<ActivityRoute> = values[id]?.let { ActivityResult.Success(it) } ?: ActivityResult.Failure(ActivityFailure.NotFound)
-        override suspend fun routes(query: ActivityRouteQuery) = ActivityResult.Success(ActivityRoutePage(values.values.map {
-            ActivityRouteSummary(it.id, it.name, it.revision, it.segments.sumOf { segment -> segment.vertices.size }, it.segments.size)
-        }, null))
+        var splitPages = false
+        override suspend fun routes(query: ActivityRouteQuery): ActivityResult<ActivityRoutePage> {
+            val page = when {
+                !splitPages -> values.values.toList()
+                query.afterId == null -> values.values.take(1)
+                else -> values.values.drop(1)
+            }
+            return ActivityResult.Success(ActivityRoutePage(page.map {
+                ActivityRouteSummary(it.id, it.name, it.revision, it.segments.sumOf { segment -> segment.vertices.size }, it.segments.size)
+            }, if (splitPages && query.afterId == null) page.first().id else null))
+        }
         override suspend fun save(route: ActivityRoute, expectedRevision: Long?): ActivityResult<ActivityRoute> {
             if (failMutation) return ActivityResult.Failure(ActivityFailure.RevisionConflict)
             saves += route to expectedRevision
