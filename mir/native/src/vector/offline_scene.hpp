@@ -32,6 +32,9 @@ struct OfflineScene {
     std::vector<SymbolId> skipped;
 };
 
+OfflineScene decodeScene(std::span<const std::uint8_t> bytes, std::span<const StyleRule> rules,
+                         double zoom, double pixelsPerTile, OfflineLimits limits = {});
+
 /// The host supplies a validated local asset path and ordered packaged rules.
 /// Output owns its triangles and survives source closure. No network fallback.
 OfflineScene openOfflineTile(const std::filesystem::path& path, std::span<const StyleRule> rules,

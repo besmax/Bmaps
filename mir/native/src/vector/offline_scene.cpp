@@ -28,9 +28,9 @@ Result readLocal(const std::filesystem::path& path, TileDecodeLimits limits) {
         file.peek() != std::char_traits<char>::eof()) return {TileStatus::corrupt, {}};
     return decodeOffline(bytes, limits);
 }
-}
 
-OfflineScene openOfflineTile(const std::filesystem::path& path, std::span<const StyleRule> rules,
+template<class Read>
+OfflineScene buildScene(Read read, std::span<const StyleRule> rules,
                              double zoom, double pixelsPerTile, OfflineLimits limits) {
     if (!(pixelsPerTile > 0) || !std::isfinite(pixelsPerTile)) return {TileStatus::corrupt, {}, {}};
     if (rules.empty()) return {TileStatus::unknown, {}, {}};
@@ -38,7 +38,7 @@ OfflineScene openOfflineTile(const std::filesystem::path& path, std::span<const 
     if (validated.error == StyleError::limit) return {TileStatus::tooLarge, {}, {}};
     if (validated.error != StyleError::none) return {TileStatus::unsupported, {}, {}};
     for (const auto& rule : rules) limits.work -= rule.widthStops.size() + 1;
-    const auto tile = readLocal(path, limits.tile);
+    const auto tile = read(limits.tile);
     if (tile.status != TileStatus::ok) return {tile.status, {}, {}};
     std::map<std::string_view, const Layer*> layers;
     for (const auto& layer : tile.layers) layers.emplace(layer.name, &layer);
@@ -75,5 +75,16 @@ OfflineScene openOfflineTile(const std::filesystem::path& path, std::span<const 
         }
     }
     return scene;
+}
+}
+
+OfflineScene openOfflineTile(const std::filesystem::path& path, std::span<const StyleRule> rules,
+                             double zoom, double pixelsPerTile, OfflineLimits limits) {
+    return buildScene([&](auto budget) { return readLocal(path, budget); }, rules, zoom, pixelsPerTile, limits);
+}
+
+OfflineScene decodeScene(std::span<const std::uint8_t> bytes, std::span<const StyleRule> rules,
+                         double zoom, double pixelsPerTile, OfflineLimits limits) {
+    return buildScene([&](auto budget) { return decodeOffline(bytes, budget); }, rules, zoom, pixelsPerTile, limits);
 }
 }
