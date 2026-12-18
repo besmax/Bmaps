@@ -237,6 +237,8 @@ See [graphics dependencies and checks](GRAPHICS.md) for the pinned bgfx sources 
 
 ## Vector tile decoding
 
+The internal [offline scene](native/src/vector/offline_scene.hpp) reads one trusted local asset path and ordered typed rules supplied by the host. It returns geometry grouped by paint in style order. See the [cold-open fixture](native/tests/vector/offline_scene_test.cpp). The app still needs an adapter for vector packages.
+
 The [offline reader](native/src/vector/offline_tile.hpp) accepts raw PBF or a single gzip member with verified checksum. Both compressed and expanded inputs must fit the encoded byte limit. See [offline fixtures](native/tests/vector/offline_tile_test.cpp).
 
 The internal [MVT decoder](native/src/vector/mvt.hpp) accepts one uncompressed [MVT 2.1](https://github.com/mapbox/vector-tile-spec/tree/master/2.1) protobuf payload. It owns the decoded feature attributes, tile-local integer coordinates and path offsets. Polygon rings close implicitly. Keep coordinates outside the extent for clipping. Validate geometry commands and winding order here. Topology checks and triangulation belong to the geometry stage.

@@ -63,6 +63,7 @@ target_sources(mir_core PRIVATE
     native/src/vector/label_layout.cpp
     native/src/vector/vector_fragments.cpp
     native/src/vector/offline_tile.cpp
+    native/src/vector/offline_scene.cpp
 )
 find_package(Threads REQUIRED)
 find_package(ZLIB REQUIRED)
@@ -175,6 +176,11 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
         target_include_directories(mir_${test}_test PRIVATE native/src)
         target_compile_options(mir_${test}_test PRIVATE -UNDEBUG)
     endforeach()
+    add_executable(mir_offline_scene_test native/tests/vector/offline_scene_test.cpp)
+    target_link_libraries(mir_offline_scene_test PRIVATE mir_core)
+    target_include_directories(mir_offline_scene_test PRIVATE native/src)
+    target_compile_options(mir_offline_scene_test PRIVATE -UNDEBUG)
+    add_test(NAME mir_offline_scene_test COMMAND mir_offline_scene_test "${CMAKE_CURRENT_BINARY_DIR}")
     target_link_libraries(mir_offline_tile_test PRIVATE ZLIB::ZLIB)
     mir_test(markers clusters_test)
     target_compile_options(mir_clusters_test PRIVATE -UNDEBUG)
