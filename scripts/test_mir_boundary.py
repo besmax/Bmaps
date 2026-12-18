@@ -42,3 +42,13 @@ class MirBoundaryTest(unittest.TestCase):
         conventions = ROOT / "build-logic/src/main/kotlin/app.mir-renderer.gradle.kts"
         self.assertNotIn("mir-sample/src", conventions.read_text())
         self.assertNotIn("src/legacyMain", conventions.read_text())
+
+    def test_map_engine_consumes_public_compose_host_from_the_catalog(self):
+        conventions = (ROOT / 'build-logic/src/main/kotlin/app.mir-renderer.gradle.kts').read_text()
+        self.assertIn('catalog.findLibrary("mir-compose")', conventions)
+        self.assertNotIn('mir-compose/src', conventions)
+        self.assertIn('module = "bes.max.mir:mir-compose"', (ROOT / 'gradle/libs.versions.toml').read_text())
+        self.assertIn('module("bes.max.mir:mir-compose")', (ROOT / 'settings.gradle.kts').read_text())
+        source = ROOT / 'core/map-engine/src/commonMain/kotlin'
+        self.assertTrue(any('import bes.max.mir.compose.' in file.read_text()
+                            for file in source.rglob('*.kt')))

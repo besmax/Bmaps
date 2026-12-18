@@ -180,6 +180,19 @@ class MirInteractionTest {
     private fun geometry(paths: List<MapPath>) = MirGraphicsFrame(camera.layout.width, camera.layout.height, emptyList())
         .withGeometry(camera, paths, emptyList())
 
+    @Test fun surfaceOverlayOnlyComposesAdmittedNonGpuMarkersInInputOrder() {
+        val badge = MapMarker("badge", MapPoint(.5, .5), "", Color.Red, "", zIndex = 5f)
+        val pin = badge.copy(id = "pin", gpu = true)
+        val label = badge.copy(id = "label", zIndex = 1f)
+        val frame = MirGraphicsFrame(camera.layout.width, camera.layout.height, emptyList())
+            .withGeometry(camera, emptyList(), listOf(badge, pin, label))
+        assertEquals(listOf(badge, label), frame.composeMarkers())
+        assertEquals(listOf(badge, pin, label), frame.markers)
+        assertEquals(pin, mirHitMarker(camera, frame.markers, emptyMap(), Offset(400f, 92f)))
+        val sizes = mapOf(label.id to IntSize(40, 20))
+        assertEquals(label, mirHitMarker(camera, frame.markers, sizes, Offset(400f, 92f)))
+    }
+
     @Test fun composeWinsOverGpuAndLaterEqualZMarkersWinWithinEachLayer() {
         val badge = MapMarker("badge", MapPoint(.5, .5), "", Color.Red, "", MapMarkerAnchor.CENTER, -2f)
         val laterBadge = badge.copy(id = "later badge")

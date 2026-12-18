@@ -10,23 +10,40 @@ package bes.max.mir.compose.cookbook
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.IntSize
 import bes.max.mir.*
 import bes.max.mir.compose.MirMap
 import bes.max.mir.compose.MirSceneCanvas
+import bes.max.mir.compose.MirSurfaceMap
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/** Checks the selection rule shared by the standalone Compose recipes. */
+/** Checks selection and projected label order in the standalone Compose recipes. */
 class ComposeCookbookTest {
+    /** Uses the layer order and projected centers of a scene over a separate raster surface. */
+    @Test
+    fun surfaceLabelsFollowLayerOrder() {
+        val scene = MirScene()
+        val layers = stopsAndCursor()
+        scene.replaceLayers(layers)
+        val labels = scene.frame(mapView).labels()
+        assertEquals(listOf("stop", "gps"), labels.map { it.id })
+        assertEquals(Offset(150f, 95f), labelOffset(labels.first(), IntSize(20, 10)))
+        scene.replaceLayers(layers.reversed())
+        assertEquals(listOf("gps", "stop"), scene.frame(mapView).labels().map { it.id })
+    }
+
     /** Selects a custom marker by both layer and object identity. */
     @Test
     fun onlySelectedStopUsesCompose() {
@@ -80,4 +97,21 @@ private fun HighlightedStop(modifier: Modifier = Modifier) {
             }
         },
     )
+}
+
+private fun SceneFrame.labels() = items.filterIsInstance<MarkerItem>().filter { it.opacity > 0.0 }
+
+private fun labelOffset(label: MarkerItem, size: IntSize) =
+    Offset(label.center.x.toFloat() - size.width / 2f, label.center.y.toFloat() - size.height / 2f)
+
+@Composable
+private fun SurfaceLabels(frame: SceneFrame, rasterSurface: @Composable (Modifier) -> Unit) {
+    MirSurfaceMap(
+        markers = remember(frame) { frame.labels() },
+        markerKey = MarkerItem::id,
+        markerOffset = ::labelOffset,
+        surface = rasterSurface,
+    ) { marker ->
+        BasicText(marker.id)
+    }
 }

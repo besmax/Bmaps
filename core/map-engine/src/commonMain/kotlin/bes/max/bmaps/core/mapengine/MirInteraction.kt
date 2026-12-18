@@ -13,21 +13,15 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculateRotation
 import androidx.compose.foundation.gestures.calculateZoom
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.util.VelocityTracker
-import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.Velocity
@@ -35,7 +29,6 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
-import kotlin.math.roundToInt
 
 internal fun mirScreenPosition(camera: MapCameraSnapshot, point: MapPoint): Offset {
     val window = camera.visibleWindow
@@ -135,7 +128,7 @@ private fun hitTriangle(xy: FloatArray, a: Int, b: Int, c: Int, pixel: Offset, m
 }
 
 @Composable
-internal fun MirInteraction(
+internal fun mirInteractionModifier(
     camera: MapCameraSnapshot,
     interactions: MapInteractions,
     overlays: MirOverlayFrame,
@@ -146,10 +139,8 @@ internal fun MirInteraction(
     onPan: () -> Unit,
     onViewport: (MapViewport) -> Unit,
     onTap: (MapPoint) -> Unit,
-    markerContent: @Composable (MapMarker) -> Unit,
-    modifier: Modifier,
-) {
-    val sizes = remember(camera.session, camera.generation) { mutableMapOf<String, IntSize>() }
+    sizes: Map<String, IntSize>,
+): Modifier {
     val density = LocalDensity.current
     val touchRadius = if (interactions.expandMirPinTargets) with(density) { 24.dp.toPx() } else 0f
     val pathTolerance = with(density) { 8.dp.toPx() }
@@ -168,7 +159,7 @@ internal fun MirInteraction(
     val longPress by rememberUpdatedState(onLongPress)
     val pan by rememberUpdatedState(onPan)
     val viewportChanged by rememberUpdatedState(onViewport)
-    val gestures = Modifier.pointerInput(camera.session, camera.generation, camera.layout, interactions) {
+    return Modifier.pointerInput(camera.session, camera.generation, camera.layout, interactions) {
         coroutineScope {
             var fling: Job? = null
             awaitEachGesture {
@@ -238,35 +229,6 @@ internal fun MirInteraction(
                         viewportChanged(next)
                     }
                     event.changes.forEach { it.consume() }
-                }
-            }
-        }
-    }
-    MirMarkers(camera, overlays.markers, sizes, markerContent, modifier.fillMaxSize().clipToBounds().then(gestures))
-}
-
-@Composable
-private fun MirMarkers(
-    camera: MapCameraSnapshot, markers: List<MapMarker>, sizes: MutableMap<String, IntSize>,
-    content: @Composable (MapMarker) -> Unit, modifier: Modifier,
-) {
-    val composeMarkers = markers.filterNot { it.gpu }
-    Layout(content = {
-        for (marker in composeMarkers) key(marker.id) { Box { content(marker) } }
-    }, modifier = modifier) { children, constraints ->
-        val loose = constraints.copy(minWidth = 0, minHeight = 0)
-        val placeables = children.map { it.measure(loose) }
-        val width = camera.layout.width.coerceIn(constraints.minWidth, constraints.maxWidth)
-        val height = camera.layout.height.coerceIn(constraints.minHeight, constraints.maxHeight)
-        layout(width, height) {
-            sizes.clear()
-            placeables.forEachIndexed { index, placeable ->
-                val marker = composeMarkers[index]
-                val size = IntSize(placeable.width, placeable.height)
-                sizes[marker.id] = size
-                val bounds = mirMarkerBounds(camera, marker, size)
-                if (bounds.right > 0 && bounds.bottom > 0 && bounds.left < width && bounds.top < height) {
-                    placeable.place(bounds.left.roundToInt(), bounds.top.roundToInt(), zIndex = marker.zIndex)
                 }
             }
         }

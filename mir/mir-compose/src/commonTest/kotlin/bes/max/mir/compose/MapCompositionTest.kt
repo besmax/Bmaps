@@ -25,6 +25,29 @@ class MapCompositionTest {
     private val pin = SceneMarker("pin", point, image, 8.0)
     private val viewport = SceneViewport(Camera(0.0, 0.0, 1.0, 0.0), 40, 40)
 
+    /** Keeps remembered overlay content with its key when the caller edits the list. */
+    @Test
+    fun surfaceMarkersKeepStateAcrossReorderingAndDropItOnRemoval() = inComposition { composition ->
+        fun render(vararg markers: SceneMarker): Map<String, Any> {
+            val identities = linkedMapOf<String, Any>()
+            composition.setContent {
+                KeyedSurfaceMarkers(markers.toList(), SceneMarker::id) {
+                    identities[it.id] = remember { Any() }
+                }
+            }
+            return identities
+        }
+        val other = pin.copy(id = "other")
+        val initial = render(pin, other)
+        val swapped = render(other, pin.copy(sizePx = 16.0))
+        assertEquals(listOf("other", "pin"), swapped.keys.toList())
+        for ((key, identity) in initial) assertSame(identity, swapped.getValue(key))
+        render(other)
+        val restored = render(pin, other)
+        assertSame(initial.getValue("other"), restored.getValue("other"))
+        assertNotSame(initial.getValue("pin"), restored.getValue("pin"))
+    }
+
     @Test
     fun rememberedContentMovesWithItsMarkerAndLeavesOnRemoval() = inComposition { composition ->
         val scene = MirScene()

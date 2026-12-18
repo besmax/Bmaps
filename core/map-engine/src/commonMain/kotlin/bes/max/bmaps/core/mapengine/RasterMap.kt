@@ -8,8 +8,6 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.core.mapengine
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -24,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import bes.max.mir.compose.MirSurfaceMap
 
 @Composable
 fun RasterMap(
@@ -95,21 +94,36 @@ private fun RasterMapContent(
         }
     }
     selection?.ReportStats(overlays?.markers.orEmpty(), onMarkerStats)
-    Box(modifier.then(presentationDrawEstimate(capture.takeIf { scene != null })).onSizeChanged(renderer::resize)) {
-        if (generation != null) key(renderer, generation) {
-            if (canvasPreview) MirCanvasPreview(overlays?.frame)
-            else MirGraphicsSurface(scene?.camera?.session, overlays?.frame, capture, Modifier.fillMaxSize(),
-                scene?.unavailable ?: {})
-            if (scene != null && overlays != null) {
-                MirInteraction(
+    val hostModifier = modifier.then(presentationDrawEstimate(capture.takeIf { scene != null }))
+        .onSizeChanged(renderer::resize)
+    key(renderer, generation) {
+        MirSurfaceMap(
+            modifier = hostModifier,
+            markers = remember(overlays) { overlays?.composeMarkers().orEmpty() },
+            markerKey = MapMarker::id,
+            markerZIndex = MapMarker::zIndex,
+            markerOffset = { marker, size -> mirMarkerBounds(checkNotNull(scene).camera, marker, size).topLeft },
+            surface = { surfaceModifier ->
+                if (generation != null) {
+                    if (canvasPreview) MirCanvasPreview(overlays?.frame)
+                    else MirGraphicsSurface(scene?.camera?.session, overlays?.frame, capture, surfaceModifier,
+                        scene?.unavailable ?: {})
+                }
+            },
+            overlayModifier = { sizes ->
+                if (scene == null || overlays == null) Modifier
+                else mirInteractionModifier(
                     scene.camera, scene.interactions, overlays, onOverlayClick, renderer.controller,
                     { renderer.controller.cancelMove(); onGestureStart() }, onLongPress, onPan,
-                    scene.move, scene.tap, markerContent, Modifier.fillMaxSize(),
+                    scene.move, scene.tap, sizes,
                 )
-            }
-        }
+            },
+            markerContent = markerContent,
+        )
     }
 }
+
+internal fun MirOverlayFrame.composeMarkers(): List<MapMarker> = markers.filterNot { it.gpu }
 
 @Composable
 private fun presentationDrawEstimate(capture: MapPresentationCapture?): Modifier {

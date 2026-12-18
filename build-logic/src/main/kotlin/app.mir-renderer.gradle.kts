@@ -29,7 +29,10 @@ val catalog = project.extensions.getByType<VersionCatalogsExtension>().named("li
 kotlin {
     sourceSets.commonMain {
         kotlin.srcDir("src/mirMain/kotlin")
-        dependencies { implementation(catalog.findLibrary("mir-core").get()) }
+        dependencies {
+            implementation(catalog.findLibrary("mir-core").get())
+            implementation(catalog.findLibrary("mir-compose").get())
+        }
     }
     sourceSets.configureEach {
         when (name) {
