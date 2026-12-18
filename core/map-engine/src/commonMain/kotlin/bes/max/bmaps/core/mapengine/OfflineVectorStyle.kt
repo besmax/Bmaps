@@ -17,6 +17,7 @@ object OfflineVectorStyle {
     const val MAX_BYTES = 1_048_576
 
     private val paints = listOf(
+        VectorPaint("ocean", 0xff98cce4.toInt()),
         VectorPaint("land", 0xfff1eee4.toInt()),
         VectorPaint("landcover", 0xffc7dfb4.toInt()),
         VectorPaint("landuse", 0xffdfdfce.toInt()),

@@ -57,6 +57,21 @@ class MirGeometryTest {
         assertSame(overlays, overlays.insertVectors(1, List(MAX_QUADS) { grid }))
     }
 
+    @Test
+    fun vectorNamesKeepScreenSizeAndSkipCollisionsOutsideTheVisibleMap() {
+        val labels = listOf(
+            MapVectorName("Italia", MapPoint(.5,.5), 1f),
+            MapVectorName("overlap", MapPoint(.51,.51), .6f),
+            MapVectorName("hidden", MapPoint(.01,.01), 1f),
+        )
+        val texture = MirPixels(20, 10, ByteArray(800))
+        val draws = vectorNameDraws(labels, camera) { texture }
+        assertEquals(1, draws.size)
+        assertContentEquals(floatArrayOf(40f,35f,60f,35f,60f,45f,40f,45f), draws.single().xy)
+        val rotated = camera.copy(viewport = camera.viewport.copy(rotation = 90.0))
+        assertContentEquals(draws.single().xy, vectorNameDraws(labels, rotated) { texture }.single().xy)
+    }
+
     private val cache = MirGeometryCache()
 
     private fun MirGraphicsFrame.retained(view: MapCameraSnapshot, paths: List<MapPath>, markers: List<MapMarker>) =

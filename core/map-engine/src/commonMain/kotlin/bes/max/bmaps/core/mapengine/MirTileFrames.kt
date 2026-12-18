@@ -53,7 +53,9 @@ private const val REFINEMENT_BYTES = 16 * 1024 * 1024
 private const val LEVEL_HYSTERESIS = 0.125
 private val retryBackoff = listOf(250.milliseconds, 500.milliseconds, 1_000.milliseconds)
 
-internal data class MirTileFrame(val camera: MapCameraSnapshot, val frame: MirGraphicsFrame, val pending: Boolean)
+internal data class MirTileFrame(val camera: MapCameraSnapshot, val frame: MirGraphicsFrame, val pending: Boolean,
+    val names: List<MapVectorName> = emptyList(),
+)
 
 internal class MirTileFrames(
     private val session: RasterTileSession,
@@ -298,17 +300,26 @@ internal class MirTileFrames(
             val addresses = mutableListOf<Address>()
             val draws = mutableListOf<MirGraphicsQuad>()
             var vector = false
+            val names = mutableListOf<MapVectorName>()
             for (tile in placements) {
                 val cached = cache[tile.address] ?: continue
                 addresses += tile.address
                 val xy = tile.xy
                 draws += MirGraphicsQuad(cached.image, xy, tile.opacity)
                 if (cached.vector) vector = true
+                val side = 2.0.pow(tile.address.level)
+                for (name in cached.names) {
+                    val point = MapPoint(
+                        (tile.address.column + name.x) / (camera.pyramid.columns * side),
+                        (tile.address.row + name.y) / (camera.pyramid.rows * side),
+                    )
+                    names.add(MapVectorName(name.text, point, tile.opacity))
+                }
                 val batch = cached.batch ?: continue
                 fun corner(i: Int) = ScenePoint(xy[i].toDouble(), xy[i + 1].toDouble())
                 draws.addAll(batch.project(corner(0), corner(2), corner(6)))
             }
-            val coarse = MirTileFrame(camera, MirGraphicsFrame(camera.layout.width, camera.layout.height, draws), pending)
+            val coarse = MirTileFrame(camera, MirGraphicsFrame(camera.layout.width, camera.layout.height, draws), pending, names)
             return PlannedFrame(coarse, addresses, placements.size, refinementLevel, vector)
         }
     }
@@ -319,10 +330,10 @@ internal class MirTileFrames(
                 val mesh = result.mesh
                 // At 512 px the planner admits at most six tiles per frame.
                 if (!flatten && layers.size == 1 && layers.first().opacity == 1f && mesh.size <= 1024) {
-                    return TileImage.Available(vectorBase, vector = true, batch = VectorTileBatch(mesh))
+                    return TileImage.Available(vectorBase, vector = true, batch = VectorTileBatch(mesh), names = mesh.names)
                 }
                 val image = mesh.offlinePixels() ?: return TileImage.Failed
-                return TileImage.Available(image, vector = true)
+                return TileImage.Available(image, vector = true, names = mesh.names)
             }
             is RasterTileBytes.Available -> result.bytes
             RasterTileBytes.Missing -> return TileImage.Missing
@@ -485,8 +496,9 @@ internal class MirTileFrames(
             val retry: Set<Address> = emptySet(),
             val vector: Boolean = false,
             val batch: VectorTileBatch? = null,
+            val names: List<bes.max.mir.VectorName> = emptyList(),
         ) : TileImage {
-            val cost = image.rgba.size + (batch?.let { 4096 + 80 * it.mesh.size } ?: 0)
+            val cost = image.rgba.size + names.sumOf { 128 + it.text.length * 2 } + (batch?.let { 4096 + 80 * it.mesh.size } ?: 0)
         }
         data object Missing : TileImage
         data object Failed : TileImage

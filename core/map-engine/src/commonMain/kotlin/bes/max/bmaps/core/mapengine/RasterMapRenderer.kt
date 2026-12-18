@@ -32,6 +32,7 @@ internal data class MirPresentation(
     val move: (MapViewport) -> Unit,
     val tap: (MapPoint) -> Unit,
     val unavailable: () -> Unit,
+    val names: List<MapVectorName> = emptyList(),
 )
 
 internal data class RasterRendererState(val mir: MirPresentation? = null)
@@ -90,6 +91,7 @@ internal class MirButtonZoom(private val nextFrameNanos: suspend () -> Long) {
 
 internal class MirTileTransition(private val clock: TimeSource = TimeSource.Monotonic) {
     private var displayed: MirTileFrame? = null
+    val names get() = displayed?.names.orEmpty()
     private var zoomCenter: MapPoint? = null
     private var panStarted: TimeMark? = null
 
@@ -338,6 +340,7 @@ class RasterMapRenderer {
                         snapshot, frame, config.interactions, { move(it) },
                         { emit(MapEvent.Tap(it)) },
                         { emit(MapEvent.Unavailable(MapUnavailableReason.INITIALIZATION)) },
+                        transition.names,
                     ))
                 }
                 fun publish(update: MirTileFrame) {
