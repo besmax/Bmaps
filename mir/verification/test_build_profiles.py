@@ -30,7 +30,13 @@ gradle.projectsEvaluated {
                 def android = kmp.sourceSets.getByName('androidMain').kotlin
                 def sources = android.files.collect { it.name }
                 assert sources.contains('MirBgfxAndroidNative.kt') == renderer
-                assert !sources.contains('MirDirectAndroidNative.kt')
+                def direct = root.providers.gradleProperty('mir.direct').orNull == 'true'
+                assert sources.contains('MirDirectAndroidNative.kt') == direct
+                if (direct) {
+                    assert root.findProject(':android-sample') == null
+                    def nativeModule = root.project(':mir-android-native').android
+                    assert nativeModule.buildTypes.release.externalNativeBuild.cmake.targets.contains('mir_direct')
+                }
                 assert kmp.sourceSets.getByName('iosMain').kotlin.files.any {
                     it.name == 'MirIosBgfxRaster.kt'
                 } == renderer
@@ -86,6 +92,10 @@ tasks.register('verifyMirSubstitution') {
 
     def test_standalone(self):
         self.verify()
+
+    def test_direct_without_sample_modules(self):
+        self.verify('-Pmir.direct=true', '-Pmir.driver=direct', '-PconsumerVersion=0.1.0-SNAPSHOT', included=True)
+        self.verify('-Pmir.direct=true', '-Pmir.renderer=false', error='mir.direct requires mir.renderer')
 
     def test_portable(self):
         self.verify('-Pmir.mobile=false')

@@ -38,7 +38,7 @@ val rendererEnabled = flag("mir.renderer", mobileEnabled)
 require(!rendererEnabled || mobileEnabled) { "mir.renderer requires mir.mobile" }
 require(!samplesEnabled || mobileEnabled && composeEnabled) { "mir.samples requires mir.mobile and mir.compose" }
 require(!referenceEnabled || composeEnabled) { "mir.dokka requires mir.compose" }
-require(!flag("mir.direct") || samplesEnabled) { "mir.direct requires mir.samples" }
+require(!flag("mir.direct") || rendererEnabled) { "mir.direct requires mir.renderer" }
 
 dependencyResolutionManagement {
     repositories {

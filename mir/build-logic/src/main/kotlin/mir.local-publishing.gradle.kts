@@ -30,7 +30,17 @@ val repositoryDirectory = providers.gradleProperty("mir.publicationRepository").
     ) {
         "Mir publication requires standalone Mir with Compose, matching mobile and renderer flags, and no samples or Direct."
     }
+    require(!mirMobileEnabled || providers.systemProperty("os.name").get().startsWith("Mac")) {
+        "Mobile publication requires macOS for both Apple targets. Use -Pmir.mobile=false for portable artifacts."
+    }
     File(path).canonicalFile
+}
+
+tasks.named("publish") {
+    onlyIf {
+        require(repositoryDirectory != null) { "Set mir.publicationRepository to an absolute local directory." }
+        true
+    }
 }
 
 tasks.withType<AbstractPublishToMaven>().configureEach {

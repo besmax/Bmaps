@@ -28,10 +28,22 @@ gradle.projectsEvaluated {
             if (!mobile) version = version.endsWith('-SNAPSHOT') ? version.replace('-SNAPSHOT', '-portable-SNAPSHOT') : version + '-portable'
             if (root.name == 'mir-publication-consumer') {
                 assert (root.findProject(':android') != null) == mobile
+                if (!mobile) assert root.buildscript.classLoader.getResource('com/android/build/gradle/AppPlugin.class') == null
                 root.allprojects.each { p ->
                     def deps = p.configurations.collectMany { it.dependencies as List }
                     assert deps.any { it.group == 'bes.max.mir' && it.name == 'mir-compose' && it.version == version }
                     assert p.plugins.hasPlugin('org.jetbrains.kotlin.plugin.compose')
+                }
+                return
+            }
+            if (!root.providers.gradleProperty('mir.publicationRepository').isPresent()) {
+                def lifecycle = root.project(':mir-core').tasks.getByName('publish')
+                try {
+                    lifecycle.onlyIf.isSatisfiedBy(lifecycle)
+                    assert false: "Expected explicit local repository guard"
+                } catch (Exception ex) {
+                    assert ex.cause instanceof IllegalArgumentException
+                    assert ex.cause.message.contains('mir.publicationRepository')
                 }
                 return
             }
@@ -93,7 +105,7 @@ class PublicationConfiguration(unittest.TestCase):
             result = subprocess.run(
                 [gradle, "--offline", "--no-configuration-cache", "--max-workers=2",
                  "-Pandroid.builder.sdkDownload=false", "-I", script, "-p", project,
-                 f"-Pmir.publicationRepository={repository or scratch / 'repository'}",
+                 *([] if repository is False else [f"-Pmir.publicationRepository={repository or scratch / 'repository'}"]),
                  *flags, ":verifyPublicationConfiguration"],
                 text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
             )
@@ -102,6 +114,9 @@ class PublicationConfiguration(unittest.TestCase):
             else:
                 self.assertNotEqual(0, result.returncode)
                 self.assertIn(error, result.stdout[-3000:])
+
+    def test_no_implicit_destination(self):
+        self.verify(repository=False)
 
     def test_mobile(self):
         self.verify()

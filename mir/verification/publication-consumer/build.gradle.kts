@@ -8,10 +8,15 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 
+buildscript {
+    if (providers.gradleProperty("mir.mobile").orNull != "false") {
+        dependencies { classpath(libs.android.gradle.plugin) }
+    }
+}
+
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
     alias(libs.plugins.kotlin.compose)
-    alias(libs.plugins.android.application) apply false
 }
 
 val mobile = providers.gradleProperty("mir.mobile").orNull != "false"

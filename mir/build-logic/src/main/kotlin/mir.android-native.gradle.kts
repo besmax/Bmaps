@@ -17,7 +17,6 @@ val withSamples = providers.gradleProperty("mir.samples").orNull == "true"
 val withRenderer = mirRendererEnabled
 
 val direct = providers.gradleProperty("mir.direct").orNull == "true"
-require(!direct || withSamples) { "mir.direct requires the sample build" }
 
 android {
     namespace = "bes.max.mir.nativecore"

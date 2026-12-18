@@ -13,6 +13,20 @@ plugins {
     id("app.android.library")
 }
 
+val disabledFeatures = listOf("mir.mobile", "mir.renderer", "mir.compose").filter {
+    providers.gradleProperty(it).orNull == "false"
+}
+if (disabledFeatures.isNotEmpty()) {
+    // The standalone JVM fixture check can still resolve its own graph.
+    configurations.configureEach {
+        incoming.beforeResolve {
+            if (dependencies.any { it.group == "bes.max.mir" }) {
+                error("Bmaps requires mobile Mir with the renderer and Compose. Remove overrides for ${disabledFeatures.joinToString()}.")
+            }
+        }
+    }
+}
+
 val androidDriver = when (providers.gradleProperty("mir.driver").orNull) {
     null -> "Auto"
     "bgfx" -> "Bgfx"
