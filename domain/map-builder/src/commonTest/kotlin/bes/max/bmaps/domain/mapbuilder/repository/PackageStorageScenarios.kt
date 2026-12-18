@@ -410,6 +410,9 @@ internal class PackageStorageScenarios(private val database: (String) -> Package
         }
         try {
             assertIs<PackageResult.Failure>(repository.importMbTiles(input("bad.mbtiles", bytes.copyOf(8)), "Invalid"))
+            val unknown = bytes.copyOf().apply { "xxxx".encodeToByteArray().copyInto(this, 6) }
+            val unsupported = repository.importMbTiles(input("unknown.mbtiles", unknown), "Unknown")
+            assertEquals(PackageFailure.UnsupportedContent, assertIs<PackageResult.Failure>(unsupported).reason)
             val id = repository.importMbTiles(input("grid.mbtiles", bytes), "Vector").success()
             val archive = Buffer()
             repository.exportPackage(id, archive).success()

@@ -88,14 +88,16 @@ internal suspend fun PackageFiles.readTransfer(source: RawSource, id: PackageId)
         val database = MbTiles.open(asset(id.value, true, layer.tiles.relativePath).toString(), writable = true)
         try {
             require(layer.tileWidth in setOf(256, 512) && layer.tileHeight == layer.tileWidth)
+            val vectors = if (layer.content.isBasicVector) VectorCoverage() else null
             database.visitTiles { tile ->
-                if (layer.content.isBasicVector) {
-                    require(OfflineVectorStyle.accepts(tile.bytes))
+                if (vectors != null) {
+                    vectors.inspect(tile.bytes)
                 } else {
                     require(rasterFormat(tile.bytes) in layer.content.rasterFormats)
                     require(RasterTileValidation.hasExpectedDimensions(tile.bytes, layer.tileWidth))
                 }
             }
+            vectors?.checkComplete()
             database.reassign(original.id.value, id.value)
         } finally { database.close() }
     }
@@ -139,6 +141,22 @@ internal fun PackageManifest.replaceAssets(values: List<PackageAsset>): PackageM
         auxiliaryAssets = auxiliaryAssets.map(::replacement))
 }
 
+private class VectorCoverage {
+    private var drawable = false
+
+    fun inspect(bytes: ByteArray) {
+        when (OfflineVectorStyle.inspect(bytes)) {
+            OfflineVectorStyle.Content.INVALID -> throw PackageStorageException(PackageFailure.UnsupportedContent)
+            OfflineVectorStyle.Content.EMPTY -> Unit
+            OfflineVectorStyle.Content.DRAWABLE -> drawable = true
+        }
+    }
+
+    fun checkComplete() {
+        if (!drawable) throw PackageStorageException(PackageFailure.UnsupportedContent)
+    }
+}
+
 internal suspend fun PackageFiles.readStandaloneMbTiles(source: RawSource, id: PackageId, displayName: String): PackageManifest {
     write(id.value, "input.mbtiles", source, PackageSizePolicy().effectiveLayerLimit, Long.MAX_VALUE)
     val input = MbTiles.open(asset(id.value, true, "input.mbtiles").toString())
@@ -165,10 +183,11 @@ internal suspend fun PackageFiles.readStandaloneMbTiles(source: RawSource, id: P
         var count = 0L
         var dimension: Int? = null
         try {
+            val vectors = if (content.isBasicVector) VectorCoverage() else null
             input.visitTiles { tile ->
                 require(coverage.contains(TileKey(tile.address.zoom, tile.address.column, tile.address.row)))
-                val imageSize = if (content.isBasicVector) {
-                    if (!OfflineVectorStyle.accepts(tile.bytes)) throw PackageStorageException(PackageFailure.UnsupportedContent)
+                val imageSize = if (vectors != null) {
+                    vectors.inspect(tile.bytes)
                     512
                 } else {
                     require(rasterFormat(tile.bytes) in content.rasterFormats)
@@ -181,6 +200,7 @@ internal suspend fun PackageFiles.readStandaloneMbTiles(source: RawSource, id: P
                 output.write(listOf(tile), emptyList(), PackageSizePolicy().effectiveLayerLimit)
                 count++
             }
+            vectors?.checkComplete()
             if (count != coverage.count || output.counts().downloaded != count) {
                 throw PackageStorageException(PackageFailure.UnsupportedContent)
             }

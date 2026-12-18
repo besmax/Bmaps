@@ -35,5 +35,10 @@ object OfflineVectorStyle {
     internal fun mesh(bytes: ByteArray): VectorMesh? =
         decodeVectorTile(bytes, paints, pixels = 512, maxTriangles = 16384) as? VectorMesh
 
-    fun accepts(bytes: ByteArray): Boolean = mesh(bytes) != null
+    enum class Content { INVALID, EMPTY, DRAWABLE }
+
+    fun inspect(bytes: ByteArray): Content {
+        val mesh = mesh(bytes) ?: return Content.INVALID
+        return if (mesh.size > 0 || mesh.names.isNotEmpty()) Content.DRAWABLE else Content.EMPTY
+    }
 }
