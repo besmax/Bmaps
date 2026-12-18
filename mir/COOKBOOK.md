@@ -5,8 +5,8 @@ These examples use generated pixels, deterministic coordinates and explicit time
 From the Mir directory, run the common tests on JVM.
 
 ```sh
-gradle :mir-core:jvmTest --tests 'bes.max.mir.cookbook.*'
-gradle -Pmir.compose=true :mir-compose:jvmTest --tests 'bes.max.mir.compose.cookbook.*'
+gradle -Pmir.mobile=false :mir-core:jvmTest --tests 'bes.max.mir.cookbook.*'
+gradle -Pmir.mobile=false :mir-compose:jvmTest --tests 'bes.max.mir.compose.cookbook.*'
 ```
 
 The [scene recipes](mir-core/src/commonTest/kotlin/bes/max/mir/cookbook/SceneCookbookTest.kt) share a 400 × 200 viewport centered at world (0, 0), with two pixels per world unit. The [gesture replay](mir-core/src/commonTest/kotlin/bes/max/mir/cookbook/GestureCookbookTest.kt) and [Compose recipes](mir-compose/src/commonTest/kotlin/bes/max/mir/compose/cookbook/ComposeCookbookTest.kt) each declare their own viewport. Copy a complete file to keep the fixtures, imports and assertions together.

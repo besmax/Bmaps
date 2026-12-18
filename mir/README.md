@@ -2,6 +2,28 @@
 
 Mir is an independent Gradle build. Its JVM test support module uses the Maven coordinates `bes.max.mir:mir-test-support:0.1.0-SNAPSHOT`. Mir owns its settings, convention build and version catalog.
 
+## Connecting Mir
+
+For a project with an existing Compose Multiplatform setup, put the following entry in the consuming version catalog and declare `implementation(libs.mir.compose)` in `commonMain.dependencies`. The current distribution is local. Configure the repository described in [local publication](#local-publication) or include the source checkout. The dependency brings in the core API and the Android runtime brings in its native AAR.
+
+```toml
+[libraries]
+mir-compose = { module = "bes.max.mir:mir-compose", version = "0.1.0-SNAPSHOT" }
+```
+
+For source development, add `includeBuild("../mir")` to the consumer settings. The checkout directory and the included build name are arbitrary. Prepare the [pinned graphics inputs](GRAPHICS.md#pinned-inputs) before compiling mobile graphics from source.
+
+| Source configuration | Result |
+| --- | --- |
+| No properties | JVM, Android and iOS, Compose, mobile bgfx bindings |
+| `-Pmir.mobile=false` | Portable JVM and Compose tests without mobile SDKs |
+| `-Pmir.renderer=false` | Mobile core without graphics bindings |
+| `-Pmir.compose=false` | Core development without Compose |
+| `-Pmir.samples=true` | Opt into samples on mobile with Compose. |
+| `-Pmir.direct=true -Pmir.driver=direct` | Experimental Android Direct driver with mobile rendering. Generate the [Direct shaders](GRAPHICS.md#direct-graphics-shaders) first. |
+
+Flags take lowercase `true` or `false`. A renderer requires mobile targets. The [build profile tests](verification/test_build_profiles.py) check a standalone checkout and a consumer that names the included build `atlas`. See [mobile requirements](MOBILE.md) and [the Compose guide](GUIDE.md#compose).
+
 ## Developer guide
 
 Start with a [pickable pin](GUIDE.md#quick-start) or open the [executable cookbook](COOKBOOK.md). The recipes cover an [offline map](COOKBOOK.md#offline-map), a [live navigator](COOKBOOK.md#live-navigation) and an [image inspector](COOKBOOK.md#image-inspection).
@@ -16,7 +38,7 @@ Start with a [pickable pin](GUIDE.md#quick-start) or open the [executable cookbo
 
 ### API reference
 
-From the repository root, run `./gradlew -p mir -Pmir.dokka=true -Pmir.mobile=true -Pmir.renderer=true -I scripts/check_mir_dokka.gradle :verifyMirDokka` with JDK 21, CMake and Ninja on the PATH on macOS. Open `mir/build/dokka/html/index.html`. Omit the mobile and renderer properties for the portable reference. Ordinary builds do not load Dokka.
+From the repository root, run `./gradlew -p mir -Pmir.dokka=true -I "$PWD/scripts/check_mir_dokka.gradle" :verifyMirDokka` with JDK 21, CMake and Ninja on the PATH on macOS. Open `mir/build/dokka/html/index.html`. Set `-Pmir.mobile=false` for the portable reference. Ordinary builds do not load Dokka.
 
 Run `python3 -B scripts/check_mir_kdoc.py` with the matching Kotlin/Native distribution to check production API coverage. Native contracts live in [the public headers](native/include/mir). Domain folders hold canonical headers and forwarding headers preserve earlier include paths.
 
@@ -25,7 +47,7 @@ Run `python3 -B scripts/check_mir_kdoc.py` with the matching Kotlin/Native distr
 Use Gradle 9.3.1 on `PATH` and set `JAVA_HOME` to a JDK 21 installation. Run the standalone smoke check from the Mir directory.
 
 ```sh
-gradle -I verification/bootstrap.init.gradle.kts :mirStandaloneSmoke --no-configuration-cache
+gradle -Pmir.mobile=false -I verification/bootstrap.init.gradle.kts :mirStandaloneSmoke --no-configuration-cache
 ```
 
 The check verifies the module's coordinates, its JVM convention and its test dependency graph. To verify isolation, copy the Mir directory outside Bmaps, excluding Gradle caches and build outputs, and run the same command from that copy. The build requires only Gradle and the JDK.
@@ -39,11 +61,11 @@ sh mir/verification/publication-smoke.sh portable
 sh mir/verification/publication-smoke.sh mobile
 ```
 
-Set `GRADLE` to the executable if needed. Each run publishes into a temporary directory, copies the [consumer](verification/publication-consumer) into a clean build without included builds and resolves the Mir group exclusively from that repository. Both runs execute JVM camera and fixture code. Mobile also assembles an Android consumer, checks the transitive native library in all four ABIs and links arm64 iOS executables for the device and simulator.
+The default smoke scope is mobile. Set `GRADLE` to the executable if needed. Each run publishes into a temporary directory, checks artifact contents, copies the [consumer](verification/publication-consumer) into a clean build without included builds and resolves the Mir group exclusively from that repository. Both runs execute JVM camera and fixture code. Mobile also assembles an Android consumer, checks the transitive native library in all four ABIs and links arm64 iOS executables for the device and simulator.
 
-Depend on `bes.max.mir:mir-core:0.1.0-SNAPSHOT` for the [session API](#kotlin-session-api) and `bes.max.mir:mir-test-support:0.1.0-SNAPSHOT` for JVM fixtures. Android pulls `mir-android-native` transitively. The graphics probe, Compose experiments and C++ source headers are outside the published Kotlin API.
+The mobile profile uses the catalog version for `mir-compose`, `mir-core`, `mir-android-native` and `mir-test-support`. The portable profile inserts `-portable` before the snapshot suffix, currently `0.1.0-portable-SNAPSHOT`. Use matching versions for every dependency. The [independent consumer](verification/publication-consumer) exercises the transitive API without composite substitution.
 
-For a local release candidate set the version in [the catalog](gradle/libs.versions.toml), verify both scopes, then use an empty absolute directory with `gradle -p mir -Pmir.mobile=true -Pmir.samples=false -Pmir.publicationRepository=/absolute/path publishAllPublicationsToMirLocalRepository`. Check the generated metadata and preserve the PolyForm Noncommercial license, required copyright and project notices from the POM and the repository [NOTICE](../NOTICE). Review [third-party notices](GRAPHICS.md) before distributing graphics builds. This process performs no remote upload or release signing.
+To create a local graphics repository, prepare the [graphics inputs](GRAPHICS.md#pinned-inputs) and use `gradle -p mir -Pmir.publicationRepository=/absolute/path publishAllPublicationsToMirLocalRepository` from the checkout parent. Choose a fresh directory. Only the standalone mobile graphics and portable profiles with Compose are eligible. Mobile publication requires macOS and Xcode to produce both Apple variants. Samples, Direct, Maven Local and remote repositories are excluded. Verify the [packaged artifacts](verification/publication_check.py) and preserve the licensing information before redistribution.
 
 ## Bmaps composite check
 
@@ -304,7 +326,7 @@ Use `mir-core` for the display model. A single owner calls `MirScene.replace` wi
 
 Create a `SceneViewport` with a camera in your own world units and dimensions in physical pixels. Gesture anchors are relative to the center. Projected points and `frame.pick` use absolute top-left pixels. Present and pick the same frame. Pass the selected object ID to `frame` to keep it separate. The optional world-aligned grid sized in screen pixels groups markers within a layer and group, with the first marker supplying the artwork. A null group opts out. Override detail per marker or provide images keyed by automatic LOD. Use the indexed cluster API for large datasets. The display model projects every submitted object.
 
-Enable `-Pmir.compose=true` to use `mir-compose` on JVM. Add `-Pmir.mobile=true` for Android and iOS. `MirSceneCanvas` fits the frame into the available bounds. Supply the map or photograph as background and optional keyed Compose content for individual markers. The marker bitmap defines the hit mask even with custom content. The [standalone examples](mir-compose/src/commonTest/kotlin/bes/max/mir/compose/MirSceneCanvasTest.kt) compile without Bmaps.
+The default profile includes `mir-compose` on JVM, Android and iOS. `MirSceneCanvas` fits the frame into the available bounds. Supply the map or photograph as background and optional keyed Compose content for individual markers. The marker bitmap defines the hit mask even with custom content. The [standalone examples](mir-compose/src/commonTest/kotlin/bes/max/mir/compose/MirSceneCanvasTest.kt) compile without Bmaps.
 
 ## Scene motion
 

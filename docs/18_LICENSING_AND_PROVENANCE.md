@@ -16,7 +16,7 @@ Original Kotlin/Kotlin DSL, Java, Swift, C and C++ headers/sources, Python, shel
 
 Settings includes a selectable About Bmaps/licensing card, including the installed app version code, the owner, canonical URL, public-license URL, and commercial contact, available offline. Full license, notice, and commercial request policy texts are bundled as Compose resources on both platforms. This section identifies Bmaps licensing; it does not claim to be a complete third-party license browser.
 
-Mir graphics notices for bgfx, bx, bimg and related components belong in the shell’s `files/third-party/bgfx` resources in ordinary and lab packages. The [archive verifier](../mir/verification/prepare_bgfx.py) checks upstream notice material against the pinned sources. Keep [third-party notices](../THIRD-PARTY-NOTICES.md) with the release. Lab imagery and its credits belong to the optional lab configuration.
+Mir graphics notices for bgfx, bx, bimg and related components belong in the shell’s `files/third-party/bgfx` resources in ordinary and lab packages. The [archive verifier](../mir/verification/prepare_bgfx.py) checks upstream notice material against the pinned sources. For standalone Mir consumers the [publication checker](../mir/verification/publication_check.py) checks those files under `assets/mir/third-party/bgfx` in the native Android AAR and `default/resources/mir/third-party/bgfx` in the Apple cinterop KLIBs. Bmaps retains its own user-visible notices. Keep [third-party notices](../THIRD-PARTY-NOTICES.md) with the release. Lab imagery and its credits belong to the optional lab configuration.
 
 ## Signed release procedure
 

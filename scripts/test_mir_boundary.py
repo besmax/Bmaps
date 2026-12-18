@@ -52,3 +52,15 @@ class MirBoundaryTest(unittest.TestCase):
         source = ROOT / 'core/map-engine/src/commonMain/kotlin'
         self.assertTrue(any('import bes.max.mir.compose.' in file.read_text()
                             for file in source.rglob('*.kt')))
+
+    def test_surface_and_frame_examples_stay_discoverable(self):
+        guide = (ROOT / 'mir/GUIDE.md').read_text()
+        self.assertIn('MirSurfaceMap', guide)
+        self.assertIn('TextureSlotCache', guide)
+        for name in ('ComposeCookbookTest.kt', 'GraphicsFrameExampleTest.kt'):
+            path, = (ROOT / 'mir').glob(f'mir-*/src/commonTest/**/{name}')
+            self.assertIn(str(path.relative_to(ROOT / 'mir')), guide)
+        for name in ('COOKBOOK.md', 'GUIDE.md'):
+            for line in (ROOT / 'mir' / name).read_text().splitlines():
+                if line.startswith('gradle ') and ':jvmTest' in line:
+                    self.assertIn('-Pmir.mobile=false', line)

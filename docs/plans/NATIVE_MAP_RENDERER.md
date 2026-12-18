@@ -498,8 +498,8 @@ Record missing required evidence as pending and keep the gate open. Resolve revi
 | M61s–M61w | M61w | Review dependency removal, packaging and retained lab workflows. | Separate local regression results from owner acceptance. |
 | M61x–M61y | M61y | Review native ownership and build paths. | Check ABI, consumer imports and test inventory. |
 | M61z–M61ac | M61ac | Review layer ergonomics, ordering, updates and interaction. | Require three independent examples and a 100,000-marker edit. |
-| M61af–M61aj | M61aj | Review portable and graphics consumption, public APIs and the application boundary with Gemini, then Claude after fixes. | Check delivery guards, host tests, interaction ownership and integration evidence. |
 | M61ad–M61ae | M61ae | Review English KDoc coverage, generated reference and guide. | Require compilable samples and checked links. |
+| M61af–M61aj | M61aj | Review portable and graphics consumption, public APIs and the application boundary with Gemini, then Claude after fixes. | Check delivery guards, host tests, interaction ownership and integration evidence. |
 | M75–M78 | M78 | Review bounded MVT decoding, tessellation, glyph atlases and label continuity. | Require malformed fixtures, replay and device evidence. |
 | M78a–M78c | M78c | Review offline and hybrid vector maps. | Require cross-tile continuity and offline replay. |
 | M78d–M78g | M78g | Review visual effects and GPU resource budgets. | Require deterministic images and fallback tests. |
@@ -574,3 +574,5 @@ Record a defect here only when its resolution affects later design choices or pr
 | M61m–o | A screen-aligned grid changed membership during pan and rotation. Cancelling an image transition could restore the old artwork on the next pose-only command. | Anchor grouping cells in world space. Keep the requested artwork separately from the frozen display mixture. |
 
 - M61r–w. A tile arrival alone cannot prove stable recovery. Keep retries bounded across early failures. Give the secondary diagnostic pane a Canvas preview because two native owners can block each other.
+
+- M61ag. Kotlin/Native omitted framework switches supplied through the cinterop task from the interop manifest. Keep renderer dependencies in the graphics definition so an external consumer receives the same link contract.

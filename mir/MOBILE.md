@@ -1,6 +1,6 @@
 # Mir mobile build
 
-Enable mobile targets with `-Pmir.mobile=true`. The default standalone or composite build only configures JVM targets and requires no mobile SDK.
+Mobile targets and graphics are enabled by default in standalone and composite builds. See [source profiles](README.md#connecting-mir). Prepare the [locked sources](GRAPHICS.md#pinned-inputs) before native compilation.
 
 | Target | Library and sample floor | Build inputs |
 | --- | --- | --- |
@@ -11,7 +11,7 @@ The Android `:mir-core` Android runtime variant depends on the `:mir-android-nat
 
 On iOS, Mir builds separate arm64 archives for devices and simulators. Each target's cinterop klib embeds its archive, exposes `mir/mir.h` as `bes.max.mir.cinterop` and carries the `-lc++` linker option.
 
-For a future Bmaps integration, the existing composite substitutes `bes.max.mir:mir-core:0.1.0-SNAPSHOT`. With mobile targets enabled, Bmaps `:shared` can link the iOS variant through its dependency graph. Its Kotlin/Native link consumes the embedded archive and C++ runtime option when it produces the application framework. The consuming Kotlin/Native link and Xcode host must target iOS 16.0 or later. Framework generation stays in `:shared`. Android packages the native AAR through the `:mir-core` runtime dependency.
+The graphics variant embeds the renderer archives and carries the Apple framework flags through [its cinterop definition](mir-core/src/nativeInterop/cinterop/mir-renderer.def). The consuming application owns its umbrella framework.
 
 ## Host verification
 

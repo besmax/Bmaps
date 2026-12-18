@@ -7,7 +7,7 @@ Build a map, a live navigator or an image inspector on the same two-dimensional 
 From the Mir directory, use JDK 21 and Gradle 9.3.1. The first example runs on the JVM with no mobile SDK, GPU, tile service or Bmaps code.
 
 ```sh
-gradle :mir-core:jvmTest --tests 'bes.max.mir.cookbook.SceneCookbookTest.firstPin'
+gradle -Pmir.mobile=false :mir-core:jvmTest --tests 'bes.max.mir.cookbook.SceneCookbookTest.firstPin'
 ```
 
 Open [SceneCookbookTest.kt](mir-core/src/commonTest/kotlin/bes/max/mir/cookbook/SceneCookbookTest.kt). The example uses `bes.max.mir.*` and assertions from `kotlin.test`. One fully opaque blue texel supplies the artwork. Mir displays it as a 24-pixel square.
@@ -128,13 +128,19 @@ Use one [SceneTimeline](mir-core/src/commonMain/kotlin/bes/max/mir/SceneTimeline
 
 ## Compose
 
-Enable `-Pmir.compose=true` to include the [Compose module](mir-compose/build.gradle.kts) in a standalone JVM build. Add `-Pmir.mobile=true` for Android and iOS targets. See the [Compose recipes](mir-compose/src/commonTest/kotlin/bes/max/mir/compose/cookbook/ComposeCookbookTest.kt).
+The [default profile](README.md#connecting-mir) includes Compose. See the [Compose recipes](mir-compose/src/commonTest/kotlin/bes/max/mir/compose/cookbook/ComposeCookbookTest.kt).
 
 Use `MirMap` when the screen owns the viewport, ordered layers and selection. Pass the selected ID back after a pick and clear it on an empty tap. Hoist state that must survive screen recreation. Keep image instances and layers stable across unrelated recompositions.
 
 Use [MirSceneCanvas](mir-compose/src/commonMain/kotlin/bes/max/mir/compose/MirSceneCanvas.kt) when the screen already has a frame, including a sample from the timeline. Scope custom content by `MarkerItem.layerId` and object ID. Leave other objects in their original draw order. The canvas applies marker size, rotation and opacity. Align the custom visual with the bitmap hit mask. Give a badge or callout a single interaction owner, and retain the same object ID when handing selection between presenters. See [interaction handoff](README.md#interaction-handoff).
 
 In this Compose host, `MarkerMode.Native` selects batched Canvas artwork. It does not open a Vulkan or Metal surface. Bmaps owns its mobile surface adapter and platform-specific marker admission. A state revision currently copies the layer into an immutable presentation list. Apply transactions to bounded visible sets when frequent changes make that cost significant.
+
+### Overlays on a native surface
+
+Use [MirSurfaceMap](mir-compose/src/commonMain/kotlin/bes/max/mir/compose/MirSurfaceMap.kt) when a platform renderer already owns the base pixels. The surface fills the viewport. Supply only visible Compose markers with stable IDs. Compute top-left offsets in physical pixels from the same camera snapshot as the surface, using the measured child size. Higher z values appear in front. The host can attach one gesture handler through `overlayModifier` and consult the size map during input. Keep GPU-only items out of this overlay to avoid drawing or picking them twice. See `SurfaceLabels` in the [Compose cookbook](mir-compose/src/commonTest/kotlin/bes/max/mir/compose/cookbook/ComposeCookbookTest.kt).
+
+For a custom graphics adapter, allocate one `TextureSlotCache` per surface and reuse its `QuadVertexBuffer`. Stage the frame, upload missing images and pack the staged geometry inside the synchronous submission callback. Reset the cache when the texture context is lost. The [frame example](mir-core/src/commonTest/kotlin/bes/max/mir/graphics/GraphicsFrameExampleTest.kt) shares one texture between two placements. It demonstrates the submission contract without opening a native window.
 
 ## Performance
 

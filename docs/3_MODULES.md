@@ -18,11 +18,11 @@ This document serves as the single source of truth for the project's module topo
 
 ## Mir composite build
 
-The root settings substitute `bes.max.mir:mir-core`, `mir-android-native` and `mir-test-support` from the [independent Mir build](../mir/README.md). The included build has Gradle path `:mir`, which enables mobile targets and the bgfx renderer. Standalone Mir retains its own catalog, conventions and JVM defaults. Its mobile targets, [Compose scene adapter](../mir/README.md#standalone-scene-api) and samples remain opt-in.
+The root settings substitute the catalog coordinates for `mir-core`, `mir-compose`, `mir-android-native` and `mir-test-support` from the [independent Mir build](../mir/README.md#connecting-mir). Standalone and composite builds use the same defaults under any inclusion name. Mir owns its catalog and convention plugins.
 
-`app.mir-renderer` connects `:core:map-engine` to `:mir-core` and includes the shared renderer recovery policy. Android gets the native AAR through Mir’s Android runtime variant. The iOS cinterop embeds the native archives. Only `:shared` creates the Bmaps application framework. See [mobile targets and linkage](../mir/MOBILE.md) and [renderer setup](9_MAP_ENGINE.md#experimental-mir-renderer).
+`app.mir-renderer` connects `:core:map-engine` to `mir-core` and `mir-compose`. Android gets the native AAR through Mir’s Android runtime variant. The iOS cinterop embeds the native archives and supplies renderer link options. Only `:shared` creates the Bmaps application framework. See [mobile targets and linkage](../mir/MOBILE.md) and [renderer setup](9_MAP_ENGINE.md#experimental-mir-renderer).
 
-Debug and release builds use Mir without renderer flags. `-Pmir.lab=true` selects the optional viewer entry point, tests and media. Ordinary builds select `noLab` and exclude those assets.
+Debug and release builds use Mir without renderer flags. The map adapter rejects disabled mobile, renderer or Compose capabilities when resolving Mir dependencies. The standalone library can still use its reduced profiles. `-Pmir.lab=true` selects the optional viewer entry point, tests and media. Ordinary builds select `noLab` and exclude those assets.
 
 The optional link check adds `mir-core` directly to the iOS source set of `:shared` for one invocation. A separate dynamic framework exports the dependency and forces the probe and bgfx entry points to resolve against the embedded archives. This check requires sample code. Use JDK 21, [prepared graphics sources](../mir/GRAPHICS.md#pinned-inputs), CMake and Ninja.
 

@@ -147,6 +147,34 @@ python3 -B mir/verification/collect_packaged_sizes.py "$apk" "$sim"
 
 **Stage 6.4.** The standard app and optional Mir Lab use Mir. Bmaps owns gestures, package access and bounded recovery. Rotation gestures default to off. The prior dual-renderer revision remains the source rollback point. Before review fixes the standard and Lab Android host runs passed 545 and 644 tests respectively, with overlap. Both viewer test sources compiled for the iOS simulator. See [candidate evidence](../benchmarks/mir/README.md#stage-64-migration-check). The final signed arm64 Lab APK opened the 248.7 MB offline map on Honor. A two-pointer gesture with twist zoomed without rotating the map. Both Lab panes followed shared camera commands, and the photo stack advanced to the second photo. Owner acceptance remains open.
 
+**Stage 6.6.** [Mir source profiles](../mir/README.md#connecting-mir) use the same defaults in standalone and composite builds. The [Bmaps adapter](9_MAP_ENGINE.md#raster-api-and-engine-limits) uses the public Compose surface host and Mir’s GPU frame preparation. Bmaps retains package lifetimes, camera policy, marker admission and gesture handling. The local Maven configuration includes the graphics and Compose artifacts. Publication, final linkage, application assembly, device performance and owner acceptance for this revision remain unverified.
+
+Focused host checks passed with JDK 21 from the repository root.
+
+```sh
+./gradlew --no-configuration-cache --offline --console=plain --max-workers=3 -p mir -Pmir.mobile=false -I verification/bootstrap.init.gradle.kts :mirStandaloneSmoke :mir-core:jvmTest --tests "*GraphicsFrameExampleTest" --tests "*TextureSlotCacheTest" :mir-compose:jvmTest --tests "*MirSurfaceMapTest" --tests "*MapCompositionTest" --tests "*ComposeCookbookTest"
+./gradlew --no-configuration-cache --offline --console=plain --max-workers=3 -I mir/verification/bootstrap.init.gradle.kts :mirCompositeSmoke :core:map-engine:testAndroidHostTest --tests "*MirInteractionTest" --tests "*MirSlotCacheTest" --tests "*MirGestureTest" --tests "*MirGeometryTest"
+```
+
+The first invocation exercised 24 JVM tests. The second exercised 50 Android host tests. These runs cover frame staging, packing, ordered composition, gesture handling and the shared hit-test geometry. The device evidence below predates this change.
+
+The following configuration, artifact fixture and documentation checks passed. The renamed composite resolves the public Compose dependency through a build named `atlas`. The publication checks use temporary configurations and synthetic packages. They do not produce or install release binaries.
+
+```sh
+export JAVA_HOME=/opt/homebrew/opt/openjdk@21
+export GRADLE="$PWD/gradlew"
+for option in mobile renderer compose
+do
+  ./gradlew --no-configuration-cache --offline --console=plain --max-workers=3 "-Pmir.$option=false" -I scripts/check_mir_profile.gradle :verifyIncompatibleMirProfile
+done
+python3 -B -m unittest mir.verification.test_build_profiles mir.verification.publication_test
+python3 -B -m unittest scripts.test_mir_surface_session scripts.test_mir_boundary
+python3 -B -m unittest discover -s scripts -p 'test_check_docs.py'
+python3 -B scripts/check_docs.py
+python3 -B scripts/license_headers.py
+python3 -B scripts/check_mir_kdoc.py
+```
+
 **Stage 6.5.** Native files are grouped by domain. Compatibility headers preserve consumer includes. Both moves passed 42 native tests, with the same 41 exported C and JNI names in the host build. Mir provides [ordered layers and marker transactions](../mir/GUIDE.md#layers), a Compose host and [executable examples](../mir/COOKBOOK.md). A 100,000-marker edit is covered by a host test. Submitting or projecting a full scene still traverses its objects. The portable and mobile publication checks passed in isolated local repositories. Dokka generated the combined reference. The public Kotlin check covered 381 declarations in 36 files. No physical iOS run was performed.
 
 **Migration baseline (M61p).** Revision `2d55b9e` preserves the dual-renderer source with [matched measurements](../benchmarks/mir/README.md). At that revision the standard build and the switchable offline viewer start on MapComposeMP. Online, tracking and offline sessions can replace failed Mir instances with the reference adapter. Activity review also uses the empty raster session. The adapter owns legacy window fitting, callout registration and the dispatcher shutdown workaround. Release variants, lab controls, package checks and two Android JNI bridges depend on the host configuration. Preserve package coverage, editor drafts, selection, camera and recording during recovery. Use the archived revision for historical comparisons. Physical iOS acceptance remains pending.
