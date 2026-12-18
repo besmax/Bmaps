@@ -99,7 +99,7 @@ private fun RasterMapContent(
             it.frame.rotateRaster(it.camera).withBackground(background)
         }
         val vectors = remember(it.camera, vectorTiles) { projectVectors(it.camera, vectorTiles) }
-        val names = if (it.names.isEmpty()) emptyList() else projectedVectorNames(it.names, it.camera)
+        val names = projectedVectorNames(it.names, it.camera)
         remember(base, it.camera, paths, markers, vectors, names) {
             val foreground = geometry.render(base, it.camera, paths, markers)
             val named = foreground.insertVectors(base.draws.size, names)

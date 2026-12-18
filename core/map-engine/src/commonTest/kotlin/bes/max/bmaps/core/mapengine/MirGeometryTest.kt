@@ -72,6 +72,35 @@ class MirGeometryTest {
         assertContentEquals(draws.single().xy, vectorNameDraws(labels, rotated) { texture }.single().xy)
     }
 
+    @Test
+    fun visibleNamesWinCollisionsAfterTileReorderingButNeverPersistWithoutAnAnchor() {
+        val prior = MapVectorName("Italia", MapPoint(.5, .5), 1f)
+        val contender = MapVectorName("Roma", MapPoint(.51, .51), 1f)
+        val incoming = prior.copy(point = MapPoint(.50001, .5), opacity = .6f)
+        val placed = mutableListOf<MapVectorName>()
+        val rotated = camera.copy(viewport = camera.viewport.copy(rotation = 25.0))
+        val draws = vectorNameDraws(listOf(contender, incoming), rotated, listOf(prior), placed::add) { raster.image }
+        assertEquals(listOf(incoming), placed)
+        assertEquals(.6f, draws.single().opacity)
+        placed.clear()
+        vectorNameDraws(listOf(contender), rotated, listOf(prior), placed::add) { raster.image }
+        assertEquals(listOf(contender), placed)
+    }
+
+    @Test
+    fun nameCacheRejectsOversizeAndEvictsLeastRecentlyUsed() {
+        val cache = NameTextures {
+            if (it == "large") MirPixels(1024, 1024, ByteArray(4194304))
+            else MirPixels(1, 1, ByteArray(4))
+        }
+        assertNull(cache.get("large"))
+        val first = cache.get("0")
+        repeat(63) { cache.get((it + 1).toString()) }
+        assertSame(first, cache.get("0"))
+        cache.get("64")
+        assertSame(first, cache.get("0"))
+    }
+
     private val cache = MirGeometryCache()
 
     private fun MirGraphicsFrame.retained(view: MapCameraSnapshot, paths: List<MapPath>, markers: List<MapMarker>) =
