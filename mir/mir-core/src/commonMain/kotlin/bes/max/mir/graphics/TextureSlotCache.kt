@@ -124,6 +124,9 @@ class TextureSlotCache {
         val indices = mutableMapOf<TextureImage, Int>()
         for (draw in frame.draws) {
             if (draw.opacity !in 0f..1f || draw.xy.size != 8 || draw.xy.any { !(it * 2f).isFinite() }) return false
+            draw.uv?.let { uv ->
+                if (uv.size != 8 || uv.any { it !in 0f..1f } || draw.image.preview != null) return false
+            }
             indices[draw.image] = -1
             if (indices.size > slots.size) return false
         }

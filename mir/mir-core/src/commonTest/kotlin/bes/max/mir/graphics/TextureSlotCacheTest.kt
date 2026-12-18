@@ -16,6 +16,24 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 
 class TextureSlotCacheTest {
+    @Test fun labelPageUsesSharedSlotAndPreservesLegacyPacking() {
+        val page = TextureImage(8, 8, ByteArray(256))
+        val uv = floatArrayOf(.25f,.25f,.5f,.25f,.5f,.5f,.25f,.5f)
+        val frame = GraphicsFrame(16, 16, listOf(quad(page).copy(uv = uv), quad(page)))
+        val buffer = QuadVertexBuffer()
+        assertTrue(cache.render(frame, ::upload) { slots ->
+            assertEquals(slots[0], slots[1])
+            val packed = buffer.pack(frame)
+            assertEquals(34, packed.size)
+            assertTrue(uv.contentEquals(packed.copyOfRange(9,17)))
+            assertEquals(1f, packed.last())
+            true
+        })
+        assertEquals(1, uploads.size)
+        assertFalse(cache.render(frame.copy(draws = listOf(quad(page).copy(uv = floatArrayOf(Float.NaN)))), ::upload) { true })
+        assertEquals(9, buffer.pack(GraphicsFrame(16, 16, listOf(quad(page)))).size)
+    }
+
     private val cache = TextureSlotCache()
     private val slots = arrayOfNulls<TextureImage>(64)
     private val uploads = mutableListOf<TextureImage>()

@@ -38,6 +38,8 @@ data class TexturedQuad(
     val xy: FloatArray,
     /** Opacity multiplier from zero (transparent) through one (unchanged). */
     val opacity: Float,
+    /** Optional normalized texture corners in [xy] order. Null samples the full image. */
+    val uv: FloatArray? = null,
 )
 
 /**

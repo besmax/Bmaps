@@ -31,6 +31,22 @@ class MirGeometryTest {
         floatArrayOf(0f, 0f, 100f, 0f, 100f, 80f, 0f, 80f), 1f,
     )
 
+    @Test fun namePagesAreImmutableAndReusedAcrossCameraChanges() {
+        val atlas = NameAtlas()
+        val a = raster.copy(image = MirPixels(10, 4, ByteArray(160) { -1 }))
+        val b = raster.copy(image = MirPixels(8, 5, ByteArray(160) { 1 }))
+        val packed = atlas.pack(listOf(a,b))
+        val page = packed.first().image
+        assertSame(page, packed.last().image)
+        assertTrue(page.rgba.size <= 1024 * 1024)
+        assertEquals(0, page.rgba[0].toInt())
+        assertTrue(!packed[0].uv.contentEquals(packed[1].uv))
+        assertSame(page, atlas.pack(listOf(b,a)).first().image)
+        val snapshot = page.rgba.copyOf()
+        repeat(5) { atlas.pack(listOf(a, b.copy(image = MirPixels(8, 5, ByteArray(160))))) }
+        assertTrue(snapshot.contentEquals(page.rgba))
+    }
+
     @Test
     fun vectorTilesPreserveRasterBoundaryAndRejectPartialBatches() {
         val base = frame.copy(draws = listOf(raster), rasterEnd = 1)

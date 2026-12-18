@@ -41,6 +41,7 @@ import platform.darwin.dispatch_get_main_queue
 
 internal class MirFrameGeometry(private val draws: List<MirGraphicsQuad>) : MirIosRasterGeometry {
     override val size get() = draws.size
+    override fun uv(index: Int) = draws[index].uv
     override fun xy(index: Int) = draws[index].xy
     override fun opacity(index: Int) = draws[index].opacity
 }

@@ -24,11 +24,12 @@ internal fun projectedVectorNames(names: List<MapVectorName>, camera: MapCameraS
     val measurer = rememberTextMeasurer()
     val size = with(LocalDensity.current) { 14.sp.toPx().coerceIn(12f, 64f) }
     val cache = remember(measurer, size) { NameTextures { vectorNameTexture(measurer, it, size) } }
+    val atlas = remember(cache) { NameAtlas() }
     val previous = remember(camera.generation) { mutableListOf<MapVectorName>() }
     if (names.isEmpty()) return emptyList()
     val (draws, visible) = remember(names, camera, cache) {
         val placed = mutableListOf<MapVectorName>()
-        vectorNameDraws(names, camera, previous, placed::add, cache::get) to placed
+        atlas.pack(vectorNameDraws(names, camera, previous, placed::add, cache::get)) to placed
     }
     SideEffect {
         previous.clear()
