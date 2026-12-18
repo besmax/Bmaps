@@ -70,6 +70,12 @@ int main() {
     const auto visible = tessellateBatches(mixed, 10, 10, {4096, 1000000, 20000}, {}, &skipped);
     assert(visible && visible->size() == 1 && visible->front().triangles().front().id == 2);
     assert((skipped == std::vector<SymbolId>{1, 3}));
+    const Feature missing;
+    const Draw empty[]{{&missing, 4, 1, 0}};
+    const auto isolated = tessellateBatches(empty, 10, 10, {100, 10, 10}, {}, &skipped);
+    assert(isolated && isolated->empty());
+    assert(skipped.size() == 1 && skipped.front() == 4);
+    assert(!tessellateBatches({}, 10, 10, {100, 10, 10}, SymbolBox{}, &skipped));
     road.starts = {0, 7};
     assert(!tessellate(order, 10, 10));
 }

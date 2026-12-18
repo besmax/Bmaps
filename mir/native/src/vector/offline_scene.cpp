@@ -32,10 +32,12 @@ Result readLocal(const std::filesystem::path& path, TileDecodeLimits limits) {
 
 OfflineScene openOfflineTile(const std::filesystem::path& path, std::span<const StyleRule> rules,
                              double zoom, double pixelsPerTile, OfflineLimits limits) {
+    if (!(pixelsPerTile > 0) || !std::isfinite(pixelsPerTile)) return {TileStatus::corrupt, {}, {}};
     if (rules.empty()) return {TileStatus::unknown, {}, {}};
     const auto validated = evaluate({}, rules, zoom, 0, 1, limits.work);
     if (validated.error == StyleError::limit) return {TileStatus::tooLarge, {}, {}};
     if (validated.error != StyleError::none) return {TileStatus::unsupported, {}, {}};
+    for (const auto& rule : rules) limits.work -= rule.widthStops.size() + 1;
     const auto tile = readLocal(path, limits.tile);
     if (tile.status != TileStatus::ok) return {tile.status, {}, {}};
     std::map<std::string_view, const Layer*> layers;
@@ -47,13 +49,14 @@ OfflineScene openOfflineTile(const std::filesystem::path& path, std::span<const 
         const auto found = layers.find(rule.sourceLayer);
         if (found == layers.end()) continue;
         const auto& layer = *found->second;
+        const auto allowance = limits.work;
         if (rule.widthStops.size() >= limits.work) return {TileStatus::tooLarge, {}, {}};
         limits.work -= rule.widthStops.size() + 1;
         for (const auto& feature : layer.features) {
             if (feature.tags.size() >= limits.work) return {TileStatus::tooLarge, {}, {}};
             limits.work -= feature.tags.size() + 1;
         }
-        auto styled = evaluate(layer, rules.subspan(i, 1), zoom, limits.draws, next);
+        auto styled = evaluate(layer, rules.subspan(i, 1), zoom, limits.draws, next, allowance);
         if (styled.error != StyleError::none) return {TileStatus::tooLarge, {}, {}};
         if (styled.draws.empty()) continue;
         limits.draws -= styled.draws.size();

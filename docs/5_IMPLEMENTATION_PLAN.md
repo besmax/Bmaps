@@ -147,7 +147,7 @@ python3 -B mir/verification/collect_packaged_sizes.py "$apk" "$sim"
 
 **Stage 7 review.** Gemini reviewed M75–M78. Regression fixtures now check repeated demand, retained memory, color alpha, isolation of unsupported shapes, cell reuse and continuity through a blank frame. The focused Release CTest selection passed 11 tests. Complex shapes above 512 points still need a production path.
 
-**Stage 7, M78c in progress.** Host replay covers ordered hybrid commands, opacity and picking during motion. The mobile viewer does not yet submit these batches.
+**Stage 7, M78c in progress.** After Gemini review, host replay covers local PBF input through ordered hybrid commands, opacity and picking during motion. Shared corners match submitted float vertices through 180 camera poses. The mobile viewer does not yet submit these batches.
 
 **Stage 7, M78b in progress.** Host fixtures cover raw and gzip PBF payloads, corrupt trailers, decompression limits and a cold open of a local PBF with typed paint rules. The application still imports raster MBTiles only.
 

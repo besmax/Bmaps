@@ -23,7 +23,11 @@ Result decodeOffline(std::span<const std::uint8_t> bytes, TileDecodeLimits limit
         bytes.size() > std::numeric_limits<uInt>::max()) return tooLarge();
     const auto available = limits.maxDecodePeakBytes - bytes.size();
     if (available <= inflateWorkspaceBytes) return tooLarge();
-    const auto capacity = std::min({limits.maxEncodedBytes, available - inflateWorkspaceBytes - 1,
+    if (bytes.size() < 18) return {TileStatus::corrupt, {}};
+    // ISIZE is an untrusted hint. Keep one byte for detecting excess output.
+    std::size_t hint = 0;
+    for (unsigned i = 0; i < 4; ++i) hint |= std::size_t(bytes[bytes.size() - 4 + i]) << (8 * i);
+    const auto capacity = std::min({hint, limits.maxEncodedBytes, available - inflateWorkspaceBytes - 1,
                                     std::size_t(std::numeric_limits<uInt>::max() - 1)}) + 1;
     std::unique_ptr<std::uint8_t[]> buffer(new (std::nothrow) std::uint8_t[capacity]);
     if (!buffer) return tooLarge();

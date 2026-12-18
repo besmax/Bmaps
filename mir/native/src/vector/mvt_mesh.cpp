@@ -58,6 +58,8 @@ std::optional<std::vector<PolygonMesh>> tessellateBatches(std::span<const Draw> 
                                                           double pixelsPerTile, MeshLimits limits,
                                      std::optional<SymbolBox> clip, std::vector<SymbolId>* skipped) {
     if (!extent || !(pixelsPerTile > 0) || !std::isfinite(pixelsPerTile)) return {};
+    if (clip && (!clip->valid() || clip->left < 0 || clip->top < 0 ||
+                 clip->right > pixelsPerTile || clip->bottom > pixelsPerTile)) return {};
     if (skipped) {
         std::vector<SymbolId> rejected;
         std::vector<Draw> supported;
@@ -66,13 +68,17 @@ std::optional<std::vector<PolygonMesh>> tessellateBatches(std::span<const Draw> 
         for (const auto& draw : order) {
             if (!draw.feature || !checked.insert(draw.id).second) return {};
             const auto& f = *draw.feature;
-            if (f.points.empty() || f.points.size() > remaining) return {};
-            remaining -= f.points.size();
+            const auto cost = std::max<std::size_t>(1, f.points.size());
+            if (cost > remaining) return {};
+            remaining -= cost;
             if (f.points.size() > PolygonMesh::maxPoints || f.starts.empty() || f.starts.front() != 0 ||
                 f.starts.size() > f.points.size() / 2 || (f.kind != Kind::polygon && f.kind != Kind::line)) {
                 rejected.push_back(draw.id);
                 continue;
             }
+            const auto checks = f.kind == Kind::polygon ? cost * cost : cost;
+            if (checks > limits.edgeTests) return {};
+            limits.edgeTests -= checks;
             const auto shape = convert(draw, pixelsPerTile / extent);
             if (shape && PolygonMesh::supportsShape(*shape)) supported.push_back(draw);
             else rejected.push_back(draw.id);

@@ -36,6 +36,13 @@ int main() {
         assert(!frame.geometry(mesh, 2, {}, 1));
         assert(frame.quads().size() == 5);
     }
+    HybridFrame mirrored(2);
+    const mir_raster_quad reverse{1, {0,0, 0,100, 100,100, 100,0}, {}, 255};
+    assert(mirrored.image(reverse, 18));
+    assert(mirrored.pick({25, 50}) == 18);
+    auto overflow = reverse;
+    overflow.xy[0] = std::numeric_limits<float>::max();
+    assert(!mirrored.image(overflow));
     HybridFrame rotated(4);
     assert(rotated.geometry(mesh, 2, {{20, 20}, 1, 90}, 1));
     assert(rotated.pick({15, 25}) == 31 && !rotated.pick({25, 25}));

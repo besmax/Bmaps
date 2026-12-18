@@ -16,6 +16,12 @@ using namespace mir;
 using namespace mir::mvt;
 
 int main() {
+    LabelLayout gap;
+    const SymbolBox screen{0, 0, 500, 500};
+    const Label copies[]{{1, 0, 9, 1, {10, 10, 20, 20}}, {1, 0, 1, 1, {11, 10, 21, 20}}};
+    assert(gap.place(std::span(copies).first(1), screen)->at(0).source == 9);
+    assert(gap.place({}, screen)->empty());
+    assert(gap.place(copies, screen)->at(0).source == 9);
     LabelLayout layout;
     const SymbolBox view{0, 0, 512, 512};
     std::vector<Label> labels{

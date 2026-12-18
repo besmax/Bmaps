@@ -255,7 +255,7 @@ The [Compose label shaper](mir-compose/src/commonMain/kotlin/bes/max/mir/compose
 
 [Vector fragments](native/src/vector/vector_fragments.hpp) use the raster fallback planner’s disjoint coverage. Clip geometry to each fragment in source pixels and use its half-open level-52 bounds to select point anchors. Project shared corners with the same camera level and transform. The [fragment replay](native/tests/vector/vector_fragments_test.cpp) checks mixed-level area and edge equality through rotation and zoom.
 
-[Hybrid frames](native/src/vector/hybrid_frame.hpp) append texture quads, transformed mesh triangles and label quads in caller order. Supply a resident color slot for each paint. Geometry uses the same quantized coordinates for drawing and picking. Interactive image hits cover the quad. Retain the last presented frame for picks. The [host replay](native/tests/vector/hybrid_frame_test.cpp) tests ordering and hit positions before GPU submission.
+[Hybrid frames](native/src/vector/hybrid_frame.hpp) append texture quads, transformed mesh triangles and label quads in caller order. Supply a resident color slot for each paint and an ID offset for each scene. A missing color rejects the whole layer. For mixed levels pass source bounds and shared projected corners as the fragment projection. Geometry uses the same quantized coordinates for drawing and picking. Interactive image hits cover the quad. Retain the last presented frame for picks. The [host replay](native/tests/vector/hybrid_frame_test.cpp) tests ordering and hit positions before GPU submission.
 
 ## Raster cartography
 

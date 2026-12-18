@@ -8,6 +8,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 #include "vector/vector_fragments.hpp"
 #include "vector/mvt_mesh.hpp"
+#include "vector/hybrid_frame.hpp"
 
 #include <cassert>
 #include <cmath>
@@ -57,6 +58,23 @@ int main() {
         assert(clip);
         const auto batches = tessellateBatches(order, 256, size, {1024, 1024, 1024}, *clip);
         assert(batches && batches->size() == 1);
+        for (int i = 0; i < 180; ++i) {
+            PlaneTransform view{{{0, .1 + i * .001}, {0, .3}}, 256 * std::exp2(i / 90.)};
+            const auto corners = projectFragment(fragment, 1, view, i);
+            assert(corners);
+            HybridFrame frame(16);
+            TilePose pose;
+            pose.fragment = FragmentProjection{*clip, *corners};
+            assert(frame.geometry(batches->front(), 1, pose, 1));
+            for (const auto& corner : *corners) {
+                bool exact = false;
+                for (const auto& q : frame.quads()) {
+                    for (int j = 0; j < 8; j += 2)
+                        exact |= q.xy[j] == float(corner.x) && q.xy[j+1] == float(corner.y);
+                }
+                assert(exact);
+            }
+        }
         for (auto& t : batches->front().triangles()) {
             area += ((t.b.x-t.a.x)*(t.c.y-t.a.y) - (t.b.y-t.a.y)*(t.c.x-t.a.x)) / 2;
         }

@@ -47,6 +47,14 @@ int main() {
     const auto bomb = compressTile(Bytes(1024 * 1024 + 1));
     assert(decodeOffline(bomb).status == TileStatus::tooLarge);
     TileDecodeLimits limits;
+    Bytes bulk;
+    for (int i = 0; i < 512; ++i) {
+        bulk.insert(bulk.end(), {26, 10, 120, 2, 10, 3,
+                     static_cast<std::uint8_t>('A' + i / 26), static_cast<std::uint8_t>('a' + i % 26),
+                     'x', 40, 128, 32});
+    }
+    limits.maxDecodePeakBytes = 1024 * 1024;
+    assert(decodeOffline(compressTile(bulk), limits).layers.size() == 512);
     limits.maxDecodePeakBytes = 256;
     assert(decodeOffline(compressTile(raw), limits).status == TileStatus::tooLarge);
 }
