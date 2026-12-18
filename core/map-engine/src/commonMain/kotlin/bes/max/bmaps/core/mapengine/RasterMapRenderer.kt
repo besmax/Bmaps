@@ -130,6 +130,8 @@ internal class MirTileTransition(private val clock: TimeSource = TimeSource.Mono
         val footprints = mutableSetOf<Rect>()
         for (draw in draws) {
             val xy = draw.xy
+            // A vector triangle repeats its final vertex. Its base tile already owns the footprint.
+            if (xy[4] == xy[6] && xy[5] == xy[7]) continue
             val left = maxOf(0f, xy[0])
             val right = minOf(width.toFloat(), xy[2])
             val top = maxOf(0f, xy[1])

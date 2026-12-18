@@ -134,6 +134,23 @@ class MirSessionBridgeTest {
         assertSame(fresh, blend.project(zoomed))
     }
 
+    @Test fun paintedTrianglesCannotIncreasePendingTileCoverage() {
+        val initial = mirCamera(1, 1, zoomConfig, layout, MapViewport())
+        val zoomed = mirCamera(1, 1, zoomConfig, layout, MapViewport(scale = 2.0))
+        val old = MirGraphicsFrame(256, 256, listOf(quad(0f, 0f, 256f, 256f, 1f)))
+        val base = quad(0f, 0f, 128f, 128f, 1f)
+        val triangles = (1..5).map {
+            val x = it.toFloat()
+            base.copy(xy = floatArrayOf(x, 0f, 128f, 0f, x, 128f, x, 128f))
+        }
+        val transition = MirTileTransition()
+        transition.frame(MirTileFrame(initial, old, false), initial)
+        val partial = old.copy(draws = listOf(base) + triangles)
+        val visible = transition.frame(MirTileFrame(zoomed, partial, true), zoomed)
+        assertSame(old.draws.single().image, visible.draws.single().image)
+        assertSame(partial, transition.frame(MirTileFrame(zoomed, partial, false), zoomed))
+    }
+
     @Test fun zoomRetainsCompleteTranslucentCoverageUntilReplacementSettles() {
         val initial = mirCamera(1, 1, zoomConfig, layout, MapViewport())
         val zoomed = mirCamera(1, 1, zoomConfig, layout, MapViewport(scale = 2.0))
