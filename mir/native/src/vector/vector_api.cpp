@@ -10,7 +10,14 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 #include "offline_scene.hpp"
 
 extern "C" int mir_vector_mesh(const uint8_t* bytes, size_t size, const int8_t* layers, size_t length,
-                               const double* widths, size_t count, double pixels, float* output, size_t capacity) try {
+                               const double* widths, size_t count, double pixels, float* output, size_t capacity) {
+    return mir_vector_mesh_names(bytes, size, layers, length, widths, count, pixels, output, capacity, nullptr, 0);
+}
+
+extern "C" int mir_vector_mesh_names(const uint8_t* bytes, size_t size, const int8_t* layers, size_t length,
+                                     const double* widths, size_t count, double pixels, float* output, size_t capacity,
+                                     uint8_t* labels, size_t labelBytes) try {
+    if (labels ? labelBytes < 16897 : labelBytes != 0) return MIR_VECTOR_INVALID;
     using namespace mir;
     using namespace mir::mvt;
     OfflineLimits limits;
@@ -49,6 +56,18 @@ extern "C" int mir_vector_mesh(const uint8_t* bytes, size_t size, const int8_t* 
                 *output++ = static_cast<float>(p.x);
                 *output++ = static_cast<float>(p.y);
             }
+        }
+    }
+    if (labels) {
+        *labels++ = static_cast<uint8_t>(scene.names.size());
+        for (const auto& name : scene.names) {
+            for (unsigned i = 0; i < 4; ++i) {
+                labels[i] = uint8_t(name.x >> (i * 8));
+                labels[i + 4] = uint8_t(name.y >> (i * 8));
+            }
+            labels[8] = static_cast<uint8_t>(name.text.size());
+            std::copy(name.text.begin(), name.text.end(), labels + 9);
+            labels += 264;
         }
     }
     return static_cast<int>(total);

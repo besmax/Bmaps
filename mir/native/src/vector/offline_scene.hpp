@@ -26,10 +26,16 @@ struct PaintedMesh {
     std::size_t rule;
 };
 
+struct PointName {
+    std::uint32_t x, y;
+    std::string text;
+};
+
 struct OfflineScene {
     TileStatus status{};
     std::vector<PaintedMesh> batches;
     std::vector<SymbolId> skipped;
+    std::vector<PointName> names{};
 };
 
 OfflineScene decodeScene(std::span<const std::uint8_t> bytes, std::span<const StyleRule> rules,

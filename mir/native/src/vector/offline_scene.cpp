@@ -29,6 +29,26 @@ Result readLocal(const std::filesystem::path& path, TileDecodeLimits limits) {
     return decodeOffline(bytes, limits);
 }
 
+void appendNames(const Layer& layer, std::vector<PointName>& names) {
+    for (const auto& feature : layer.features) {
+        if (names.size() == 64) break;
+        if (feature.kind != Kind::point || feature.points.empty()) continue;
+        const auto anchor = feature.points.front();
+        if (anchor.x < 0 || anchor.y < 0 || std::uint32_t(anchor.x) >= layer.extent ||
+            std::uint32_t(anchor.y) >= layer.extent) continue;
+        for (std::size_t i = 0; i + 1 < feature.tags.size(); i += 2) {
+            const auto key = feature.tags[i], value = feature.tags[i + 1];
+            if (key >= layer.keys.size() || value >= layer.values.size() || layer.keys[key] != "name") continue;
+            const auto text = std::get_if<std::string>(&layer.values[value]);
+            if (text && !text->empty() && text->size() <= 255) {
+                auto unit = [&](int v) { return std::uint32_t((std::uint64_t(v) << 32) / layer.extent); };
+                names.push_back({unit(anchor.x), unit(anchor.y), *text});
+            }
+            break;
+        }
+    }
+}
+
 template<class Read>
 OfflineScene buildScene(Read read, std::span<const StyleRule> rules,
                              double zoom, double pixelsPerTile, OfflineLimits limits) {
@@ -44,6 +64,7 @@ OfflineScene buildScene(Read read, std::span<const StyleRule> rules,
     for (const auto& layer : tile.layers) layers.emplace(layer.name, &layer);
     SymbolId next = 1;
     OfflineScene scene;
+    for (const auto& layer : tile.layers) appendNames(layer, scene.names);
     for (std::size_t i = 0; i < rules.size(); ++i) {
         const auto& rule = rules[i];
         const auto found = layers.find(rule.sourceLayer);

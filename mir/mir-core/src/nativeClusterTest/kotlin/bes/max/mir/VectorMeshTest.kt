@@ -62,4 +62,12 @@ class VectorMeshTest {
         assertEquals(first.first().image, second.first().image)
         assertEquals(0, project(raw, listOf(VectorPaint("r", 0, 2.0))).size)
     }
+
+    @Test
+    fun namedAnchorsRespectHalfOpenTileBoundsAndUtf8() {
+        val places = byteArrayOf(26, 64, 120, 2, 10, 5, 112, 108, 97, 99, 101, 40, -128, 32, 26, 4, 110, 97, 109, 101, 34, 14, 10, 12, -48, -104, -47, -126, -48, -80, -48, -69, -48, -72, -47, -113, 18, 13, 18, 2, 0, 0, 24, 1, 34, 5, 9, -128, 32, -128, 16, 18, 13, 18, 2, 0, 0, 24, 1, 34, 5, 9, -128, 64, -56, 1)
+        val mesh = assertIs<VectorMesh>(decodeVectorTile(places, rules, 512))
+        assertEquals(0, mesh.size)
+        assertEquals(listOf(VectorName("Италия", 0.5, 0.25)), mesh.names)
+    }
 }

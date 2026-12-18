@@ -40,4 +40,16 @@ class VectorLabelTest {
         assertNull(shapeLabel(measurer, "Street", 24f, 8))
         assertNull(shapeLabel(measurer, "A".repeat(4096), 12f, 256))
     }
+
+    @Test
+    fun makesBoundedPremultipliedLabelWithHalo() {
+        val image = assertNotNull(vectorNameTexture(measurer, "Italia", 22f))
+        val data = image.rgba
+        assertTrue(data.indices.any { it % 4 == 0 && data[it].toInt() == -1 })
+        assertTrue(data.indices.any { it % 4 == 0 && data[it] in 1..60 && data[it+3].toInt() == -1 })
+        for (i in data.indices step 4) for (c in 0..2) {
+            assertTrue((data[i+c].toInt() and 255) <= (data[i+3].toInt() and 255))
+        }
+        assertNull(vectorNameTexture(measurer, "A".repeat(500), 32f))
+    }
 }

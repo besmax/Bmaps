@@ -27,6 +27,15 @@ extern "C" {
  * Buffers must be disjoint and remain valid only for the duration of this call. */
 int mir_vector_mesh(const uint8_t* bytes, size_t size, const int8_t* layers, size_t length,
                     const double* widths, size_t count, double pixels, float* output, size_t capacity);
+/** Same mesh contract with an optional point-name buffer. Pass NULL and zero
+ * to omit names, or at least 16897 bytes. Byte zero reports up to 64 records of
+ * 264 bytes each. A record stores x and y as little-endian unsigned fractions
+ * of 2^32, a one-byte UTF-8 length, then up to 255 bytes. Ignore padding.
+ * Only the first point of each feature inside [0, extent) on both axes owns a name.
+ * A negative result leaves both output buffers untouched. */
+int mir_vector_mesh_names(const uint8_t* bytes, size_t size, const int8_t* layers, size_t length,
+                          const double* widths, size_t count, double pixels, float* output, size_t capacity,
+                          uint8_t* names, size_t names_capacity);
 #ifdef __cplusplus
 }
 #endif

@@ -26,12 +26,21 @@ enum class VectorFailure : VectorResult {
     Limit,
 }
 
+/** An MVT point label owned by this tile.
+ * @property text UTF-8 name supplied by the source.
+ * @property x Horizontal fraction in [0, 1), increasing rightwards.
+ * @property y Vertical fraction in [0, 1), increasing downwards.
+ */
+data class VectorName(val text: String, val x: Double, val y: Double)
+
 /** Owned tile-local triangles in paint order. Indices start at zero. */
 class VectorMesh internal constructor(
     private val values: FloatArray,
     private val colors: IntArray,
     /** Side length of the tile in local pixels. */
     val pixels: Int,
+    /** Up to 64 names from point features in source order. */
+    val names: List<VectorName>,
 ) : VectorResult {
     /** Number of triangles. */
     val size: Int get() = values.size / 9
@@ -81,12 +90,31 @@ fun decodeVectorTile(
     if (encoded.size > 16384) return VectorFailure.Limit
     val widths = DoubleArray(rules.size) { rules[it].width ?: -1.0 }
     val output = FloatArray(maxTriangles * 9)
-    val count = nativeMesh(bytes, encoded, widths, pixels, output)
+    val labels = ByteArray(1 + 64 * 264)
+    val count = nativeMesh(bytes, encoded, widths, pixels, output, labels)
     return when (count) {
         -2 -> VectorFailure.Limit
-        in 0..maxTriangles -> VectorMesh(if (count == maxTriangles) output else output.copyOf(count * 9), IntArray(rules.size) { rules[it].argb }, pixels)
+        in 0..maxTriangles -> VectorMesh(if (count == maxTriangles) output else output.copyOf(count * 9), IntArray(rules.size) { rules[it].argb }, pixels, labels.unpackNames())
         else -> VectorFailure.Invalid
     }
 }
 
-internal expect fun nativeMesh(bytes: ByteArray, names: ByteArray, widths: DoubleArray, pixels: Int, output: FloatArray): Int
+private fun ByteArray.unpackNames(): List<VectorName> {
+    fun unit(offset: Int): Double {
+        var value = 0L
+        for (i in 0..3) value = value or ((this[offset + i].toLong() and 255) shl (i * 8))
+        return value / 4294967296.0
+    }
+    return buildList {
+        for (i in 0 until this@unpackNames[0].toInt()) {
+            val offset = 1 + 264 * i
+            val length = this@unpackNames[offset + 8].toInt() and 255
+            val text = this@unpackNames.decodeToString(offset + 9, offset + 9 + length)
+            if (text.isNotBlank() && text.none { it.isISOControl() }) {
+                add(VectorName(text, unit(offset), unit(offset + 4)))
+            }
+        }
+    }
+}
+
+internal expect fun nativeMesh(bytes: ByteArray, names: ByteArray, widths: DoubleArray, pixels: Int, output: FloatArray, labels: ByteArray): Int

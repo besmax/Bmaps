@@ -336,9 +336,12 @@ JNIEXPORT void MIR_JNI(clusterDestroy)(JNIEnv*, jobject, jlong handle) {
     mir_clusters_destroy(fromHandle<mir_clusters>(handle));
 }
 
-JNIEXPORT jint MIR_JNI(vectorMesh)(
-    JNIEnv* env, jobject, jbyteArray bytes, jbyteArray names, jdoubleArray widths, jint pixels, jfloatArray output
+JNIEXPORT jint MIR_JNI(vectorMeshNames)(
+    JNIEnv* env, jobject, jbyteArray bytes, jbyteArray names, jdoubleArray widths, jint pixels, jfloatArray output,
+    jbyteArray labels
 ) try {
+    if (!labels || env->GetArrayLength(labels) != 16897) return MIR_VECTOR_INVALID;
+    std::vector<jbyte> buffer(16897);
     if (!bytes || !names || !widths || !output) return MIR_VECTOR_INVALID;
     const auto size = env->GetArrayLength(bytes);
     const auto length = env->GetArrayLength(names);
@@ -353,9 +356,11 @@ JNIEXPORT jint MIR_JNI(vectorMesh)(
     env->GetDoubleArrayRegion(widths, 0, count, lines.data());
     jfloat* triangles = env->GetFloatArrayElements(output, nullptr);
     if (!triangles) return MIR_VECTOR_LIMIT;
-    const int result = mir_vector_mesh(reinterpret_cast<const uint8_t*>(input.data()), size, layers.data(),
-                                       length, lines.data(), count, pixels, triangles, capacity);
+    const int result = mir_vector_mesh_names(reinterpret_cast<const uint8_t*>(input.data()), size, layers.data(),
+                                       length, lines.data(), count, pixels, triangles, capacity,
+                                       reinterpret_cast<uint8_t*>(buffer.data()), buffer.size());
     env->ReleaseFloatArrayElements(output, triangles, result > 0 ? 0 : JNI_ABORT);
+    if (result >= 0) env->SetByteArrayRegion(labels, 0, 1 + 264 * buffer[0], buffer.data());
     return result;
 } catch (...) {
     return MIR_VECTOR_LIMIT;

@@ -8,5 +8,5 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.mir
 
-internal actual fun nativeMesh(bytes: ByteArray, names: ByteArray, widths: DoubleArray, pixels: Int, output: FloatArray) =
-    MirJni.vectorMesh(bytes, names, widths, pixels, output)
+internal actual fun nativeMesh(bytes: ByteArray, names: ByteArray, widths: DoubleArray, pixels: Int, output: FloatArray, labels: ByteArray) =
+    MirJni.vectorMeshNames(bytes, names, widths, pixels, output, labels)
