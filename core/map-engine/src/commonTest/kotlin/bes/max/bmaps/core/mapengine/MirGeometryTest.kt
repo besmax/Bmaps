@@ -31,6 +31,19 @@ class MirGeometryTest {
         floatArrayOf(0f, 0f, 100f, 0f, 100f, 80f, 0f, 80f), 1f,
     )
 
+    @Test
+    fun vectorTilesPreserveRasterBoundaryAndRejectPartialBatches() {
+        val base = frame.copy(draws = listOf(raster), rasterEnd = 1)
+        val paint = raster.copy(image = MirPixels(1, 1, byteArrayOf(0, -1, 0, -1)))
+        val projected = base.withVectorDraws(listOf(paint, paint))
+        assertEquals(1, projected.rasterEnd)
+        assertSame(paint, projected.draws.last())
+        assertEquals(3, projected.draws.size)
+        assertSame(base, base.withVectorDraws(List(MAX_QUADS) { paint }))
+        assertSame(base, base.withVectorDraws(List(64) { paint.copy(image = MirPixels(1,1,ByteArray(4))) }))
+        assertSame(base, base.withVectorDraws(emptyList()))
+    }
+
     private val cache = MirGeometryCache()
 
     private fun MirGraphicsFrame.retained(view: MapCameraSnapshot, paths: List<MapPath>, markers: List<MapMarker>) =

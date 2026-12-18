@@ -35,10 +35,11 @@ fun RasterMap(
     onLongPress: (MapPoint) -> Unit = {},
     onPan: () -> Unit = {},
     rotationEnabled: Boolean? = null,
+    vectorTiles: List<MapVectorTile> = emptyList(),
     markerContent: @Composable (MapMarker) -> Unit = {},
 ) {
     RasterMapContent(renderer, modifier, markers, null, MapMarkerMode.Hybrid, {}, paths,
-        onOverlayClick, onGestureStart, onLongPress, onPan, false, rotationEnabled, markerContent)
+        onOverlayClick, onGestureStart, onLongPress, onPan, false, rotationEnabled, vectorTiles, markerContent)
 }
 
 @Composable
@@ -55,10 +56,11 @@ fun RasterMap(
     onLongPress: (MapPoint) -> Unit = {},
     onPan: () -> Unit = {},
     rotationEnabled: Boolean? = null,
+    vectorTiles: List<MapVectorTile> = emptyList(),
     markerContent: @Composable (MapMarker) -> Unit = {},
 ) {
     RasterMapContent(renderer, modifier, emptyList(), markerLayer, markerMode, onMarkerStats, paths,
-        onOverlayClick, onGestureStart, onLongPress, onPan, canvasPreview, rotationEnabled, markerContent)
+        onOverlayClick, onGestureStart, onLongPress, onPan, canvasPreview, rotationEnabled, vectorTiles, markerContent)
 }
 
 @Composable
@@ -76,6 +78,7 @@ private fun RasterMapContent(
     onPan: () -> Unit,
     canvasPreview: Boolean,
     rotationEnabled: Boolean?,
+    vectorTiles: List<MapVectorTile>,
     markerContent: @Composable (MapMarker) -> Unit,
 ) {
     val state by renderer.state.collectAsStateWithLifecycle()
@@ -91,9 +94,14 @@ private fun RasterMapContent(
     val markers = selection?.markers ?: listMarkers
     val background = MaterialTheme.colorScheme.background
     val geometry = remember(renderer, generation) { MirGeometryCache() }
+    val base = scene?.let {
+        remember(it.frame, it.camera, background, vectorTiles) {
+            it.frame.rotateRaster(it.camera).withBackground(background).withVectors(it.camera, vectorTiles)
+        }
+    }
     val overlays = scene?.let {
-        remember(it.frame, it.camera, paths, markers, background) {
-            geometry.render(it.frame.rotateRaster(it.camera).withBackground(background), it.camera, paths, markers)
+        remember(base, it.camera, paths, markers) {
+            geometry.render(checkNotNull(base), it.camera, paths, markers)
         }
     }
     selection?.ReportStats(overlays?.markers.orEmpty(), onMarkerStats)
