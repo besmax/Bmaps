@@ -24,11 +24,12 @@ gradle.projectsEvaluated {
         assert app.tasks.names.containsAll(['assembleDebug', 'assembleRelease'])
         def shared = rootProject.project(':shared')
         assert shared.tasks.names.containsAll(['linkDebugFrameworkIosSimulatorArm64', 'linkReleaseFrameworkIosArm64'])
+        def lab = (rootProject.findProperty('mir.lab') ?: System.getenv('BMAPS_MIR_LAB')) == 'true'
         def viewer = rootProject.project(':feature:viewer')
         def sources = viewer.extensions.getByName('kotlin').sourceSets.commonMain.kotlin.srcDirs
-        assert sources.contains(viewer.file('src/mirLab/kotlin')) == enabled('mir.lab')
-        assert sources.contains(viewer.file('src/noLab/kotlin')) != enabled('mir.lab')
-        assert viewer.tasks.names.contains('mergeMirLabResources') == enabled('mir.lab')
+        assert sources.contains(viewer.file('src/mirLab/kotlin')) == lab
+        assert sources.contains(viewer.file('src/noLab/kotlin')) != lab
+        assert viewer.tasks.names.contains('mergeMirLabResources') == lab
     }
     if (rootProject.name == 'mir') {
         def composite = gradle.parent != null

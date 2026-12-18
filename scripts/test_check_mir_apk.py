@@ -112,3 +112,17 @@ class MirApkTest(unittest.TestCase):
         self.assertEqual(self.check(entries, extra=options).returncode, 0)
         entries["classes2.dex"] = dex(["Lovh/plrapps/mapcompose/MapState;"], [0])
         self.assertIn("reference renderer", self.check(entries, extra=options).stderr)
+
+    def test_standard_rejects_diagnostic_code_with_no_media(self):
+        diagnostic = "Lbes/max/bmaps/feature/viewer/lab/MirLabAtlas;"
+        entries = {"classes.dex": dex([BRIDGE, APP, diagnostic], [0, 1, 2]), **libraries()}
+        self.assertIn("lab code", self.check(entries, extra=("--media", "standard")).stderr)
+
+    def test_standard_allows_stub_but_rejects_other_lab_classes(self):
+        prefix = "Lbes/max/bmaps/feature/viewer/lab/"
+        names = [BRIDGE, APP, prefix + "MirLabKt;"]
+        entries = {"classes.dex": dex(names, [0, 1, 2]), **libraries()}
+        options = ("--media", "standard")
+        self.assertEqual(self.check(entries, extra=options).returncode, 0)
+        entries["classes2.dex"] = dex([prefix + "MirLabBenchmark;"], [0])
+        self.assertIn("lab code", self.check(entries, extra=options).stderr)

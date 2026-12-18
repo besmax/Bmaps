@@ -129,3 +129,29 @@ class MirLabAssetsTest(unittest.TestCase):
         self.assertNotEqual(0, result.returncode)
         for name in ("credits.txt", "other/files/lab/world.bin", "original.jpg"):
             self.assertIn(name, result.stderr)
+
+    def test_normal_rejects_diagnostics_in_code_without_assets(self):
+        apk = self.package("android", {})
+        with zipfile.ZipFile(apk, "a") as archive:
+            archive.writestr("classes2.dex", b"files/lab/world.bin")
+        app = self.package("ios", {})
+        (app / "Bmaps.debug.dylib").write_bytes("lab_entry_hint".encode("utf-16le"))
+        for artifact in (apk, app):
+            result = self.run_check(artifact, "normal")
+            self.assertIn("lab code", result.stderr)
+
+    def test_normal_rejects_renamed_diagnostic_table(self):
+        app = self.package("ios", {})
+        (app / "strings.commonMain.cvr").write_bytes(b"version:0\nstring|lab_diag_actual_presentation|YWJj")
+        self.assertNotEqual(0, self.run_check(app, "normal").returncode)
+
+    def test_lab_profile_requires_diagnostic_tables_with_the_map(self):
+        from check_mir_lab_assets import check_package
+        app = self.package("ios", self.assets)
+        errors = check_package(app, "lab", require_ui=True)
+        self.assertTrue(any("labdiag.commonMain.cvr" in error for error in errors))
+        tables = app / "compose-resources" / RESOURCE.split("files/")[0] / "values"
+        tables.mkdir()
+        for name in ("lab", "labdiag", "labart", "labtour", "labadmission"):
+            (tables / f"{name}.commonMain.cvr").write_bytes(b"version:0\nstring|lab_entry|YWJj")
+        self.assertEqual([], check_package(app, "lab", require_ui=True))

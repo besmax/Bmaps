@@ -10,7 +10,7 @@ gradle.projectsEvaluated {
     def app = rootProject.findProject(':androidApp')
     if (app == null) return
     def viewer = rootProject.project(':feature:viewer')
-    def lab = rootProject.findProperty('mir.lab') == 'true'
+    def lab = (rootProject.findProperty('mir.lab') ?: System.getenv('BMAPS_MIR_LAB')) == 'true'
     def engine = rootProject.project(':core:map-engine')
     def shared = rootProject.project(':shared')
     assert shared.tasks.names.containsAll(['linkDebugFrameworkIosSimulatorArm64', 'linkReleaseFrameworkIosArm64'])

@@ -14,6 +14,8 @@ import struct
 import sys
 import zipfile
 
+from check_mir_lab_assets import check_normal
+
 
 ABIS = ("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
 PACKAGES = (b"Lbes/max/bmaps/", b"Lbes/max/mir/", b"Lovh/plrapps/mapcompose/")
@@ -88,6 +90,12 @@ def check_apk(archive, expect, abis=ABIS, media=None):
     if not any(name.startswith(PACKAGES[0]) for name in definitions):
         errors.append("missing Bmaps class definitions")
 
+    if media == "standard":
+        errors.extend(check_normal(entries, archive.read))
+        lab = b"Lbes/max/bmaps/feature/viewer/lab/"
+        for name in sorted(definitions):
+            if name.startswith(lab) and name != lab + b"MirLabKt;":
+                errors.append(f"unexpected lab code: {name!r}")
     if media is not None:
         includes_lab = any("/files/lab/" in name for name in entries)
         if includes_lab != (media == "lab"):

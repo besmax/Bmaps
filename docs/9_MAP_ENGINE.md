@@ -64,7 +64,22 @@ In the offline viewer, a change of native cluster ownership brings the destinati
 
 ### Mir Lab offline comparison
 
-Add only `-Pmir.lab=true` to include Mir Lab. The library entry opens a packaged Blue Marble map with 341 JPEG tiles at levels 0–4 and four example photographs. Image credits are available in the control bar. Help includes a walkthrough in English and Russian. The source menu also lists ready packages from the first library page. Lab opens the first region of an aligned package with a drawable Mir pyramid and restricts reads to its downloaded levels. The package stays local. Route edits and test objects belong to the lab session.
+The **normal** profile is the default for Debug and Release. It excludes the Mir Lab implementation, diagnostics entry, string tables, sample map and photos. The **lab** profile enables them. Both use the same application ID, so installing a compatible build replaces the previous profile.
+
+Run these commands from the repository root with the usual Android SDK and JDK, or Xcode on an Apple silicon Mac. The helper builds locally and checks the package. It does not install or upload anything.
+
+```sh
+python3 -B scripts/build_mir_profile.py android
+python3 -B scripts/build_mir_profile.py android --profile lab
+python3 -B scripts/build_mir_profile.py ios
+python3 -B scripts/build_mir_profile.py ios --profile lab
+```
+
+Append `--configuration Debug` to any command for a debug build or `--dry-run` to print the command and output path. Release is the default. Android copies the verified APK to `build/mir-profiles/<profile>/<debug|release>/`. The current Android Release configuration signs with the debug key. Use the [signed release procedure](18_LICENSING_AND_PROVENANCE.md#signed-release-procedure) for distribution. The iOS helper builds a simulator app under `build/mir-profiles/<profile>/DerivedData/Build/Products/<configuration>-iphonesimulator/Bmaps.app`.
+
+For direct builds use `./gradlew -Pmir.lab=false :androidApp:assembleRelease` or change the value to `true` for Lab. In Xcode add the user-defined build setting `BMAPS_MIR_LAB` with literal value `true` for Lab or `false` for normal, or pass it to `xcodebuild` for a single build or archive. Gradle property `mir.lab` takes precedence over that environment variable. Avoid persistent overrides in Gradle properties. Use separate Derived Data directories when switching Xcode profiles to prevent stale resources.
+
+The library entry opens a packaged Blue Marble map with 341 JPEG tiles at levels 0–4 and four example photographs. Image credits are available in the control bar. Help includes a walkthrough in English and Russian. The source menu also lists ready packages from the first library page. Lab opens the first region of an aligned package with a drawable Mir pyramid and restricts reads to its downloaded levels. The package stays local. Route edits and test objects belong to the lab session.
 
 Single shows the selected marker mode. Split uses Mir in both panes. The primary pane uses the requested mode. The secondary uses Compose markers for a Native or Hybrid primary, and Hybrid markers for a Compose primary. Each pane has its own renderer and tile readers. A shared camera accepts pan and pinch from either pane, button commands and timed replay within their common scale range. Portrait stacks the panes and landscape places them side by side. The primary pane owns the native surface. The secondary presents Mir quads through Compose Canvas to avoid competing for that surface. Its label identifies the preview. It does not measure native GPU presentation or reproduce native texture admission and fades. The navigation entry retains the workspace across layout changes. Leaving releases readers and the package.
 
@@ -82,7 +97,7 @@ Use Single for performance observations. The scripted run requests ten workloads
 
 The lab compares marker presentation policies. Native uses GPU artwork, Compose uses live marker content, and Hybrid mixes them. Expanded content or Compose badges can make the effective mode Hybrid. Inspect the reported mode and admission counts for each pane. Ordinary maps retain their own [saved object hierarchy](15_ANNOTATIONS_AND_GEOJSON.md#compact-map-object-clustering) and have no renderer selector.
 
-Check the final packages with `python3 -B scripts/check_mir_lab_assets.py --expect lab <apk> <app>` and the standard build with `--expect normal`. Run `python3 -B scripts/check_mir_lab_archive.py <archive> --build <number>` on macOS before distribution export. Check the actual distribution signature and TestFlight status separately. Omit `-Pmir.lab=true` to build without the lab.
+Check the final packages with `python3 -B scripts/check_mir_lab_assets.py --expect lab --require-ui <apk> <app>` and the standard build with `--expect normal`. Run `python3 -B scripts/check_mir_lab_archive.py <archive> --build <number>` on macOS before distribution export. Check the actual distribution signature and TestFlight status separately. The normal check rejects Lab media, diagnostic tables and known Lab code markers in DEX and iOS binaries. Marker scanning supplements the source set checks and cannot prove that all optimized diagnostic code is absent.
 
 ### From Mir Lab to standalone Mir
 

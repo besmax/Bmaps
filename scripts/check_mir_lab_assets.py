@@ -98,13 +98,37 @@ def check_world(data):
         raise ValueError(f"expected {TILE_COUNT} tiles, found {count}")
 
 
-def check_entries(paths, read, root, expect):
+def check_normal(paths, read):
+    markers = tuple(value.encode(encoding)
+                    for value in ("files/lab/world.bin", "lab_entry_hint", "MirLabAtlas")
+                    for encoding in ("ascii", "utf-16le"))
+    errors = []
+    for path in sorted(paths):
+        if "/files/lab/" in "/" + path or LAB_VALUES.search(path):
+            errors.append(f"unexpected lab asset: {path}")
+        elif path.endswith(".cvr") and b"string|lab_" in read(path):
+            errors.append(f"unexpected lab strings: {path}")
+        elif (re.fullmatch(r"classes[0-9]*\.dex", path) or path == "Bmaps"
+              or path.endswith(".dylib") or ".framework/" in path and Path(path).stem == Path(path).parent.stem):
+            data = read(path)
+            if any(marker in data for marker in markers):
+                errors.append(f"unexpected lab code in {path}")
+    return errors
+
+
+def check_entries(paths, read, root, expect, require_ui):
     if expect == "normal":
-        leaked = (path for path in paths if "/files/lab/" in "/" + path or LAB_VALUES.search(path))
-        return [f"unexpected lab asset: {path}" for path in sorted(leaked)]
+        return check_normal(paths, read)
+    paths = list(paths)
     entries = Counter(path for path in paths if "/files/lab/" in "/" + path)
     expected = {root + RESOURCE + name: name for name in DIGESTS}
     errors = [f"unexpected lab asset: {path}" for path in sorted(entries.keys() - expected.keys())]
+    if require_ui:
+        values = root + RESOURCE.split("files/")[0] + "values/"
+        for table in ("lab", "labdiag", "labart", "labtour", "labadmission"):
+            path = f"{values}{table}.commonMain.cvr"
+            if paths.count(path) != 1 or b"string|lab_" not in read(path):
+                errors.append(f"missing or invalid lab table: {path}")
     for path, name in expected.items():
         if entries[path] != 1:
             errors.append(f"{path}: expected one entry, found {entries[path]}")
@@ -122,13 +146,13 @@ def check_entries(paths, read, root, expect):
     return errors
 
 
-def check_package(path, expect):
+def check_package(path, expect, *, require_ui=False):
     if path.suffix.lower() == ".apk":
         with zipfile.ZipFile(path) as archive:
             if "AndroidManifest.xml" not in archive.namelist():
                 raise ValueError("missing AndroidManifest.xml")
             files = (entry.filename for entry in archive.infolist() if not entry.is_dir())
-            return check_entries(files, archive.read, "assets/", expect)
+            return check_entries(files, archive.read, "assets/", expect, require_ui)
     if path.suffix.lower() == ".app" and path.is_dir():
         if not (path / "Info.plist").is_file():
             raise ValueError("missing Info.plist")
@@ -139,19 +163,20 @@ def check_package(path, expect):
             return asset.read_bytes()
 
         files = (entry.relative_to(path).as_posix() for entry in path.rglob("*") if entry.is_file())
-        return check_entries(files, read, "compose-resources/", expect)
+        return check_entries(files, read, "compose-resources/", expect, require_ui)
     raise ValueError("expected an APK file or iOS .app directory")
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--expect", choices=("lab", "normal"), required=True)
+    parser.add_argument("--require-ui", action="store_true", help="also require Lab string tables in lab mode")
     parser.add_argument("packages", nargs="+", type=Path)
     args = parser.parse_args()
     failed = False
     for path in args.packages:
         try:
-            errors = check_package(path, args.expect)
+            errors = check_package(path, args.expect, require_ui=args.require_ui)
         except (OSError, ValueError, zipfile.BadZipFile) as error:
             errors = [str(error)]
         if errors:
