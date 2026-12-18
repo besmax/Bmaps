@@ -16,6 +16,51 @@ plugins {
 
 val libs = extensions.getByType<VersionCatalogsExtension>().named("libs")
 
+if (project.path == ":feature:viewer") {
+    val labSetting = gradle.startParameter.projectProperties["mir.lab"]
+        ?: providers.environmentVariable("BMAPS_MIR_LAB").orNull
+        ?: providers.gradleProperty("mir.lab").orNull
+    val labEnabled = labSetting == "true"
+    if (!labEnabled) {
+        // Compose 1.12 overlays Android assets and leaves files from the preceding lab build.
+        val copyTask = "copyAndroidMainComposeResourcesToAndroidAssets"
+        val assetDir = projectDir.canonicalFile.resolve("build/generated/assets/$copyTask")
+        val viewerDir = assetDir.resolve("composeResources/bmaps.feature.viewer.generated.resources")
+        val labFiles = fileTree(viewerDir) {
+            include("files/lab/**")
+            for (table in listOf("lab", "labart", "labdiag", "labadmission", "labtour", "offline_renderer")) {
+                include("values*/$table.commonMain.cvr")
+            }
+        }
+        tasks.matching { it.name == copyTask }.configureEach {
+            doFirst {
+                check(outputs.files.singleFile.canonicalFile == assetDir && viewerDir.canonicalFile == viewerDir) {
+                    "Unexpected viewer Android asset directory"
+                }
+                for (file in labFiles) {
+                    check(file.canonicalFile == file && file.toPath().startsWith(viewerDir.toPath()))
+                    check(file.delete()) { "Could not prune generated lab resource: $file" }
+                }
+            }
+        }
+    }
+    val directory = if (labEnabled) "mirLab" else "noLab"
+    kotlin.sourceSets.commonMain { kotlin.srcDir("src/$directory/kotlin") }
+    if (labEnabled) {
+        kotlin.sourceSets.commonMain { dependencies { implementation(libs.findLibrary("mir-core").get()) } }
+        kotlin.sourceSets.commonTest { kotlin.srcDir("src/mirLabTest/kotlin") }
+        val merged = layout.buildDirectory.dir("generated/mirLab/resources")
+        val prepareLab = tasks.register<Sync>("mergeMirLabResources") {
+            from("src/commonMain/composeResources", "src/mirLab/composeResources")
+            duplicatesStrategy = DuplicatesStrategy.FAIL
+            into(merged)
+        }
+        compose.resources {
+            customDirectory("commonMain", prepareLab.map { merged.get() })
+        }
+    }
+}
+
 kotlin {
     sourceSets.commonMain.dependencies {
         implementation(project(":core:di"))

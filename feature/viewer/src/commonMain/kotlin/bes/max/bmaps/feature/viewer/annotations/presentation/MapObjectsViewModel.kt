@@ -65,6 +65,7 @@ internal data class MapRouteSelection(val id: String, val name: String, val leng
 @Immutable
 internal data class MapObjectsState(
     val hasPackage: Boolean = false,
+    val catalogRoutes: ImmutableList<MapRouteItem> = persistentListOf(),
     val routes: ImmutableList<MapRouteItem> = persistentListOf(), val more: Boolean = false,
     val loading: Boolean = false, val routeError: StringResource? = null,
     val mapLines: ImmutableList<TrackLine> = persistentListOf(),
@@ -106,7 +107,7 @@ class MapObjectsViewModel(
     fun context(id: PackageId?) {
         if (packageId != id) { catalogJob?.cancel(); selectionJob?.cancel(); nextId = null
             selectedRoute = null
-            mutableState.update { it.copy(routes = persistentListOf(), mapLines = persistentListOf(), selection = null, callout = false,
+            mutableState.update { it.copy(routes = persistentListOf(), catalogRoutes = persistentListOf(), mapLines = persistentListOf(), selection = null, callout = false,
                 editingRoute = false, deletingRoute = false, routeActionError = null) }
         }
         packageId = id; mutableState.update { it.copy(hasPackage = id != null) }
@@ -146,8 +147,12 @@ class MapObjectsViewModel(
                                 }
                             }
                         }
-                        val items = result.value.items.map { MapRouteItem(it.id, it.name, it.segmentCount, it.vertexCount) }
-                        mutableState.update { it.copy(routes = (if (append) it.routes + items else items).toImmutableList(),
+                        val summaries = allRoutes.map { MapRouteItem(it.id, it.name, it.segmentCount, it.vertexCount) }
+                        val items = summaries.take(result.value.items.size)
+                        mutableState.update { it.copy(
+                            catalogRoutes = (if (append) (it.catalogRoutes + summaries).distinctBy { row -> row.id }
+                                else summaries).toImmutableList(),
+                            routes = (if (append) it.routes + items else items).toImmutableList(),
                             mapLines = (if (append) it.mapLines + lines else lines).toImmutableList(), more = nextId != null) }
                     }
                 }
@@ -222,6 +227,7 @@ class MapObjectsViewModel(
                 selectedRoute = result.value
                 mutableState.update { it.copy(editingRoute = false, selection = it.selection?.copy(name = updated.name,
                     display = it.selection.display.copy(name = updated.name, description = updated.description), revision = updated.revision),
+                    catalogRoutes = it.catalogRoutes.map { item -> if (item.id == route.id) item.copy(name = updated.name) else item }.toImmutableList(),
                     routes = it.routes.map { item -> if (item.id == route.id) item.copy(name = updated.name) else item }.toImmutableList()) }
             }
         }
@@ -233,7 +239,8 @@ class MapObjectsViewModel(
             is ActivityResult.Success -> {
                 if (selectedRoute?.id != route.id) return@routeWork
                 clearSelection()
-                mutableState.update { it.copy(routes = it.routes.filterNot { item -> item.id == route.id }.toImmutableList(),
+                mutableState.update { it.copy(catalogRoutes = it.catalogRoutes.filterNot { item -> item.id == route.id }.toImmutableList(),
+                    routes = it.routes.filterNot { item -> item.id == route.id }.toImmutableList(),
                     mapLines = it.mapLines.filterNot { line -> line.id.substringBefore('~') == route.id }.toImmutableList()) }
                 refresh()
             }

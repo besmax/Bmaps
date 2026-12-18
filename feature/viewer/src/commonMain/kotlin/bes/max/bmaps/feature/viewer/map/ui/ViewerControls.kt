@@ -51,8 +51,8 @@ internal fun ViewerBottomContent(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        AnnotationEditorContent(annotations, annotationState, Modifier, objects, objectActions)
-        if (showPosition && state.error == null) MapPositionOverlay(positionState, singleLine = singleLine)
+        AnnotationEditorContent(annotations, annotationState, objects, objectActions)
+        if (showPosition && state.error == null && annotationState.draft == null) MapPositionOverlay(positionState, singleLine = singleLine)
     }
 }
 
@@ -62,11 +62,15 @@ internal fun BoxScope.ViewerMapControls(
     state: ViewerState,
     annotations: AnnotationEditorViewModel,
     onBack: () -> Unit,
+    onNorth: () -> Unit,
     landscape: Boolean,
     onLocation: () -> Unit = {},
     locationUnavailable: Boolean = false,
     locationDescription: String? = null,
     onInteraction: () -> Unit = {},
+    rotationEnabled: Boolean = false,
+    onRotationChange: ((Boolean) -> Unit)? = null,
+    onAddObject: (() -> Unit)? = null,
 ) {
     MapIconButton(
         onClick = onBack,
@@ -76,12 +80,20 @@ internal fun BoxScope.ViewerMapControls(
     )
 
     val layers: @Composable () -> Unit = {
-        if (!state.vectorOnly) MapIconButton(
-            onClick = { onInteraction(); model.showLayers() },
-            iconResId = MapIcons.layers,
-            contentDescription = stringResource(Res.string.layers_title),
-            enabled = state.manifest != null && state.error == null,
-        )
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (!state.vectorOnly) MapIconButton(
+                onClick = { onInteraction(); model.showLayers() },
+                iconResId = MapIcons.layers,
+                contentDescription = stringResource(Res.string.layers_title),
+                enabled = state.manifest != null && state.error == null,
+            )
+            if (onRotationChange != null && !state.vectorOnly && state.manifest != null && state.error == null) {
+                ViewerRotationControls(model, rotationEnabled, onNorth, onRotationChange) {
+                    onInteraction()
+                    annotations.cancelExpansion()
+                }
+            }
+        }
     }
     val zoom: @Composable () -> Unit = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -99,6 +111,17 @@ internal fun BoxScope.ViewerMapControls(
     }
     val other: @Composable () -> Unit = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (onAddObject != null) {
+                MapIconButton(
+                    onClick = {
+                        onInteraction()
+                        annotations.cancelExpansion()
+                        onAddObject()
+                    },
+                    iconResId = Res.drawable.ic_add_object,
+                    contentDescription = stringResource(Res.string.add_map_object),
+                )
+            }
             MapIconButton(
                 onClick = { annotations.cancelExpansion(); onLocation() },
                 iconResId = if (locationUnavailable) MapIcons.myLocationOff else MapIcons.myLocation,
@@ -116,17 +139,17 @@ internal fun BoxScope.ViewerMapControls(
         }
     }
     val rail = Modifier.align(Alignment.CenterEnd).safeDrawingPadding().padding(16.dp).width(48.dp)
-    if (landscape) {
-        Column(
-            rail.verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            layers()
-            zoom()
-            other()
-        }
-    } else {
-        Box(rail.fillMaxHeight()) {
+    BoxWithConstraints(rail.fillMaxHeight()) {
+        if (landscape || maxHeight < 448.dp) {
+            Column(
+                Modifier.align(Alignment.Center).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                layers()
+                zoom()
+                other()
+            }
+        } else {
             Box(Modifier.align(Alignment.TopCenter)) { layers() }
             Box(Modifier.align(Alignment.Center)) { zoom() }
             Box(Modifier.align(Alignment.BottomCenter)) { other() }

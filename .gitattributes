@@ -1,0 +1,2 @@
+# Keep the packaged third-party notices byte-identical to Mir's originals.
+feature/shell/src/commonMain/composeResources/files/third-party/bgfx/*.txt -text -whitespace

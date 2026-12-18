@@ -30,6 +30,9 @@ import bes.max.bmaps.feature.shell.navigation.ui.AppShell
 import bes.max.bmaps.feature.shell.settings.ui.SettingsScreen
 import bes.max.bmaps.feature.shell.navigation.ui.ShellDestination
 import bes.max.bmaps.feature.viewer.map.ui.ViewerScreen
+import bes.max.bmaps.feature.viewer.lab.MirLabEntry
+import bes.max.bmaps.feature.viewer.lab.MirLabScreen
+import bes.max.bmaps.feature.viewer.lab.mirLabEnabled
 import bes.max.bmaps.feature.viewer.activity.ui.ActivityListScreen
 import bes.max.bmaps.feature.viewer.activity.ui.ActivityDetailsScreen
 import dev.zacsweers.metrox.viewmodel.LocalMetroViewModelFactory
@@ -54,17 +57,23 @@ internal fun App(graph: AppGraph, previewMap: Boolean = false, onlineMap: Boolea
         }
         AppShell(
             destination = ShellDestination.entries.firstOrNull { it.route == route || (it == ShellDestination.VIEWER && route in ViewerRoutes) } ?: ShellDestination.LIBRARY,
-            fullScreen = route == MapRoute || route == MapSettingsRoute || route in ViewerRoutes || route == HistoryRoute || route == SettingsRoute,
+            fullScreen = (mirLabEnabled && route == "mir-lab") || route == MapRoute || route == MapSettingsRoute || route in ViewerRoutes || route == HistoryRoute || route == SettingsRoute,
             onBack = { navigation.popBackStack() },
             onNavigate = navigation::openDestination,
             onActivities = { navigation.navigate(HistoryRoute) { launchSingleTop = true } },
             onPreferences = { navigation.navigate(SettingsRoute) { launchSingleTop = true } },
         ) { navigate ->
             NavHost(navController = navigation, startDestination = startDestination.route) {
+                if (mirLabEnabled) {
+                    composable("mir-lab") { MirLabScreen { navigation.popBackStack() } }
+                }
                 composable(ShellDestination.LIBRARY.route) {
-                    LibraryScreen(onBuildMap = { navigate(ShellDestination.CONSTRUCTOR) },
-                        onCredentials = { navigation.navigate("provider-credentials/$it") },
-                        onOpenMap = { navigation.navigate("viewer/${it.value}") { launchSingleTop = true } })
+                    androidx.compose.foundation.layout.Column {
+                        if (mirLabEnabled) MirLabEntry { navigation.navigate("mir-lab") { launchSingleTop = true } }
+                        LibraryScreen(onBuildMap = { navigate(ShellDestination.CONSTRUCTOR) },
+                            onCredentials = { navigation.navigate("provider-credentials/$it") },
+                            onOpenMap = { navigation.navigate("viewer/${it.value}") { launchSingleTop = true } })
+                    }
                 }
                 composable(ShellDestination.CONSTRUCTOR.route) {
                     ConstructorScreen(onOpenLibrary = { navigate(ShellDestination.LIBRARY) },

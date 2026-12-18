@@ -8,6 +8,8 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.viewer.annotations.presentation
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.unit.IntSize
 import bes.max.bmaps.core.datastore.*
 import bes.max.bmaps.core.mapengine.*
 import bes.max.bmaps.domain.mapbuilder.annotations.Annotation
@@ -29,6 +31,327 @@ import kotlinx.coroutines.test.*
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AnnotationEditorTest {
+    @Test fun quickMarkersHaveIndependentUndoAndRetainLastStyle() = runTest {
+        withAnnotationOwner { owner ->
+            val repo = MemoryAnnotations()
+            val model = AnnotationEditorViewModel(repo, MemoryPreferences(), AnnotationElevationResolver { _, values -> values })
+            owner.attach(model)
+            model.open(PackageId("one"))
+            runCurrent()
+            val point = GeographicCoordinate(4.0, 5.0)
+            model.start(AnnotationKind.MARKER)
+            model.color("#43A047")
+            model.placeMarker(point)
+            runCurrent()
+            val first = repo.values.single()
+            assertEquals(listOf(point), first.coordinates)
+            assertEquals(first.id, model.state.value.undoMarkerId)
+            model.quickMarker(point)
+            runCurrent()
+            val second = repo.values.last()
+            assertNotEquals(first.id, second.id)
+            assertEquals(first.color, second.color)
+            model.undoMarker(first.id)
+            runCurrent()
+            assertEquals(2, repo.values.size)
+            model.undoMarker(second.id)
+            runCurrent()
+            assertEquals(listOf(first), repo.values)
+            assertNull(model.state.value.undoMarkerId)
+        }
+    }
+
+    @Test fun failedQuickPlacementKeepsExactPointAndNeverOffersDeletion() = runTest {
+        withAnnotationOwner { owner ->
+            val repo = MemoryAnnotations().apply { fail = true }
+            val model = AnnotationEditorViewModel(repo, MemoryPreferences(), AnnotationElevationResolver { _, values -> values })
+            owner.attach(model)
+            model.open(PackageId("one"))
+            runCurrent()
+            val point = GeographicCoordinate(2.0, 3.0)
+            model.quickMarker(point)
+            runCurrent()
+            assertEquals(listOf(point), model.state.value.draft?.coordinates)
+            assertNull(model.state.value.undoMarkerId)
+            assertTrue(repo.values.isEmpty())
+            model.cancel()
+            model.quickMarker(GeographicCoordinate(Double.NaN, 30.0))
+            runCurrent()
+            assertNull(model.state.value.draft)
+        }
+    }
+
+    @Test fun centerDrawingIgnoresTapsAndEditingAfterUndoDropsRedo() = runTest {
+        withAnnotationOwner { owner ->
+            val model = AnnotationEditorViewModel(MemoryAnnotations(), MemoryPreferences(), AnnotationElevationResolver { _, v -> v })
+            owner.attach(model)
+            model.open(PackageId("one"))
+            model.start(AnnotationKind.LINE)
+            model.centerMode(true)
+            model.mapEvent(world, MapEvent.Tap(MapPoint(0.5, 0.5)))
+            model.select("other", MapPoint(0.25, 0.25))
+            assertTrue(model.state.value.draft!!.coordinates.isEmpty())
+            val a = GeographicCoordinate(1.0, 2.0)
+            val b = GeographicCoordinate(2.0, 3.0)
+            model.addPoint(a)
+            model.addPoint(b)
+            model.undo()
+            model.redo()
+            assertEquals(listOf(a, b), model.state.value.draft?.coordinates)
+            model.undo()
+            model.addPoint(GeographicCoordinate(5.0, 6.0))
+            assertTrue(model.state.value.redoHistory.isEmpty())
+            model.cancel()
+            model.start(AnnotationKind.LINE)
+            assertFalse(model.state.value.centerMode)
+        }
+    }
+
+    @Test fun chooserKeepsPressedLocationAndUsesCenterOnlyForUnanchoredMarkers() = runTest {
+        withAnnotationOwner { owner ->
+            val repo = MemoryAnnotations()
+            val model = AnnotationEditorViewModel(repo, MemoryPreferences(), AnnotationElevationResolver { _, values -> values })
+            owner.attach(model)
+            model.open(PackageId("one"))
+            val point = GeographicCoordinate(1.0, 3.0)
+            model.chooseObject(point)
+            model.create(AnnotationKind.LINE)
+            assertEquals(listOf(point), model.state.value.draft?.coordinates)
+            assertFalse(model.state.value.choosing)
+            model.requestDiscard()
+            assertTrue(model.state.value.discardRequested)
+            model.requestDiscard(false)
+            assertNotNull(model.state.value.draft)
+            model.cancel()
+            model.chooseObject()
+            model.create(AnnotationKind.MARKER)
+            assertTrue(model.state.value.centerMode)
+            assertTrue(repo.values.isEmpty())
+            model.cancel()
+            model.chooseObject(point)
+            model.create(AnnotationKind.MARKER)
+            runCurrent()
+            assertEquals(listOf(point), repo.values.single().coordinates)
+        }
+    }
+
+    @Test fun typedPointIsAuthoritativeUntilNextPanAndSurvivesPropertyEditing() = runTest {
+        withAnnotationOwner { owner ->
+            val repo = MemoryAnnotations()
+            val model = AnnotationEditorViewModel(repo, MemoryPreferences(), AnnotationElevationResolver { _, values -> values })
+            owner.attach(model)
+            model.open(PackageId("one"))
+            model.chooseObject()
+            model.create(AnnotationKind.MARKER)
+            val typed = GeographicCoordinate(1.23456789012, 4.56789012345)
+            model.manualPoint(typed)
+            assertEquals(typed, model.state.value.enteredPoint)
+            model.manualPoint(null)
+            assertNull(model.state.value.enteredPoint)
+            model.manualPoint(typed)
+            model.markerProperties(typed)
+            assertEquals(listOf(typed), model.state.value.draft?.coordinates)
+            model.name("Manual")
+            model.save()
+            runCurrent()
+            assertEquals(listOf(typed), repo.values.single().coordinates)
+            assertNull(model.state.value.enteredPoint)
+        }
+    }
+
+    @Test fun repeatUsesFreshIdAndDoesNotLetOldUndoDiscardCurrentWork() = runTest {
+        withAnnotationOwner { owner ->
+            val repo = MemoryAnnotations()
+            val model = AnnotationEditorViewModel(repo, MemoryPreferences(), AnnotationElevationResolver { _, values -> values })
+            owner.attach(model)
+            model.open(PackageId("one"))
+            model.quickMarker(GeographicCoordinate(5.0, 6.0))
+            runCurrent()
+            val first = repo.values.single()
+            model.repeatMarker(first.id)
+            assertTrue(model.state.value.centerMode)
+            val draft = assertNotNull(model.state.value.draft)
+            assertNotEquals(first.id, draft.id)
+            model.undoMarker(first.id)
+            runCurrent()
+            assertEquals(listOf(first), repo.values)
+            assertEquals(draft, model.state.value.draft)
+            model.placeMarker(GeographicCoordinate(7.0, 8.0))
+            runCurrent()
+            assertEquals(2, repo.values.size)
+        }
+    }
+
+    @Test fun failedUndoExpiresAndCannotDeleteTheMarkerLater() = runTest {
+        withAnnotationOwner { owner ->
+            val repo = MemoryAnnotations()
+            val model = AnnotationEditorViewModel(repo, MemoryPreferences(), AnnotationElevationResolver { _, values -> values })
+            owner.attach(model)
+            model.open(PackageId("one"))
+            model.quickMarker(GeographicCoordinate(3.0, 4.0))
+            runCurrent()
+            val id = repo.values.single().id
+            repo.fail = true
+            model.undoMarker(id)
+            runCurrent()
+            assertNull(model.state.value.undoMarkerId)
+            repo.fail = false
+            model.undoMarker(id)
+            runCurrent()
+            assertEquals(id, repo.values.single().id)
+        }
+    }
+
+    @Test fun rotationSettingRecoversFromTransientReadFailure() = runTest {
+        withAnnotationOwner { owner ->
+            var attempts = 0
+            val store = object : UserPreferencesRepository by MemoryPreferences() {
+                override val preferences = kotlinx.coroutines.flow.flow {
+                    if (attempts++ == 0) error("read interrupted")
+                    emit(UserPreferences(offlineMapRotation = true))
+                }
+            }
+            val model = bes.max.bmaps.feature.viewer.map.presentation.ViewerRotationViewModel(store)
+            owner.attach(model)
+            runCurrent()
+            assertEquals(false, model.enabled.value)
+            advanceTimeBy(1100)
+            runCurrent()
+            assertEquals(true, model.enabled.value)
+        }
+    }
+
+    private val world = TilePyramid(ZoomRange(0, 1))
+    private val camera = MapCameraSnapshot(1, world, MapViewport(), MapWindow(0.0, 0.25, 1.0, 0.75),
+        IntSize(400, 200), 1.0, 4.0)
+
+    @Test fun rendererAndDraftChangesRetireOldVertexHitsWithoutResettingUndo() = runTest {
+        withAnnotationOwner { owner ->
+            val model = AnnotationEditorViewModel(MemoryAnnotations(), MemoryPreferences(),
+                AnnotationElevationResolver { _, values -> values })
+            owner.attach(model)
+            model.open(PackageId("one"))
+            runCurrent()
+            model.cameraChanged(world, camera, 1f)
+            model.start(AnnotationKind.POLYGON)
+            model.addPoint(GeographicCoordinate(0.0, 0.0))
+            model.addPoint(GeographicCoordinate(0.0, 1.0))
+            fun vertex() = annotationOverlays(model.state.value, world).targets.getValue("draft-vertex:0")
+            val retired = vertex()
+            model.replaceVertex(1)
+            val before = model.state.value
+            val controller = RasterMapController()
+            val hit = MapPoint(0.5, 0.5)
+            model.cameraChanged(world, null, 1f, switchingRenderer = true)
+            model.clickOverlay(retired, hit, controller)
+            model.clickOverlay(vertex(), hit, controller)
+            model.mapEvent(world, MapEvent.Tap(hit))
+            assertEquals(before.draft, model.state.value.draft)
+            assertEquals(1, model.state.value.replacingVertex)
+            model.cameraChanged(world, camera.copy(viewport = MapViewport(rotation = 90.0)), 1f, switchingRenderer = true)
+            model.clickOverlay(retired, hit, controller)
+            assertEquals(1, model.state.value.replacingVertex)
+            assertEquals(before.history, model.state.value.history)
+            model.mapEvent(TilePyramid(ZoomRange(0, 0)), MapEvent.Tap(hit))
+            assertEquals(before.draft, model.state.value.draft)
+            val prior = vertex()
+            val destination = MapPoint(0.6, 0.5)
+            model.mapEvent(world, MapEvent.Tap(destination))
+            assertEquals(world.coordinateAt(destination), model.state.value.draft?.coordinates?.last())
+            model.clickOverlay(prior, hit, controller)
+            assertNull(model.state.value.replacingVertex)
+            model.clickOverlay(vertex(), hit, controller)
+            assertEquals(0, model.state.value.replacingVertex)
+            model.undo()
+            model.clickOverlay(prior, hit, controller)
+            assertNull(model.state.value.replacingVertex)
+            assertEquals(before.draft, model.state.value.draft)
+            assertEquals(before.history, model.state.value.history)
+        }
+    }
+
+    @Test fun draftHandlesShareTheExactPathProjectionAtHighZoom() {
+        val origin = 1L shl 51
+        val region = TilePyramid(ZoomRange(52, 52), origin, origin)
+        val step = 360.0 / (1L shl 52)
+        val draft = Annotation("draft", AnnotationKind.LINE, listOf(
+            GeographicCoordinate(-step / 32, step / 32),
+            GeographicCoordinate(-step / 8, step / 8),
+        ))
+        val overlays = annotationOverlays(AnnotationEditorState(draft = draft), region)
+        assertEquals(overlays.paths.single().points, overlays.markers.map { it.position })
+    }
+
+    @Test fun rotatedPathHitUsesCurrentPyramidBeforeFirstViewportEventAndRejectsRetiredGeneration() = runTest {
+        withAnnotationOwner { owner ->
+            val line = Annotation("line", AnnotationKind.LINE,
+                listOf(GeographicCoordinate(0.0, 0.0), GeographicCoordinate(0.0, 90.0)))
+            val repository = MemoryAnnotations().apply { values = listOf(line) }
+            val model = AnnotationEditorViewModel(repository, MemoryPreferences(),
+                AnnotationElevationResolver { _, values -> values })
+            owner.attach(model)
+            model.open(PackageId("one"))
+            runCurrent()
+            model.cameraChanged(world, camera, 1f)
+            fun target() = annotationOverlays(model.state.value, world).targets.getValue(objectOverlayId(line.id))
+            val old = target()
+            val rotated = camera.copy(generation = 2, viewport = MapViewport(rotation = 90.0))
+            model.cameraChanged(world, rotated, 1f)
+            val point = assertNotNull(rotated.mapPosition(Offset(200f, 150f)))
+            assertEquals(MapPoint(0.625, 0.5), point)
+            val controller = RasterMapController()
+            model.clickOverlay(old, point, controller)
+            assertNull(model.state.value.activeObject)
+            model.clickOverlay(target(), point, controller)
+            assertEquals(world.coordinateAt(point), model.state.value.activeObjectUi?.calloutCoordinate)
+            assertEquals(Offset(200f, 150f), rotated.calloutAnchor(point))
+            assertEquals(Offset(250f, 100f), camera.calloutAnchor(point))
+        }
+    }
+
+    @Test fun rotatedViewportQueriesTheCornersOutsideTheUnrotatedWindow() = runTest {
+        withAnnotationOwner { owner ->
+            val repository = MemoryAnnotations()
+            val model = AnnotationEditorViewModel(repository, MemoryPreferences(),
+                AnnotationElevationResolver { _, values -> values })
+            owner.attach(model)
+            model.open(PackageId("one"))
+            runCurrent()
+            val rotated = camera.copy(viewport = MapViewport(rotation = 90.0))
+            model.cameraChanged(world, rotated, 1f)
+            model.mapEvent(world, MapEvent.ViewportChanged(rotated.viewport, rotated.visibleWindow))
+            advanceTimeBy(181)
+            val bounds = assertNotNull(repository.lastBounds)
+            assertEquals(-90.0, bounds.west, 1e-6)
+            assertEquals(90.0, bounds.east, 1e-6)
+            assertEquals(WebMercator.MAX_LATITUDE, bounds.north, 1e-6)
+        }
+    }
+
+    @Test fun rendererReplacementRetainsSelectedSavedPinOutsideCoincidentCluster() = runTest {
+        withAnnotationOwner { owner ->
+            val saved = listOf("selected", "a", "b").map {
+                Annotation(it, AnnotationKind.MARKER, listOf(GeographicCoordinate(0.0, 0.0)))
+            }
+            val model = AnnotationEditorViewModel(MemoryAnnotations().apply { values = saved },
+                MemoryPreferences(), AnnotationElevationResolver { _, values -> values })
+            owner.attach(model)
+            model.open(PackageId("one")); runCurrent()
+            model.select("selected")
+            val pyramid = TilePyramid(ZoomRange(0, 1))
+            val camera = MapCameraSnapshot(1, pyramid, MapViewport(), MapWindow(0.0, 0.0, 1.0, 1.0),
+                IntSize(400, 400), 1.0, 4.0)
+            model.cameraChanged(pyramid, camera, 1f)
+            model.cameraChanged(pyramid, null, 1f, switchingRenderer = true)
+            model.cameraChanged(pyramid, camera.copy(generation = 2), 1f, switchingRenderer = true)
+            val state = model.state.value
+            assertEquals("selected", state.activeObjectId)
+            val groups = AnnotationClusterer(state.catalog, pyramid, setOf(AnnotationKind.MARKER), state.activeObjectId)
+                .groups(camera, 1f)
+            assertEquals(setOf(listOf("selected"), listOf("a", "b")), groups.map { it.ids }.toSet())
+        }
+    }
+
     @Test fun persistedClusteringPreferenceUpdatesOpenViewerWithoutLosingObjects() = runTest {
         withAnnotationOwner { owner ->
             val repository = MemoryAnnotations().apply {
@@ -174,13 +497,18 @@ class AnnotationEditorTest {
 private class MemoryAnnotations : AnnotationRepository {
     var values = emptyList<Annotation>()
     var fail = false
-    override suspend fun annotations(packageId: PackageId, bounds: BoundingBox?, after: String?) = PackageResult.Success(AnnotationPage(values, null))
+    var lastBounds: BoundingBox? = null
+    override suspend fun annotations(packageId: PackageId, bounds: BoundingBox?, after: String?): PackageResult<AnnotationPage> {
+        lastBounds = bounds
+        return PackageResult.Success(AnnotationPage(values, null))
+    }
     override suspend fun saveAnnotations(packageId: PackageId, annotations: List<Annotation>): PackageResult<Unit> {
         if (fail) return PackageResult.Failure(PackageFailure.Io)
         values = values.filterNot { old -> annotations.any { it.id == old.id } } + annotations
         return PackageResult.Success(Unit)
     }
     override suspend fun deleteAnnotation(packageId: PackageId, id: String): PackageResult<Unit> {
+        if (fail) return PackageResult.Failure(PackageFailure.Io)
         values = values.filterNot { it.id == id }
         return PackageResult.Success(Unit)
     }

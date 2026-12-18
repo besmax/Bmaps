@@ -9,6 +9,10 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 package bes.max.bmaps.feature.viewer.annotations.presentation
 
 import androidx.compose.runtime.Immutable
+import androidx.compose.ui.geometry.Offset
+import bes.max.bmaps.core.mapengine.MapCameraSnapshot
+import bes.max.bmaps.core.mapengine.MapPoint
+import bes.max.bmaps.core.mapengine.screenPosition
 import bes.max.bmaps.domain.mapbuilder.annotations.Annotation
 import bes.max.bmaps.domain.mapbuilder.annotations.AnnotationKind
 import bmaps.feature.viewer.generated.resources.*
@@ -28,3 +32,9 @@ internal fun Annotation.calloutDisplay() = MapObjectCalloutDisplay(id, name, des
     AnnotationKind.LINE -> Res.string.annotations_lines
     AnnotationKind.POLYGON -> Res.string.annotations_polygons
 }, kind == AnnotationKind.MARKER)
+
+internal fun MapCameraSnapshot.calloutAnchor(position: MapPoint): Offset? {
+    if (layout.width <= 0 || layout.height <= 0 || visibleWindow.right <= visibleWindow.left ||
+        visibleWindow.bottom <= visibleWindow.top) return null
+    return screenPosition(position).takeIf { it.x.isFinite() && it.y.isFinite() }
+}

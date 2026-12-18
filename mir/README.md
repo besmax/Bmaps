@@ -1,0 +1,335 @@
+# Mir
+
+Mir is an independent Gradle build. Its JVM test support module uses the Maven coordinates `bes.max.mir:mir-test-support:0.1.0-SNAPSHOT`. Mir owns its settings, convention build and version catalog.
+
+## Connecting Mir
+
+For a project with an existing Compose Multiplatform setup, put the following entry in the consuming version catalog and declare `implementation(libs.mir.compose)` in `commonMain.dependencies`. The current distribution is local. Configure the repository described in [local publication](#local-publication) or include the source checkout. The dependency brings in the core API and the Android runtime brings in its native AAR.
+
+```toml
+[libraries]
+mir-compose = { module = "bes.max.mir:mir-compose", version = "0.1.0-SNAPSHOT" }
+```
+
+For source development, add `includeBuild("../mir")` to the consumer settings. The checkout directory and the included build name are arbitrary. Prepare the [pinned graphics inputs](GRAPHICS.md#pinned-inputs) before compiling mobile graphics from source.
+
+| Source configuration | Result |
+| --- | --- |
+| No properties | JVM, Android and iOS, Compose, mobile bgfx bindings |
+| `-Pmir.mobile=false` | Portable JVM and Compose tests without mobile SDKs |
+| `-Pmir.renderer=false` | Mobile core without graphics bindings |
+| `-Pmir.compose=false` | Core development without Compose |
+| `-Pmir.samples=true` | Opt into samples on mobile with Compose. |
+| `-Pmir.direct=true -Pmir.driver=direct` | Experimental Android Direct driver with mobile rendering. Generate the [Direct shaders](GRAPHICS.md#direct-graphics-shaders) first. |
+
+Flags take lowercase `true` or `false`. A renderer requires mobile targets. The [build profile tests](verification/test_build_profiles.py) check a standalone checkout and a consumer that names the included build `atlas`. See [mobile requirements](MOBILE.md) and [the Compose guide](GUIDE.md#compose).
+
+## Developer guide
+
+Start with a [pickable pin](GUIDE.md#quick-start) or open the [executable cookbook](COOKBOOK.md). The recipes cover an [offline map](COOKBOOK.md#offline-map), a [live navigator](COOKBOOK.md#live-navigation) and an [image inspector](COOKBOOK.md#image-inspection).
+
+| Task | Guide |
+| --- | --- |
+| Choose an owner and place objects | [Architecture](GUIDE.md#architecture), [coordinates](GUIDE.md#coordinates), [camera](GUIDE.md#camera) |
+| Compose the scene | [Raster](GUIDE.md#raster), [layers](GUIDE.md#layers), [markers](GUIDE.md#markers), [clustering](GUIDE.md#clustering) |
+| Handle input and presentation | [Gestures](GUIDE.md#gestures), [animation](GUIDE.md#animation), [Compose](GUIDE.md#compose) |
+| Diagnose issues | [Performance](GUIDE.md#performance), [troubleshooting](GUIDE.md#troubleshooting) |
+| Integrate and upgrade | [Standalone samples](GUIDE.md#standalone-samples), [API stability](GUIDE.md#api-stability), [local publication](#local-publication) |
+
+### API reference
+
+From the repository root, run `./gradlew -p mir -Pmir.dokka=true -I "$PWD/scripts/check_mir_dokka.gradle" :verifyMirDokka` with JDK 21, CMake and Ninja on the PATH on macOS. Open `mir/build/dokka/html/index.html`. Set `-Pmir.mobile=false` for the portable reference. Ordinary builds do not load Dokka.
+
+Run `python3 -B scripts/check_mir_kdoc.py` with the matching Kotlin/Native distribution to check production API coverage. Native contracts live in [the public headers](native/include/mir). Domain folders hold canonical headers and forwarding headers preserve earlier include paths.
+
+## Standalone host check
+
+Use Gradle 9.3.1 on `PATH` and set `JAVA_HOME` to a JDK 21 installation. Run the standalone smoke check from the Mir directory.
+
+```sh
+gradle -Pmir.mobile=false -I verification/bootstrap.init.gradle.kts :mirStandaloneSmoke --no-configuration-cache
+```
+
+The check verifies the module's coordinates, its JVM convention and its test dependency graph. To verify isolation, copy the Mir directory outside Bmaps, excluding Gradle caches and build outputs, and run the same command from that copy. The build requires only Gradle and the JDK.
+
+## Local publication
+
+From the repository root with Gradle 9.3.1, JDK 21 and cached dependencies, run the following offline checks. The mobile pass also requires the [mobile toolchains](MOBILE.md), Android NDK 28.2.13676358, CMake 3.22.1 and Xcode with the arm64 simulator SDK.
+
+```sh
+sh mir/verification/publication-smoke.sh portable
+sh mir/verification/publication-smoke.sh mobile
+```
+
+The default smoke scope is mobile. Set `GRADLE` to the executable if needed. Each run publishes into a temporary directory, checks artifact contents, copies the [consumer](verification/publication-consumer) into a clean build without included builds and resolves the Mir group exclusively from that repository. Both runs execute JVM camera and fixture code. Mobile also assembles an Android consumer, checks the transitive native library in all four ABIs and links arm64 iOS executables for the device and simulator.
+
+The mobile profile uses the catalog version for `mir-compose`, `mir-core`, `mir-android-native` and `mir-test-support`. The portable profile inserts `-portable` before the snapshot suffix, currently `0.1.0-portable-SNAPSHOT`. Use matching versions for every dependency. The [independent consumer](verification/publication-consumer) exercises the transitive API without composite substitution.
+
+To create a local graphics repository, prepare the [graphics inputs](GRAPHICS.md#pinned-inputs) and use `gradle -p mir -Pmir.publicationRepository=/absolute/path publishAllPublicationsToMirLocalRepository` from the checkout parent. Choose a fresh directory. Only the standalone mobile graphics and portable profiles with Compose are eligible. Mobile publication requires macOS and Xcode to produce both Apple variants. Samples, Direct, Maven Local and remote repositories are excluded. Verify the [packaged artifacts](verification/publication_check.py) and preserve the licensing information before redistribution.
+
+## Bmaps composite check
+
+Run the composite smoke check from the Bmaps root.
+
+```sh
+./gradlew -I mir/verification/bootstrap.init.gradle.kts :mirCompositeSmoke --configure-on-demand --no-configuration-cache
+```
+
+The check requests the Maven coordinates in an isolated configuration and verifies that Gradle selected `:mir-test-support` from the `:mir` included build. Bmaps consumes Mir through its map engine adapter. The check resolves the JVM dependency graph without assembling the application.
+
+## Raster comparison fixtures
+
+From the Bmaps root, run the focused JVM tests and export the assets to a new or empty directory. The tests compile the exporter.
+
+```sh
+JAVA_HOME=/opt/homebrew/opt/openjdk@21 ./gradlew -p mir :mir-test-support:test --tests '*RasterFixture*' --offline --console=plain
+/opt/homebrew/opt/openjdk@21/bin/java -cp mir/mir-test-support/build/classes/java/main \
+  bes.max.mir.fixtures.RasterFixtureExporter /tmp/mir-raster-fixtures
+```
+
+Copy the exported directory into an Android or iOS comparison host as test assets, preserving relative paths. The bundle contains standard PNGs and a UTF-8 `coverage.json` manifest. The Java exporter also exposes `RasterFixtureExporter.export(Path)` to JVM callers.
+
+Manifest version 1 describes the 96 × 64 `local.png` in top-left-origin image pixels. Each tile set uses Web Mercator XYZ with a top-left origin and a 2^z × 2^z matrix. One 64 × 64 PNG spans each covered tile. Each layer lists its available `[z,x,y]` coordinates, with PNG paths of the form `<tile-set>/<layer>/<z>/<x>/<y>.png`. Draw layers in manifest order from bottom to top using source-over alpha. Unlisted coordinates have no source tile. A listed, fully transparent tile still has coverage. When `wrapX` is true, normalize x modulo 2^z before checking coverage.
+
+| Asset | Coverage and pixel features |
+| --- | --- |
+| `local.png` | Opaque synthetic landscape with a sky, sun, hill and road. |
+| `dense/grid` | Complete levels 0–2 with one-pixel lines every 20 source pixels, measured from the level origin across tile edges. |
+| `dense/tint` and `dense/labels` | Level 1 overlays with a rectangle at alpha 128 and a sharp, two-pixel-scale `MIR` bitmap. Both cross the boundary between the two northern tiles. The southwest tint tile is fully transparent. |
+| `sparse/base` | Two horizontally adjacent tiles starting at the matrix center at levels 8, 11, 14 and 17. Each tile has a white diagonal cross over a level- and column-dependent opaque color. |
+| `date-line/base` | Level 2 row 1 in columns 3 and 0, with a red stripe spanning the antimeridian and horizontal color bands that meet across the seam. |
+
+The host tests freeze SHA-256 checksums of decoded, row-major ARGB bytes. This keeps pixel verification independent of the PNG encoder's compression choices.
+
+The native `mir_tile_decode_test` includes the exporter's `dense/grid/1/0/0.png` and `dense/tint/1/0/0.png` as frozen inputs. The other PNGs in `native/tests/raster/png` exercise RGB row filters, unsupported grayscale and malformed zlib streams.
+
+Use `mir::TileDecodeQueue` from `mir/tile_decode.hpp` on a single owning thread. Reserve an IO slot before starting a read, cap the reader at `maxEncodedBytes`, and call `cancelRead` if the read fails. Keep request IDs unique until all callbacks for the request have returned. If `completeRead` reports `busy`, retain the bytes and retry after a decode slot opens. Each `decodeOne` call processes at most one tile synchronously and needs a free staging slot. The decoder accepts non-interlaced 8-bit RGB and RGBA PNGs and produces top-down, straight-alpha RGBA8 pixels. The caller checks source revisions before submitting pixels to the renderer. Call `discard(id)` to release a stale IO reservation, queued encoded tile or staged image. It returns true when it removes the request. After `takeUpload`, the ID and upload slot stay reserved until the owner calls `finishUpload` when the consumer has finished with the pixels.
+
+`maxDecodePeakBytes` defaults to 16 MiB and bounds the data buffers for one synchronous decode. Before reserving IDAT storage, the decoder charges twice the encoded PNG size (queued input plus capacity for concatenated IDAT), the filtered rows (`height * (1 + width * channels)`), the output (`4 * width * height`) and 64 KiB for zlib. A capped allocator enforces the zlib allowance. A tile that exceeds the budget returns `tooLarge` and releases its decode slot. Other queued tiles, caller-owned buffers, stack space and allocator overhead are outside this per-tile budget.
+
+## Renderer replay and frame capture
+
+The JVM module owns both wire formats in `bes.max.mir.replay`. `RendererReplay` and `FrameCapture` each provide `parse(String)` and `encode()`. Files are UTF-8 TSV with one record per line, literal tabs between columns, and LF output. There is no escaping or quoting. Identifiers start with an ASCII letter, digit or underscore and may also contain dots and hyphens after the first character. Reasons and checkpoint values are nonblank text without control characters. Unknown versions, unknown tags and invalid rows are rejected.
+
+### Replay version 1
+
+| Row | Columns after the tag |
+| --- | --- |
+| `MIR-REPLAY` | `1` |
+| `scenario` | Scenario ID, `cold` or `warm` |
+| `unsupported` | Scenario ID, reason |
+| `seed` | Relative fixture asset path |
+| `at` | Elapsed nanoseconds, order, event, event arguments |
+
+The header is followed by one `scenario` or `unsupported` row. An unsupported replay ends there. A cold replay starts with an empty tile cache. A warm replay clears the cache and primes it with the listed assets in seed order before dispatch. Warm replays require at least one seed. Seeds are unique and precede the timed rows. Asset paths use slash-separated identifiers relative to the fixture root.
+
+Replay sorts timed rows by elapsed nanoseconds and then by explicit order, both nonnegative 64-bit integers. Each pair is unique. The target receives a virtual clock at zero in `start` and reads the current event time during each synchronous callback. The clock advances without sleeping. `play` returns false for an unsupported scenario and skips callbacks.
+
+| Event | Arguments and units |
+| --- | --- |
+| `set` | Center X and Y in fixture coordinates, positive screen pixels per fixture unit, absolute clockwise rotation in degrees |
+| `pan` | Content displacement X and Y in screen pixels |
+| `pinch` | Anchor X and Y in screen pixels, positive scale multiplier |
+| `rotate` | Anchor X and Y in screen pixels, clockwise rotation delta in degrees |
+| `request` | Unique request ID, relative asset path |
+| `complete` | Request ID, `ready`, `missing` or `corrupt` |
+| `checkpoint` | Unique checkpoint ID, expected state text |
+
+Camera values are finite decimal numbers. Screen axes point right and down, and anchors are offsets from the viewport center. The target applies the camera inputs and supplies the state text for each checkpoint. Replay stops at the first mismatch. Every tile request has exactly one later completion in replay order. The target delivers the scripted outcome at that point and reads the fixture bytes for successful results. The difference between request and completion times models read delay.
+
+The packaged [M02 sample](mir-test-support/src/main/resources/bes/max/mir/replay/m02-dense.tsv) uses normalized Web Mercator coordinates and paths from the exported dense pyramid. It checks state before a delayed grid tile arrives and after a missing tint tile and an injected corrupt label tile complete. The checkpoint values record the host test adapter's pixel offsets, scale, rotation, and counts of ready, missing, corrupt and pending tiles.
+
+### Frame capture version 1
+
+| Row | Columns after the tag |
+| --- | --- |
+| `MIR-CAPTURE` | `1` |
+| `scenario` | Scenario ID |
+| `unsupported` | Scenario ID, reason |
+| `frame` | Unique frame ID, input stamp, submission stamp, actual presentation stamp |
+
+The header is followed by one `scenario` or `unsupported` row. A supported capture may contain zero or more frame rows. An unsupported capture ends after its reason. Each stamp has three columns for a signed 64-bit nanosecond timestamp, measurement source ID and clock domain ID. Use `-` in all three columns when a stage is unavailable. Frame rows retain capture order.
+
+Identify the producer of each timestamp, for example `motion-event`, `renderer-submit` or `compositor-present`. Use a shared clock domain ID only when stamps have the same time base and origin. Timestamps within a frame must advance or stay equal across stages that share a domain. A presentation stamp requires a measurement of actual display presentation from the platform. Keep it unavailable when the platform only reports submission or an estimate.
+
+From the Bmaps root, run the focused replay and capture tests.
+
+```sh
+JAVA_HOME=/opt/homebrew/opt/openjdk@21 ./gradlew -p mir :mir-test-support:test --tests '*Replay*' --offline --console=plain
+```
+
+## M05 frozen budgets
+
+The owner approved the [v1 thresholds](verification/budgets-v1.json) on 2026-12-16. Approval covers thresholds only. Physical M04 evidence is pending and measured renderer comparisons remain blocked. Emulator results are diagnostic only.
+
+From the Bmaps root, verify the complete selection and run its independent contract tests.
+
+```sh
+python3 -B mir/verification/check_budgets.py
+python3 -B -m unittest discover -s scripts -p 'test_mir_budgets.py'
+```
+
+Pass a JSON path to the checker to verify a copy. It checks the frozen digest after normalizing whitespace and object key order. Missing, duplicate, extra or changed fields fail. A successful check establishes only that the selection matches v1. Record the version with each future capture.
+
+Use archived MapComposeMP baselines only for matched historical scenarios. Use standalone fixtures for Android API 29, rotation and Mir-only scenes. Record unsupported cases with a reason and unavailable measurements as null. Keep missing evidence pending.
+
+- Replay three 60-second runs **each** for cold and warm caches per backend and supported refresh rate. Match inputs, viewport, density, build mode and thermal conditions. Report each backend and rate separately.
+- Record timestamp sources and clock alignment. Measure nearest-rank frame intervals, missed deadlines and longest stall from actual presentations. Pair each input with its first corresponding presentation. For the API 29 sample, use 60 Hz, measure cold launch to first presentation and override only p95 input latency. Keep the standard p99 and pacing limits.
+- Measure marker displacement in presented pixels for each motion separately and all three together. Compare deterministic captures channel by channel and inspect seams and discontinuities. Apply the same pacing limits during scripted geometry navigation, picking and updates.
+- Record CPU and GPU allocation peaks, retained growth across open/close cycles and backend upload counters. Compare compressed sizes of matched release artifacts per ABI. Count idle submissions and measure incremental physical power against matched idle conditions.
+- Inject recoverable loss during uploads. Time recovery to the first correct presentation, count retries and check for stale frames and lost logical state.
+
+## Headless native tests
+
+Use CMake 3.22 or later, Ninja and a C++20 compiler. Run from the Mir directory. The host tests link the static core and use an in-memory graphics implementation without a mobile SDK or GPU.
+
+```sh
+cmake -S . -B build/host -G Ninja -DCMAKE_BUILD_TYPE=Debug
+cmake --build build/host
+ctest --test-dir build/host --output-on-failure
+```
+
+### Visible tile planning
+
+Pass [`planVisibleTiles`](native/include/mir/raster/tile_plan.hpp) one view per available source level, with its matrix, inclusive viewport in that level's tile grid and explicit canonical coverage rectangles. Empty coverage contributes no tiles. Start at the nearest available level, preferring the finer level on a tie. Descend until coverage fills the visible grid or the shared budget is exhausted. The first intersecting level supplies the main placements. Coarser fallback requests remain separate for clipping against ready tiles. A forced level must exist and disables descent. Use the raw address for placement and the canonical address for source reads. Dimensions include partial edge tiles.
+
+Level selection inspects at most 64 entries. Set `maxWork` to bound the number of rectangles and tile candidates examined, including misses, repeated worlds and overlaps. Set `maxTiles` to bound distinct placements. A truncated plan covers only a prefix in rectangle order, visiting each column from top to bottom. Put the most important rectangles first.
+
+### Raster replacement transitions
+
+Use one [TileTransition](native/include/mir/raster/tile_transition.hpp) per layer region with aligned images of the same dimensions. Register each increasing request revision before dispatch and pass the same revision when the pixels arrive. Sample at the frame's elapsed time and apply layer opacity once when compositing the premultiplied RGBA8 output. Adaptive replacement retains up to one extra RGBA8 image per region and reuses that storage on retarget. Pass the available overlap allowance when accepting a replacement and release completed origins after sampling.
+
+Instant mode displays each accepted image immediately. The explicit adaptive mode fades photos over 120 ms and labels over 48 ms to shorten the overlap between glyphs. An interrupted fade starts at the sampled displayed pixels and runs for half the normal duration. Both modes display the first image immediately and choose immediate replacement when the overlap allowance is insufficient.
+
+The [host replay](native/tests/raster/tile_transition_test.cpp) runs the same timed photo-color and translucent glyph samples in both modes with the same allowance. It checks interruption pixels, final pixels, stale completions and overlap retention. The [simulator comparison](GRAPHICS.md#raster-transition-comparison) illustrates the label overlap. The content-only constructor applies the owner-approved defaults. Labels switch immediately. Photos fade for up to 120 ms when the overlap allowance permits. Pass the remaining budget to each replacement.
+
+### Native session lifetime
+
+Create, attach, detach, revise and destroy a session on its owner thread. A detached session keeps its source. Carry the original work stamp into every async result and recheck it on the owner thread before use. Source changes invalidate reads even when an earlier revision number returns.
+
+A read token represents one outstanding source access. Complete it on a worker after the last access or release its last copy. Cancellation requests must be nonthrowing and safe to acknowledge inline. Closing waits for workers and in-flight cancellation callbacks before freeing the source. Never strand an unfinished token or a completion task on the thread waiting in close.
+
+### Tile requests
+
+Keep one [TileRequests](native/include/mir/raster/tile_requests.hpp) per session on its owner thread. Call `update` with the original work stamp and the current frame's missing tiles. Use a stable layer ID, level and canonical source coordinates for each key. Supply wrapped display offsets and camera motion in the same coordinate system. Positive dot products qualify for prefetch. Uncovered tiles precede visible detail, then prefetch, with input order breaking ties. Submit deferred misses again on the next update.
+
+Move each `next()` read to a worker. Poll `cancelled()` and call `complete()` after the last source access, before posting the completion with the bytes. On the owner, call `accept` once per completion, including cancellations. Use the bytes only when it returns true. Dropping a worker or its completion abandons delivery. The queue limit covers waiting keys. Cancelled reads retain their concurrency and prefetch slots until acknowledged or abandoned.
+
+### C ABI
+
+Include [mir/mir.h](native/include/mir/core/mir.h) and link `mir_core` with the platform C++ runtime. Create a null-initialized session handle with `MIR_ABI_VERSION`. Submit layer revision changes in ordered batches. A rejected batch leaves the previous layer state intact. The caller owns surface tokens and input buffers. Use `mir_buffer_copy` for independent storage and release the returned handle once the final reader finishes. Use `mir_session_destroy(&session)` on the owner thread to close and clear a handle.
+
+## Kotlin session API
+
+The `:mir-core` module defines the [session API](mir-core/src/commonMain/kotlin/bes/max/mir/MirSession.kt). Call it on the creating thread with a confined coroutine dispatcher. Camera commands use viewport-center pixel offsets, positive clockwise rotation in degrees and nonnegative elapsed nanoseconds from a fixed monotonic clock origin. The driver applies one batch atomically. Use snapshots to recover current camera state if the single-consumer event channel drops older events.
+
+Keep layer IDs stable. Provide a suspending byte source that cooperates with cancellation and moves blocking IO off the owner dispatcher. Replacement and close drain earlier reads. From the repository root run `./gradlew -p mir :mir-core:jvmTest --tests '*MirSessionTest'` to exercise this contract without a GPU.
+
+See [mobile builds and linkage](MOBILE.md) for opt-in Android and iOS targets.
+
+The [local plane](native/include/mir/camera/plane.hpp) stores each coordinate as a signed floor tile plus a fraction in [0, 1). Subtract tile indices before converting to floating point. Pixels per tile describe display scale independently of the source texture resolution. Level 63 supports the full nonnegative signed range for tile addresses. This does not extend geographic precision.
+
+The C++ Session schedules frames on its owner thread. Recheck `nextWakeup(now)` after input, content or surface events and after `finishFrame`. An empty result lets the host sleep until another event. Pass monotonic time explicitly to `beginFrame` and finish the returned token when rendering completes. An animator can set its next sample with `setAnimationDeadline` or cancel it with `std::nullopt`. Detaching retires the outstanding token and clears pending work. Reattaching requests a fresh frame.
+
+Use one immutable C camera snapshot per frame for projection and hit testing. Submit a batch to advance its revision once. Pan is in screen pixels and rotation and pinch preserve the world point under the supplied screen anchor. A rejected command leaves the previous snapshot unchanged.
+
+See [graphics dependencies and checks](GRAPHICS.md) for the pinned bgfx sources and their notices.
+
+## Raster cartography
+
+[TileMatrix](native/include/mir/cartography/cartography.hpp) describes one source level. Image inputs use pixels from the top left. Web Mercator uses longitude and latitude in degrees at levels 0 through 52. Forward projection clamps valid polar latitudes. Geographic lookup rejects positions beyond the Mercator cutoff. In a bounded world the eastern and southern endpoints select the last tile. Horizontal wrapping maps the eastern seam to the first column. Plane queries use half-open extents. Check coverage after wrapping and use the actual dimensions of partial image tiles.
+
+### Raster pipeline
+
+[CameraMotion](native/include/mir/camera/camera_motion.hpp) takes monotonic nanoseconds. Sample the trajectory before taking over a flight or fling. A gesture cancels follow until an explicit follow command enables it again.
+
+Plan the viewport with explicit source levels and coverage. Keep the revision and session token with each request through read, decode and upload. Discard superseded work before publication. The decoder accepts non-interlaced 8-bit RGB and RGBA PNGs. Budget temporary PNG and zlib storage separately from retained tiles. Charge both versions while replacing a texture.
+
+For each layer, draw the ready tile or cover disjoint pieces with cached descendants and ancestors. Transparent texels count as covered. Extend tile borders with available neighbors before filtering. Interpolate premultiplied samples within one layer, apply its opacity once and draw layers in order. The bgfx probe uses a single primary surface and fixed texture slots.
+
+The host gate exercises delayed completion and cache pressure. The mobile raster probe uses a fixed set of textures and exercises sampling, composition and camera motion. It does not measure continuous tile streaming.
+
+After [exporting the fixtures](#raster-comparison-fixtures), run the focused replay from the repository root.
+
+```sh
+cmake -S mir -B /tmp/mir-raster -G Ninja -DCMAKE_BUILD_TYPE=Debug -DMIR_REQUIRE_RASTER_GATE=ON -DMIR_FIXTURES=/tmp/mir-raster-fixtures
+cmake --build /tmp/mir-raster --target mir_raster_gate_test mir_raster_sample_test
+ctest --test-dir /tmp/mir-raster --no-tests=error --output-on-failure -R '^mir_raster_(gate|sample)_test$'
+```
+
+## Native symbol batches
+
+Use [SymbolStore](native/include/mir/markers/symbols.hpp) on one owner thread. Supply inserts, complete replacements and removals to `apply`. A symbol ID may occur once in the entire call. Inserts require new IDs. Replacements and removals require existing IDs. Invalid batches leave all symbols unchanged. A successful call returns the number of records that changed. An identical update counts as zero.
+
+The split-plane position and pose can change without changing the artwork ID or revision. Scale must be finite and nonnegative, rotation finite and alpha in [0, 1]. Visit in ascending z order with ascending ID as the tie breaker. Keep the store fixed during traversal. Copy the values needed by a frame before removing symbols.
+
+## Animated symbol frames
+
+Use [SymbolLayer](native/include/mir/markers/symbol_frame.hpp) on the owner thread. Supply complete records to `apply`. A successful replacement cancels motion for that ID, even when it repeats the destination. Use `animate` to change position, scale, clockwise rotation or alpha without replacing artwork. [SymbolMotion](native/include/mir/markers/symbol_motion.hpp) samples the current pose before retargeting. Its smoothstep interpolation takes the shortest turn. Zero duration snaps to the target. Commands and samples use one monotonic nanosecond clock. For batched host input, use `animateFromInput` to start at the later of event time and the last layer time. Direct commands reject time reversal.
+
+Call `sample` once for a frame with its surface generation, increasing submission revision, camera, viewport size in physical pixels and a geometry resolver. Keep the resolver read-only. It returns a finite local rectangle relative to the anchor. The top and left edges are inclusive. Positions follow the camera while marker rotation is screen-relative. Draw the returned snapshot in order using each item's `project` transform. Retain the same snapshot for picking. A later update or removal cannot change it.
+
+Use one bounded `SymbolHistory` per renderer owner. Attach a fresh increasing generation after each surface replacement. Submit the snapshot only after the backend accepts it. Deliver [presentation evidence](GRAPHICS.md#frame-identity-and-confirmation) on the owner thread.
+
+| Event | Effect on selection |
+| --- | --- |
+| `confirm(key)` | Advances the last confirmed frame. Late confirmations cannot rewind selection. |
+| `dropped(key)` | The frame was never shown. Remove it and retain the prior display if available. |
+| `lost(key)` | Presentation is unknown. Invalidate older display evidence until a newer confirmation arrives. |
+| Eviction or detach | An evicted snapshot cannot be picked. Detach invalidates the entire generation. |
+
+`pick(generation, point)` defaults to `PickPolicy::Strict`. It tests the most recently confirmed snapshot, even while a newer submission is pending. Pass `PickPolicy::Approximate` explicitly to query the latest submitted snapshot of the current generation. Its result always has `confirmed == false`. An unavailable snapshot returns no result. A miss returns the frame key and an empty hit. Overlaps resolve from front to back by inverse-transforming the point into each local rectangle. A pick refers to the displayed or submitted ID at that time. Check that the ID still exists before editing it.
+
+## Marker image residency
+
+Use [MarkerImages](native/include/mir/markers/marker_images.hpp) on the renderer owner thread. Supply all visible requests in draw order with one current revision per image ID. Equal ID, revision and pixel dimensions share a texture. Pose and corner radius are independent of this key. Higher priorities take precedence. At equal priority the scheduler preserves visible residents before new misses.
+
+Attach a fresh generation and reserve an increasing submission serial for each frame. Render a placeholder wherever the returned slot is empty. Deliver each job exactly once with tightly packed RGBA8 or an empty span on cancellation or failure. A cancelled job keeps its reservation until that callback. The limits account for pending and decoded pixel storage, texture bytes and counts, and uploads per frame. Caller buffers and backend staging are separate.
+
+Advance `complete` only with evidence that the GPU has finished all work through that serial. A display timestamp or swap return cannot establish this. Detach retires the generation. Drain callbacks and GPU work before destroying the cache and its backend. A backend without completion fences must retain used slots until a verified drain or device teardown.
+
+## Photo stacks
+
+[PhotoStack](native/include/mir/markers/photo_stack.hpp) retains up to eight visible entries in back-to-front order. Supply stable photo IDs and shared artwork revisions to `update`. Retargeting starts from the current local pose. A selected ID survives reordering outside the visible prefix until removed. `sample` resolves each visible artwork once, preserves the silhouette while loading and returns bounds and a back-to-front draw list. Pick the same frame in reverse order. Hidden parents issue no image requests. Resolve each PhotoTexture from one MarkerImages frame. Bind the retained slot with its matching region or use the placeholder for a missing slot. Keep that serial pinned until GPU completion. The native stack is host-tested only.
+
+## Declarative artwork
+
+The optional `mir-sample` Compose adapter records drawn content once per `MarkerArtworkKey` into premultiplied sRGB RGBA8. Include size in the key and bump the revision on visual changes. Keep pose outside the composition. Confine `MarkerArtworkRecorder` to the UI thread, copy the pixels in its upload callback and advance requestGeneration on a renderer miss after pixel eviction. Do not retry on every eviction, which can thrash under pressure. Its byte and entry limits cover retained pixels. Allow temporary space for readback. The callback is an integration point for a renderer.
+
+## Interaction handoff
+
+Use one `MarkerHandoffState` per surface generation. Select a current hit and feed same-policy motion samples. Strict mode requires confirmation. Approximation requires explicit opt-in. Render moving artwork with the map while `showGpuPreview` is true. `MarkerHandoffHost` promotes one settled target on the next frame after successful panel placement and keeps one focusable action across the switch. Invalidate stale selections on removal and detach on surface loss. In [Marker Lab](GRAPHICS.md#marker-lab) choose Handoff and tap the fixed panel to save. The lab uses a Compose beacon to exercise the ownership protocol.
+
+## Track blocks
+
+Append split-plane points to [TrackBlocks](native/include/mir/geometry/track_blocks.hpp). Mark the first point after a break with `startsSegment`. Snapshots share sealed 512-point blocks and preserve the open tail. `strokeTrack` culls blocks, follows incoming edges across block boundaries and emits clipped bevel geometry. The sample accepts at most 10,922 triangles per frame.
+
+Use the [motion sample](GRAPHICS.md#marker-image-clipping) with `track` in place of `clips`.
+
+## Clipped polygons
+
+Build a [PolygonMesh](native/include/mir/geometry/polygon.hpp) from back-to-front local pixel rings with unique feature IDs. Simple disjoint contours can nest with either winding. Each even-odd fill precedes its centered bevel stroke. Keep the same `forRaster()` result for drawing and picking to exclude collapsed triangles and zero RGBA8 opacity. Invalid input or budget overflow rejects the batch. Limits include 512 input points per polygon, 1,024 per batch, 8,192 rows and 32,768 triangles. The default batch also permits 1,048,576 stroke edge pairs and band edge visits combined.
+
+Use the [motion sample](GRAPHICS.md#marker-image-clipping) with `polygon` in place of `clips`.
+
+## Planar clustering
+
+Use `MirClusterIndex` with the native library on Android, iOS or a JNI-enabled JVM. Replace the catalog with unique IDs and finite plane coordinates. Group IDs partition the catalog. Set `clusterable = false` for independent objects or draw a frequently moving cursor separately. Pass the selected ID, plane window, units per pixel on each axis and maximum cluster diameter in pixels to `query`. Resolve node keys through `members` before issuing another query or replacing the catalog. Close the index when the scene ends. Keep expensive catalog operations off the UI thread.
+
+`ClusterExpansionPolicy` chooses camera focus, spider positions or a list. `ClusterLodPolicy` supports hysteresis and manual overrides. `ClusterTransition` interpolates display poses with a caller-provided clock. Pass `animateExits = false` to `retarget` when only current markers should be drawn. Keep source coordinates and IDs unchanged for selection and editing.
+
+## Standalone scene API
+
+Prefer [ordered layer nodes](GUIDE.md#layers) in new code. The flat replacement API remains available for existing consumers.
+
+Use `mir-core` for the display model. A single owner calls `MirScene.replace` with layers in paint order. Layer IDs are unique, object IDs are unique across layers and the prefix `@mir:group:` is reserved. The scene copies lists and image maps. Share immutable straight-alpha RGBA8 `SceneImage` instances. A rejected update leaves the last scene intact.
+
+Create a `SceneViewport` with a camera in your own world units and dimensions in physical pixels. Gesture anchors are relative to the center. Projected points and `frame.pick` use absolute top-left pixels. Present and pick the same frame. Pass the selected object ID to `frame` to keep it separate. The optional world-aligned grid sized in screen pixels groups markers within a layer and group, with the first marker supplying the artwork. A null group opts out. Override detail per marker or provide images keyed by automatic LOD. Use the indexed cluster API for large datasets. The display model projects every submitted object.
+
+The default profile includes `mir-compose` on JVM, Android and iOS. `MirSceneCanvas` fits the frame into the available bounds. Supply the map or photograph as background and optional keyed Compose content for individual markers. The marker bitmap defines the hit mask even with custom content. The [standalone examples](mir-compose/src/commonTest/kotlin/bes/max/mir/compose/MirSceneCanvasTest.kt) compile without Bmaps.
+
+## Scene motion
+
+Use one monotonic nanosecond clock per scene. In Kotlin, call `SceneTimeline.animate` for a stable ID and `sample` on a fresh base frame. Marker poses translate in world units, rotate by the shortest turn, scale, pulse and fade. A path uses opacity and arc-length reveal. A partial polygon draws as an open stroke. For a crossfade, set the new bitmap on the base marker, supply the outgoing bitmap as `previousImage` and animate to `imageMix = 1.0`. Reversing the blend preserves both image weights when the new base frame is sampled. Switching to a third bitmap restarts from the dominant image. Only two images draw in any one frame. Retargeting samples the current channels. Cancel freezes them and remove releases the track. Request frames only while `running` returns true. Reduced motion commits the target immediately.
+
+C++ callers can use `SceneMotion`, `SymbolLayer::transition` and the track reveal helper. A native blend retains at most four concurrent artwork revisions and rejects a fifth until the current transition finishes. Its source-over approximation is exact on overlapping opaque pixels. Transparent regions may differ from the isolated additive blend in Compose. These APIs do not select a graphics backend.

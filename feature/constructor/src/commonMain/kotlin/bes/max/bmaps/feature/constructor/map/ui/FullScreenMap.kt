@@ -24,6 +24,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
@@ -56,28 +57,35 @@ fun FullScreenMap(
     val location = metroViewModel<LocationViewModel>()
     val locationState by location.state.collectAsStateWithLifecycle()
     val locationAccess = LocationTracking(location, enabled = !showFixture, onStopped = model::cancelLocationCenter)
-    val camera by model.renderer.camera.collectAsStateWithLifecycle()
+    val renderer = model.renderer
+    val state by model.state.collectAsStateWithLifecycle()
+    val camera by renderer.camera.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
     val locationLabel = stringResource(Res.string.my_location)
     val coordinate = locationState.fix?.let { GeographicCoordinate(it.latitude, it.longitude) }
-    val locationOverlays = remember(coordinate, locationState.fix?.accuracyMeters, camera?.pyramid, locationLabel) {
-        currentLocationOverlays(coordinate, locationState.fix?.accuracyMeters, camera?.pyramid, locationLabel)
+    val density = LocalDensity.current.density
+    val current = camera?.takeIf { it.generation == state.session?.generation }
+    val locationOverlays = remember(coordinate, locationState.fix?.accuracyMeters, current?.pyramid, locationLabel, density) {
+        currentLocationOverlays(coordinate, locationState.fix?.accuracyMeters, current?.pyramid, locationLabel,
+            native = true, density = density)
     }
-    val state by model.state.collectAsStateWithLifecycle()
     val selection by area.state.collectAsStateWithLifecycle()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    val controls = model.renderer.controller
+    val controls = renderer.controller
     val uri = LocalUriHandler.current
     val settings by rememberUpdatedState(onSettings)
     val ready =
-        state.selected?.id?.let { it.provider.value == provider && it.style.value == style } == true
+        state.fixture == showFixture && state.selected?.id?.let { it.provider.value == provider && it.style.value == style } == true
     LaunchedEffect(provider, style, showFixture, state.choices) {
         model.display(provider, style, showFixture)
     }
     LaunchedEffect(area, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { area.events.collect { settings() } }
     }
-    LaunchedEffect(state.visibleWindow) { area.updateWindow(state.visibleWindow) }
+    LaunchedEffect(camera, state.visibleWindow, state.rotation, state.session?.generation) {
+        area.updateWindow(current?.visibleWindow ?: state.visibleWindow,
+            current?.viewport?.rotation ?: state.rotation)
+    }
     LaunchedEffect(model, locationState.fix, camera, ready, showFixture) {
         if (ready && !showFixture) locationState.fix?.let {
             model.focusInitially(GeographicCoordinate(it.latitude, it.longitude), it.accuracyMeters)
@@ -103,9 +111,9 @@ fun FullScreenMap(
     val interacted = { model.interacted(); location.cancelCenter() }
     BoxWithConstraints(Modifier.fillMaxSize().testTag("full-screen-map")) {
         val margin = if (maxWidth < 600.dp) 16.dp else 24.dp
-        if (ready) {
+        if (ready && state.session != null) {
             RasterMap(
-                model.renderer,
+                renderer,
                 Modifier.fillMaxSize().testTag(if (showFixture) "sample-map" else "online-map"),
                 markers = locationOverlays.markers,
                 paths = locationOverlays.paths,

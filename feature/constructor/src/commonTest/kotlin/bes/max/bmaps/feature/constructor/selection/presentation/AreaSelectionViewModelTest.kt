@@ -12,6 +12,18 @@ import bes.max.bmaps.core.mapengine.MapWindow
 import kotlin.test.*
 
 class AreaSelectionViewModelTest {
+    @Test fun rotatedSelectionUsesTheGeographicEnvelopeOfAllFourCorners() {
+        val window = MapWindow(0.0, 0.0, 1.0, 1.0)
+        val leftHalf = SelectionRectangle(0f, 0f, .5f, 1f)
+        val southHalf = SelectionRectangle(0f, .5f, 1f, 1f)
+        val actual = assertNotNull(window.selectionBounds(leftHalf, 90.0))
+        val expected = assertNotNull(window.selectionBounds(southHalf))
+        assertEquals(expected.north, actual.north, 1e-8)
+        assertEquals(expected.west, actual.west, 1e-8)
+        assertEquals(expected.east, actual.east, 1e-8)
+        assertEquals(expected.south, actual.south, 1e-8)
+    }
+
     private fun model() = AreaSelectionViewModel().apply {
         updateWindow(MapWindow(0.0, 0.0, 1.0, 1.0))
         choose()

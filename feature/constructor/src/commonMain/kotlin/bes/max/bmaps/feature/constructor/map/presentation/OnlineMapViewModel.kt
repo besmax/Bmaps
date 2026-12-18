@@ -20,12 +20,17 @@ import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+
 
 data class MapChoice(val provider: TileProvider, val style: TileStyle) {
     val id get() = ProviderStyleId(provider.id, style.id)
@@ -42,10 +47,12 @@ data class OnlineMapState(
     val choices: List<MapChoice> = emptyList(),
     val selected: MapChoice? = null,
     val session: OnlineMapSession? = null,
+    val fixture: Boolean = false,
     val loading: Boolean = true,
     val sourceMenuExpanded: Boolean = false,
     val linkError: Boolean = false,
     val visibleWindow: MapWindow? = null,
+    val rotation: Double = 0.0,
     val error: StringResource? = null,
 )
 
@@ -58,6 +65,8 @@ class OnlineMapViewModel(private val providers: ProviderRepository, private val 
     private val channel = Channel<StringResource>(Channel.BUFFERED)
     val events = channel.receiveAsFlow()
     private var generation = 0
+    private val recovery = RendererRetryBudget()
+    private var failedOpenGeneration: Int? = null
     private var viewport: MapViewport? = null
     private var initialLocationPending = true
     private var locationRequestId = Long.MIN_VALUE
@@ -96,49 +105,35 @@ class OnlineMapViewModel(private val providers: ProviderRepository, private val 
         val levelLimits = choice.provider.configFor(choice.style).levelLimits
         val targetZoom = zoom?.let { it.coerceIn(levelLimits.levelMin, levelLimits.levelMax ?: it) }
         val scale = targetZoom?.let(camera::scaleAtZoom) ?: camera.viewport.scale
-        val worldScale = camera.pyramid.worldViewport(camera.viewport.copy(scale = scale)).scale
-        val world = MapViewport(worldCenter, worldScale)
-        val desired = rasterConfig(choice.provider.configFor(choice.style), world, session.config.pyramid) ?: run {
-            cancelLocationCenter()
-            channel.trySend(Res.string.location_center_failed)
-            return false
-        }
-        viewport = world
-        if (desired.pyramid != session.config.pyramid) start(choice)
-        else renderer.controller.moveTo(camera.session, locationRequestId++, desired.initialViewport)
+        val destination = camera.viewport.copy(center = worldCenter, scale = scale)
+        viewport = destination
+        renderer.controller.moveTo(camera.session, locationRequestId++, destination)
         return true
     }
 
     val renderer = RasterMapRenderer()
-    private val fixtureLayers = listOf(RasterLayer("fixture", TileSourceFactory { openFixtureTileSource() }))
-    private var showFixture = false
 
     init {
         viewModelScope.launch { renderer.camera.collect { applyRequestedLocation() } }
-        viewModelScope.launch { renderer.run() }
         viewModelScope.launch {
             renderer.controller.results.collect {
-                if (it.requestId < 0 && it.outcome == CameraMoveOutcome.REJECTED) {
-                    channel.trySend(Res.string.location_center_failed)
-                }
+                if (it.session == renderer.camera.value?.takeIf { camera -> camera.generation == state.value.session?.generation }?.session &&
+                    it.requestId < 0 && it.outcome == CameraMoveOutcome.REJECTED
+                ) channel.trySend(Res.string.location_center_failed)
             }
         }
         viewModelScope.launch { renderer.events.collect { onEvent(it.generation, it.event) } }
+        viewModelScope.launch { renderer.run() }
         loadChoices()
     }
 
     fun sourceMenu(expanded: Boolean) { mutableState.update { it.copy(sourceMenuExpanded = expanded) } }
     fun linkFailed() { mutableState.update { it.copy(linkError = true) } }
     fun display(provider: String, style: String, fixture: Boolean) {
-        showFixture = fixture
         val choice = state.value.choices.find { it.provider.id.value == provider && it.style.id.value == style } ?: return
-        if (choice != state.value.selected) select(choice) else updateRenderer()
-    }
-
-    private fun updateRenderer() {
-        val session = state.value.session
-        if (session == null) renderer.clearContent()
-        else renderer.setContent(session.generation, session.config, if (showFixture) fixtureLayers else session.layers)
+        if (choice == state.value.selected && fixture == state.value.fixture) return
+        if (fixture) cancelLocationCenter()
+        start(choice, fixture)
     }
 
     private fun loadChoices() = viewModelScope.launch {
@@ -152,8 +147,7 @@ class OnlineMapViewModel(private val providers: ProviderRepository, private val 
 
     fun select(choice: MapChoice) {
         if (choice !in state.value.choices) return
-        viewport = null
-        mutableState.update { it.copy(sourceMenuExpanded = false, linkError = false, visibleWindow = null) }
+        mutableState.update { it.copy(sourceMenuExpanded = false, linkError = false) }
         start(choice)
     }
 
@@ -162,42 +156,92 @@ class OnlineMapViewModel(private val providers: ProviderRepository, private val 
         if (choice == null) loadChoices() else start(choice)
     }
 
-    private fun start(choice: MapChoice) {
+    private fun start(choice: MapChoice, fixture: Boolean = state.value.fixture, recovering: Boolean = false) {
+        if (!recovering) recovery.reset()
+        renderer.camera.value?.takeIf { it.generation == state.value.session?.generation }?.let {
+            recordViewport(it.viewport, it.visibleWindow)
+        }
         val token = ++generation
-        val config = rasterConfig(choice.provider.configFor(choice.style), viewport, state.value.session?.config?.pyramid)
+        val config = rasterConfig(choice.provider.configFor(choice.style), viewport)
         val reason = choice.unavailableReason ?: if (config == null) Res.string.unsupported_source_configuration else null
         if (reason != null) {
-            mutableState.update { it.copy(selected = choice, session = null, loading = false, error = reason) }
-            updateRenderer()
+            mutableState.update {
+                it.copy(selected = choice, fixture = fixture, session = null, loading = false, error = reason, visibleWindow = null)
+            }
+            renderer.clearContent()
             return
         }
-        val layer = RasterLayer("online", TileSourceFactory {
-            when (val result = sources.open(choice.id)) {
-                is OnlineSourceResult.Available -> result.source
-                is OnlineSourceResult.Failed -> {
-                    val message = when (result.reason) {
-                        OnlineSourceFailure.MISSING_CREDENTIAL -> Res.string.provider_key_required
-                        OnlineSourceFailure.CREDENTIAL_UNAVAILABLE -> Res.string.provider_saved_key_unavailable
-                        else -> Res.string.map_source_open_error
-                    }
-                    mutableState.update { if (it.session?.generation == token) it.copy(loading = false, error = message) else it }
-                    throw IllegalStateException("Online source unavailable")
-                }
-            }
-        })
-        mutableState.update { it.copy(selected = choice, session = OnlineMapSession(token, checkNotNull(config), listOf(layer)), loading = true, error = null) }
-        updateRenderer()
+        val layer = mapLayer(choice, fixture, token)
+        val session = OnlineMapSession(token, checkNotNull(config), listOf(layer))
+        mutableState.update {
+            it.copy(selected = choice, fixture = fixture, session = session, loading = true, error = null,
+                rotation = session.config.initialViewport.rotation)
+        }
+        renderer.setContent(token, session.config, session.layers)
     }
+
+    private fun mapLayer(choice: MapChoice, fixture: Boolean, token: Int): RasterLayer {
+        val id = if (fixture) "fixture" else "online:${choice.provider.id.value}:${choice.style.id.value}"
+        return RasterLayer(id, TileSourceFactory {
+            ensureCurrent(token)
+            val source = try {
+                if (fixture) openFixtureTileSource() else openOnline(choice, token)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (failure: Exception) {
+                ensureCurrent(token)
+                failedOpenGeneration = token
+                throw failure
+            }
+            try {
+                ensureCurrent(token)
+            } catch (cancelled: CancellationException) {
+                withContext(NonCancellable) { source.close() }
+                throw cancelled
+            }
+            source
+        })
+    }
+
+    private suspend fun ensureCurrent(token: Int) {
+        currentCoroutineContext().ensureActive()
+        if (state.value.session?.generation != token) throw CancellationException("Retired map source")
+    }
+
+    private suspend fun openOnline(choice: MapChoice, token: Int): TileSource =
+        when (val result = sources.open(choice.id)) {
+            is OnlineSourceResult.Available -> result.source
+            is OnlineSourceResult.Failed -> {
+                ensureCurrent(token)
+                val message = when (result.reason) {
+                    OnlineSourceFailure.MISSING_CREDENTIAL -> Res.string.provider_key_required
+                    OnlineSourceFailure.CREDENTIAL_UNAVAILABLE -> Res.string.provider_saved_key_unavailable
+                    else -> Res.string.map_source_open_error
+                }
+                mutableState.update { if (it.session?.generation == token) it.copy(loading = false, error = message) else it }
+                throw IllegalStateException("Online source unavailable")
+            }
+        }
 
     fun onEvent(token: Int, event: MapEvent) {
         if (state.value.session?.generation != token) return
-        if (event is MapEvent.ViewportChanged) {
-            val session = state.value.session ?: return
-            viewport = session.config.pyramid.worldViewport(event.viewport)
-            mutableState.update { it.copy(visibleWindow = event.visibleWindow?.let(session.config.pyramid::worldWindow)) }
+        if (event is MapEvent.Unavailable && event.reason == MapUnavailableReason.INITIALIZATION &&
+            token != failedOpenGeneration
+        ) {
             val choice = state.value.selected ?: return
-            val desired = rasterConfig(choice.provider.configFor(choice.style), viewport, session.config.pyramid)
-            if (desired != null && desired.pyramid != session.config.pyramid) start(choice)
+            renderer.camera.value?.takeIf { it.generation == token }?.let {
+                recordViewport(it.viewport, it.visibleWindow)
+            }
+            if (recovery.tryRestart()) {
+                start(choice, recovering = true)
+            } else {
+                mutableState.update { it.copy(session = null, loading = false, error = Res.string.map_display_error) }
+                renderer.clearContent()
+            }
+            return
+        }
+        if (event is MapEvent.ViewportChanged) {
+            recordViewport(event.viewport, event.visibleWindow)
             return
         }
         val error = when (event) {
@@ -213,16 +257,30 @@ class OnlineMapViewModel(private val providers: ProviderRepository, private val 
         }
         mutableState.update { it.copy(loading = false, error = it.error ?: error) }
     }
+
+    private fun recordViewport(position: MapViewport, window: MapWindow?) {
+        viewport = position
+        mutableState.update { it.copy(visibleWindow = window, rotation = position.rotation) }
+    }
 }
 
-internal fun rasterConfig(config: ProviderConfig, viewport: MapViewport? = null, previous: TilePyramid? = null): RasterMapConfig? = try {
+internal fun rasterConfig(config: ProviderConfig, viewport: MapViewport? = null): RasterMapConfig? = try {
     val matrix = config.tileMatrix
     val levels = config.levelLimits
     require(matrix.coordinateSystem == CoordinateSystemId.WebMercator && matrix.tileWidth == matrix.tileHeight)
     val world = viewport ?: MapViewport(MapPoint(config.initialViewport.scrollX, config.initialViewport.scrollY), config.initialViewport.scale)
-    val pyramid = requireNotNull(worldTileWindow(ZoomRange(levels.levelMin, requireNotNull(levels.levelMax)), matrix.tileWidth, world, previous))
-    val fraction = pyramid.columns.toDouble() / (1L shl pyramid.levels.min)
-    RasterMapConfig(pyramid, pyramid.localViewport(world),
-        minScale = (config.scaleLimits.minScale ?: 1.0) * fraction,
-        maxScale = config.scaleLimits.maxScale?.times(fraction))
+    val minimum = levels.levelMin
+    val maximum = requireNotNull(levels.levelMax)
+    require(minimum in 0..52 && maximum in minimum..52)
+    // A full world above level 30 cannot fit its base column count in Int. Keep the
+    // same XYZ coordinates with a level-zero root and restrict reads to the source.
+    val root = if (minimum <= 30) minimum else 0
+    val side = 1 shl root
+    RasterMapConfig(
+        pyramid = TilePyramid(ZoomRange(root, maximum), columns = side, rows = side, tileSize = matrix.tileWidth),
+        initialViewport = world,
+        minScale = config.scaleLimits.minScale ?: 1.0,
+        maxScale = config.scaleLimits.maxScale,
+        availableLevels = if (root == minimum) null else (minimum..maximum).toSet(),
+    )
 } catch (_: IllegalArgumentException) { null }

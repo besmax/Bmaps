@@ -1,6 +1,6 @@
 # Provider Networking and Credentials
 
-Phase 3A implements provider registration, URL construction, bounded tile HTTP, and encrypted credential persistence. Phase 3B adds the MapComposeMP renderer wrapper. Phase 3C connects OSM, ArcGIS, OsmAndHd, Thunderforest, and Yandex to the constructor; credentialed sources use runtime secure key storage. Opening the shell on a fresh install starts no map requests. Phase 5 may resume explicitly queued downloads during application startup; see `12_DOWNLOAD_PIPELINE.md`.
+Providers own registration, URL construction, bounded tile HTTP and credential persistence. The constructor uses [Mir through the map engine](9_MAP_ENGINE.md#raster-api-and-engine-limits) and the availability rules below. Opening the shell on a fresh install starts no map requests. Explicitly queued downloads may resume at startup. See [download execution](12_DOWNLOAD_PIPELINE.md).
 
 ## Ownership and composition
 
@@ -22,7 +22,7 @@ fun interface UrlTileBuilder {
 
 `OsmUrlTileBuilder`, `ArcGisUrlTileBuilder`, `YandexUrlTileBuilder`, and `ThunderforestUrlTileBuilder` use the common `EndpointUrlTileBuilder`. OSM styles retain their separate endpoints. ArcGIS uses z/row/column path order; XYZ templates use z/column/row. Yandex uses query coordinates and declared parameters/defaults. Ktor encodes query values exactly once, including credentials containing reserved or Unicode characters.
 
-Rows/columns remain `Long`, consistent with Phase 1. This avoids narrowing source contracts to the renderer's `Int` indices. Phase 3B must explicitly handle the renderer's representable range, rather than imposing a global zoom-18 cap. Source requests enforce declared level limits and representable XYZ indices; they convert bottom-origin endpoint rows when configured. Geographic coverage and projection mathematics remain in 3B.
+Rows and columns remain `Long` through planning and provider reads. Source requests enforce declared level limits and canonical XYZ indices. The endpoint adapter converts rows for bottom-origin services. Projection and geographic coverage belong to `core:map-engine`.
 
 Only declared endpoint parameters are accepted. Required missing parameters and credentials fail before HTTP. Credential values are resolved when a source opens, remain in that session, and are never added to serializable provider definitions or package snapshots. Reopen a source after changing its credentials. URL-builder and raw-request string representations redact their contents; networking has no request/body logging and disables automatic redirects to avoid forwarding credential-bearing URLs to another endpoint.
 
@@ -49,7 +49,7 @@ HTTP is consumed inside Ktor's scoped streaming `execute` block, in chunks with 
 
 `TileSourceStreamProvider` converts available bytes into a fresh `kotlinx.io.RawSource`. Missing tiles return null; failures invoke the supplied failure callback before returning null. Cancellation propagates. The consumer owns and closes each returned source. Closing an online source cancels and waits for active reads, is idempotent, and makes later reads return CLOSED. Completed streams are independent of source closure. The application-scoped HTTP client remains alive for other sources.
 
-MapComposeMP 1.1.3's source confirms its provider signature is `suspend getTileStream(row: Int, col: Int, zoomLvl: Int): RawSource?`; the renderer closes the source after decoding and does not recover from arbitrary provider exceptions. The thin renderer bridge and user-visible failure handling are therefore part of 3B/3C.
+Mir reads directly from `TileSource` through `RasterTileSession`. It validates bounded encoded bytes before platform decode and keeps missing tiles distinct from failed reads. See [tile ownership and failure handling](9_MAP_ENGINE.md#ownership-and-failure-handling).
 
 The per-tile response bound is separate from the [raster layer size policy](6_CONTRACTS_AND_PACKAGE_FORMAT.md#raster-layer-size-policy). Elevation streaming uses an independent request type with 64-bit byte counters and no configured DEM byte cap; physical capacity is enforced on each write.
 
@@ -66,9 +66,11 @@ The Phase 3C dialog supports saving, replacing, and removing a key. Its masked d
 
 ## Online constructor and provider availability
 
-Opening Build loads OSM; the default Library destination does not request map tiles. The selector lists all registered styles. The presentation layer validates projection, square tile dimensions, source levels, geographic coverage support, initial viewport, and scale limits before creating a raster session. Unsupported matrices fail explicitly rather than truncating levels. The constructor selects a Web Mercator window with `worldTileWindow` and starts a new session when the required pyramid changes. See [renderer limits](9_MAP_ENGINE.md#raster-api-and-engine-limits).
+Opening Build loads OSM. The default Library destination makes no map requests. The selector lists all registered styles. Presentation validates projection, square tile dimensions, source levels, coverage support, initial viewport and scale limits. Mir uses a full Web Mercator world with source levels in 0–52. When the minimum level exceeds 30, the camera uses a level-zero root and the planner restricts reads to the declared source levels. See [renderer limits](9_MAP_ENGINE.md#raster-api-and-engine-limits).
 
-`OnlineMapViewModel` exposes one immutable state stream. Source factories create independently owned sources only when rendering begins. Switching or Retry creates a new generation; callbacks from retired generations are ignored. Retry retains the last observed viewport, clears the error, and reopens the source. Missing tiles and typed network/authentication failures are visible; the first error remains until Retry or source selection. Successful tile validation ends the initial loading indicator. The ViewModel-owned renderer keeps the engine and decoded tiles across background/foreground transitions. Cancellation when the ViewModel is cleared owns engine shutdown and source closure.
+`OnlineMapViewModel` opens a fresh source for each active session. Provider changes and Retry create a new generation and preserve a compatible world viewport, including rotation. Initial location focus uses the original geographic fix and targets source zoom 13 within provider and camera limits. A later recenter preserves scale. The ViewModel rejects stale callbacks and retains the latest camera pose on an [automatic Mir restart](9_MAP_ENGINE.md#ownership-and-failure-handling). Exhaustion clears the failed content and offers Retry.
+
+An identified source-open failure keeps its provider error and bypasses automatic renderer retries. Missing tiles and typed network or authentication failures remain visible. Successful tile validation ends initial loading. Cancellation drains reads and closes retired sources. Fixture sessions bypass provider requests.
 
 | Source | Online configuration | Production offline download setting |
 | --- | --- | --- |
@@ -106,7 +108,7 @@ For native Keychain tests, boot one iOS simulator before running the task. The `
 ## Reference sources
 
 - [Ktor response streaming](https://ktor.io/docs/client-responses.html).
-- [MapComposeMP source](https://github.com/p-lr/MapComposeMP), verified against the cached 1.1.3 source artifact.
+- [Mir renderer and tile ownership](9_MAP_ENGINE.md#ownership-and-failure-handling).
 - [Android Keystore](https://developer.android.com/privacy-and-security/keystore).
 - [Apple key encryption](https://developer.apple.com/documentation/security/using-keys-for-encryption).
 - [Kotlin native Keychain test issue](https://youtrack.jetbrains.com/issue/KT-61470).

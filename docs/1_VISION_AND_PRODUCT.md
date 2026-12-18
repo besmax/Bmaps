@@ -41,7 +41,7 @@ The [package format](6_CONTRACTS_AND_PACKAGE_FORMAT.md) defines the manifest and
 ## 4. Architectural Future-Proofing
 The architecture must remain highly modular to accommodate the following future expansions without requiring fundamental rewrites:
 * **Vector Tiles:** Current implementation is strictly raster, but data contracts and storage models must anticipate vector tile `.mbtiles` support.
-* **Render Engine Agnosticism:** While `MapComposeMP` is the current renderer, the core map engine wrappers (`core:map-engine`) must abstract the rendering logic so the engine can be swapped or upgraded seamlessly.
+* **Map rendering.** Mir draws online and offline maps, editing overlays, navigation and activity review in standard Android and iOS builds. `core:map-engine` exposes coordinates, camera controls and layer contracts to Bmaps features. Compose provides controls, interactive cards and accessible marker content. [Mir Lab](9_MAP_ENGINE.md#mir-lab-offline-comparison) is an optional diagnostic screen.
 * **Professional Grids:** Future UI/UX will include geospatial grid overlays for professional navigation.
 
 ## 5. Coordinate Systems

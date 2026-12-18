@@ -11,7 +11,7 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
-BLOCK_SUFFIXES = {".kt", ".kts", ".java", ".swift", ".c", ".h"}
+BLOCK_SUFFIXES = {".kt", ".kts", ".java", ".swift", ".c", ".h", ".cpp", ".hpp"}
 HASH_SUFFIXES = {".py", ".sh", ".cmake", ".def"}
 EXCLUDED_PARTS = {"build", ".cxx", ".gradle", ".git", "nativeSources", "vendor", "third_party"}
 LINES = (
@@ -26,6 +26,8 @@ DOCUMENTS = {
     "LICENSE": "bmaps_license.txt",
     "NOTICE": "bmaps_notice.txt",
     "COMMERCIAL-LICENSE.md": "bmaps_commercial_license.txt",
+    **{str(path.relative_to(ROOT)): f"third-party/bgfx/{path.name}"
+       for path in (ROOT / "mir/sample-assets/third-party/bgfx").glob("*.txt")},
 }
 
 

@@ -14,7 +14,6 @@ import bes.max.bmaps.feature.viewer.annotations.presentation.AnnotationFileEvent
 import bes.max.bmaps.feature.viewer.annotations.presentation.AnnotationFileState
 import bes.max.bmaps.feature.viewer.annotations.presentation.AnnotationFileViewModel
 import bes.max.bmaps.feature.viewer.annotations.presentation.MapObjectsState
-import bes.max.bmaps.feature.viewer.annotations.presentation.MapAnnotationItem
 import bes.max.bmaps.feature.viewer.annotations.ui.icons.MarkerIcon
 import bes.max.bmaps.feature.viewer.annotations.ui.icons.MarkerIcons
 import androidx.compose.foundation.horizontalScroll
@@ -43,7 +42,6 @@ import org.jetbrains.compose.resources.stringResource
 internal fun AnnotationEditorContent(
     model: AnnotationEditorViewModel,
     state: AnnotationEditorState,
-    modifier: Modifier = Modifier,
     objects: MapObjectsState,
     objectActions: MapObjectsActions,
 ) {
@@ -61,148 +59,14 @@ internal fun AnnotationEditorContent(
         }
     }
 
-    state.draft?.takeIf { !state.propertiesOpen }?.let { DraftToolbar(model, state, modifier) }
+    if (state.choosing) CreationSheet(model, state)
     if (state.panel) AnnotationManagerDialog(model, state, fileModel, fileState, objects, objectActions)
     state.activeObject?.takeIf { state.objectUi(it.id)?.deleteConfirmation == true }?.let {
         SelectionDeleteDialog(model, state, it)
     }
-    state.draft?.takeIf { state.propertiesOpen }?.let { DraftPropertiesDialog(model, state, it) }
+    state.draft?.takeIf { state.propertiesOpen && !state.discardRequested }?.let { DraftPropertiesDialog(model, state, it) }
     if (state.geoJsonOpen) GeoJsonDialog(model, state, fileModel, fileState)
-}
-
-@Composable
-private fun DraftToolbar(
-    model: AnnotationEditorViewModel,
-    state: AnnotationEditorState,
-    modifier: Modifier
-) {
-    Surface(modifier, shape = MaterialTheme.shapes.medium) {
-        Column(Modifier.padding(8.dp)) {
-            Text(stringResource(if (state.replacingVertex == null) Res.string.annotations_drawing_hint else Res.string.annotations_replace_hint))
-            Text(
-                stringResource(
-                    Res.string.annotations_vertex_count,
-                    state.draft!!.coordinates.size
-                )
-            )
-            Row {
-                TextButton(model::undo, enabled = state.history.isNotEmpty() && !state.busy) {
-                    Text(
-                        stringResource(Res.string.annotations_undo)
-                    )
-                }
-                TextButton({ model.properties(true) }, enabled = !state.busy) {
-                    Text(
-                        stringResource(
-                            Res.string.annotations_finish
-                        )
-                    )
-                }
-                TextButton(
-                    model::cancel,
-                    enabled = !state.busy
-                ) { Text(stringResource(Res.string.layers_cancel)) }
-            }
-            state.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
-        }
-    }
-}
-
-@Composable
-private fun AnnotationManagerDialog(
-    model: AnnotationEditorViewModel,
-    state: AnnotationEditorState,
-    fileModel: AnnotationFileViewModel,
-    fileState: AnnotationFileState,
-    objects: MapObjectsState,
-    objectActions: MapObjectsActions,
-) {
-    val documentsBusy = fileState.busy
-    AlertDialog(
-        onDismissRequest = { model.panel(false) },
-        title = { Text(stringResource(Res.string.annotations_title)) },
-        text = {
-            Column(Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState())) {
-                AnnotationLayerControls(model, state, objects.hasPackage)
-                MapObjectRouteList(state.routeItems, objects, objectActions, state.busy || objects.busy, { id -> model.select(id) })
-                AnnotationObjectList(model, state)
-                state.error?.let {
-                    Text(stringResource(it), color = MaterialTheme.colorScheme.error)
-                    TextButton(model::retry) { Text(stringResource(Res.string.viewer_retry)) }
-                }
-                TextButton(objectActions.pick, enabled = !state.busy && !documentsBusy && !objects.busy) {
-                    Text(
-                        stringResource(Res.string.annotations_pick_file)
-                    )
-                }
-                if (documentsBusy) {
-                    LinearProgressIndicator(Modifier.fillMaxWidth())
-                    TextButton(fileModel::cancel) { Text(stringResource(Res.string.layers_cancel)) }
-                }
-                fileState.error?.let {
-                    Text(
-                        stringResource(it),
-                        color = MaterialTheme.colorScheme.error
-                    )
-                }
-                TextButton(
-                    objectActions.beginImport,
-                    enabled = !state.busy && !objects.busy
-                ) { Text(stringResource(Res.string.annotations_import)) }
-                TextButton(
-                    model::exportGeoJson,
-                    enabled = !state.busy && objects.hasPackage
-                ) { Text(stringResource(Res.string.annotations_export)) }
-            }
-        },
-        confirmButton = { TextButton({ model.panel(false) }) { Text(stringResource(Res.string.viewer_done)) } },
-    )
-}
-
-@Composable
-private fun AnnotationLayerControls(
-    model: AnnotationEditorViewModel,
-    state: AnnotationEditorState,
-    canCreate: Boolean,
-) {
-    AnnotationKind.entries.forEach { kind ->
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(kind.label()), Modifier.weight(1f))
-            Checkbox(state.layers.first { it.kind == kind }.visible, { model.visibility(kind, it) })
-            TextButton(
-                { model.start(kind) },
-                enabled = !state.busy && canCreate
-            ) { Text(stringResource(Res.string.annotations_add)) }
-        }
-    }
-}
-
-@Composable
-private fun AnnotationObjectList(model: AnnotationEditorViewModel, state: AnnotationEditorState) {
-    Text(
-        stringResource(Res.string.annotations_viewport_list),
-        style = MaterialTheme.typography.labelMedium
-    )
-    if (state.catalogTooMany) Text(
-        stringResource(Res.string.annotations_cluster_too_many),
-        color = MaterialTheme.colorScheme.error
-    )
-    if (state.catalogFailed) Text(
-        stringResource(Res.string.annotations_cluster_unavailable),
-        color = MaterialTheme.colorScheme.error
-    )
-    if (state.items.isEmpty()) Text(stringResource(Res.string.annotations_empty))
-    state.objectItems.forEach { item ->
-        AnnotationObjectRow(item, state.busy, { id -> model.select(id) })
-    }
-    if (state.truncated) Text(stringResource(Res.string.annotations_truncated))
-}
-
-@Composable
-private fun AnnotationObjectRow(item: MapAnnotationItem, busy: Boolean, onSelect: (String) -> Unit) {
-    TextButton({ onSelect(item.id) }, enabled = !busy) {
-        Text(item.name.ifBlank { stringResource(item.kind.label()) })
-    }
+    if (state.discardRequested) DiscardChanges(model)
 }
 
 @Composable
@@ -292,7 +156,7 @@ private fun DraftPropertiesDialog(
         },
         dismissButton = {
             TextButton(
-                model::cancel,
+                { model.requestDiscard() },
                 enabled = !state.busy
             ) { Text(stringResource(Res.string.layers_cancel)) }
         },

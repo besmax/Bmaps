@@ -27,6 +27,9 @@ import kotlinx.coroutines.flow.map
 class DataStoreUserPreferences(private val dataStore: DataStore<Preferences>) : UserPreferencesRepository {
     override val preferences: Flow<UserPreferences> = dataStore.data.map { stored ->
         UserPreferences(
+            offlineMapRotation = stored[OfflineMapRotationKey] ?: false,
+            markerColor = stored[MarkerColorKey] ?: defaults.markerColor,
+            markerIcon = stored[MarkerIconKey] ?: defaults.markerIcon,
             theme = ThemePreference.entries.firstOrNull { it.name == stored[ThemeKey] } ?: ThemePreference.SYSTEM,
             defaultCoordinateSystem = stored[CoordinateSystemKey] ?: "EPSG:4326",
             clusterMapObjects = stored[ClusterMapObjectsKey] ?: true,
@@ -34,6 +37,17 @@ class DataStoreUserPreferences(private val dataStore: DataStore<Preferences>) : 
                 ?: CoordinateFormat.DECIMAL_DEGREES,
         )
     }.distinctUntilChanged()
+
+    override suspend fun setOfflineMapRotation(enabled: Boolean) {
+        dataStore.edit { it[OfflineMapRotationKey] = enabled }
+    }
+
+    override suspend fun setMarkerStyle(color: String, icon: String) {
+        dataStore.edit {
+            it[MarkerColorKey] = color
+            it[MarkerIconKey] = icon
+        }
+    }
 
     override suspend fun setTheme(theme: ThemePreference) {
         dataStore.edit { it[ThemeKey] = theme.name }
@@ -62,6 +76,10 @@ class DataStoreUserPreferences(private val dataStore: DataStore<Preferences>) : 
     }
 
     private companion object {
+        val defaults = UserPreferences()
+        val OfflineMapRotationKey = booleanPreferencesKey("offline_map_rotation")
+        val MarkerColorKey = stringPreferencesKey("marker_color")
+        val MarkerIconKey = stringPreferencesKey("marker_icon")
         val CoordinateFormatKey = stringPreferencesKey("coordinate_format")
         val ThemeKey = stringPreferencesKey("theme")
         val CoordinateSystemKey = stringPreferencesKey("default_coordinate_system")

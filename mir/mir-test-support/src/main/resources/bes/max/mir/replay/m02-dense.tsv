@@ -1,0 +1,14 @@
+MIR-REPLAY	1
+scenario	m02-dense	cold
+at	0	0	set	0	0	256	0
+at	0	1	request	grid	dense/grid/1/0/0.png
+at	4	0	pan	4	-2
+at	4	1	checkpoint	before	4.0,-2.0,256.0,0.0|0,0,0,1
+at	8	0	pinch	2	-2	2
+at	8	1	rotate	6	-2	15
+at	8	2	complete	grid	ready
+at	9	0	request	tint	dense/tint/1/1/1.png
+at	9	1	request	label	dense/labels/1/1/0.png
+at	12	0	complete	tint	missing
+at	14	0	complete	label	corrupt
+at	14	1	checkpoint	after	6.0,-2.0,512.0,15.0|1,1,1,0

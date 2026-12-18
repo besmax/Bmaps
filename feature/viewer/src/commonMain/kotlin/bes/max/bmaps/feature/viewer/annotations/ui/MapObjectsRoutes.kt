@@ -14,11 +14,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextOverflow
+import bes.max.bmaps.core.mapengine.MapCameraSnapshot
 import androidx.compose.ui.unit.dp
 import bes.max.bmaps.feature.viewer.annotations.presentation.*
 import bmaps.feature.viewer.generated.resources.*
-import kotlinx.collections.immutable.ImmutableList
 import org.jetbrains.compose.resources.stringResource
 
 internal class MapObjectsActions(
@@ -26,38 +25,10 @@ internal class MapObjectsActions(
     val prepare: () -> Unit, val confirm: () -> Unit, val close: () -> Unit, val cancel: () -> Unit,
     val more: () -> Unit, val refresh: () -> Unit, val select: (String) -> Unit,
     val follow: ((String) -> Unit)?, val followLine: ((String) -> Unit)?,
+    val camera: MapCameraSnapshot? = null,
+    val onAdd: (() -> Unit)? = null,
+    val onLocate: (String) -> Unit = {},
 )
-
-@Composable
-internal fun MapObjectRouteList(lines: ImmutableList<MapRouteItem>, state: MapObjectsState,
-    actions: MapObjectsActions, busy: Boolean, onSelectLine: (String) -> Unit) {
-    Text(stringResource(Res.string.objects_routes), style = MaterialTheme.typography.labelMedium)
-    lines.forEach { MapObjectRouteRow(it, busy, onSelectLine, actions.followLine) }
-    state.routes.forEach { MapObjectRouteRow(it, busy, actions.select, actions.follow) }
-    if (lines.isEmpty() && state.routes.isEmpty() && !state.loading) Text(stringResource(Res.string.track_no_routes))
-    if (state.loading) LinearProgressIndicator(Modifier.fillMaxWidth())
-    state.routeError?.let {
-        Text(stringResource(it), color = MaterialTheme.colorScheme.error)
-        TextButton(actions.refresh) { Text(stringResource(Res.string.viewer_retry)) }
-    }
-    if (state.more) TextButton(actions.more, enabled = !state.loading) { Text(stringResource(Res.string.track_more_routes)) }
-}
-
-@Composable
-private fun MapObjectRouteRow(item: MapRouteItem, busy: Boolean, onSelect: (String) -> Unit,
-    onFollow: ((String) -> Unit)?) {
-    Row(Modifier.fillMaxWidth()) {
-        TextButton({ onSelect(item.id) }, Modifier.weight(1f), enabled = !busy) {
-            Column {
-                Text(item.name.ifBlank { stringResource(Res.string.track_unnamed) }, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(stringResource(Res.string.track_route_summary, item.segments, item.vertices), style = MaterialTheme.typography.bodySmall)
-            }
-        }
-        if (onFollow != null) TextButton({ onFollow(item.id) }, enabled = !busy) {
-            Text(stringResource(Res.string.track_start))
-        }
-    }
-}
 
 @Composable
 internal fun MapObjectsImportDialog(state: MapObjectsState, actions: MapObjectsActions) {

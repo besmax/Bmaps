@@ -1,0 +1,58 @@
+/*
+SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+Required Notice: Copyright (c) 2026 Maksim Bespalov.
+Required Notice: Bmaps — https://github.com/besmax/Bmaps
+License: https://polyformproject.org/licenses/noncommercial/1.0.0
+Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
+*/
+
+// Run with -I build-logic/src/test/mir-defaults.init.gradle --no-configuration-cache help :mir:help
+// and with -p mir ... help to exercise the standalone defaults.
+gradle.projectsEvaluated {
+    def enabled = { rootProject.findProperty(it) == 'true' }
+    if (rootProject.name == 'Bmaps') {
+        def engine = rootProject.project(':core:map-engine')
+        def sets = engine.extensions.getByName('kotlin').sourceSets
+        assert sets.commonMain.kotlin.srcDirs.contains(engine.file('src/mirMain/kotlin'))
+        assert !sets.commonMain.kotlin.srcDirs.contains(engine.file('src/legacyMain/kotlin'))
+        assert sets.androidMain.kotlin.srcDirs.contains(engine.file('src/mirAndroid/kotlin'))
+        assert sets.iosMain.kotlin.srcDirs.contains(engine.file('src/mirIos/kotlin'))
+        assert engine.configurations.getByName('commonMainImplementation').dependencies.any {
+            it.group == 'bes.max.mir' && it.name == 'mir-core'
+        }
+        def app = rootProject.project(':androidApp')
+        assert app.tasks.names.containsAll(['assembleDebug', 'assembleRelease'])
+        def shared = rootProject.project(':shared')
+        assert shared.tasks.names.containsAll(['linkDebugFrameworkIosSimulatorArm64', 'linkReleaseFrameworkIosArm64'])
+        def cli = gradle.startParameter.projectProperties
+        def setting = System.getenv('BMAPS_MIR_LAB')
+        def fallback = setting == null ? rootProject.findProperty('mir.lab') : setting
+        def lab = cli.getOrDefault('mir.lab', fallback) == 'true'
+        def viewer = rootProject.project(':feature:viewer')
+        def sources = viewer.extensions.getByName('kotlin').sourceSets.commonMain.kotlin.srcDirs
+        assert sources.contains(viewer.file('src/mirLab/kotlin')) == lab
+        assert sources.contains(viewer.file('src/noLab/kotlin')) != lab
+        assert viewer.tasks.names.contains('mergeMirLabResources') == lab
+    }
+    if (rootProject.name == 'mir') {
+        def composite = gradle.parent != null
+        def mobile = composite || enabled('mir.mobile')
+        def renderer = composite || enabled('mir.renderer')
+        def samples = enabled('mir.samples')
+        def core = rootProject.project(':mir-core')
+        def android = rootProject.findProject(':mir-android-native')
+        assert (android != null) == mobile
+        assert (rootProject.findProject(':mir-sample') != null) == samples
+        assert core.pluginManager.hasPlugin('mir.android-kmp') == mobile
+        assert core.pluginManager.hasPlugin('mir.ios-library') == mobile
+        if (!mobile) return
+        def arguments = android.extensions.getByName('android').defaultConfig.externalNativeBuild.cmake.arguments
+        assert arguments.contains('-DMIR_RENDERER=' + (renderer ? 'ON' : 'OFF'))
+        assert arguments.contains('-DMIR_BGFX_PROBE=' + (samples ? 'ON' : 'OFF'))
+        for (def target in ['IosArm64', 'IosSimulatorArm64']) {
+            def archive = core.tasks.getByName('buildMirArchiveFor' + target)
+            assert archive.withRenderer.get() == renderer
+            assert archive.withSamples.get() == samples
+        }
+    }
+}

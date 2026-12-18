@@ -7,6 +7,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 */
 
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
+import org.jetbrains.kotlin.gradle.plugin.mpp.NativeBuildType
 
 plugins {
     id("app.android.library")
@@ -16,11 +17,56 @@ plugins {
 
 check(project.path == ":shared") { "Only :shared may generate the application framework" }
 
+val mirLinkSmoke = providers.gradleProperty("mir.linkSmoke").orNull == "true"
+val catalog = extensions.getByType<VersionCatalogsExtension>().named("libs")
+val mirCore = catalog.findLibrary("mir-core").get()
+val iosMinimum = catalog.findVersion("mir-ios-minVersion").get().requiredVersion
+
+if (mirLinkSmoke) {
+    require(providers.gradleProperty("mir.mobile").orNull == "true" &&
+        providers.gradleProperty("mir.samples").orNull == "true") {
+        "mir.linkSmoke requires -Pmir.mobile=true and -Pmir.samples=true"
+    }
+}
+
 kotlin {
+    if (mirLinkSmoke) {
+        // The default hierarchy attaches iosMain after project configuration.
+        sourceSets.maybeCreate("iosMain")
+        sourceSets.named("iosMain") {
+            dependencies { api(mirCore) }
+        }
+    }
     targets.withType<KotlinNativeTarget>().configureEach {
         binaries.framework {
             baseName = "Shared"
             isStatic = true
+            linkTaskProvider.configure {
+                toolOptions.freeCompilerArgs.add("-Xoverride-konan-properties=minVersion.ios=$iosMinimum")
+            }
+        }
+        if (mirLinkSmoke) {
+            binaries.framework("mirLinkSmoke", listOf(NativeBuildType.RELEASE)) {
+                baseName = "SharedMirLinkSmoke"
+                isStatic = false
+                export(mirCore)
+                linkTaskProvider.configure {
+                    toolOptions.freeCompilerArgs.add("-Xoverride-konan-properties=minVersion.ios=$iosMinimum")
+                }
+                // Pull both entry points from Mir's embedded archives even with dead stripping.
+                linkerOpts(
+                    "-u", "_mir_probe_start",
+                    "-u", "_mir_bgfx_start",
+                    "-undefined", "error",
+                    "-framework", "OpenGLES",
+                    "-framework", "Metal",
+                    "-framework", "UIKit",
+                    "-framework", "CoreGraphics",
+                    "-framework", "QuartzCore",
+                    "-framework", "CoreFoundation",
+                    "-framework", "Foundation",
+                )
+            }
         }
     }
 }

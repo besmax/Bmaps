@@ -1,0 +1,30 @@
+<resources>
+    <string name="lab_entry_hint">Includes an offline world map and tour</string>
+    <string name="lab_help">Help</string>
+    <string name="lab_tour_title">Mir Lab tour</string>
+    <string name="lab_tour_start_title">Start offline</string>
+    <string name="lab_tour_start">Open Mir Lab from the Library. Leave Blue Marble selected at the top. The map and four photos come with the app, so you can start in airplane mode with an empty library. Swipe the control rows sideways to see more options.</string>
+    <string name="lab_tour_single_title">Choose a marker mode</string>
+    <string name="lab_tour_single">Mir draws the map in every mode. Open All markers, zoom in on a photo and change the marker mode. The label shows the active mode. Native markers can switch to Hybrid for cluster counts or a selected card.</string>
+    <string name="lab_tour_split_title">Compare marker modes</string>
+    <string name="lab_tour_split">Tap Split. Both Mir panes share one camera. The top or left pane uses your selected mode. The other uses Compose markers, or Hybrid markers if you selected Compose. Drag or pinch either pane. Rotate the device and tap Replay to follow the same landmark in both panes. Tap Pause to inspect it or Single to close the second pane.</string>
+    <string name="lab_tour_examples_title">Try the marker scenarios</string>
+    <string name="lab_tour_examples">In All markers, choose Hybrid markers and tap Reset to see pins, photos, collages and animated Compose cards. Choose Photo groups to inspect image crops. In Hybrid pins, tap a pin to expand it and change marker modes. Try Animated cards, then Dense points at a higher count. In Clusters, zoom in to separate nearby markers. Choose Track to follow the cursor. In Edit route, select a vertex, tap Move, tap its destination, then tap Undo.</string>
+    <string name="lab_tour_limits_title">Read the limits</string>
+    <string name="lab_tour_limits">The bundled map has five tile levels. The panes can sample different numbers of markers. Open Stats to check how many each pane admitted or omitted. Clock FPS measures Compose callbacks. Display timing appears only when available. Both panes share the device, so use Single for timing runs.</string>
+    <string name="lab_tour_feedback_title">What did you see?</string>
+    <string name="lab_tour_feedback">Did a tile disappear, a marker selection change or the two maps drift apart? Include the device, OS, app build, map, marker modes, scenario and object count. Describe the gesture, what you expected and what appeared. A screenshot with Stats open helps locate the difference.</string>
+    <string name="lab_benchmark_start">Run · 50 s</string>
+    <string name="lab_benchmark_stop">Stop %1$d/%2$d</string>
+    <string name="lab_benchmark_complete">Replay diagnostics</string>
+    <string name="lab_benchmark_stopped">Replay stopped</string>
+    <string name="lab_benchmark_interrupted">Replay interrupted</string>
+    <string name="lab_benchmark_shared">Mir · Hybrid and Compose markers · one shared clock</string>
+    <string name="lab_benchmark_mir">Mir · Hybrid markers · single pane</string>
+    <string name="lab_benchmark_scope">Compose callback intervals in ms. Each stage samples 4 s after 1 s of warm-up. Counts are requested objects. Actual workloads may differ. The timer measures the whole workspace.</string>
+    <string name="lab_benchmark_empty">No stage finished sampling.</string>
+    <string name="lab_benchmark_track">Live track</string>
+    <string name="lab_benchmark_geometry">Route edits · 5 vertices</string>
+    <string name="lab_benchmark_count">%1$s · %2$d</string>
+    <string name="lab_benchmark_intervals">%1$d samples · P50 %2$s · P95 %3$s · max %4$s</string>
+</resources>

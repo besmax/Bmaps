@@ -8,33 +8,21 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.core.mapengine
 
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MonotonicFrameClock
+import androidx.compose.runtime.key
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.SideEffect
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.geometry.Offset
-import ovh.plrapps.mapcompose.api.*
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import ovh.plrapps.mapcompose.ui.MapUI
-import kotlinx.coroutines.withTimeoutOrNull
-import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.launch
+import bes.max.mir.compose.MirSurfaceMap
 
 @Composable
 fun RasterMap(
@@ -44,100 +32,123 @@ fun RasterMap(
     paths: List<MapPath> = emptyList(),
     onOverlayClick: (String, MapPoint) -> Unit = { _, _ -> },
     onGestureStart: () -> Unit = {},
-    onLongPress: () -> Unit = {},
+    onLongPress: (MapPoint) -> Unit = {},
     onPan: () -> Unit = {},
+    rotationEnabled: Boolean? = null,
     markerContent: @Composable (MapMarker) -> Unit = {},
 ) {
+    RasterMapContent(renderer, modifier, markers, null, MapMarkerMode.Hybrid, {}, paths,
+        onOverlayClick, onGestureStart, onLongPress, onPan, false, rotationEnabled, markerContent)
+}
+
+@Composable
+fun RasterMap(
+    renderer: RasterMapRenderer,
+    markerLayer: MapMarkerLayer,
+    modifier: Modifier = Modifier,
+    canvasPreview: Boolean = false,
+    markerMode: MapMarkerMode = MapMarkerMode.Hybrid,
+    onMarkerStats: (MapMarkerStats) -> Unit = {},
+    paths: List<MapPath> = emptyList(),
+    onOverlayClick: (String, MapPoint) -> Unit = { _, _ -> },
+    onGestureStart: () -> Unit = {},
+    onLongPress: (MapPoint) -> Unit = {},
+    onPan: () -> Unit = {},
+    rotationEnabled: Boolean? = null,
+    markerContent: @Composable (MapMarker) -> Unit = {},
+) {
+    RasterMapContent(renderer, modifier, emptyList(), markerLayer, markerMode, onMarkerStats, paths,
+        onOverlayClick, onGestureStart, onLongPress, onPan, canvasPreview, rotationEnabled, markerContent)
+}
+
+@Composable
+private fun RasterMapContent(
+    renderer: RasterMapRenderer,
+    modifier: Modifier,
+    listMarkers: List<MapMarker>,
+    markerLayer: MapMarkerLayer?,
+    markerMode: MapMarkerMode,
+    onMarkerStats: (MapMarkerStats) -> Unit,
+    paths: List<MapPath>,
+    onOverlayClick: (String, MapPoint) -> Unit,
+    onGestureStart: () -> Unit,
+    onLongPress: (MapPoint) -> Unit,
+    onPan: () -> Unit,
+    canvasPreview: Boolean,
+    rotationEnabled: Boolean?,
+    markerContent: @Composable (MapMarker) -> Unit,
+) {
     val state by renderer.state.collectAsStateWithLifecycle()
-    val clicked by rememberUpdatedState(onOverlayClick)
-    val marker by rememberUpdatedState(markerContent)
-    val markerItems by rememberUpdatedState(markers.associateBy(MapMarker::id))
-    val gesture by rememberUpdatedState(onGestureStart)
-    val longPress by rememberUpdatedState(onLongPress)
-    val pan by rememberUpdatedState(onPan)
-    val engine = state.engine
-    val scope = rememberCoroutineScope()
-    var mapOrigin by remember { mutableStateOf(Offset.Zero) }
-    val markerRegistry = remember(engine) {
-        OverlayRegistry<MapMarker>(MapMarker::id, { item ->
-                engine?.addMarker(
-                    item.id, item.position.x, item.position.y,
-                    relativeOffset = if (item.anchor == MapMarkerAnchor.CENTER) Offset(-0.5f, -0.5f) else Offset(-0.5f, -1f),
-                    zIndex = item.zIndex,
-                ) { markerItems[item.id]?.let { marker(it) } }
-        }, { engine?.removeMarker(it) }, { previous, item ->
-            if (previous.position != item.position) engine?.moveMarker(item.id, item.position.x, item.position.y)
-            if (previous.zIndex != item.zIndex) engine?.updateMarkerZ(item.id, item.zIndex)
-            if (previous.anchor != item.anchor) scope.launch(start = CoroutineStart.UNDISPATCHED) {
-                engine?.updateMarkerOffset(
-                    item.id,
-                    relativeOffset = if (item.anchor == MapMarkerAnchor.CENTER) Offset(-0.5f, -0.5f) else Offset(-0.5f, -1f),
-                    animationSpec = null,
+    val capture by renderer.presentationCapture.collectAsStateWithLifecycle()
+    val frameClock = rememberCoroutineScope().coroutineContext[MonotonicFrameClock]
+    DisposableEffect(renderer, frameClock) {
+        val unbind = frameClock?.let(renderer::bindFrameClock)
+        onDispose { unbind?.invoke() }
+    }
+    val generation by renderer.mirContentGeneration.collectAsStateWithLifecycle(initialValue = null)
+    val scene = state.mir?.takeIf { it.camera.generation == generation }
+    val selection = markerLayer?.selection(scene?.camera, markerMode, mir = true)
+    val markers = selection?.markers ?: listMarkers
+    val background = MaterialTheme.colorScheme.background
+    val geometry = remember(renderer, generation) { MirGeometryCache() }
+    val overlays = scene?.let {
+        remember(it.frame, it.camera, paths, markers, background) {
+            geometry.render(it.frame.rotateRaster(it.camera).withBackground(background), it.camera, paths, markers)
+        }
+    }
+    selection?.ReportStats(overlays?.markers.orEmpty(), onMarkerStats)
+    val hostModifier = modifier.then(presentationDrawEstimate(capture.takeIf { scene != null }))
+        .onSizeChanged(renderer::resize)
+    key(renderer, generation) {
+        MirSurfaceMap(
+            modifier = hostModifier,
+            markers = remember(overlays) { overlays?.composeMarkers().orEmpty() },
+            markerKey = MapMarker::id,
+            markerZIndex = MapMarker::zIndex,
+            markerOffset = { marker, size -> mirMarkerBounds(checkNotNull(scene).camera, marker, size).topLeft },
+            surface = { surfaceModifier ->
+                if (generation != null) {
+                    if (canvasPreview) MirCanvasPreview(overlays?.frame)
+                    else MirGraphicsSurface(scene?.camera?.session, overlays?.frame, capture, surfaceModifier,
+                        scene?.unavailable ?: {})
+                }
+            },
+            overlayModifier = { sizes ->
+                if (scene == null || overlays == null) Modifier
+                else mirInteractionModifier(
+                    scene.camera, rotationEnabled?.let { scene.interactions.copy(rotation = it) } ?: scene.interactions, overlays, onOverlayClick, renderer.controller,
+                    onGestureStart, onLongPress, onPan,
+                    { renderer.state.value.mir }, scene.tap, sizes,
                 )
-            }
-        })
+            },
+            markerContent = markerContent,
+        )
     }
-    val pathRegistry = remember(engine) {
-        OverlayRegistry<MapPath>(MapPath::id, { item ->
-                engine?.addPath(item.id, color = item.color, width = 3.dp, zIndex = item.zIndex,
-                    fillColor = if (item.filled) item.color.copy(alpha = 0.22f) else null,
-                    clickable = item.clickable, simplify = 0f) {
-                    item.points.forEach { addPoint(it.x, it.y) }
-                }
-        }, { engine?.removePath(it) })
+}
+
+internal fun MirOverlayFrame.composeMarkers(): List<MapMarker> = markers.filterNot { it.gpu }
+
+@Composable
+private fun presentationDrawEstimate(capture: MapPresentationCapture?): Modifier {
+    if (capture == null) return Modifier
+    DisposableEffect(capture) {
+        onDispose { capture.breakComposeSeries() }
     }
-    SideEffect { markerRegistry.sync(markers); pathRegistry.sync(paths) }
-    DisposableEffect(engine) {
-        if (engine != null) {
-            engine.onMarkerClick { id, x, y -> clicked(id, MapPoint(x, y)) }
-            engine.onPathClick { id, x, y -> clicked(id, MapPoint(x, y)) }
-        }
-        onDispose {
-            markerRegistry.clear()
-            pathRegistry.clear()
-            engine?.onMarkerClick { _, _, _ -> }
-            engine?.onPathClick { _, _, _ -> }
+    return remember(capture) {
+        Modifier.drawWithContent {
+            drawContent()
+            capture.recordComposeDraw()
         }
     }
-    Box(modifier.onSizeChanged(renderer::resize).onGloballyPositioned {
-        mapOrigin = it.positionInRoot()
-    }.pointerInput(renderer) {
-        awaitEachGesture {
-            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-            if (renderer.calloutTouchBounds.values.any { it.contains(down.position + mapOrigin) }) {
-                while (currentEvent.changes.any { it.pressed }) awaitPointerEvent(PointerEventPass.Initial)
-                return@awaitEachGesture
-            }
-            renderer.controller.cancelMove()
-            gesture()
-            var panned = false
-            fun movement(event: androidx.compose.ui.input.pointer.PointerEvent): Boolean {
-                val change = event.changes.firstOrNull { it.id == down.id } ?: return false
-                val delta = change.position - down.position
-                val moved = event.changes.count { it.pressed } > 1 ||
-                    delta.x * delta.x + delta.y * delta.y > viewConfiguration.touchSlop * viewConfiguration.touchSlop
-                if (moved && !panned) { panned = true; pan() }
-                return moved
-            }
-            val recognizedLongPress = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
-                var cancelled = false
-                while (!cancelled) {
-                    val event = awaitPointerEvent(PointerEventPass.Initial)
-                    val change = event.changes.firstOrNull { it.id == down.id }
-                    if (change == null || !change.pressed) {
-                        cancelled = true
-                    } else {
-                        cancelled = movement(event)
-                    }
-                }
-                !cancelled
-            } ?: true
-            if (recognizedLongPress) longPress()
-            while (currentEvent.changes.any { it.pressed }) {
-                movement(awaitPointerEvent(PointerEventPass.Initial))
-            }
-        }
-    }) {
-        state.engine?.let { MapUI(Modifier.fillMaxSize(), it) }
-    }
+}
+
+@Composable
+private fun MapMarkerLayer.selection(camera: MapCameraSnapshot?, mode: MapMarkerMode, mir: Boolean) =
+    remember(this, revision, camera, mode, mir) { query(camera, mode, mir) }
+
+@Composable
+private fun MarkerSelection.ReportStats(emitted: List<MapMarker>, report: (MapMarkerStats) -> Unit) {
+    val counts = remember(this, emitted) { stats(emitted) }
+    val latest by rememberUpdatedState(report)
+    LaunchedEffect(counts) { latest(counts) }
 }

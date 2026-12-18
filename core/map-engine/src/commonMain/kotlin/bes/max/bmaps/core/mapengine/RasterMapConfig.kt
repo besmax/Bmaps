@@ -8,6 +8,9 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.core.mapengine
 
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.receiveAsFlow
 
 /** A rectangular, tile-aligned region at the lowest source level. */
@@ -37,24 +40,47 @@ data class TilePyramid(
         return (width * factor).toInt() to (height * factor).toInt()
     }
 
-    fun sourceKey(localLevel: Int, row: Int, column: Int): TileKey? {
-        if (engineSize() == null || localLevel !in 0..(levels.max - levels.min) || row < 0 || column < 0) return null
-        val factor = 1L shl localLevel
-        if (row >= rows * factor || column >= columns * factor) return null
-        return TileKey(levels.min + localLevel, originColumn * factor + column, originRow * factor + row)
+    fun sourceKey(localLevel: Int, row: Int, column: Int): TileKey? =
+        sourceKey(localLevel, row.toLong(), column.toLong())
+
+    fun sourceKey(localLevel: Int, row: Long, column: Long): TileKey? {
+        if (localLevel !in 0..(levels.max - levels.min) || row < 0 || column < 0) return null
+        // Check the parent offsets because a full level-63 axis has 2^63 tiles.
+        if ((row shr localLevel) >= rows || (column shr localLevel) >= columns) return null
+        return TileKey(levels.min + localLevel, (originColumn shl localLevel) + column,
+            (originRow shl localLevel) + row)
     }
 }
 
-data class MapViewport(val center: MapPoint = MapPoint(0.5, 0.5), val scale: Double = 1.0)
-data class MapInteractions(val pan: Boolean = true, val zoom: Boolean = true)
+data class MapViewport(val center: MapPoint = MapPoint(0.5, 0.5), val scale: Double = 1.0, val rotation: Double = 0.0)
+enum class MapCameraBounds {
+    /** Preserve the existing rotation-aware viewport margins. */
+    ViewportInside,
+    /** Allow the center to reach every point in the pyramid, including its corners. */
+    CenterInside,
+}
+
+data class MapInteractions(
+    val pan: Boolean = true,
+    val zoom: Boolean = true,
+    val expandMirPinTargets: Boolean = false,
+    val rotation: Boolean = false,
+    val cameraBounds: MapCameraBounds = MapCameraBounds.ViewportInside,
+    /** Applies resistance during CenterInside drags and restores the boundary on release. */
+    val elasticOverscroll: Boolean = false,
+)
 data class RasterMapConfig(
     val pyramid: TilePyramid,
     val initialViewport: MapViewport = MapViewport(),
     val minScale: Double = 1.0,
     val maxScale: Double? = null,
     val interactions: MapInteractions = MapInteractions(),
+    val availableLevels: Set<Int>? = null,
 ) {
     init {
+        require(availableLevels == null || (availableLevels.isNotEmpty() &&
+            availableLevels.all { it in pyramid.levels.min..pyramid.levels.max }))
+        require(initialViewport.rotation.isFinite())
         require(initialViewport.center.isValid && initialViewport.scale.isFinite() && initialViewport.scale > 0)
         require(minScale.isFinite() && minScale > 0)
         require(maxScale == null || (maxScale.isFinite() && maxScale >= minScale))
@@ -81,41 +107,95 @@ sealed interface MapEvent {
 data class MapWindow(val left: Double, val top: Double, val right: Double, val bottom: Double)
 
 class RasterMapController {
-    private val channel = kotlinx.coroutines.channels.Channel<CameraCommand>(kotlinx.coroutines.channels.Channel.CONFLATED)
-    internal val commands = channel.receiveAsFlow()
-    private val resultChannel = kotlinx.coroutines.channels.Channel<CameraMoveResult>(kotlinx.coroutines.channels.Channel.UNLIMITED)
+    private data class Commands(val current: CameraCommand? = null, val queued: List<CameraCommand> = emptyList())
+
+    private val submitted = MutableStateFlow(0L)
+    internal val inputRevision get() = submitted.value
+    private val commandState = MutableStateFlow(Commands())
+    private val wakeUp = Channel<Unit>(Channel.CONFLATED)
+    internal val commands = flow<CameraCommand> {
+        while (true) {
+            val command = takeQueued()
+            if (command == null) wakeUp.receive() else emit(command)
+        }
+    }
+    private val resultChannel = Channel<CameraMoveResult>(Channel.UNLIMITED)
     val results = resultChannel.receiveAsFlow()
-    private var current: CameraCommand? = null
 
-    fun zoomIn() = submit(CameraCommand.Zoom(2.0))
-    fun zoomOut() = submit(CameraCommand.Zoom(0.5))
-    fun moveTo(session: Long, requestId: Long, viewport: MapViewport) = submit(CameraCommand.Move(session, requestId, viewport))
-    fun cancelMove() = submit(CameraCommand.Cancel())
+    fun zoomIn() = submit { CameraCommand.Zoom(2.0) }
+    fun zoomOut() = submit { CameraCommand.Zoom(0.5) }
+    fun moveTo(session: Long, requestId: Long, viewport: MapViewport) = submit { CameraCommand.Move(session, requestId, viewport) }
 
-    private fun submit(command: CameraCommand) {
-        current?.let { finish(it, CameraMoveOutcome.CANCELLED) }
-        current = command
-        channel.trySend(command)
+    /** Applies a programmatic pose without animation, viewport events or move results. */
+    fun seek(session: Long, viewport: MapViewport) = submit { current ->
+        CameraCommand.Seek(session, viewport, (current as? CameraCommand.Seek)?.batch ?: Any())
     }
 
-    internal fun isCurrent(command: CameraCommand) = current === command
+    internal fun beginGesture() = submit { CameraCommand.Cancel(gesture = true) }
+
+    fun cancelMove() = submit { CameraCommand.Cancel() }
+
+    private fun submit(create: (CameraCommand?) -> CameraCommand?) {
+        while (true) {
+            val previous = commandState.value
+            val command = create(previous.current) ?: return
+            // A gesture or animated command supersedes queued work. Consecutive seeks form an ordered batch.
+            val queued = if (command is CameraCommand.Seek && previous.current is CameraCommand.Seek) {
+                previous.queued + command
+            } else listOf(command)
+            if (commandState.compareAndSet(previous, Commands(command, queued))) {
+                submitted.value++
+                report(previous.current, CameraMoveOutcome.CANCELLED, null)
+                wakeUp.trySend(Unit)
+                return
+            }
+        }
+    }
+
+    private fun takeQueued(): CameraCommand? {
+        while (true) {
+            val previous = commandState.value
+            val next = previous.queued.firstOrNull() ?: return null
+            if (commandState.compareAndSet(previous, previous.copy(queued = previous.queued.drop(1)))) return next
+        }
+    }
+
+    internal fun isCurrent(command: CameraCommand): Boolean {
+        val current = commandState.value.current
+        return current === command ||
+            (command is CameraCommand.Seek && (current as? CameraCommand.Seek)?.batch === command.batch)
+    }
 
     internal fun finish(command: CameraCommand, outcome: CameraMoveOutcome, camera: MapCameraSnapshot? = null) {
-        if (current !== command) return
-        current = null
+        while (true) {
+            val previous = commandState.value
+            if (previous.current !== command) return
+            if (commandState.compareAndSet(previous, previous.copy(current = null))) {
+                report(command, outcome, camera)
+                return
+            }
+        }
+    }
+
+    private fun report(command: CameraCommand?, outcome: CameraMoveOutcome, camera: MapCameraSnapshot?) {
         if (command is CameraCommand.Move) resultChannel.trySend(CameraMoveResult(command.requestId, command.session, outcome, camera))
     }
 
-    internal fun retire(session: Long) {
-        val command = current
-        if (command is CameraCommand.Move && command.session == session) cancelMove()
+    internal fun retire(session: Long) = submit { current ->
+        val currentSession = when (current) {
+            is CameraCommand.Move -> current.session
+            is CameraCommand.Seek -> current.session
+            else -> null
+        }
+        if (currentSession == session) CameraCommand.Cancel() else null
     }
 }
 
 internal sealed interface CameraCommand {
     class Zoom(val factor: Double) : CameraCommand
     class Move(val session: Long, val requestId: Long, val viewport: MapViewport) : CameraCommand
-    class Cancel : CameraCommand
+    class Seek(val session: Long, val viewport: MapViewport, val batch: Any) : CameraCommand
+    class Cancel(val gesture: Boolean = false) : CameraCommand
 }
 
 enum class CameraMoveOutcome { COMPLETED, CANCELLED, REJECTED }

@@ -1,0 +1,18 @@
+{
+  "api_level": 36,
+  "emulator": true,
+  "device": "Pixel_9_Pro (read-only, headless)",
+  "abi": "arm64-v8a",
+  "viewport_device_px": [1280, 2856],
+  "density_dpi": 480,
+  "build_variant": "debug test-only",
+  "app_source_revision": "196680e",
+  "renderer_version": "1.1.3",
+  "surface": "bes.max.bmaps/bes.max.bmaps.MainActivity#118",
+  "scenario_detail": "Built-in constructor fixture, zoomed twice, third swipe with a warm process",
+  "input_swipe_px_ms": [990, 1350, 290, 1350, 1400],
+  "window_start_ns": 1223340000000,
+  "window_end_ns": 1225400000000,
+  "window_source": "/proc/uptime before input and after 0.6 s settling, 10 ms resolution, no suspend assumed",
+  "thermal_state": "unknown"
+}

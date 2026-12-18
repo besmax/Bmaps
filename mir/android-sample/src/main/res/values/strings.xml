@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+Required Notice: Copyright (c) 2026 Maksim Bespalov.
+Required Notice: Bmaps — https://github.com/besmax/Bmaps
+License: https://polyformproject.org/licenses/noncommercial/1.0.0
+Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
+-->
+<resources>
+    <string name="interactive_sample">Interactive sample</string>
+    <string name="compare_surfaces">Compare surfaces</string>
+    <string name="exit_sample">Exit sample</string>
+    <string name="reopen_sample">Reopen sample</string>
+    <string name="resize_map">Resize</string>
+    <string name="detach_map">Detach</string>
+    <string name="attach_map">Attach</string>
+</resources>

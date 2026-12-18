@@ -65,4 +65,152 @@ class RasterTileSessionTest {
         }
         assertTrue(closed)
     }
+
+    @Test fun bytesTranslatesLongLocalAddressesAndIgnoresInvalidOrClosedRequests() = runTest {
+        val keys = mutableListOf<TileKey>()
+        val events = mutableListOf<MapEvent>()
+        val extent = TilePyramid(ZoomRange(2, 63), originColumn = 3, originRow = 1)
+        val session = openSession(extent, events) { key ->
+            keys += key
+            TileReadResult.Available(ByteString(bytes), RasterTileFormat.PNG)
+        }
+        val side = 1L shl 61
+        val row = side - 2
+        val column = side - 1
+        val key = TileKey(63, Long.MAX_VALUE, 2 * side - 2)
+        assertContentEquals(bytes, session.bytes("a", row, column, 61))
+        assertNull(session.bytes("a", side, column, 61))
+        assertNull(session.bytes("a", row, side, 61))
+        assertNull(session.bytes("a", -1, 0, 0))
+        assertNull(session.bytes("a", 0, 0, 62))
+        session.close()
+        assertNull(session.bytes("a", row, column, 61))
+        assertEquals(listOf(key), keys)
+        assertEquals(listOf<MapEvent>(MapEvent.TileLoaded("a", key)), events)
+    }
+
+    @Test fun bytesValidatesSizeFormatAndDimensionsAndReportsReadOutcomes() = runTest {
+        val events = mutableListOf<MapEvent>()
+        val key = TileKey(0, 0, 0)
+        val jpeg = byteArrayOf(-1, -40, -1)
+        fun available(payload: ByteArray, format: RasterTileFormat = RasterTileFormat.PNG) =
+            TileReadResult.Available(ByteString(payload), format)
+        var result: TileReadResult? = available(bytes)
+        var dimensionsMatch = true
+        val session = openSession(pyramid, events, validate = { _, size -> dimensionsMatch && size == pyramid.tileSize }) {
+            result ?: error("source read failed")
+        }
+        suspend fun expectRejected(response: TileReadResult?, event: MapEvent) {
+            result = response
+            events.clear()
+            assertNull(session.bytes("a", 0, 0, 0))
+            assertEquals(event, events.single())
+        }
+        val corrupt = MapEvent.TileFailed("a", key, TileReadFailure.CORRUPT_DATA)
+        expectRejected(available(bytes.copyOf(2_000_001)), corrupt)
+        expectRejected(available(jpeg), corrupt)
+        expectRejected(available(bytes, RasterTileFormat.JPEG), corrupt)
+        dimensionsMatch = false
+        expectRejected(available(bytes), corrupt)
+        dimensionsMatch = true
+        expectRejected(TileReadResult.Missing, MapEvent.TileMissing("a", key))
+        expectRejected(TileReadResult.Failed(TileReadFailure.NETWORK), MapEvent.TileFailed("a", key, TileReadFailure.NETWORK))
+        expectRejected(null, MapEvent.TileFailed("a", key, TileReadFailure.IO))
+        events.clear()
+        result = available(jpeg, RasterTileFormat.JPEG)
+        assertContentEquals(jpeg, session.bytes("a", 0, 0, 0))
+        assertEquals(MapEvent.TileLoaded("a", key), events.single())
+        session.close()
+    }
+
+    @Test fun typedByteReadDistinguishesAbsenceFromFailures() = runTest {
+        val events = mutableListOf<MapEvent>()
+        val key = TileKey(0, 0, 0)
+        var response: TileReadResult = TileReadResult.Missing
+        val session = openSession(pyramid, events) { response }
+        try {
+            assertEquals(RasterTileBytes.Missing, session.readBytes("a", 0, 0, 0))
+            response = TileReadResult.Failed(TileReadFailure.NETWORK)
+            assertEquals(RasterTileBytes.Failed(TileReadFailure.NETWORK), session.readBytes("a", 0, 0, 0))
+            response = TileReadResult.Available(ByteString(byteArrayOf(1)), RasterTileFormat.PNG)
+            assertEquals(RasterTileBytes.Failed(TileReadFailure.CORRUPT_DATA), session.readBytes("a", 0, 0, 0))
+            response = TileReadResult.Available(ByteString(bytes), RasterTileFormat.PNG)
+            assertContentEquals(bytes, assertIs<RasterTileBytes.Available>(session.readBytes("a", 0, 0, 0)).bytes)
+            assertEquals(listOf(MapEvent.TileMissing("a", key), MapEvent.TileFailed("a", key, TileReadFailure.NETWORK),
+                MapEvent.TileFailed("a", key, TileReadFailure.CORRUPT_DATA), MapEvent.TileLoaded("a", key)), events)
+        } finally {
+            session.close()
+        }
+    }
+
+    @Test fun closeDrainsConcurrentByteReadsAndDiscardsLateOutcomes() = runTest {
+        val events = mutableListOf<MapEvent>()
+        val cancelled = List(2) { CompletableDeferred<Unit>() }
+        val release = List(2) { CompletableDeferred<Unit>() }
+        var closes = 0
+        val session = openSession(pyramid, events, onClose = { closes++ }) { key ->
+            val index = key.column.toInt()
+            try {
+                awaitCancellation()
+            } catch (_: CancellationException) {
+                cancelled[index].complete(Unit)
+                withContext(NonCancellable) { release[index].await() }
+                if (index == 0) TileReadResult.Missing else TileReadResult.Failed(TileReadFailure.CLOSED)
+            }
+        }
+        val reads = List(2) { column ->
+            async(start = CoroutineStart.UNDISPATCHED) { session.bytes("a", 0, column.toLong(), 1) }
+        }
+        val closing = async { session.close() }
+        try {
+            cancelled.forEach { it.await() }
+            assertNull(session.bytes("a", 0, 0, 0))
+            release[0].complete(Unit)
+            reads[0].join()
+            assertEquals(0, closes)
+            assertFalse(closing.isCompleted)
+        } finally {
+            release.forEach { it.complete(Unit) }
+        }
+        closing.await()
+        assertTrue(reads.all { it.isCancelled })
+        assertTrue(events.isEmpty())
+        session.close()
+        assertEquals(1, closes)
+    }
+
+    @Test fun closingOneGenerationLeavesTheNextGenerationReadActive() = runTest {
+        val oldEvents = mutableListOf<MapEvent>()
+        val newEvents = mutableListOf<MapEvent>()
+        val old = openSession(pyramid, oldEvents) { awaitCancellation() }
+        val release = CompletableDeferred<Unit>()
+        val next = openSession(pyramid, newEvents) {
+            release.await()
+            TileReadResult.Available(ByteString(bytes), RasterTileFormat.PNG)
+        }
+        val oldRead = async(start = CoroutineStart.UNDISPATCHED) { old.bytes("a", 0, 0, 0) }
+        val nextRead = async(start = CoroutineStart.UNDISPATCHED) { next.bytes("a", 0, 0, 0) }
+        old.close()
+        release.complete(Unit)
+        assertContentEquals(bytes, nextRead.await())
+        assertTrue(oldRead.isCancelled)
+        assertNull(old.bytes("a", 0, 0, 0))
+        assertTrue(oldEvents.isEmpty())
+        assertEquals(MapEvent.TileLoaded("a", TileKey(0, 0, 0)), newEvents.single())
+        next.close()
+    }
+
+    private suspend fun openSession(
+        extent: TilePyramid,
+        events: MutableList<MapEvent>,
+        validate: (ByteArray, Int) -> Boolean = { _, _ -> true },
+        onClose: () -> Unit = {},
+        readTile: suspend (TileKey) -> TileReadResult,
+    ): RasterTileSession {
+        val source = object : TileSource {
+            override suspend fun read(key: TileKey) = readTile(key)
+            override suspend fun close() = onClose()
+        }
+        return RasterTileSession.open(extent, listOf(RasterLayer("a", TileSourceFactory { source })), events::add, validate)
+    }
 }

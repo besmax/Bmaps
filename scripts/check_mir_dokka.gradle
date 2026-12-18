@@ -1,0 +1,33 @@
+/*
+SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+Required Notice: Copyright (c) 2026 Maksim Bespalov.
+Required Notice: Bmaps — https://github.com/besmax/Bmaps
+License: https://polyformproject.org/licenses/noncommercial/1.0.0
+Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
+*/
+
+// Standalone acceptance check. Apply with -I and invoke :verifyMirDokka.
+gradle.projectsEvaluated {
+    def root = gradle.rootProject
+    if (root.name != 'mir' || gradle.buildPath != ':') return
+    def enabled = root.providers.gradleProperty('mir.dokka').orNull == 'true'
+    def documented = enabled ? [':', ':mir-core', ':mir-compose'] as Set : [] as Set
+    assert root.allprojects.findAll { it.plugins.hasPlugin('org.jetbrains.dokka') }*.path.toSet() == documented
+    def includeMetal = root.providers.gradleProperty('mir.mobile').orNull != 'false' &&
+        root.providers.gradleProperty('mir.renderer').orNull != 'false'
+    def html = root.layout.buildDirectory.dir('dokka/html').get().asFile
+    root.tasks.register('verifyMirDokka') {
+        if (enabled) {
+            dependsOn(':dokkaGeneratePublicationHtml')
+            doLast {
+                assert new File(html, 'index.html').isFile()
+                assert new File(html, 'mir-core/bes.max.mir/-mir-session/index.html').isFile()
+                def compose = new File(html, 'mir-compose/bes.max.mir.compose')
+                assert ['mir-scene-canvas.html', '-mir-scene-canvas.html'].any { new File(compose, it).isFile() }
+                if (includeMetal) {
+                    assert new File(html, 'mir-core/bes.max.mir/-mir-ios-bgfx-raster/index.html').isFile()
+                }
+            }
+        }
+    }
+}

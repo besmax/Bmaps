@@ -1,0 +1,126 @@
+# Mir cookbook
+
+These examples use generated pixels, deterministic coordinates and explicit timestamps. They run without Bmaps or a network source. Start with the [developer guide](GUIDE.md#quick-start) for setup.
+
+From the Mir directory, run the common tests on JVM.
+
+```sh
+gradle -Pmir.mobile=false :mir-core:jvmTest --tests 'bes.max.mir.cookbook.*'
+gradle -Pmir.mobile=false :mir-compose:jvmTest --tests 'bes.max.mir.compose.cookbook.*'
+```
+
+The [scene recipes](mir-core/src/commonTest/kotlin/bes/max/mir/cookbook/SceneCookbookTest.kt) share a 400 × 200 viewport centered at world (0, 0), with two pixels per world unit. The [gesture replay](mir-core/src/commonTest/kotlin/bes/max/mir/cookbook/GestureCookbookTest.kt) and [Compose recipes](mir-compose/src/commonTest/kotlin/bes/max/mir/compose/cookbook/ComposeCookbookTest.kt) each declare their own viewport. Copy a complete file to keep the fixtures, imports and assertions together.
+
+## Offline map
+
+Run `offlineMap` in [SceneCookbookTest](mir-core/src/commonTest/kotlin/bes/max/mir/cookbook/SceneCookbookTest.kt). Two adjacent tiles cover the viewport. A park, a trail and a gate overlap. Put the base first and the overlays in a group.
+
+```kotlin
+val overlays = LayerGroup("overlays", listOf(areas, paths, pins), opacity = 0.5)
+val scene = MirScene()
+scene.replaceLayers(listOf(base, overlays))
+val shown = scene.frame(viewport)
+```
+
+| Action | Expected result |
+| --- | --- |
+| Tap the shared center | The gate wins. Group, layer and marker opacity combine to 0.125. |
+| Tap (200, 140) | The park wins away from the trail. |
+| Move the trail after the markers and project again | The trail wins at the center. The previous frame still picks the gate. |
+| Hide the overlays | Neither tile consumes the tap. |
+
+For a real package, replace the two one-pixel images with decoded tiles. Derive their bounds from the source grid. Retain the same grid for markers and paths. Keep map loading and cancellation in the [raster owner](GUIDE.md#raster).
+
+## Live navigation
+
+Run `liveNavigator` in [SceneCookbookTest](mir-core/src/commonTest/kotlin/bes/max/mir/cookbook/SceneCookbookTest.kt). A stop and a bench share a group. The live cursor has its own ID and a null cluster group. It stays pickable even when its footprint overlaps a group.
+
+```kotlin
+val free = viewport.apply(CameraCommand.Pan(30.0, 0.0))
+val next = cursor.copy(point = ScenePoint(24.0, 5.0), rotation = 30.0)
+update(next)
+val inspecting = scene.frame(free, selectedId = "stop")
+```
+
+While inspecting, a new fix changes the cursor without moving the camera. The selected stop remains separate and uses full automatic detail. Returning to follow replaces only the camera center. The test checks that the cursor is now at (200, 100). A production caller should reject stale fixes before moving the camera and keep the last inspection view during a gap.
+
+For a large catalog, separate the fast-moving cursor from the less frequently changing places. See [clustering](GUIDE.md#clustering) and [transactional edits](#batched-marker-edits).
+
+## Image inspection
+
+Run `inspectImage` in [SceneCookbookTest](mir-core/src/commonTest/kotlin/bes/max/mir/cookbook/SceneCookbookTest.kt). The image has two columns and one row. Its world bounds run from (0, 0) to (2, 1). The point (1.5, 0.5) is the center of the right-hand texel.
+
+1. Project the inspection pin and record its screen position.
+2. Zoom by 1.5 and turn clockwise by 90 degrees about that position.
+3. Check that the image has local dimensions 300 × 150 pixels and a 90-degree rotation. A rotated bounding rectangle has different dimensions.
+4. Pick the original pixel. The scratch remains selected. A tap on an uncovered part of the image returns null.
+
+For a full-resolution photograph, use its intrinsic width and height as the world extents. Store inspection coordinates in that space so edits survive a resize. Use [the same viewport transform](GUIDE.md#coordinates) for an unprojected new annotation.
+
+## Gesture replay
+
+Run `pinchTurnAndDrag` in [GestureCookbookTest](mir-core/src/commonTest/kotlin/bes/max/mir/cookbook/GestureCookbookTest.kt). The test starts at 35 degrees and combines a 1.25× pinch, a 40-degree turn and a drag. Check the result using the point the user actually held.
+
+```kotlin
+val held = view.unproject(before)
+val next = transform(view, before, after, zoom = 1.25, turn = 40.0)
+val screen = next.project(held)
+assertEquals(after.x, screen.x, 1e-8)
+assertEquals(after.y, screen.y, 1e-8)
+```
+
+The expected result is (390, 245). If only a centered pinch succeeds, check the [anchor conversion](GUIDE.md#gestures).
+
+## Batched marker edits
+
+Run `markerBatch` in [SceneCookbookTest](mir-core/src/commonTest/kotlin/bes/max/mir/cookbook/SceneCookbookTest.kt). Keep one owner for the layer. Publish related edits together and read the revision after the transaction.
+
+```kotlin
+val state = MarkerLayerState("places")
+val before = state.revisions.value
+state.transaction {
+    add(SceneMarker("gate", ScenePoint(0.0, 0.0), blue, 24.0))
+    add(SceneMarker("bench", ScenePoint(32.0, 0.0), green, 16.0))
+}
+assertTrue(state.revisions.value > before)
+val snapshot = state.snapshot()
+```
+
+To interoperate with a flat scene, submit the committed snapshot through `scene.replace(listOf(snapshot))`. In an ordered tree, build a `MarkerLayer` from the state ID, marker list, visibility and opacity. Preserve selection by object ID. Avoid recreating mutable state for each frame.
+
+## Animated route and cursor
+
+Run `animateRouteAndCursor` in [SceneCookbookTest](mir-core/src/commonTest/kotlin/bes/max/mir/cookbook/SceneCookbookTest.kt). A 40-unit path and its cursor share a 400 ms clock. The base path is complete, so first initialize its reveal channel.
+
+```kotlin
+val clock = SceneTimeline()
+val end = 400_000_000L
+clock.animate("route", ScenePose(reveal = 0.0), now = 0L, duration = 0L)
+clock.animate("route", ScenePose(), now = 0L, duration = end)
+clock.animate("gps", ScenePose(x = 40.0, rotation = 90.0), now = 0L, duration = end,
+    pulse = 0.25, previousImage = green)
+val halfway = clock.sample(scene.frame(viewport), end / 2)
+```
+
+At 200 ms, the visible line ends at the cursor center (240, 100). The marker is 20 pixels wide and halfway through a green-to-blue crossfade. The example freezes the cursor and lets the path finish. Removing the tracks restores the original pose. See [SceneTimelineTest](mir-core/src/commonTest/kotlin/bes/max/mir/SceneTimelineTest.kt) for interruption and reduced motion.
+
+## Compose selection
+
+Open [ComposeCookbookTest](mir-compose/src/commonTest/kotlin/bes/max/mir/compose/cookbook/ComposeCookbookTest.kt). Copy `StopsMap` and its fixtures into a Compose host to render the declarative version. Passing the picked ID back into the map makes selection explicit.
+
+```kotlin
+val layers = remember { stopsAndCursor() }
+var selected by remember { mutableStateOf<String?>(null) }
+MirMap(viewport = mapView, layers = layers, modifier = modifier,
+    selectedId = selected, onPick = { selected = it })
+```
+
+For custom content, use `HighlightedStop` from the same file. The predicate checks both the layer ID and the selected object ID. Only a selected stop receives custom artwork. The navigation cursor keeps its bitmap even if picked. The square highlight matches the opaque square hit mask.
+
+The common test checks scoping and frame picks. The composables are compile examples. To check touch behavior in a running host, tap the stop, tap the cursor, then tap empty space. The highlight should appear only for the first tap.
+
+## Where to go next
+
+- For native rendering and handoff, open the [standalone samples](GUIDE.md#standalone-samples).
+- Before shipping a consumer, review [API stability](GUIDE.md#api-stability) and [publication checks](README.md#local-publication).
+- For unexpected results, compare the [troubleshooting checks](GUIDE.md#troubleshooting) with the assertions above.

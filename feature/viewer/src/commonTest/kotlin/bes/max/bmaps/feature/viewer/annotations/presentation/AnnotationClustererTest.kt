@@ -219,5 +219,81 @@ class AnnotationClustererTest {
         assertEquals(AnnotationHit.Object(value.id), overlays.targets.values.single())
     }
 
+    @Test fun legacyMedianKeepsOddGroupsStable() {
+        val five = listOf(marker("a", .0), marker("b", .01), marker("c", .02), marker("d", .30), marker("e", .31))
+        assertEquals(listOf(listOf("a", "b"), listOf("c"), listOf("d", "e")),
+            clusterer(five).groups(camera, 1f).map { it.ids })
+        val three = listOf(marker("a", .1), marker("b", .12), marker("c", .8))
+        assertEquals(listOf(listOf("a"), listOf("b"), listOf("c")),
+            clusterer(three).groups(camera, 1f).map { it.ids })
+    }
+
+    @Test fun extendingPyramidPreservesMembershipFocusAndExpansionAtMatchingCameraScale() {
+        val ordinary = TilePyramid(ZoomRange(1, 6), columns = 2)
+        val extended = ordinary.copy(levels = ZoomRange(1, 46))
+        fun value(id: String, x: Double) = Annotation(id, AnnotationKind.MARKER,
+            listOf(assertNotNull(ordinary.coordinateAt(MapPoint(x, 0.5)))))
+        val values = listOf(value("a", 0.1), value("b", 0.12), value("c", 0.6), value("d", 0.9))
+        val regularCamera = camera.copy(pyramid = ordinary)
+        val largeCamera = regularCamera.copy(pyramid = extended, fitScale = regularCamera.fitScale / (1L shl 40))
+        val reference = AnnotationClusterer(values, ordinary, AnnotationKind.entries.toSet(), null)
+        val engine = AnnotationClusterer(values, extended, AnnotationKind.entries.toSet(), null)
+        val ids = listOf("a", "b")
+        val expected = listOf(ids, listOf("c"), listOf("d"))
+        assertEquals(expected, reference.groups(regularCamera, 1f).map { it.ids })
+        assertEquals(expected, engine.groups(largeCamera, 1f).map { it.ids })
+        val badge = MapPoint(0.115, 0.5)
+        assertEquals(reference.focus(ids, badge, regularCamera), engine.focus(ids, badge, largeCamera))
+        val scale = assertNotNull(engine.splittingScale(ids, largeCamera, 1f))
+        assertEquals(assertNotNull(reference.splittingScale(ids, regularCamera, 1f)), scale, 1e-8)
+        val expanded = largeCamera.copy(viewport = largeCamera.viewport.copy(scale = scale))
+        assertEquals(values.map { listOf(it.id) }, engine.groups(expanded, 1f).map { it.ids })
+    }
+
+    @Test fun easternWorldEdgeRemainsInsideTheLastTile() {
+        val finalTile = TilePyramid(ZoomRange(52, 52), (1L shl 52) - 1, 1L shl 51)
+        val edge = Annotation("edge", AnnotationKind.MARKER, listOf(GeographicCoordinate(0.0, 180.0)))
+        assertEquals(1.0, assertNotNull(projectAnnotation(edge, finalTile)).anchor.x)
+    }
+
+    @Test fun subTileOffsetsAtLevel52PreserveClusterCenterAndSplitDistance() {
+        val halfWorld = 1L shl 51
+        val local = TilePyramid(ZoomRange(52, 52), originColumn = halfWorld, originRow = halfWorld)
+        val tileDegrees = 360.0 / (1L shl 52)
+        fun coordinate(offset: Double) = GeographicCoordinate(0.0, offset * tileDegrees)
+        val values = listOf(
+            Annotation("a", AnnotationKind.MARKER, listOf(coordinate(1.0 / 32))),
+            Annotation("b", AnnotationKind.MARKER, listOf(coordinate(5.0 / 32))),
+        )
+        val engine = AnnotationClusterer(values, local, AnnotationKind.entries.toSet(), null)
+        val localCamera = camera.copy(pyramid = local, fitScale = 1.0)
+        val groups = engine.groups(localCamera, 1f)
+        assertEquals(listOf("a", "b"), groups.single().ids)
+        assertEquals(3.0 / 32, engine.render(groups).markers.single().position.x, 1e-12)
+        val zoomed = localCamera.copy(viewport = MapViewport(scale = 2.1))
+        assertEquals(listOf(listOf("a"), listOf("b")), engine.groups(zoomed, 1f).map { it.ids })
+    }
+
+    @Test fun subTileMeridionalPathExtentControlsGroupingAtLevel52() {
+        val halfWorld = 1L shl 51
+        val local = TilePyramid(ZoomRange(52, 52), originColumn = halfWorld, originRow = halfWorld)
+        val tileDegrees = 360.0 / (1L shl 52)
+        val north = GeographicCoordinate(-tileDegrees / 32, 0.0)
+        val south = GeographicCoordinate(-5 * tileDegrees / 32, 0.0)
+        val values = listOf(
+            Annotation("line", AnnotationKind.LINE, listOf(north, south)),
+            Annotation("pin", AnnotationKind.MARKER, listOf(north)),
+        )
+        val engine = AnnotationClusterer(values, local, AnnotationKind.entries.toSet(), null)
+        val localCamera = camera.copy(pyramid = local, fitScale = 1.0)
+        assertEquals(listOf("line", "pin"), engine.groups(localCamera, 1f).single().ids)
+        val zoomed = localCamera.copy(viewport = MapViewport(scale = 2.1))
+        val overlays = engine.render(engine.groups(zoomed, 1f))
+        val path = overlays.paths.single()
+        assertEquals(1.0 / 32, path.points.first().y, 1e-12)
+        assertEquals(5.0 / 32, path.points.last().y, 1e-12)
+        assertEquals(listOf(objectOverlayId("pin")), overlays.markers.map { it.id })
+    }
+
     private fun point(x: Double, y: Double) = pyramid.coordinateAt(MapPoint(x, y))!!
 }

@@ -1,0 +1,181 @@
+/*
+SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+Required Notice: Copyright (c) 2026 Maksim Bespalov.
+Required Notice: Bmaps — https://github.com/besmax/Bmaps
+License: https://polyformproject.org/licenses/noncommercial/1.0.0
+Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
+*/
+
+package bes.max.bmaps.feature.viewer.lab
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import bes.max.bmaps.core.mapengine.*
+import bmaps.feature.viewer.generated.resources.*
+import dev.zacsweers.metrox.viewmodel.metroViewModel
+import kotlinx.coroutines.*
+import org.jetbrains.compose.resources.stringResource
+import org.jetbrains.compose.resources.StringResource
+
+const val mirLabEnabled = true
+
+@Composable
+fun MirLabEntry(open: () -> Unit) {
+    OutlinedButton(open, Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(stringResource(Res.string.lab_entry))
+            Text(stringResource(Res.string.lab_entry_hint), style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+@Composable
+fun MirLabScreen(back: () -> Unit) {
+    val model = metroViewModel<MirLabViewModel>()
+    val sources by model.sources.collectAsStateWithLifecycle()
+    val bundled = LabSource(null, stringResource(Res.string.lab_world))
+    val source = model.comparison.source ?: bundled
+    var menu by remember { mutableStateOf(false) }
+    var showTour by rememberSaveable { mutableStateOf(false) }
+    var current by remember(source) { mutableStateOf<LabSession?>(null) }
+    var failed by remember(source) { mutableStateOf(false) }
+    LaunchedEffect(source) {
+        try {
+            model.withMap(source) { map ->
+                supervisorScope {
+                    current = LabSession(map, this)
+                    awaitCancellation()
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            failed = true
+        } finally {
+            current = null
+        }
+    }
+    Surface(Modifier.fillMaxSize()) {
+        Column(Modifier.safeDrawingPadding()) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                TextButton(back) { Text(stringResource(Res.string.lab_back)) }
+                Box(Modifier.weight(1f)) {
+                    TextButton({ menu = true }) { Text(source.name + " ▾", maxLines = 1) }
+                    DropdownMenu(menu, { menu = false }) {
+                        SourceList(listOf(bundled) + sources) { model.comparison.select(it); menu = false }
+                    }
+                }
+                TextButton({ showTour = true }) { Text(stringResource(Res.string.lab_help)) }
+            }
+            val session = current
+            if (session != null) key(session) { LabWorkspace(session, model.comparison.workspace(session.map.config.initialViewport)) }
+            else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                if (failed) Text(stringResource(Res.string.lab_failed)) else CircularProgressIndicator()
+            }
+        }
+    }
+    if (showTour) LabTour { showTour = false }
+}
+
+@Composable
+private fun LabTour(close: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = close,
+        title = { Text(stringResource(Res.string.lab_tour_title)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                LabTourSection(Res.string.lab_tour_start_title, Res.string.lab_tour_start)
+                LabTourSection(Res.string.lab_tour_single_title, Res.string.lab_tour_single)
+                LabTourSection(Res.string.lab_tour_split_title, Res.string.lab_tour_split)
+                LabTourSection(Res.string.lab_tour_examples_title, Res.string.lab_tour_examples)
+                LabTourSection(Res.string.lab_tour_limits_title, Res.string.lab_tour_limits)
+                LabTourSection(Res.string.lab_tour_feedback_title, Res.string.lab_tour_feedback)
+            }
+        },
+        confirmButton = { TextButton(close) { Text(stringResource(Res.string.lab_done)) } },
+    )
+}
+
+@Composable
+private fun LabTourSection(title: StringResource, body: StringResource) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(stringResource(title), Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall)
+        Text(stringResource(body), style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+@Composable
+private fun SourceList(items: List<LabSource>, select: (LabSource) -> Unit) {
+    items.forEach { SourceItem(it, select) }
+}
+
+@Composable
+private fun SourceItem(item: LabSource, select: (LabSource) -> Unit) {
+    DropdownMenuItem(text = { Text(item.name) }, onClick = { select(item) })
+}
+
+internal class LabSession(val map: LabMap, val scope: CoroutineScope)
+
+internal class LabPaneSession(val session: LabSession, scaleLimits: ClosedFloatingPointRange<Double>) {
+    val renderer = RasterMapRenderer()
+    val config = session.map.config.withLabScaleLimits(scaleLimits)
+}
+
+@Composable
+internal fun LabRunner(pane: LabPaneSession, pose: MapViewport, revision: Int, tap: (MapPoint) -> Unit,
+    tiles: (Int) -> Unit, failure: (Int) -> Unit) {
+    val handler by rememberUpdatedState(failure)
+    val tapped by rememberUpdatedState(tap)
+    val loaded by rememberUpdatedState(tiles)
+    DisposableEffect(pane, revision) {
+        val renderer = pane.renderer
+        val job = pane.session.scope.launch {
+            runLabPane(revision, { handler(it) }) {
+                coroutineScope {
+                    val config = pane.config.copy(initialViewport = pose, interactions = MapInteractions(
+                        pan = false, zoom = false, expandMirPinTargets = true,
+                    ))
+                    renderer.setContent(revision, config, pane.session.map.layers)
+                    launch {
+                        var count = 0
+                        renderer.events.collect {
+                            if (it.generation != revision) return@collect
+                            when (val event = it.event) {
+                                is MapEvent.Unavailable -> handler(revision)
+                                is MapEvent.Tap -> tapped(event.position)
+                                is MapEvent.TileLoaded -> loaded(++count)
+                                else -> Unit
+                            }
+                        }
+                    }
+                    renderer.run()
+                }
+            }
+        }
+        onDispose { job.cancel() }
+    }
+}
+
+
+internal suspend fun runLabPane(revision: Int, failure: (Int) -> Unit, run: suspend () -> Unit) {
+    try {
+        run()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        currentCoroutineContext().ensureActive()
+        failure(revision)
+    }
+}

@@ -12,12 +12,12 @@ plugins {
     id("app.serialization")
     id("app.di")
     id("app.proj.ios")
+    id("app.mir-renderer")
 }
 
 kotlin {
     sourceSets.commonMain.dependencies {
         implementation(project(":core:di"))
-        implementation(libs.mapcompose.mp)
         api(libs.kotlinx.io.bytestring)
         api(libs.kotlinx.io.core)
         implementation(libs.kotlinx.coroutines.core)

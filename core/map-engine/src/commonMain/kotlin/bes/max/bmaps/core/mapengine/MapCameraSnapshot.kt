@@ -25,6 +25,6 @@ data class MapCameraSnapshot(
 )
 
 internal fun cameraDestination(snapshot: MapCameraSnapshot, viewport: MapViewport): MapViewport? {
-    if (!snapshot.zoomEnabled || !viewport.center.isValid || !viewport.scale.isFinite() || viewport.scale <= 0) return null
+    if (!viewport.rotation.isFinite() || !snapshot.zoomEnabled || !viewport.center.isValid || !viewport.scale.isFinite() || viewport.scale <= 0) return null
     return viewport.copy(scale = viewport.scale.coerceIn(snapshot.minScale, snapshot.maxScale))
 }

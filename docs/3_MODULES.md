@@ -12,9 +12,24 @@ This document serves as the single source of truth for the project's module topo
 
 * **`:androidApp`**
     * **Responsibility:** Native Android application host, application lifecycle entry points and platform packaging; delegates shared UI and DI graph assembly to `:shared`.
-    * **Build:** `app.android.application` pins the packaging NDK to the catalog's `android-ndk`, matching the native libraries so AGP can strip debug symbols from packaged JNI libraries, and owns release code/resource optimization. Release settings and artifact verification are described in the [signed release procedure](18_LICENSING_AND_PROVENANCE.md#signed-release-procedure).
+    * **Build:** `app.android.application` pins the packaging NDK to the catalog's `android-ndk`, matching PROJ and libtiff so AGP can strip debug symbols from packaged JNI libraries, and owns release code/resource optimization. Release settings and artifact verification are described in the [signed release procedure](18_LICENSING_AND_PROVENANCE.md#signed-release-procedure).
 
 `iosApp` is the native Xcode host, not a registered Gradle module. The module entries below enumerate Gradle projects declared by settings.gradle.kts.
+
+## Mir composite build
+
+The root settings substitute the catalog coordinates for `mir-core`, `mir-compose`, `mir-android-native` and `mir-test-support` from the [independent Mir build](../mir/README.md#connecting-mir). Standalone and composite builds use the same defaults under any inclusion name. Mir owns its catalog and convention plugins.
+
+`app.mir-renderer` connects `:core:map-engine` to `mir-core` and `mir-compose`. Android gets the native AAR through Mir’s Android runtime variant. The iOS cinterop embeds the native archives and supplies renderer link options. Only `:shared` creates the Bmaps application framework. See [mobile targets and linkage](../mir/MOBILE.md) and [renderer setup](9_MAP_ENGINE.md#experimental-mir-renderer).
+
+Debug and release builds use Mir without renderer flags. The map adapter rejects disabled mobile, renderer or Compose capabilities when resolving Mir dependencies. The standalone library can still use its reduced profiles. `-Pmir.lab=true` selects the optional viewer entry point, tests and media. Ordinary builds select `noLab` and exclude those assets.
+
+The optional link check adds `mir-core` directly to the iOS source set of `:shared` for one invocation. A separate dynamic framework exports the dependency and forces the probe and bgfx entry points to resolve against the embedded archives. This check requires sample code. Use JDK 21, [prepared graphics sources](../mir/GRAPHICS.md#pinned-inputs), CMake and Ninja.
+
+```sh
+./gradlew -Pmir.linkSmoke=true -Pmir.mobile=true -Pmir.samples=true :shared:linkMirLinkSmokeReleaseFrameworkIosSimulatorArm64 --offline --console=plain --no-configuration-cache --max-workers=3 --no-daemon
+python3 -B mir/verification/check_shared_bgfx_link.py --require-m21 shared/build/bin/iosSimulatorArm64/mirLinkSmokeReleaseFramework/SharedMirLinkSmoke.framework
+```
 
 ## 1. Umbrella Layer
 * **`:shared`**
@@ -31,6 +46,7 @@ Modules containing Compose Multiplatform screens, ViewModels, and presentation-l
 * **`feature:library`**
     * **Responsibility:** Home UI for local packages, constructor FAB, search/status/favourite filters, incremental loading, details, avatar preferences, and confirmed deletion. Retains download progress and recovery actions. Map details own a cancellable full-verification ViewModel and result display. Phase 10 adds native package import/sharing through a separate transfer ViewModel.
 * **`feature:viewer`**
+    * Only [Mir Lab](9_MAP_ENGINE.md#mir-lab-offline-comparison) adds a direct `mir-core` dependency for the diagnostic scene and its planar cluster index. The ordinary viewer uses `core:map-engine`.
     * **Responsibility:** The offline map rendering screen. Phase 6 owns package sessions, regional raster configuration, exact-level selection, lifecycle viewport retention, details, and favourite/avatar editing. Depends on `domain:map-builder`, `domain:activity`, `core:map-engine`, `core:location`, `core:ui`, and `core:di`. Phase 7 owns raster layer composition. Phase 8 adds a separate annotation editor, kind-specific layer managers, SVG marker icons, Undo, GeoJSON controls, and presentation-only clustering for nearby markers, small lines, and polygons. Phase 9 adds a separate map-position ViewModel, saved coordinate formatting and package-owned DEM sampling for the bottom center readout. `MapObjectsViewModel` owns confirmed mixed GPX/GeoJSON import, package-filtered route paging and bounded immutable previews; `AnnotationFileViewModel` owns outbound annotation GeoJSON. `TrackViewModel` owns the start-settings dialog, map position picker and dedicated tracking controls/camera/overlays; the application session retains recording ownership. History/review ViewModels own paginated activity lists, source-aware charts, synchronized map/time selection and package-free viewing, plus share/export UI. Dedicated `activity.ui.ActivityListScreen` and `activity.ui.ActivityDetailsScreen` compose completed history, map/statistics and telemetry; the shell owns the library top-bar entry callback.
 
 ### Feature package organization
@@ -108,10 +124,10 @@ Isolated infrastructure modules. Cross-dependencies within this layer must be mi
     * **Responsibility:** Internal PROJ C wrapper and Android JNI library. The same sources are embedded through iOS cinterop in `core:map-engine`. Bundles the matching PROJ database and an independently namespaced SQLite amalgamation; no framework, UI, or domain logic.
     * **Build:** `app.proj.source`, `app.proj.android`, and `app.proj.ios` convention plugins own pinned source extraction, native compilation, and resource embedding.
 * **`core:map-engine`**
-    * **Responsibility:** Wrappers for `MapComposeMP`. Encapsulates geospatial mathematics, bounding box calculations, and coordinate system transformations, including WGS 84 EPSG:4326, Pulkovo 1942 EPSG:4284, and PZ-90.11 EPSG:9475 via PROJ.
+    * **Responsibility:** Integrates Mir and encapsulates geospatial mathematics, bounding box calculations, and coordinate system transformations, including WGS 84 EPSG:4326, Pulkovo 1942 EPSG:4284, and PZ-90.11 EPSG:9475 via PROJ.
     * **Phase 9:** Owns the PROJ adapter behind the transformation contract. Native packaging uses Android JNI/iOS cinterop and convention plugins, catalog-pinned sources, embedded `proj.db`, and an isolated SQLite amalgamation. Only grid-free offline operations are eligible.
-    * **Phase 3B:** Owns the bounded MapComposeMP raster adapter, source-session cleanup, Web Mercator/XYZ mathematics, and regional tile-pyramid configuration.
-    * **Contract ownership:** Renderer-independent coordinates, CRS identifiers, bounds, tile keys, content descriptors, and tile-source/transform interfaces. Public contracts do not expose MapComposeMP types. Tile matrix enumeration belongs to `domain:map-builder`; reusable coordinate mathematics belongs here.
+    * **Rendering.** Owns the [Mir adapter](9_MAP_ENGINE.md#experimental-mir-renderer), camera and interaction APIs, source-session cleanup, Web Mercator/XYZ mathematics and regional tile-pyramid configuration. Platform source sets attach the Android and iOS surfaces. Mir owns the graphics bindings.
+    * **Contract ownership.** Coordinates, CRS identifiers, bounds, tile keys, content descriptors and tile-source/transform interfaces remain independent of native graphics types. Tile matrix enumeration belongs to `domain:map-builder`. Reusable coordinate mathematics belongs here.
 * **`core:di`**
     * **Responsibility:** Global abstractions and scopes for Metro DI.
     * **ViewModel integration:** Owns the Metro ViewModel factory binding. This factory creates unscoped ViewModels; navigation entries and native root owners control their lifetime, independently of application-scoped services.

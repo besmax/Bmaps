@@ -32,6 +32,19 @@ class TrackStartPickingTest {
         assertTrue(pickRouteStart(route, MapPoint(0.35, 0.55), camera, 24.0).isEmpty())
     }
 
+    @Test fun quarterTurnKeepsPixelToleranceAndFractionOnRectangularMap() = runTest {
+        val rotated = camera.copy(viewport = MapViewport(rotation = 90.0), layout = IntSize(1200, 600),
+            pyramid = TilePyramid(ZoomRange(1, 1), columns = 2))
+        val route = ActivityRoute("route", 0, "Route", listOf(
+            segment("line", MapPoint(0.3, 0.25), MapPoint(0.7, 0.25)),
+        ))
+        // The inverse-projected tap is 23 screen pixels left of the rotated vertical line.
+        val hit = MapPoint(0.4, 0.5 + 23.0 / 600)
+        val pick = pickRouteStart(route, hit, rotated, 24.0).single()
+        assertEquals(0.25, pick.fraction, 1e-8)
+        assertTrue(pickRouteStart(route, MapPoint(0.4, 0.5 + 25.0 / 600), rotated, 24.0).isEmpty())
+    }
+
     @Test fun crossingHasDistinctPassagesAndGapIsNotSelectable() = runTest {
         val route = ActivityRoute("route", 0, "Route", listOf(
             segment("horizontal", MapPoint(0.3, 0.5), MapPoint(0.7, 0.5)),

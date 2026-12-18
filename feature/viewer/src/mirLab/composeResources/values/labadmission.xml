@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lab_admission_renderer_cap">Renderer cap · %1$d of %2$d admitted</string>
+    <string name="lab_admission_scene_cap">Scene cap %1$d · %2$d omitted</string>
+    <string name="lab_admission_candidates">Sampled scene · %1$d of %2$d objects</string>
+    <string name="lab_admission_badge_fallback">Cluster counts use Compose</string>
+</resources>

@@ -1,0 +1,10 @@
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# Required Notice: Copyright (c) 2026 Maksim Bespalov.
+# Required Notice: Bmaps — https://github.com/besmax/Bmaps
+# License: https://polyformproject.org/licenses/noncommercial/1.0.0
+# Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
+
+headers = mir/core/mir.h mir/graphics/bgfx/bgfx_raster.h mir/markers/clusters.h
+headerFilter = mir/core/mir.h mir/graphics/bgfx/bgfx_coordinator.h mir/graphics/bgfx/bgfx_raster.h mir/markers/clusters.h
+package = bes.max.mir.cinterop
+linkerOpts = -lc++ -lz -framework OpenGLES -framework Metal -framework UIKit -framework CoreGraphics -framework QuartzCore -framework IOKit -framework CoreFoundation -framework Foundation

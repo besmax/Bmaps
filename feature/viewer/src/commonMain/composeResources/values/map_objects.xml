@@ -1,0 +1,16 @@
+<resources>
+    <string name="browser_all">All</string>
+    <string name="browser_areas">Areas</string>
+    <string name="browser_search">Search by name</string>
+    <string name="browser_near">In current map view only</string>
+    <string name="browser_inside">In view</string>
+    <string name="browser_outside">Outside view</string>
+    <string name="browser_empty">No results</string>
+    <string name="browser_hide">Hide %1$s</string>
+    <string name="browser_show">Show %1$s</string>
+    <string name="browser_back">Back to categories</string>
+    <string name="browser_import">Import</string>
+    <string name="browser_export">Export</string>
+    <string name="browser_paste">Paste GPX or GeoJSON</string>
+    <string name="browser_partial">Only objects in the current view are available.</string>
+</resources>

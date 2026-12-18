@@ -1,0 +1,14 @@
+<resources>
+    <string name="manual_position_title">Enter coordinates</string>
+    <string name="manual_position_latitude">Latitude</string>
+    <string name="manual_position_longitude">Longitude</string>
+    <string name="manual_position_x">X (m)</string>
+    <string name="manual_position_y">Y (m)</string>
+    <string name="manual_position_example">%1$s · Example\n%2$s</string>
+    <string name="manual_position_paste">Paste pair</string>
+    <string name="manual_position_invalid">Enter two valid coordinates in the format shown.</string>
+    <string name="manual_position_bad_clipboard">Could not paste. Copy both coordinates in the format shown.</string>
+    <string name="manual_position_outside">This point is outside the current map.</string>
+    <string name="manual_position_apply">Move map</string>
+    <string name="manual_position_cancel">Cancel</string>
+</resources>

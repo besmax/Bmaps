@@ -8,6 +8,8 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.viewer.map.presentation
 
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import bes.max.bmaps.core.di.AppScope
@@ -29,11 +31,11 @@ import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import kotlin.math.pow
-import kotlinx.collections.immutable.ImmutableList
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
 import org.jetbrains.compose.resources.StringResource
+
 
 data class ViewerState(
     val summary: PackageSummary? = null,
@@ -65,14 +67,29 @@ class ViewerViewModel(private val packages: PackageRepository) : ViewModel() {
     val state = mutableState.asStateFlow()
     private val channel = Channel<StringResource>(Channel.BUFFERED)
     val events = channel.receiveAsFlow()
-    private val annotationChannel = Channel<Pair<TilePyramid, MapEvent>>(Channel.UNLIMITED)
-    val annotationEvents = annotationChannel.receiveAsFlow()
-    val renderer = RasterMapRenderer()
+    private class QueuedAnnotation(val owner: RasterMapRenderer, val pyramid: TilePyramid, val tagged: RasterRendererEvent)
+
+    private val annotationChannel = Channel<QueuedAnnotation>(Channel.UNLIMITED)
+    val annotationEvents = annotationChannel.receiveAsFlow().mapNotNull { queued ->
+        if (queued.owner === renderer && queued.tagged.generation == generation) queued.pyramid to queued.tagged.event
+        else null
+    }
+    private val renderers = MutableStateFlow(RasterMapRenderer())
+    internal val activeRenderer = renderers.asStateFlow()
+    val renderer: RasterMapRenderer get() = renderers.value
+    private val mutableCamera = MutableStateFlow<MapCameraSnapshot?>(null)
+    internal val camera = mutableCamera.asStateFlow()
+    internal var rendererConfig: RasterMapConfig? = null
+        private set
+    private var rendererLayers = emptyList<RasterLayer>()
+    private val recovery = RendererRetryBudget()
+    private var rendererStopped = false
     private var packageId: PackageId? = null
     private var opening: Job? = null
     private var observation: Job? = null
     private var opened: OpenedPackage? = null
-    private var generation = 0
+    internal var generation = 0
+        private set
     private var pyramid: TilePyramid? = null
     private var viewport = MapViewport()
     private var pendingLocation: GeographicCoordinate? = null
@@ -82,6 +99,8 @@ class ViewerViewModel(private val packages: PackageRepository) : ViewModel() {
 
     fun openActivityMap(force: Boolean = false) {
         if (state.value.vectorOnly && !force) return
+        resetScene()
+        opened = null
         packageId = null
         observation?.cancel()
         val previous = opening
@@ -91,13 +110,12 @@ class ViewerViewModel(private val packages: PackageRepository) : ViewModel() {
         val next = TilePyramid(ZoomRange(0, 18))
         pyramid = next
         viewport = MapViewport()
-        generation++
         mutableState.value = ViewerState(loading = false, annotationPyramid = next, vectorOnly = true)
-        renderer.setContent(generation, RasterMapConfig(next, maxScale = 262_144.0), emptyList())
-        opening = viewModelScope.launch { previous?.join(); renderer.run() }
+        setScene(RasterMapConfig(next, maxScale = 262_144.0), emptyList())
+        opening = viewModelScope.launch { previous?.join(); runRenderers() }
     }
 
-    internal fun focusActivityPreview(lines: ImmutableList<TrackLine>) {
+    internal fun focusActivityPreview(lines: List<TrackLine>) {
         if (!state.value.vectorOnly || vectorFocused || renderer.camera.value == null) return
         val coordinates = lines.flatMap { line -> line.points.map { GeographicCoordinate(it.latitude, it.longitude) } }
         if (coordinates.size == 1) centerLocation(coordinates.single())
@@ -108,13 +126,8 @@ class ViewerViewModel(private val packages: PackageRepository) : ViewModel() {
         val camera = renderer.camera.value ?: return false
         val points = coordinates.mapNotNull(camera.pyramid::positionOf)
         if (points.isEmpty()) return false
-        val left = points.minOf { it.x }; val right = points.maxOf { it.x }
-        val top = points.minOf { it.y }; val bottom = points.maxOf { it.y }
-        val visible = camera.visibleWindow
-        val factor = minOf((visible.right - visible.left) / (right - left).coerceAtLeast(1e-6),
-            (visible.bottom - visible.top) / (bottom - top).coerceAtLeast(1e-6)) * 0.8
-        renderer.controller.moveTo(camera.session, locationRequestId++, MapViewport(MapPoint((left + right) / 2, (top + bottom) / 2),
-            (camera.viewport.scale * factor).coerceIn(camera.minScale, camera.maxScale)))
+        cancelLocationMove()
+        renderer.controller.moveTo(camera.session, locationRequestId++, camera.fitRoute(points))
         return true
     }
 
@@ -151,21 +164,16 @@ class ViewerViewModel(private val packages: PackageRepository) : ViewModel() {
     fun followActivityLocation(coordinate: GeographicCoordinate, force: Boolean = false) {
         val camera = renderer.camera.value ?: return
         val point = camera.pyramid.positionOf(coordinate) ?: return
-        val window = camera.visibleWindow
-        val width = window.right - window.left
-        val height = window.bottom - window.top
-        if (width <= 0 || height <= 0) return
-        val x = (point.x - window.left) / width
-        val y = (point.y - window.top) / height
-        if (!force && x in 0.3..0.7 && y in 0.25..0.6) return
+        val target = camera.followCenter(point, force) ?: return
         activityMove?.cancel()
         val start = camera.viewport.center
-        val target = MapPoint(point.x.coerceIn(0.0, 1.0), (point.y + height * 0.08).coerceIn(0.0, 1.0))
+        val owner = renderer
         activityMove = viewModelScope.launch {
             repeat(12) { index ->
+                if (owner !== renderer || owner.camera.value?.session != camera.session) return@launch
                 val t = (index + 1) / 12.0
                 val eased = t * t * (3 - 2 * t)
-                renderer.controller.moveTo(camera.session, locationRequestId++, camera.viewport.copy(center =
+                owner.controller.moveTo(camera.session, locationRequestId++, camera.viewport.copy(center =
                     MapPoint(start.x + (target.x - start.x) * eased, start.y + (target.y - start.y) * eased)))
                 kotlinx.coroutines.delay(25)
             }
@@ -178,7 +186,31 @@ class ViewerViewModel(private val packages: PackageRepository) : ViewModel() {
         }
     }
 
-    fun cancelLocationMove() { activityMove?.cancel(); activityMove = null; pendingLocation = null; pendingLocationZoomScale = null; if (state.value.vectorOnly) vectorFocused = true }
+    private var northMove: Job? = null
+
+    fun cancelLocationMove() {
+        northMove?.cancel()
+        activityMove?.cancel()
+        activityMove = null
+        pendingLocation = null
+        pendingLocationZoomScale = null
+        if (state.value.vectorOnly) vectorFocused = true
+    }
+
+    internal suspend fun resetNorth(locked: Boolean) = coroutineScope {
+        val owner = renderer
+        val start = owner.camera.value ?: return@coroutineScope
+        if (start.viewport.rotation == 0.0 || start.generation != generation) return@coroutineScope
+        northMove?.cancel()
+        if (!locked) northMove = coroutineContext.job
+        animate(0f, 1f, animationSpec = tween(240)) { fraction, _ ->
+            val current = owner.camera.value
+            if (owner === renderer && current?.session == start.session && current.generation == start.generation) {
+                val angle = northRotation(start.viewport.rotation, fraction.toDouble())
+                owner.controller.moveTo(start.session, locationRequestId++, current.viewport.copy(rotation = angle))
+            }
+        }
+    }
 
     private fun applyPendingLocation() {
         val coordinate = pendingLocation ?: return
@@ -192,21 +224,35 @@ class ViewerViewModel(private val packages: PackageRepository) : ViewModel() {
     }
 
     init {
-        viewModelScope.launch { renderer.camera.collect { applyPendingLocation() } }
-        viewModelScope.launch { renderer.events.collect { tagged ->
-            if (tagged.generation != generation) return@collect
-            if (tagged.event is MapEvent.Tap || tagged.event is MapEvent.ViewportChanged) {
-                pyramid?.let { annotationChannel.trySend(it to tagged.event) }
+        viewModelScope.launch {
+            renderers.collectLatest { owner ->
+                owner.camera.collect { snapshot ->
+                    if (owner === renderer && (snapshot == null || snapshot.generation == generation)) {
+                        mutableCamera.value = snapshot
+                        if (snapshot != null) viewport = snapshot.viewport
+                        applyPendingLocation()
+                    }
+                }
             }
-            when (val event = tagged.event) {
-                is MapEvent.ViewportChanged -> viewport = event.viewport
-                is MapEvent.TileLoaded -> mutableState.update { it.copy(loading = false) }
-                is MapEvent.TileMissing -> mutableState.update { it.copy(loading = false, tileWarning = Res.string.viewer_missing_tile) }
-                is MapEvent.TileFailed -> mutableState.update { it.copy(loading = false, tileWarning = Res.string.viewer_tile_error) }
-                is MapEvent.Unavailable -> mutableState.update { it.copy(loading = false, error = Res.string.viewer_render_error) }
-                else -> Unit
-            }
-        } }
+        }
+        viewModelScope.launch {
+            renderers.collectLatest { owner -> owner.events.collect { handleEvent(owner, it) } }
+        }
+    }
+
+    internal fun handleEvent(owner: RasterMapRenderer, tagged: RasterRendererEvent) {
+        if (rendererStopped || owner !== renderer || tagged.generation != generation) return
+        if (tagged.event is MapEvent.Tap || tagged.event is MapEvent.ViewportChanged) {
+            pyramid?.let { annotationChannel.trySend(QueuedAnnotation(owner, it, tagged)) }
+        }
+        when (val event = tagged.event) {
+            is MapEvent.ViewportChanged -> viewport = event.viewport
+            is MapEvent.TileLoaded -> mutableState.update { it.copy(loading = false) }
+            is MapEvent.TileMissing -> mutableState.update { it.copy(loading = false, tileWarning = Res.string.viewer_missing_tile) }
+            is MapEvent.TileFailed -> mutableState.update { it.copy(loading = false, tileWarning = Res.string.viewer_tile_error) }
+            is MapEvent.Unavailable -> rendererFailed(owner, event.reason)
+            else -> Unit
+        }
     }
 
     fun open(id: PackageId) {
@@ -225,16 +271,23 @@ class ViewerViewModel(private val packages: PackageRepository) : ViewModel() {
                 }
             }
         }
-        retry()
+        reopenPackage()
     }
 
     fun retry() {
-        if (state.value.vectorOnly) { openActivityMap(force = true); return }
+        if (rendererStopped) {
+            recovery.reset()
+            restartRenderer()
+        } else if (state.value.vectorOnly) openActivityMap(force = true)
+        else reopenPackage()
+    }
+
+    private fun reopenPackage() {
         val id = packageId ?: return
         val previous = opening
         previous?.cancel()
-        generation++
-        renderer.clearContent()
+        opened = null
+        resetScene()
         mutableState.update { it.copy(loading = true, error = null, tileWarning = null) }
         opening = viewModelScope.launch {
             previous?.join()
@@ -259,7 +312,7 @@ class ViewerViewModel(private val packages: PackageRepository) : ViewModel() {
                         val regions = WebMercator.splitBounds(layer.bounds).orEmpty()
                         mutableState.update { it.copy(manifest = manifest, levels = levels, regionCount = regions.size) }
                         configure(state.value.selectedLevel?.takeIf { it in levels })
-                        renderer.run()
+                        runRenderers()
                     }
                 }
             } catch (cancelled: CancellationException) { throw cancelled }
@@ -287,6 +340,62 @@ class ViewerViewModel(private val packages: PackageRepository) : ViewModel() {
         configure(state.value.selectedLevel)
     }
 
+    private suspend fun runRenderers() {
+        renderers.collectLatest { owner ->
+            try {
+                owner.run()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                rendererFailed(owner)
+            }
+        }
+    }
+
+    private fun retireContent(clear: Boolean = true) {
+        activityMove?.cancel()
+        generation++
+        mutableCamera.value = null
+        if (clear) renderer.clearContent()
+    }
+
+    private fun resetScene() {
+        retireContent()
+        if (rendererStopped) renderers.value = RasterMapRenderer()
+        rendererConfig = null
+        rendererLayers = emptyList()
+        rendererStopped = false
+        recovery.reset()
+    }
+
+    private fun setScene(config: RasterMapConfig, layers: List<RasterLayer>) {
+        rendererConfig = config
+        rendererLayers = layers
+        viewport = config.initialViewport
+        renderer.setContent(generation, config, layers)
+    }
+
+    private fun rendererFailed(owner: RasterMapRenderer, reason: MapUnavailableReason = MapUnavailableReason.INITIALIZATION) {
+        if (owner !== renderer || rendererStopped || rendererConfig == null) return
+        owner.camera.value?.takeIf { it.generation == generation }?.let { viewport = it.viewport }
+        if (reason == MapUnavailableReason.INITIALIZATION && recovery.tryRestart()) {
+            restartRenderer()
+        } else {
+            rendererStopped = true
+            retireContent()
+            mutableState.update { it.copy(loading = false, error = Res.string.viewer_render_error) }
+        }
+    }
+
+    private fun restartRenderer() {
+        val config = rendererConfig ?: return
+        retireContent()
+        rendererStopped = false
+        renderers.value = RasterMapRenderer()
+        setScene(config.copy(initialViewport = viewport), rendererLayers)
+        mutableState.update { it.copy(loading = rendererLayers.any { layer -> layer.visible && layer.opacity > 0 }, error = null) }
+    }
+
     private fun configure(level: Int?) {
         val session = opened ?: return
         val manifest = state.value.manifest ?: return
@@ -296,32 +405,41 @@ class ViewerViewModel(private val packages: PackageRepository) : ViewModel() {
             return
         }
         val layer = manifest.layers.first()
-        val automatic = offlineAutomaticPyramid(layer, state.value.region)
-        val selected = level ?: if (automatic == null) state.value.levels.first() else null
-        val next = if (selected == null) automatic else offlinePyramid(layer, selected, state.value.region)
-        mutableState.update { it.copy(automaticAvailable = automatic != null) }
+        val region = state.value.region
+        val coverage = offlineCoverage(layer)
+        val automatic = coverage?.mirPyramid(region = region)
+        val selected = if (level == null && automatic == null) state.value.levels.firstOrNull() else level
+        val next = if (selected == null) automatic else coverage?.mirPyramid(selected, region)
         if (next == null) {
-            generation++
-            renderer.clearContent()
+            resetScene()
             mutableState.update { it.copy(loading = false, error = Res.string.viewer_render_error) }
             return
         }
-        val minimumScale = if (selected == null) 1.0 else maxOf(1.0, maxOf(next.columns, next.rows) / 8.0)
         val previous = pyramid
-        val initial = if (previous == null) offlineInitialViewport(layer, state.value.region, next, minimumScale) else {
-            val world = previous.worldViewport(viewport)
-            next.localViewport(world).let {
-                it.copy(center = MapPoint(it.center.x.coerceIn(0.0, 1.0), it.center.y.coerceIn(0.0, 1.0)),
-                    scale = it.scale.coerceAtLeast(minimumScale))
-            }
+        val latest = renderer.camera.value?.takeIf { it.generation == generation && it.pyramid == previous }
+        val minimumScale = if (selected == null) 1.0 else next.explicitMinimumScale()
+        val initial = when {
+            previous == null -> offlineInitialViewport(layer, region, next, minimumScale)
+            previous == next && rendererConfig?.minScale == minimumScale -> latest?.viewport ?: viewport
+            latest != null -> next.offlineRendererViewport(latest, minimumScale)
+            else -> next.retainOfflineViewport(previous, viewport, minimumScale)
         }
+        if (rendererStopped) resetScene() else retireContent(clear = false)
         pyramid = next
-        mutableState.update { it.copy(annotationPyramid = next) }
-        annotationChannel.trySend(next to MapEvent.ViewportChanged(initial, MapWindow(0.0, 0.0, 1.0, 1.0)))
-        viewport = initial
-        generation++
-        mutableState.update { it.copy(selectedLevel = selected, loading = true, error = null, tileWarning = null) }
-        renderer.setContent(generation, RasterMapConfig(next, initialViewport = initial, minScale = minimumScale), layers.map { item ->
+        val changed = MapEvent.ViewportChanged(initial, MapWindow(0.0, 0.0, 1.0, 1.0))
+        annotationChannel.trySend(QueuedAnnotation(renderer, next, RasterRendererEvent(generation, changed)))
+        mutableState.update { it.copy(annotationPyramid = next, automaticAvailable = automatic != null,
+            selectedLevel = selected, loading = true, error = null, tileWarning = null) }
+        val availableLevels = coverage?.levels?.takeIf {
+            selected == null && it.size < next.levels.max - next.levels.min + 1
+        }?.toSet()
+        val config = RasterMapConfig(next, initialViewport = initial, minScale = minimumScale, availableLevels = availableLevels,
+            interactions = MapInteractions(
+                expandMirPinTargets = true,
+                cameraBounds = MapCameraBounds.CenterInside,
+                elasticOverscroll = true,
+            ))
+        setScene(config, layers.map { item ->
             RasterLayer(item.id.value, TileSourceFactory {
                 when (val result = session.openTiles(item.id)) {
                     is PackageResult.Success -> result.value
@@ -342,7 +460,7 @@ class ViewerViewModel(private val packages: PackageRepository) : ViewModel() {
 
     fun refreshRelief() {
         mutableState.update { it.copy(layersVisible = false, layerDraft = emptyList()) }
-        retry()
+        reopenPackage()
     }
 
     fun showLayers() {

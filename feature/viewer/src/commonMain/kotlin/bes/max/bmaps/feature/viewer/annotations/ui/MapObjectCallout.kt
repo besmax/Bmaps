@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import bes.max.bmaps.feature.viewer.annotations.presentation.MapObjectCalloutDisplay
+import bes.max.bmaps.feature.viewer.annotations.presentation.calloutAnchor
 import bes.max.bmaps.core.mapengine.ProjectedCoordinate
 import bes.max.bmaps.core.mapengine.CoordinateSystemId
 import bes.max.bmaps.core.datastore.CoordinateFormat
@@ -79,17 +80,10 @@ internal fun MapObjectCallout(
     elevationMeters: Double? = null,
     onFollow: (() -> Unit)? = null,
     routeLength: String? = null,
+    markerActions: (@Composable () -> Unit)? = null,
 ) {
     var size by remember { mutableStateOf(IntSize.Zero) }
-    val anchor = if (camera != null && position != null) {
-        val window = camera.visibleWindow
-        val width = window.right - window.left
-        val height = window.bottom - window.top
-        if (width > 0 && height > 0 && camera.layout.width > 0 && camera.layout.height > 0) Offset(
-            (((position.x - window.left) / width) * camera.layout.width).toFloat(),
-            (((position.y - window.top) / height) * camera.layout.height).toFloat(),
-        ) else null
-    } else null
+    val anchor = if (position != null) camera?.calloutAnchor(position) else null
     val coordinateAxes = displayCoordinate?.let { formatCoordinateAxes(it, coordinateFormat) }
     val current = if (display != null && position != null && anchor != null && camera != null) CalloutContent(
         display,
@@ -107,12 +101,12 @@ internal fun MapObjectCallout(
         elevationMeters,
         routeLength,
     ) else null
-    var retained by remember(camera?.session) { mutableStateOf<CalloutContent?>(null) }
+    var retained by remember(renderer, camera?.session, camera?.generation) { mutableStateOf<CalloutContent?>(null) }
     SideEffect { if (current != null) retained = current }
     val content = current ?: retained
     var expanded by remember(content?.display?.id) { mutableStateOf(false) }
     val density = LocalDensity.current
-    val visibility = remember(camera?.session) { MutableTransitionState(false) }
+    val visibility = remember(renderer, camera?.session, camera?.generation) { MutableTransitionState(false) }
     LaunchedEffect(current != null, visibility) { visibility.targetState = current != null }
     val title = content?.display?.name?.takeIf { it.isNotBlank() }
         ?: content?.display?.let { stringResource(it.fallbackTitle) }.orEmpty()
@@ -233,6 +227,7 @@ internal fun MapObjectCallout(
                                 )
                             }
                         }
+                        if (current != null && content.display.marker && !busy && !moving) markerActions?.invoke()
                     }
                 }
             }

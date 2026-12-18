@@ -43,7 +43,11 @@ import bes.max.bmaps.core.mapengine.CURRENT_LOCATION_MARKER
 import bes.max.bmaps.core.mapengine.CurrentLocationMarker
 import bes.max.bmaps.core.mapengine.MapCameraSnapshot
 import bes.max.bmaps.core.mapengine.MapMarker
+import bes.max.bmaps.core.mapengine.RasterMapRenderer
+import bes.max.bmaps.core.mapengine.MapMarkerImage
+import bes.max.bmaps.core.mapengine.toMarkerBitmap
 import bes.max.bmaps.core.mapengine.MapPoint
+import bes.max.bmaps.core.mapengine.coordinateAt
 import bes.max.bmaps.core.mapengine.MapPath
 import bes.max.bmaps.core.mapengine.RasterMap
 import bes.max.bmaps.core.mapengine.positionOf
@@ -52,6 +56,7 @@ import bes.max.bmaps.core.mapengine.GeographicCoordinate
 @Composable
 internal fun ViewerMapContent(
     model: ViewerViewModel,
+    owner: RasterMapRenderer,
     state: ViewerState,
     annotations: AnnotationEditorViewModel,
     annotationState: AnnotationEditorState,
@@ -75,6 +80,7 @@ internal fun ViewerMapContent(
     routeSelection: MapRouteSelection? = null,
     routeBusy: Boolean = false,
     onRouteFollow: ((String) -> Unit)? = null,
+    rotationEnabled: Boolean = false,
     onRouteEdit: () -> Unit = {},
     onRouteDelete: () -> Unit = {},
 ) {
@@ -89,40 +95,67 @@ internal fun ViewerMapContent(
         }
     }
     val renderData = annotationState.renderData()
-    val fallback = remember(renderData, state.annotationPyramid) {
-        annotationOverlays(annotationState, state.annotationPyramid)
-    }
     val overlays = annotationState.presentation?.takeIf {
         it.data == renderData && it.display.pyramid == state.annotationPyramid &&
-            it.display.camera?.session == camera?.session
-    }?.overlays ?: fallback
-    val handleOverlayClick: (String, MapPoint) -> Unit = { id, point ->
+            it.display.camera?.session == camera?.session && it.display.camera?.generation == camera?.generation
+    }?.overlays ?: remember(renderData, state.annotationPyramid) {
+        annotationOverlays(annotationState, state.annotationPyramid)
+    }
+    fun currentMap() = owner === model.renderer && camera?.generation == model.generation
+    val handleOverlayClick: (String, MapPoint) -> Unit = click@{ id, point ->
+        if (!currentMap()) return@click
         if (onStartPick != null) onStartPick(point)
         else if (!state.immersive) {
+            if (annotationState.centerMode && overlays.targets[id] !is AnnotationHit.Vertex) return@click
             if (id.startsWith("track:object-route:")) onObjectRouteClick(id.removePrefix("track:object-route:").substringBefore('~'), point)
             if (id.startsWith("track:recorded:")) onActivityClick?.invoke(id, point)
-            overlays.targets[id]?.let { annotations.clickOverlay(it, point, model.renderer.controller) }
+            overlays.targets[id]?.let { annotations.clickOverlay(it, point, owner.controller) }
         }
     }
-    RasterMap(
-        model.renderer,
-        Modifier.fillMaxSize().then(viewerImmersiveGesture(state.immersive, model::toggleImmersive)),
+    val annotationMarkers = remember(overlays.markers, overlays.targets, state.immersive, annotationState.draft?.kind) {
         overlays.markers.filterNot {
             overlays.targets[it.id] is AnnotationHit.Vertex &&
                 (state.immersive || annotationState.draft?.kind == AnnotationKind.MARKER)
-        } + location.markers + activityMarkers,
-        overlays.paths + location.paths + activityPaths,
+        }
+    }
+    val otherMarkers = remember(location.markers, activityMarkers) { location.markers + activityMarkers }
+    val paths = remember(overlays.paths, location.paths, activityPaths) { overlays.paths + location.paths + activityPaths }
+    val nativeMarkers = useViewerNativeMarkers(viewerAssistiveNavigation())
+    val openCluster = remember(annotationState.clusterMembers) { annotationState.openClusterId() }
+    val photos = remember(model, state.manifest?.id) { ViewerPhotoSession() }
+    LaunchedEffect(photos, annotationState.catalogReady, annotationState.catalog) {
+        photos.reconcile(annotationState)
+    }
+    val photoSession = photos.takeIf {
+        nativeMarkers && state.manifest != null && !navigatorMarker && showCallout && !state.vectorOnly
+    }
+    val pins = viewerNativeMarkers(nativeMarkers, annotationMarkers, overlays.targets, annotationState, paths, otherMarkers,
+        openCluster, photoSession?.previews.orEmpty())
+    RasterMap(
+        owner,
+        Modifier.fillMaxSize()
+            .then(viewerImmersiveGesture(state.immersive, model::toggleImmersive)),
+        remember(pins, otherMarkers) { pins + otherMarkers },
+        paths,
         handleOverlayClick,
-        onGestureStart = {
+        onGestureStart = gesture@{
+            if (!currentMap()) return@gesture
             onLocationGesture()
             model.cancelLocationMove()
             annotations.cancelExpansion()
             if (autoDismiss && !annotationState.hasMovingObject) annotations.dismissSelection()
         },
-        onPan = onMapPan,
-        onLongPress = {
-            if (onStartPick == null && !navigatorMarker && !state.immersive && (state.manifest != null || state.vectorOnly) && state.error == null && !annotationState.busy && annotationState.draft == null) {
-                annotations.panel(true)
+        onPan = {
+            if (currentMap()) {
+                annotations.manualPoint(null)
+                onMapPan()
+            }
+        },
+        rotationEnabled = rotationEnabled,
+        onLongPress = { point ->
+            if (currentMap() && onStartPick == null && !navigatorMarker && !state.immersive && (state.manifest != null || state.vectorOnly) && state.error == null && !annotationState.busy && annotationState.draft == null) {
+                if (state.vectorOnly) annotations.panel(true)
+                else state.annotationPyramid?.coordinateAt(point)?.let(annotations::chooseObject)
             }
         }
     ) { marker ->
@@ -132,14 +165,16 @@ internal fun ViewerMapContent(
         ) { CurrentLocationMarker(marker.label, navigator = true, courseDegrees = startBearing) }
         else ViewerMarker(
             marker, overlays.targets[marker.id], annotationState, showSelection = !state.immersive,
+            clusterSelected = marker.id == openCluster,
+            photo = photoSession?.livePhoto(overlays.targets[marker.id], annotationState),
             placementProgress = { if (lastPlacementVersion == placementVersion) markerGrowth.value else 0f },
         ) {
             handleOverlayClick(marker.id, marker.position)
         }
     }
     if (!state.immersive && showCallout) {
-        ViewerObjectCallout(model, state, annotations, annotationState, camera, calloutAnimated, onFollow, followLength,
-            routeSelection, routeBusy, onRouteFollow, onRouteEdit, onRouteDelete)
+        ViewerObjectCallout(model, owner, state, annotations, annotationState, camera, calloutAnimated, onFollow, followLength,
+            routeSelection, routeBusy, onRouteFollow, onRouteEdit, onRouteDelete, photoSession)
     }
 }
 
@@ -149,12 +184,18 @@ private fun ViewerMarker(
     target: AnnotationHit?,
     annotationState: AnnotationEditorState,
     showSelection: Boolean,
+    clusterSelected: Boolean,
+    photo: MapMarkerImage?,
     placementProgress: () -> Float,
     onClick: () -> Unit,
 ) {
     val cluster = target as? AnnotationHit.Cluster
     if (cluster != null) {
-        AnnotationClusterBadge(cluster.ids.size, onClick = onClick)
+        if (clusterSelected && showSelection) {
+            Box(Modifier.semantics(mergeDescendants = true) { selected = true }) {
+                AnnotationClusterBadge(cluster.ids.size, onClick = onClick)
+            }
+        } else AnnotationClusterBadge(cluster.ids.size, onClick = onClick)
     } else {
         val label = marker.label.ifBlank { stringResource(Res.string.annotations_place) }
         val objectId = (target as? AnnotationHit.Object)?.id
@@ -162,18 +203,25 @@ private fun ViewerMarker(
         val moving = objectUi?.moving == true
         val isSelected = showSelection && objectUi?.calloutOpen == true
         val moveHint = stringResource(Res.string.annotations_move_hint)
-        Box(Modifier.size(width = 48.dp, height = if (objectId != null) 72.dp else 48.dp).clearAndSetSemantics {
+        val size = when {
+            photo != null -> Modifier.size(if (isSelected) 68.dp else 52.dp)
+            objectId != null -> Modifier.size(48.dp, 72.dp)
+            else -> Modifier.size(48.dp)
+        }
+        Box(size.clearAndSetSemantics {
             role = Role.Button
             contentDescription = label
             selected = isSelected
             if (moving) stateDescription = moveHint
             onClick { onClick(); true }
         }, contentAlignment = Alignment.BottomCenter) {
-            if (objectId != null) {
+            if (photo != null) {
+                androidx.compose.foundation.Image(remember(photo) { photo.toMarkerBitmap() }, null, Modifier.fillMaxSize())
+            } else if (objectId != null) {
                 MovingMarkerIcon(
                     marker.icon, marker.color, moving, isSelected, Modifier.fillMaxSize(),
                     appearanceProgress = {
-                        if (annotationState.draft?.kind == AnnotationKind.MARKER && annotationState.draft?.id == objectId)
+                        if (annotationState.draft?.kind == AnnotationKind.MARKER && annotationState.draft.id == objectId)
                             placementProgress() else 1f
                     },
                 )
@@ -187,6 +235,7 @@ private fun ViewerMarker(
 @Composable
 private fun ViewerObjectCallout(
     model: ViewerViewModel,
+    owner: RasterMapRenderer,
     state: ViewerState,
     annotations: AnnotationEditorViewModel,
     annotationState: AnnotationEditorState,
@@ -199,16 +248,19 @@ private fun ViewerObjectCallout(
     onRouteFollow: ((String) -> Unit)?,
     onRouteEdit: () -> Unit,
     onRouteDelete: () -> Unit,
+    photos: ViewerPhotoSession?,
 ) {
     val activeObject = annotationState.activeObject
     val activeObjectUi = annotationState.activeObjectUi
     val locationModel = metroViewModel<CalloutLocationViewModel>()
     val locationState by locationModel.state.collectAsStateWithLifecycle()
-    val coordinate = if (routeSelection != null) GeographicCoordinate(routeSelection.coordinate.latitude, routeSelection.coordinate.longitude)
+    val coordinate = if (annotationState.pressedPoint != null) annotationState.pressedPoint
+    else if (routeSelection != null) GeographicCoordinate(routeSelection.coordinate.latitude, routeSelection.coordinate.longitude)
     else if (activeObject?.kind == AnnotationKind.MARKER)
         activeObject.coordinates.firstOrNull() else activeObjectUi?.calloutCoordinate
     val manifest = state.manifest
-    val storedElevation = if (routeSelection != null) routeSelection.elevationMeters else activeObject?.let { value ->
+    val storedElevation = if (annotationState.pressedPoint != null) null
+    else if (routeSelection != null) routeSelection.elevationMeters else activeObject?.let { value ->
         val index = if (value.kind == AnnotationKind.MARKER) 0 else coordinate?.let(value.coordinates::indexOf) ?: -1
         value.elevations.getOrNull(index)?.meters
     }
@@ -219,8 +271,22 @@ private fun ViewerObjectCallout(
         onDispose { locationModel.select(null, null, false) }
     }
     val locationMatches = locationState.packageId == manifest?.id && locationState.coordinate == coordinate
+    val photoMarker = activeObject?.takeIf {
+        photos != null && routeSelection == null && it.kind == AnnotationKind.MARKER &&
+            annotationState.draft == null && activeObjectUi?.deleteConfirmation != true
+    }
+    // Keep the picker registered when surface recreation temporarily hides the callout.
+    val actions = if (photos == null || photoMarker == null) null else {
+        key(photos, photoMarker.id) {
+            rememberViewerPhotoActions(photos, photoMarker.id) {
+                model.state.value.manifest?.id == manifest?.id &&
+                    annotations.state.value.acceptsPhoto(photoMarker.id)
+            }
+        }
+    }
     MapObjectCallout(
-        renderer = model.renderer,
+        renderer = owner,
+        markerActions = actions,
         display = routeSelection?.display ?: annotationState.calloutDisplay,
         position = coordinate?.let { state.annotationPyramid?.positionOf(it) },
         camera = camera,

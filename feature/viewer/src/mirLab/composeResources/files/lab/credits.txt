@@ -1,0 +1,32 @@
+# Mir Lab raw media sources
+
+Downloaded 2026-12-17. All five originals decoded locally. SHA-256 values refer to the unmodified files in this directory.
+
+| Local file | Format and decoded dimensions | Bytes | SHA-256 |
+| --- | --- | ---: | --- |
+| `blue-marble-2004-07.tif` | GeoTIFF, 5,400 × 2,700 | 19,812,553 | `d3d1a9bb90b29ef43231177ee27d76f4a80de8acea31a29a0f3839cd4bc1153d` |
+| `grand-canyon.jpg` | JPEG, 3,843 × 3,264 | 2,268,419 | `df0e41dd02544143d14c3c9cb2dee020df96cfd2a19b59ea6d9ecbe6904abc18` |
+| `mount-rainier.jpg` | JPEG/MPO, primary image 4,032 × 3,024 | 4,294,018 | `2becdf1bbf82a30b4dfdc047a76d0445f5cad9fa01d8d3e4f5283f40e8fd4ceb` |
+| `yosemite.jpg` | JPEG, 2,464 × 1,632 | 1,836,994 | `a4fcc0a8578f296a868adf2c51ff8d22481e739347d39242e2301c25197cb60e` |
+| `yellowstone.jpg` | JPEG, 2,816 × 2,120 | 1,540,070 | `0859f18dbdeff2565327c51c2b714cbfcfd003b9a8cc36c1b6a5b5d36c031e79` |
+
+## Raster
+
+**Blue Marble Next Generation with Topography and Bathymetry, July 2004.** Credit NASA Earth Observatory and Reto Stöckli, NASA Goddard Space Flight Center. NASA public-domain imagery, with reuse and credit described in its published policy. The GeoTIFF has WGS 84 (EPSG:4326), geographic pixel areas and a nominal full-world extent of 180°W to 180°E and 90°S to 90°N at 1/15° per pixel. Reproject to EPSG:3857 and clip polar latitudes when generating the XYZ tiles. [NASA download page](https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/base-topography-bathymetry/#july), [raw GeoTIFF](https://assets.science.nasa.gov/content/dam/science/esd/eo/images/bmng/bmng-topography-bathymetry/july/world.topo.bathy.200407.3x5400x2700_geo.tif), [NASA credits](https://science.nasa.gov/earth/earth-observatory/blue-marble-next-generation/#credits), [NASA reuse policy](https://science.nasa.gov/earth/faq/).
+
+## Photos
+
+- **Mather Point, Grand Canyon** by Michael Quinn, National Park Service. Use the confirmed CC BY 2.0 grant for redistribution. The file page also identifies it as a U.S. federal government work. [File and attribution](https://commons.wikimedia.org/wiki/File:ImprovedMatherPoint.jpg), [raw download](https://upload.wikimedia.org/wikipedia/commons/2/23/ImprovedMatherPoint.jpg), [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/).
+- **Reflection Lake, Mount Rainier** by Vulturesong. CC0 1.0. Use the primary frame from the original multi-picture JPEG for the lab photo. [File and attribution](https://commons.wikimedia.org/wiki/File:Mount_Rainier_-_HCP_-_October_17,_2022_-_052_-_Reflection_Lake.jpg), [raw download](https://upload.wikimedia.org/wikipedia/commons/a/ad/Mount_Rainier_-_HCP_-_October_17%2C_2022_-_052_-_Reflection_Lake.jpg), [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+- **Tunnel View, Yosemite** by Tim Wilson. CC BY 2.0. [File and attribution](https://commons.wikimedia.org/wiki/File:Tunnel_view_(5957083048).jpg), [raw download](https://upload.wikimedia.org/wikipedia/commons/e/e8/Tunnel_view_%285957083048%29.jpg), [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/).
+- **Grand Prismatic Spring, Yellowstone** by Jan Kronsell. The author released it into the public domain worldwide and grants unrestricted use where dedication is unavailable. [File, attribution, and rights statement](https://commons.wikimedia.org/wiki/File:GrandPrismaticSpring.jpg), [raw download](https://upload.wikimedia.org/wikipedia/commons/9/9f/GrandPrismaticSpring.jpg).
+
+## Packaged derivatives
+
+The world image is projected to Web Mercator and encoded in row-major XYZ order for levels 0 through 4. Each 256 px JPEG has a four-byte big-endian size. Photos 0 through 3 follow the order above. Each was oriented, center cropped and resized to 480 px. Metadata was removed.
+
+80fff49522d2191e96199179a4ce0b97852e215666bf7b814cf429e4bff90da3  photo0.jpg
+b161182025a5e9b86e303dd9cafc5f0e0278d0cd806c347fe7521cc486e6aead  photo1.jpg
+f96940e27dfee48f47d086212c4ead1e0ac2d42d5752b309faa62d778d11c455  photo2.jpg
+e5951f97d2d8a09faa03b7a5ce0a70038d52439f493c26af7c2619cfe42784fe  photo3.jpg
+ba3972a40d54a136217151ea6bd69a6357adb946ac3910264b31ab3a8ea7124a  world.bin

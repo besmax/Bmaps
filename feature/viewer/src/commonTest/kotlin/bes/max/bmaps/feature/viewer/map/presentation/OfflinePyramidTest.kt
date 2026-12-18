@@ -26,10 +26,79 @@ class OfflinePyramidTest {
         val world = BoundingBox(-180.0, -WebMercator.MAX_LATITUDE, 180.0, WebMercator.MAX_LATITUDE)
         assertEquals(ZoomRange(0, 2), offlineAutomaticPyramid(layer(world, ZoomRange(0, 2)))?.levels)
         val sparse = layer(world, ZoomRange(0, 2)).copy(zoomLevels = setOf(0, 2))
-        assertNull(offlineAutomaticPyramid(sparse))
+        assertEquals(ZoomRange(0, 2), offlineAutomaticPyramid(sparse)?.levels)
         assertNull(offlinePyramid(sparse, 1))
         assertNotNull(offlinePyramid(sparse, 2))
-        assertNull(offlineAutomaticPyramid(layer(world, ZoomRange(0, 23))))
+        assertEquals(ZoomRange(0, 23), offlineAutomaticPyramid(layer(world, ZoomRange(0, 23)))?.levels)
+    }
+
+    @Test fun logicalCoverageKeepsSparseLevelsAndFitsEachAvailableLevelToPackageBounds() {
+        val bounds = BoundingBox(0.0, -1.0, 1.0, 0.0)
+        val layer = layer(bounds, ZoomRange(0, 10)).copy(zoomLevels = setOf(10, 0))
+        val coverage = assertNotNull(offlineCoverage(layer))
+
+        assertEquals(listOf(0, 10), coverage.levels)
+        assertEquals(listOf(bounds), coverage.regions)
+        assertEquals(0L..0L, assertNotNull(coverage.tileWindow(0)).columns)
+        val detailed = assertNotNull(coverage.tileWindow(10))
+        assertEquals(512L..514L, detailed.columns)
+        assertEquals(512L..514L, detailed.rows)
+        assertNull(coverage.tileWindow(1))
+        assertNull(coverage.tileWindow(11))
+
+        assertEquals(TilePyramid(ZoomRange(0, 10)), offlineAutomaticPyramid(layer))
+        assertEquals(TilePyramid(ZoomRange(10, 10), 512, 512, 3, 3), offlinePyramid(layer, 10))
+        assertEquals(TilePyramid(ZoomRange(0, 10)), offlineAutomaticPyramid(layer.copy(zoomLevels = emptySet())))
+    }
+
+    @Test fun logicalCoverageRetainsBothAntimeridianRegionsInSelectionOrder() {
+        val layer = layer(BoundingBox(179.0, -1.0, -179.0, 1.0), ZoomRange(10, 10))
+        val coverage = assertNotNull(offlineCoverage(layer))
+
+        assertEquals(
+            listOf(BoundingBox(179.0, -1.0, 180.0, 1.0), BoundingBox(-180.0, -1.0, -179.0, 1.0)),
+            coverage.regions,
+        )
+        val firstRegion = assertNotNull(coverage.tileWindow(10, 0))
+        val secondRegion = assertNotNull(coverage.tileWindow(10, 1))
+        assertEquals(1021L..1023L, firstRegion.columns)
+        assertEquals(0L..2L, secondRegion.columns)
+        assertEquals(509L..514L, firstRegion.rows)
+        assertEquals(firstRegion.rows, secondRegion.rows)
+        assertNull(coverage.tileWindow(10, 2))
+        assertNull(coverage.tileWindow(10, -1))
+    }
+
+    @Test fun logicalCoverageRetainsLevelsWithOversizedTileAndPixelExtents() {
+        val world = BoundingBox(-180.0, -WebMercator.MAX_LATITUDE, 180.0, WebMercator.MAX_LATITUDE)
+        val layer = layer(world, ZoomRange(0, 52))
+        val coverage = assertNotNull(offlineCoverage(layer))
+
+        assertEquals((0..52).toList(), coverage.levels)
+        val pixelOverflow = assertNotNull(coverage.tileWindow(23))
+        assertEquals(0L until (1L shl 23), pixelOverflow.columns)
+        val tileOverflow = assertNotNull(coverage.tileWindow(52))
+        assertEquals(0L until (1L shl 52), tileOverflow.columns)
+        assertEquals(tileOverflow.columns, tileOverflow.rows)
+
+        assertNotNull(offlinePyramid(layer, 0))
+        assertEquals(1 shl 23, offlinePyramid(layer, 23)?.columns)
+        assertNull(offlinePyramid(layer, 52))
+        assertEquals(TilePyramid(ZoomRange(0, 52)), offlineAutomaticPyramid(layer))
+    }
+
+    @Test fun logicalCoverageKeepsRectangularTileDimensionsAndRejectsUnsupportedGeometry() {
+        val layer = layer(BoundingBox(-10.0, -10.0, 10.0, 10.0), ZoomRange(0, 0))
+            .copy(tileWidth = 512, tileHeight = 256)
+        val coverage = assertNotNull(offlineCoverage(layer))
+
+        assertEquals(512, coverage.tileWidth)
+        assertEquals(256, coverage.tileHeight)
+        assertNull(offlinePyramid(layer, 0))
+        assertNull(offlineAutomaticPyramid(layer))
+        assertNull(offlineCoverage(layer.copy(coordinateSystem = CoordinateSystemId.Wgs84)))
+        assertNull(offlineCoverage(layer.copy(bounds = BoundingBox(0.0, -10.0, 0.0, 10.0))))
+        assertNull(offlineCoverage(layer.copy(tileWidth = 0)))
     }
 
     @Test fun datelinePartsUseBothCanonicalEdgesWithoutAWorldSizedPyramid() {
@@ -62,6 +131,47 @@ class OfflinePyramidTest {
         assertFalse(alignedLayers(listOf(base, overlay.copy(zoomLevels = setOf(0, 2)))))
         assertFalse(alignedLayers(listOf(base, overlay.copy(coordinateSystem = CoordinateSystemId.Wgs84))))
         assertTrue(alignedLayers(listOf(base.copy(zoomLevels = setOf(0, 2)), overlay.copy(zoomLevels = setOf(0, 2)))))
+    }
+
+    @Test fun mirAutomaticUsesTheFirstDownloadedLevelsRegionAndKeepsSparseDetail() {
+        val source = layer(BoundingBox(179.0, -1.0, -179.0, 1.0), ZoomRange(0, 52))
+            .copy(zoomLevels = setOf(10, 23, 52))
+        val coverage = assertNotNull(offlineCoverage(source))
+        val west = assertNotNull(coverage.mirPyramid(region = 0))
+        assertEquals(TilePyramid(ZoomRange(10, 52), 1021, 509, 3, 6), west)
+        val east = assertNotNull(coverage.mirPyramid(region = 1))
+        assertEquals(west.copy(originColumn = 0), east)
+        assertNull(coverage.mirPyramid(region = 2))
+        assertNull(coverage.mirPyramid(level = 11))
+        val manual = assertNotNull(coverage.mirPyramid(level = 23, region = 1))
+        val window = assertNotNull(coverage.tileWindow(23, 1))
+        assertEquals(ZoomRange(23, 23), manual.levels)
+        assertEquals(TileKey(23, window.columns.first, window.rows.first), manual.sourceKey(0, 0, 0))
+        assertEquals(west, offlineAutomaticPyramid(source))
+    }
+
+    @Test fun mirExplicitLevelCanExceedIntPixelDimensionsUntilTileCountsOverflow() {
+        val world = BoundingBox(-180.0, -WebMercator.MAX_LATITUDE, 180.0, WebMercator.MAX_LATITUDE)
+        val source = layer(world, ZoomRange(30, 52)).copy(zoomLevels = setOf(30, 31, 52))
+        val coverage = assertNotNull(offlineCoverage(source))
+        val manual = assertNotNull(coverage.mirPyramid(level = 30))
+        assertEquals(1 shl 30, manual.columns)
+        assertEquals(manual.columns, manual.rows)
+        assertNull(manual.engineSize())
+        assertNull(coverage.mirPyramid(level = 31))
+        assertEquals(manual.copy(levels = ZoomRange(30, 52)), coverage.mirPyramid())
+    }
+
+    @Test fun switchingToAnExplicitLevelRetainsSubTileUserViewportAtHighOrigins() {
+        val origin = 1L shl 50
+        val automatic = TilePyramid(ZoomRange(51, 52), origin, origin, 2, 2)
+        val explicit = TilePyramid(ZoomRange(52, 52), origin * 2 + 1, origin * 2, 3, 4)
+        val viewport = MapViewport(MapPoint(0.28125, 0.53125), 8.0)
+        val adjusted = explicit.retainOfflineViewport(automatic, viewport, 1.0)
+        assertEquals(0.125 / 3, adjusted.center.x, 1e-14)
+        assertEquals(0.53125, adjusted.center.y)
+        assertEquals(6.0, adjusted.scale)
+        assertEquals(viewport, automatic.retainOfflineViewport(explicit, adjusted, 1.0))
     }
 
     private fun layer(bounds: BoundingBox, range: ZoomRange) = PackageLayer(
