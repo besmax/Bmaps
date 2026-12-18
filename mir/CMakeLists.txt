@@ -57,6 +57,7 @@ target_sources(mir_core PRIVATE
     native/src/raster/tile_decode.cpp
     native/src/vector/mvt.cpp
     native/src/vector/mvt_pipeline.cpp
+    native/src/vector/mvt_mesh.cpp
 )
 find_package(Threads REQUIRED)
 find_package(ZLIB REQUIRED)
@@ -164,6 +165,9 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     mir_test(core abi_thread_test)
     mir_test(camera plane_test)
     mir_test(cartography cartography_test)
+    mir_test(vector mvt_mesh_test)
+    target_include_directories(mir_mvt_mesh_test PRIVATE native/src)
+    target_compile_options(mir_mvt_mesh_test PRIVATE -UNDEBUG)
     mir_test(vector mvt_pipeline_test)
     target_include_directories(mir_mvt_pipeline_test PRIVATE native/src)
     target_compile_options(mir_mvt_pipeline_test PRIVATE -UNDEBUG)

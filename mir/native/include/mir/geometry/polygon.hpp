@@ -24,6 +24,8 @@ struct Polygon {
     SymbolId id;
     std::vector<std::vector<LocalPoint>> rings;
     double fillAlpha{1}, strokeWidth{}, strokeAlpha{1};
+    /// Interpret rings as open paths with butt caps. Requires zero fill alpha.
+    bool openPaths{};
 };
 
 enum class PolygonPart { Fill, Stroke };
@@ -39,13 +41,19 @@ struct PolygonTriangle {
 /// last drawn triangle first, preserving overlap order.
 class PolygonMesh {
 public:
+    /// Maximum input vertices per ordered mesh, across all shapes.
+    static constexpr std::size_t maxPoints = 1024;
+
+    /// Unspent edge tests for a subsequent batch in the same frame.
+    [[nodiscard]] std::size_t remainingEdges() const { return remaining_; }
+
     /// Unique IDs in back-to-front order, in local pixels. Even-odd fill precedes
     /// a centered bevel stroke. Simple, disjoint boundaries may nest in either
     /// winding and repeat the first point once. Invalid or over-budget batches fail atomically.
     [[nodiscard]] static std::optional<PolygonMesh> make(std::span<const Polygon> polygons,
                                                          SymbolBox viewport, std::size_t edgeBudget = 1u << 20) {
         if (!viewport.valid() || !bounded({viewport.left, viewport.top}) ||
-            !bounded({viewport.right, viewport.bottom}) || polygons.size() > maxPoints / 3) return {};
+            !bounded({viewport.right, viewport.bottom}) || polygons.size() > maxPoints / 2) return {};
 
         PolygonMesh mesh;
         mesh.remaining_ = edgeBudget;
@@ -89,7 +97,7 @@ public:
     }
 
 private:
-    static constexpr std::size_t maxPoints = 1024, maxPolygonPoints = 512;
+    static constexpr std::size_t maxPolygonPoints = 512;
     static constexpr std::size_t maxRows = 8192, maxTriangles = 32768;
     static constexpr double maxCoordinate = 16777216;
     std::vector<PolygonTriangle> triangles_;
@@ -157,13 +165,19 @@ private:
         const auto alpha = [](double a) { return a >= 0 && a <= 1; };
         if (!alpha(polygon.fillAlpha) || !alpha(polygon.strokeAlpha) ||
             !(polygon.strokeWidth >= 0 && polygon.strokeWidth <= maxCoordinate) ||
-            polygon.rings.empty() || polygon.rings.size() > maxPolygonPoints / 3) return false;
+            polygon.rings.empty() || polygon.rings.size() > maxPolygonPoints / 2) return false;
         const auto budget = std::min(maxPolygonPoints, remaining);
         std::size_t used = 0;
         std::vector<Segment> edges;
         for (const auto& points : polygon.rings) {
-            if (points.size() < 3 || points.size() > budget - used || !simple(openRing(points), edges))
+            if (points.size() > budget - used) return false;
+            if (polygon.openPaths) {
+                if (polygon.fillAlpha != 0 || points.size() < 2 ||
+                    !std::all_of(points.begin(), points.end(), bounded) ||
+                    std::adjacent_find(points.begin(), points.end()) != points.end()) return false;
+            } else if (points.size() < 3 || !simple(openRing(points), edges)) {
                 return false;
+            }
             used += points.size();
         }
         remaining -= used;
@@ -192,9 +206,10 @@ private:
 
     // Give all segment quads and outer bevels the same winding. Their union
     // blends once, including at acute turns and where thick strokes overlap.
-    static void stroke(std::vector<Edge>& edges, Ring ring, double radius) {
-        auto a = ring.back();
-        auto previous = normal(ring[ring.size()-2], a, radius);
+    static void stroke(std::vector<Edge>& edges, Ring ring, double radius, bool open) {
+        auto a = open ? ring.front() : ring.back();
+        auto previous = open ? LocalPoint{} : normal(ring[ring.size()-2], a, radius);
+        if (open) ring = ring.subspan(1);
         for (auto b : ring) {
             const auto n = normal(a,b,radius);
             const LocalPoint left{a.x+n.x, a.y+n.y}, right{a.x-n.x, a.y-n.y};
@@ -302,9 +317,9 @@ private:
     bool draw(const Polygon& polygon, SymbolBox box, PolygonPart part, double alpha) {
         std::vector<Edge> edges;
         for (const auto& points : polygon.rings) {
-            const auto ring = openRing(points);
+            const auto ring = polygon.openPaths ? Ring(points) : openRing(points);
             if (part == PolygonPart::Stroke) {
-                stroke(edges, ring, polygon.strokeWidth / 2);
+                stroke(edges, ring, polygon.strokeWidth / 2, polygon.openPaths);
             } else {
                 auto a = ring.back();
                 for (auto b : ring) {

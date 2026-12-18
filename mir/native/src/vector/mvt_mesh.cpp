@@ -1,0 +1,72 @@
+/*
+SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+Required Notice: Copyright (c) 2026 Maksim Bespalov.
+Required Notice: Bmaps — https://github.com/besmax/Bmaps
+License: https://polyformproject.org/licenses/noncommercial/1.0.0
+Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
+*/
+
+#include "mvt_mesh.hpp"
+
+namespace mir::mvt {
+
+std::optional<PolygonMesh> tessellate(std::span<const Draw> order, std::uint32_t extent,
+                                     double pixelsPerTile, std::size_t edgeBudget) {
+    if (!extent || !(pixelsPerTile > 0) || !std::isfinite(pixelsPerTile)) return {};
+    std::size_t remaining = PolygonMesh::maxPoints;
+    if (order.size() > remaining / 2) return {};
+    std::vector<Polygon> polygons;
+    polygons.reserve(order.size());
+    const double scale = pixelsPerTile / extent;
+    for (const auto& draw : order) {
+        if (!draw.feature) return {};
+        const auto& feature = *draw.feature;
+        if ((feature.kind != Kind::polygon && feature.kind != Kind::line) ||
+            feature.starts.empty() || feature.starts.front() != 0 ||
+            feature.points.size() > remaining || feature.starts.size() > feature.points.size() / 2) return {};
+        remaining -= feature.points.size();
+        Polygon shape{draw.id, {}, draw.fillAlpha, draw.strokePixels, draw.strokeAlpha, feature.kind == Kind::line};
+        for (std::size_t i = 0; i < feature.starts.size(); ++i) {
+            const auto start = feature.starts[i];
+            const auto end = i + 1 == feature.starts.size() ? feature.points.size() : feature.starts[i + 1];
+            if (start >= end || end > feature.points.size()) return {};
+            auto& path = shape.rings.emplace_back();
+            path.reserve(end - start);
+            for (auto j = start; j < end; ++j) {
+                auto p = feature.points[j];
+                path.push_back({scale * p.x, scale * p.y});
+            }
+        }
+        polygons.push_back(std::move(shape));
+    }
+    return PolygonMesh::make(polygons, {0, 0, pixelsPerTile, pixelsPerTile}, edgeBudget);
+}
+
+std::optional<std::vector<PolygonMesh>> tessellateBatches(std::span<const Draw> order, std::uint32_t extent,
+                                                          double pixelsPerTile, MeshLimits limits) {
+    if (!extent || !(pixelsPerTile > 0) || !std::isfinite(pixelsPerTile)) return {};
+    std::set<SymbolId> ids;
+    std::vector<PolygonMesh> result;
+    while (!order.empty()) {
+        std::size_t room = PolygonMesh::maxPoints;
+        std::size_t count = 0;
+        for (const auto& draw : order) {
+            if (!draw.feature) return {};
+            const auto size = draw.feature->points.size();
+            if (size > room) break;
+            if (size < 2 || size > limits.points || !ids.insert(draw.id).second) return {};
+            room -= size;
+            limits.points -= size;
+            ++count;
+        }
+        if (!count) return {};
+        auto batch = tessellate(order.first(count), extent, pixelsPerTile, limits.edgeTests);
+        if (!batch || batch->triangles().size() > limits.triangles) return {};
+        limits.edgeTests = batch->remainingEdges();
+        limits.triangles -= batch->triangles().size();
+        result.push_back(std::move(*batch));
+        order = order.subspan(count);
+    }
+    return result;
+}
+}
