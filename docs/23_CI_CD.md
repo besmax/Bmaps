@@ -27,6 +27,8 @@ The five jobs can run independently. A failed host test leaves device jobs runni
 | Android | Ubuntu 24.04 with KVM | API 35 Google APIs x86_64 emulator, app instrumentation and KMP storage tests |
 | iOS | macOS 26 ARM64 | `iosSimulatorArm64Test` across modules, including common tests and native Keychain, DEM, SQLite and repository scenarios |
 
+Quality uses JDK 21 and Maven to resolve the Kotlin compiler runtime pinned by the Mir catalog. It exports `MIR_KDOC_CLASSPATH` for the KDoc checker tests so they can run without a local Kotlin/Native installation.
+
 The [CI preparation helper](../scripts/ci/prepare_mir.py) reads the [Bmaps](../gradle/libs.versions.toml) and [Mir](../mir/gradle/libs.versions.toml) catalogs. The Gradle jobs install the distinct Android platforms, NDKs and CMake versions, check CMake and Ninja, and add the Android SDK’s Mir-pinned CMake directory to `PATH` for later steps.
 
 Host, Android and iOS jobs download missing source archives at the revisions in the [bgfx lock](../mir/deps/bgfx.lock.json). The helper checks SHA-256 before publishing each download. Mir’s [offline verifier](../mir/verification/prepare_bgfx.py) checks all archives, revision agreement and notices before making the source tree available. Renderer builds without a host shader compiler use the [pinned shader variants](../mir/native/shaders/prebuilt) after CMake checks the inputs and binaries. CI does not build `shaderc`.
