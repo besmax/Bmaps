@@ -21,7 +21,7 @@ for stub in android/native_window_jni.h EGL/egl.h GLES3/gl3.h; do
 done
 c++ -std=c++17 -Wall -Wextra -Werror -dynamiclib -I"$out" -I"$fixtures" -I"$include" \
     -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/darwin" \
-    native/src/android_backend_jni.cpp "$fixtures/coordinator.cpp" -o "$out/libmir.dylib"
+    native/src/platform/android/android_backend_jni.cpp "$fixtures/coordinator.cpp" -o "$out/libmir.dylib"
 "$kotlin_home/bin/kotlinc" "$recovery"/RendererRecovery*.kt "$android"/BackendSurfaceController.kt \
     "$android"/DualController.kt "$android"/AndroidRendererHost.kt "$android"/SurfaceDriver.kt \
     "$fixtures"/*.kt -d "$out/checks.jar"

@@ -6,7 +6,7 @@ License: https://polyformproject.org/licenses/noncommercial/1.0.0
 Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 */
 
-#include <mir/graphics.hpp>
+#include <mir/graphics/graphics.hpp>
 #include <mir/camera/viewport.hpp>
 #include "viewport_validation.hpp"
 

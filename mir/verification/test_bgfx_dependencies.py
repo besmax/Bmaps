@@ -83,7 +83,7 @@ class BgfxDependenciesTest(unittest.TestCase):
 cmake_minimum_required(VERSION 3.22)
 project(BgfxConsumer LANGUAGES C CXX)
 add_subdirectory("{MIR}" mir)
-add_executable(bgfx_link_test "{MIR / 'native/tests/bgfx_link_test.cpp'}")
+add_executable(bgfx_link_test "{MIR / 'native/tests/graphics/bgfx/bgfx_link_test.cpp'}")
 target_link_libraries(bgfx_link_test PRIVATE bgfx)
 """)
         build = self.root / "build"

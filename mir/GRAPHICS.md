@@ -99,7 +99,7 @@ From the Mir directory run the following checks.
 ```sh
 python3 -B -m unittest discover -s verification -p test_direct_shaders.py
 python3 -B verification/direct_shaders.py
-clang++ -std=c++20 -Ibuild/direct -Inative/include/mir native/tests/direct_bindings_test.cpp -o build/direct/check-bindings
+clang++ -std=c++20 -Ibuild/direct -Inative/include/mir native/tests/graphics/direct/direct_bindings_test.cpp -o build/direct/check-bindings
 build/direct/check-bindings
 ```
 
@@ -154,7 +154,7 @@ One `RendererRecovery` belongs to the process graphics host. Its first successfu
 
 Direct graphics hosts must explicitly advertise support. After all affected surfaces stop, `reconstruct` replaces the attempt token, invalidating queued work across those surfaces. The policy permits one device reconstruction per process, then automatic Vulkan can fall back to GLES. Forced backends and Metal stop on exhaustion. The direct driver must rebuild resources before accepting new frames. No direct driver is enabled by this policy alone.
 
-The [native coordinator](native/include/mir/bgfx_coordinator.h) owns one single-threaded bgfx instance per process. The clear-only probe shares the same exclusion guard. The owner submits one plan for each attached window, up to four windows. Each plan carries its own generation, camera snapshot, scene revision, tint, physical pixel clip and marker. Validation and vertex reservation precede all submissions. The renderer draws a repeating 64-unit grid, a translucent orange rectangle and an optional cyan marker in order. A successful call records submission only.
+The [native coordinator](native/include/mir/graphics/bgfx/bgfx_coordinator.h) owns one single-threaded bgfx instance per process. The clear-only probe shares the same exclusion guard. The owner submits one plan for each attached window, up to four windows. Each plan carries its own generation, camera snapshot, scene revision, tint, physical pixel clip and marker. Validation and vertex reservation precede all submissions. The renderer draws a repeating 64-unit grid, a translucent orange rectangle and an optional cyan marker in order. A successful call records submission only.
 
 Replacing the primary window requires a restart. Resize returns a fresh generation, so plans produced before resize cannot be reused. The pinned Noop backend advertises no supported back-buffer formats. Its primary resize recreates the Noop context and secondary buffers. Mobile backends use reset for the primary and updateSwapChain for secondary targets. Noop results cannot establish mobile reset behavior.
 
@@ -220,7 +220,7 @@ Android logs `generation` and the selected `backend` on submission, then `confir
 
 Launch the Android debug motion sample with `--es m27 vulkan --es path clips --es motion Pan` or switch to `gles`. Use `m27 Pan clips` on the simulator. The top row crops a 96 × 64 image and the bottom row fits it. Each row has a square, an animated rounded rectangle and a circle. The atlas surrounds the source with magenta texels to expose filtering errors.
 
-[MarkerClip](native/include/mir/markers/marker_clip.hpp) supplies mask dimensions, centered image placement and hit geometry. Return a clip from the symbol layer geometry resolver to retain it in the snapshot. For composite pins, return a span of `MarkerPart` values valid through sampling. Parts draw consecutively in span order under the parent ID. Give the pointer, border and photo separate local masks. Build [GPU quads](native/include/mir/marker_quad.hpp) from that same snapshot. The shader clamps UVs to the first and last texel centers after interpolation. The submitted quad extends one physical pixel beyond the image. The shader smooths the intersection of image and mask using the original half-extents. Sampling skips scales where the float representation loses the padding or the extent and skips alpha rounded to zero in RGBA8. Hits follow the geometric silhouette and exclude fit margins. Transparent pixels inside the silhouette can still receive hits. Texture changes split ordered draws. The probe allows 4 MiB of transient marker vertices per submission.
+[MarkerClip](native/include/mir/markers/marker_clip.hpp) supplies mask dimensions, centered image placement and hit geometry. Return a clip from the symbol layer geometry resolver to retain it in the snapshot. For composite pins, return a span of `MarkerPart` values valid through sampling. Parts draw consecutively in span order under the parent ID. Give the pointer, border and photo separate local masks. Build [GPU quads](native/include/mir/graphics/bgfx/marker_quad.hpp) from that same snapshot. The shader clamps UVs to the first and last texel centers after interpolation. The submitted quad extends one physical pixel beyond the image. The shader smooths the intersection of image and mask using the original half-extents. Sampling skips scales where the float representation loses the padding or the extent and skips alpha rounded to zero in RGBA8. Hits follow the geometric silhouette and exclude fit margins. Transparent pixels inside the silhouette can still receive hits. Texture changes split ordered draws. The probe allows 4 MiB of transient marker vertices per submission.
 
 ## Graphics acceptance
 

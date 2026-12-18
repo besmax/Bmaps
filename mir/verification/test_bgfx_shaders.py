@@ -108,7 +108,7 @@ class ShaderVariantsTest(unittest.TestCase):
             'add_executable(consumer bgfx_shader_bundle_test.cpp)\n'
             'target_link_libraries(consumer PRIVATE mir_bgfx_shaders)\n'
         )
-        shutil.copyfile(MIR / "native/tests/bgfx_shader_bundle_test.cpp",
+        shutil.copyfile(MIR / "native/tests/graphics/bgfx/bgfx_shader_bundle_test.cpp",
                         self.consumer / "bgfx_shader_bundle_test.cpp")
         self.build_dir = self.directory / "build"
         self.variants = self.build_dir / "shader-output/variants"

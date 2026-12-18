@@ -6,7 +6,7 @@ License: https://polyformproject.org/licenses/noncommercial/1.0.0
 Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 */
 
-#include <mir/marker_quad.hpp>
+#include <mir/graphics/bgfx/marker_quad.hpp>
 
 #include <cassert>
 #include <cmath>
