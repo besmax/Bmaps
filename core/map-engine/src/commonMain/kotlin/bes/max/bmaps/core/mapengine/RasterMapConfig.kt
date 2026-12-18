@@ -53,7 +53,20 @@ data class TilePyramid(
 }
 
 data class MapViewport(val center: MapPoint = MapPoint(0.5, 0.5), val scale: Double = 1.0, val rotation: Double = 0.0)
-data class MapInteractions(val pan: Boolean = true, val zoom: Boolean = true, val expandMirPinTargets: Boolean = false, val rotation: Boolean = false)
+enum class MapCameraBounds {
+    /** Preserve the existing rotation-aware viewport margins. */
+    ViewportInside,
+    /** Allow the center to reach every point in the pyramid, including its corners. */
+    CenterInside,
+}
+
+data class MapInteractions(
+    val pan: Boolean = true,
+    val zoom: Boolean = true,
+    val expandMirPinTargets: Boolean = false,
+    val rotation: Boolean = false,
+    val cameraBounds: MapCameraBounds = MapCameraBounds.ViewportInside,
+)
 data class RasterMapConfig(
     val pyramid: TilePyramid,
     val initialViewport: MapViewport = MapViewport(),

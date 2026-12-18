@@ -57,6 +57,14 @@ Choose one plane for all objects in a scene. Positive x points right and positiv
 
 A [Camera](mir-core/src/commonMain/kotlin/bes/max/mir/Camera.kt) contains a center, positive pixels per unit and clockwise degrees. `SceneViewport.apply` returns the next viewport. Keep that return value between events. `Set` replaces the pose. `Pan` moves content by screen pixels. `Pinch` takes a positive multiplier. `Rotate` takes a delta in degrees.
 
+The plane is unrestricted by default. To let the center reach every edge, constrain the result of a gesture in world units. The viewport may extend beyond the image even at minimum zoom.
+
+```kotlin
+val image = SceneBounds(0.0, 0.0, 1024.0, 768.0)
+val moved = view.apply(CameraCommand.Pan(40.0, 12.0))
+val bounded = moved.copy(camera = image.centerInside(moved.camera))
+```
+
 To fit an unrotated image, put the camera at the bounds midpoint and use the smaller of viewport width divided by world width and viewport height divided by world height. At a quarter turn, swap the world extents for that calculation. For a rotated view query, unproject all four viewport corners and bound the results. The enclosing rectangle can include objects outside the visible quadrilateral.
 
 For live follow, let a deliberate gesture stop recentering. Continue updating the cursor while the user inspects the route. An explicit return action can set the camera center to the last reliable fix and preserve scale and rotation. See [live navigation](COOKBOOK.md#live-navigation).

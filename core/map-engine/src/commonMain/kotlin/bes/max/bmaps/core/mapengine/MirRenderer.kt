@@ -39,6 +39,7 @@ internal fun mirCamera(
 
 internal fun MapCameraSnapshot.point(x: Double, y: Double): MapPoint? {
     if (x < 0 || y < 0 || x >= layout.width || y >= layout.height) return null
+    if (x == layout.width / 2.0 && y == layout.height / 2.0) return viewport.center.takeIf { it.isValid }
     val rotation = MirGestureRotation(viewport.rotation)
     val cx = layout.width / 2.0
     val cy = layout.height / 2.0

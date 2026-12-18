@@ -9,10 +9,21 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 package bes.max.bmaps.core.mapengine
 
 import androidx.compose.ui.geometry.Offset
+import bes.max.mir.Camera
+import bes.max.mir.SceneBounds
+import bes.max.mir.centerInside
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.exp
 import kotlin.math.sin
+
+private val pyramidBounds = SceneBounds(0.0, 0.0, 1.0, 1.0)
+
+internal fun MapViewport.centerInside(): MapViewport {
+    if (center.isValid) return this
+    val bounded = pyramidBounds.centerInside(Camera(center.x, center.y, scale, rotation))
+    return copy(center = MapPoint(bounded.centerX, bounded.centerY))
+}
 
 internal class MirTwist {
     private var accumulated = 0f
@@ -64,6 +75,7 @@ internal fun mirGestureViewport(
     val window = camera.visibleWindow
     fun center(origin: Double, units: Double, delta: Double, extent: Double): Double {
         if (ratio == 1.0 && before === after && abs(delta) < 1e-10) return origin
+        if (interactions.cameraBounds == MapCameraBounds.CenterInside) return origin + delta * units
         val halfSpan = extent * units * ratio / 2.0
         val margin = minOf(halfSpan, 1.0 - halfSpan).coerceAtLeast(0.0)
         return (origin + delta * units).coerceIn(margin, 1.0 - margin)
@@ -75,7 +87,7 @@ internal fun mirGestureViewport(
         center(viewport.center.y, (window.bottom - window.top) / height,
             before.inverseY(x, y) - after.inverseY(dx, dy) * ratio, abs(after.s) * width + abs(after.c) * height),
     )
-    return MapViewport(next, scale, angle)
+    return MapViewport(next, scale, angle).centerInside()
 }
 
 internal suspend fun mirGestureFling(

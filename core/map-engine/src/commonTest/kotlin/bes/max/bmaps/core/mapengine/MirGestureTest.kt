@@ -44,6 +44,29 @@ class MirGestureTest {
     private val enabled = MapInteractions(rotation = true)
     private val center = Offset(400f, 100f)
 
+    private val offline = enabled.copy(cameraBounds = MapCameraBounds.CenterInside)
+
+    @Test fun everyCornerCanReachCrosshairAtFitScale() {
+        for (rotation in listOf(0.0, 77.0, 180.0)) {
+            val view = mirCamera(1, 1, RasterMapConfig(camera.pyramid), camera.layout, MapViewport(rotation = rotation))
+            for (x in listOf(0.0, 1.0)) for (y in listOf(0.0, 1.0)) {
+                val corner = MapPoint(x, y)
+                val drag = (center - view.screenPosition(corner)) * 2f
+                val next = mirGestureViewport(view, offline, center, center + drag, 1f)
+                assertEquals(corner, next.center)
+                assertEquals(corner, view.withViewport(next).mapPosition(center))
+            }
+        }
+    }
+
+    @Test fun centerBoundedFlingRetainsRotationAndReachesEdge() = runTest {
+        val rotated = camera.withViewport(camera.viewport.copy(rotation = 90.0))
+        var now = 0L
+        var last = rotated.viewport
+        mirGestureFling(rotated, offline, Offset(8000f, 0f), { now += 16_000_000L; now }) { last = it }
+        assertEquals(MapViewport(MapPoint(.5, 1.0), 2.0, 90.0), last)
+    }
+
     @Test fun clockwiseProjectionAndPanUseScreenAxes() {
         val rotated = camera.withViewport(camera.viewport.copy(rotation = 90.0))
         assertEquals(Offset(400f, 150f), mirScreenPosition(rotated, MapPoint(0.53125, 0.5)))
