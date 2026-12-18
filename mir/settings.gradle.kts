@@ -23,12 +23,22 @@ pluginManagement {
     }
 }
 
-val referenceEnabled = gradle.buildPath == ":" && providers.gradleProperty("mir.dokka").orNull == "true"
+fun flag(name: String, default: Boolean = false): Boolean {
+    val value = providers.gradleProperty(name).orNull ?: return default
+    return requireNotNull(value.toBooleanStrictOrNull()) { "$name must be true or false" }
+}
+
+val referenceEnabled = gradle.parent == null && flag("mir.dokka")
 if (referenceEnabled) rootProject.buildFileName = "dokka.gradle.kts"
 
-val composeEnabled = referenceEnabled || listOf("mir.compose", "mir.samples").any { providers.gradleProperty(it).orNull == "true" }
-// The included build has path :mir. A standalone invocation always has path :.
-val mobileEnabled = gradle.buildPath == ":mir" || providers.gradleProperty("mir.mobile").orNull == "true"
+val mobileEnabled = flag("mir.mobile", true)
+val composeEnabled = flag("mir.compose", true)
+val samplesEnabled = flag("mir.samples")
+val rendererEnabled = flag("mir.renderer", mobileEnabled)
+require(!rendererEnabled || mobileEnabled) { "mir.renderer requires mir.mobile" }
+require(!samplesEnabled || mobileEnabled && composeEnabled) { "mir.samples requires mir.mobile and mir.compose" }
+require(!referenceEnabled || composeEnabled) { "mir.dokka requires mir.compose" }
+require(!flag("mir.direct") || samplesEnabled) { "mir.direct requires mir.samples" }
 
 dependencyResolutionManagement {
     repositories {
@@ -51,7 +61,6 @@ if (composeEnabled) include(":mir-compose")
 
 if (mobileEnabled) include(":mir-android-native")
 
-if (providers.gradleProperty("mir.samples").orNull == "true") {
-    require(mobileEnabled) { "Standalone Mir samples require -Pmir.mobile=true" }
+if (samplesEnabled) {
     include(":mir-sample", ":android-sample")
 }

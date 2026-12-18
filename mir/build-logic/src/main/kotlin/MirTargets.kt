@@ -12,4 +12,4 @@ internal val Project.mirMobileEnabled: Boolean
     get() = rootProject.findProject(":mir-android-native") != null
 
 internal val Project.mirRendererEnabled: Boolean
-    get() = gradle.buildPath == ":mir" || providers.gradleProperty("mir.renderer").orNull == "true"
+    get() = providers.gradleProperty("mir.renderer").orNull?.toBooleanStrict() ?: mirMobileEnabled

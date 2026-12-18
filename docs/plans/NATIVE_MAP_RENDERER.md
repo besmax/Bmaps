@@ -95,7 +95,7 @@ Use OpenGL ES 3.0 through EGL as the Android fallback in both implementations. K
 
 ## Delivery sequence
 
-Each step ID represents one atomic commit. Write the focused failing tests first and preserve their assertions. Use the English imperative subject as its commit subject. Within a stage, apply rows in order. Follow stage order, preserving existing IDs for traceability. After M61.1 proceed through 6.1–6.5, then 7–10. M62–M74 are conditional Stage 11 work. M56 remains open for production acceptance while opt-in development continues. The final extraction row also requires separate owner authorization. Host evidence comes from focused device-free tests run by agents. Owner evidence comes from user-run builds and mobile acceptance. Record missing evidence as pending and keep dependent gates open until it is supplied.
+Each step ID represents one atomic commit. Write the focused failing tests first and preserve their assertions. Use the English imperative subject as its commit subject. Within a stage, apply rows in order. Follow stage order, preserving existing IDs for traceability. After M61.1 proceed through 6.1–6.6, then 7–10. M62–M74 are conditional Stage 11 work. M56 remains open for production acceptance while opt-in development continues. The final extraction row also requires separate owner authorization. Host evidence comes from focused device-free tests run by agents. Owner evidence comes from user-run builds and mobile acceptance. Record missing evidence as pending and keep dependent gates open until it is supplied.
 
 The owner accepted [M40](../5_IMPLEMENTATION_PLAN.md#mir-raster-evidence) for marker work with the [raster transition defaults](../../mir/README.md#raster-replacement-transitions). Carry the outstanding load and matched budget measurements to M56.
 
@@ -376,6 +376,18 @@ Design the API around ordered layers. A layer owns a collection and can expose a
 
 Every new public Mir Kotlin declaration ships with English KDoc, including public members and properties. Document purpose, parameters, units, coordinate space, ownership, cancellation, errors, defaults and limits where applicable. Each public capability includes a regression test and a working example. Use compiled samples for guide snippets and distinguish stable and experimental APIs. Keep these requirements in force after Stage 6.5.
 
+### Stage 6.6. Decouple Mir from its consumers
+
+Use the same defaults in a checkout, a renamed composite and Bmaps. Keep a portable host profile, make the graphics distribution testable in an isolated local Maven repository and retain experimental drivers for diagnostics. Keep camera policy, package IO, application state and marker admission in Bmaps. Preserve the existing native surface when adopting public Compose APIs.
+
+| ID | Commit subject | Scope | Check or exit evidence | Recommended model |
+| --- | --- | --- | --- | --- |
+| M61af | Make Mir build profiles independent of consumer names | Default to mobile graphics and Compose. Keep a portable switch. | Check standalone, renamed composite, portable, headless and invalid profiles. | GPT-6.3 Astra High |
+| M61ag | Package Mir graphics for independent consumers | Enable isolated local publication and exercise Compose and platform artifacts. | Check publication guards and consumer fixtures. Record any unrun linking separately. | GPT-6.3 Astra High |
+| M61ah | Host Bmaps overlays through Mir Compose | Consume the library by coordinates and share presentation and marker ownership through public APIs. | Check ordering, identity and gesture ownership. | GPT-6.3 Astra High |
+| M61ai | Move GPU frame preparation into Mir | Extract generic texture admission and frame packing. Preserve application policies. | Test upload budgets, texture identity and packing in Mir and the adapter. | GPT-6.3 Astra High |
+| M61aj | Document independent Mir integration | Update consumer instructions, profile checks and limits. | Verify KDoc, examples, module ownership and focused regressions. | GPT-6.2 Astra High |
+
 ### Stage 7. Render vector maps
 
 Decide the supported MapLibre style subset before style implementation. Keep vector inputs optional and reuse raster scheduling and budgets.
@@ -486,6 +498,7 @@ Record missing required evidence as pending and keep the gate open. Resolve revi
 | M61s–M61w | M61w | Review dependency removal, packaging and retained lab workflows. | Separate local regression results from owner acceptance. |
 | M61x–M61y | M61y | Review native ownership and build paths. | Check ABI, consumer imports and test inventory. |
 | M61z–M61ac | M61ac | Review layer ergonomics, ordering, updates and interaction. | Require three independent examples and a 100,000-marker edit. |
+| M61af–M61aj | M61aj | Review portable and graphics consumption, public APIs and the application boundary with Gemini, then Claude after fixes. | Check delivery guards, host tests, interaction ownership and integration evidence. |
 | M61ad–M61ae | M61ae | Review English KDoc coverage, generated reference and guide. | Require compilable samples and checked links. |
 | M75–M78 | M78 | Review bounded MVT decoding, tessellation, glyph atlases and label continuity. | Require malformed fixtures, replay and device evidence. |
 | M78a–M78c | M78c | Review offline and hybrid vector maps. | Require cross-tile continuity and offline replay. |

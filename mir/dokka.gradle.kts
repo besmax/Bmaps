@@ -13,7 +13,7 @@ plugins {
 
 // Mobile source sets already include all internal JNI and Skia files shared with JVM.
 // Keep the common API visible and avoid submitting those files to Dokka twice.
-if (providers.gradleProperty("mir.mobile").orNull == "true") {
+if (findProject(":mir-android-native") != null) {
     subprojects {
         pluginManager.withPlugin("org.jetbrains.dokka") {
             val jvmSources = layout.projectDirectory.dir("src/jvmMain/kotlin")
