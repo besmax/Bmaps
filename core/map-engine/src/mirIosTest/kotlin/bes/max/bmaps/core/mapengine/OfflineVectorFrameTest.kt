@@ -18,6 +18,24 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class OfflineVectorFrameTest {
+    @Test fun denseOverdrawKeepsTheTopPaintInOverviews() {
+        fun layer(name: String, count: Int): ByteArray {
+            val polygon = byteArrayOf(18, 15, 24, 3, 34, 11, 9, 0, 0, 26, 32, 0, 0, 32, 31, 0, 15)
+            val length = 6 + name.length + count * polygon.size
+            val header = if (length < 128) byteArrayOf(26, length.toByte())
+                else byteArrayOf(26, (length or 128).toByte(), (length shr 7).toByte())
+            return header + byteArrayOf(120, 2, 10, name.length.toByte()) +
+                name.encodeToByteArray() + byteArrayOf(40, 16) + ByteArray(count * polygon.size) { polygon[it % polygon.size] }
+        }
+        val tile = layer("land", 25) + layer("water", 1)
+        val mesh = requireNotNull(OfflineVectorStyle.mesh(tile))
+        assertEquals(52, mesh.size)
+        val overview = requireNotNull(mesh.offlinePixels())
+        for (index in listOf(0, 256 * 512 + 256, 512 * 512 - 1)) {
+            assertEquals(listOf(152, 204, 228), (0..2).map { overview.rgba[index * 4 + it].toInt() and 255 })
+        }
+    }
+
     @Test fun overviewUsesTheSameRoadPaintOnAnOpaqueBase() {
         val mesh = requireNotNull(OfflineVectorStyle.mesh(byteArrayOf(
             26,22,120,2,10,4,114,111,97,100,40,16,18,10,24,2,34,6,9,0,16,10,32,0,

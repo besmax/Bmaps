@@ -19,14 +19,25 @@ internal val vectorBase = MirPixels(1, 1, byteArrayOf(245.toByte(), 243.toByte()
 internal fun VectorMesh.offlinePixels(): MirPixels? {
     if (pixels != 512) return null
     val rgba = ByteArray(pixels * pixels * 4) { vectorBase.rgba[it % 4] }
-    var remaining = pixels * pixels * 24
+    // Visit opaque paints front to back. Each filled pixel links to the next free one.
+    val next = IntArray(pixels * pixels + 1) { it }
+    fun free(start: Int): Int {
+        var index = start
+        while (next[index] != index) {
+            next[index] = next[next[index]]
+            index = next[index]
+        }
+        return index
+    }
     fun edge(value: Float) = ceil(value - .5f).toInt().coerceIn(0, pixels)
-    for (i in 0 until size) {
+    for (i in size - 1 downTo 0) {
         val color = color(i)
         if ((color ushr 24) != 255 || coverage(i) != 1f) return null
         val top = edge(minOf(y(i, 0), y(i, 1), y(i, 2)))
         val end = edge(maxOf(y(i, 0), y(i, 1), y(i, 2)))
         for (row in top until end) {
+            val base = row * pixels
+            if (free(base) >= base + pixels) continue
             var left = pixels
             var right = 0
             val center = row + .5f
@@ -40,14 +51,14 @@ internal fun VectorMesh.offlinePixels(): MirPixels? {
                 left = min(left, col)
                 right = max(right, col)
             }
-            remaining -= 1 + (right - left).coerceAtLeast(0)
-            if (remaining < 0) return null
-            var offset = (row * pixels + left) * 4
-            for (column in left until right) {
+            var index = free(base + left)
+            while (index < base + right) {
+                val offset = index * 4
                 rgba[offset] = (color ushr 16).toByte()
                 rgba[offset + 1] = (color ushr 8).toByte()
                 rgba[offset + 2] = color.toByte()
-                offset += 4
+                next[index] = free(index + 1)
+                index = next[index]
             }
         }
     }
