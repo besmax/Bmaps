@@ -25,6 +25,24 @@ class MirSessionBridgeTest {
         floatArrayOf(left, top, right, top, right, bottom, left, bottom), opacity,
     )
 
+    @Test fun paletteChangesFadeEvenWhenTheGridIsUnchanged() {
+        val camera = mirCamera(1,1,zoomConfig,layout,MapViewport())
+        val dark = camera.copy(vectorNight = true)
+        val day = MirGraphicsFrame(256,256,listOf(quad(0f,0f,256f,256f,1f)))
+        val night = day.copy(draws = listOf(quad(0f,0f,256f,256f,1f)))
+        val blend = MirZoomBlend()
+        blend.update(MirTileFrame(camera,day,false))
+        blend.update(MirTileFrame(dark,night,false))
+        assertTrue(blend.animating)
+        blend.advance(60_000_000)
+        val middle = assertNotNull(blend.project(dark))
+        assertEquals(day.draws.single().image, middle.outgoing.single().image)
+        assertEquals(.5f, middle.outgoing.single().opacity)
+        assertEquals(night.draws.single().image, middle.draws.single().image)
+        blend.advance(60_000_000)
+        assertTrue(assertNotNull(blend.project(dark)).outgoing.isEmpty())
+    }
+
     @Test fun savedBoundsClipCurrentFadingAndPendingGridsWithoutStretching() {
         val config = zoomConfig.copy(pyramid = zoomConfig.pyramid.copy(contentBounds = MapWindow(.375,.375,.625,.625)))
         // Exercise a parent grid outside the normal fit limit, as during a transition.

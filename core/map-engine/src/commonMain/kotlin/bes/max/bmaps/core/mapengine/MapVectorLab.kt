@@ -9,7 +9,6 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 package bes.max.bmaps.core.mapengine
 
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlin.time.TimeSource
 
 enum class MapVectorPath { Cpu, Indexed, Split }
 
@@ -32,11 +31,44 @@ internal class MapVectorLab {
     val categories = MutableStateFlow(setOf("food", "lodging", "transport", "health", "outdoors", "shopping", "other"))
     val selection = MutableStateFlow<MapVectorFeature?>(null)
     val stats = MutableStateFlow(MapVectorStats())
-    private var last = TimeSource.Monotonic.markNow()
+    val hit = MutableStateFlow<VectorHit?>(null)
+    private var submittedSource: MirGraphicsFrame? = null
+    private var displayed: MirGraphicsFrame? = null
+    fun detach(frame: MirGraphicsFrame?) {
+        if (frame != null && frame === submittedSource) clear()
+    }
+
+    fun confirm(source: MirGraphicsFrame, staged: MirGraphicsFrame) {
+        if (!active.value) return
+        submittedSource = source
+        displayed = staged
+    }
+
+    fun clear() {
+        submittedSource = null
+        displayed = null
+        stats.value = MapVectorStats()
+        dismiss()
+    }
+
+    fun dismiss() {
+        selection.value = null
+        hit.value = null
+    }
+
+    fun tap(scene: MirPresentation, frame: MirGraphicsFrame, point: MapPoint, pois: List<PlacedVectorPoi>): Boolean {
+        if (!active.value || frame !== submittedSource) return false
+        val current = displayed ?: return false
+        val selected = queryDisplayed(scene, current, point, pois, hit.value) ?: return false
+        hit.value = selected
+        val feature = selected.feature
+        selection.value = MapVectorFeature(feature.layer, feature.id?.toString(),
+            feature.properties.mapValues { (_, value) -> value.value.toString() })
+        return true
+    }
 
     fun submitted(frame: MirGraphicsFrame, nanos: Long, values: LongArray?, capture: MapPresentationCapture?) {
-        if (!active.value || last.elapsedNow().inWholeMilliseconds < 250 && stats.value.cpuNanos != null) return
-        last = TimeSource.Monotonic.markNow()
+        if (!active.value) return
         val indexed = values?.get(0)?.toInt()
         val count = frame.draws.subList(frame.rasterStart, frame.rasterEnd).count { draw ->
             path.value != MapVectorPath.Split || (0..6 step 2).any { draw.xy[it] > frame.width * .5f }
@@ -55,8 +87,7 @@ internal class MapVectorLab {
         if (!enabled) {
             path.value = MapVectorPath.Cpu
             hidden.value = emptySet()
-            selection.value = null
-            stats.value = MapVectorStats()
+            clear()
         }
     }
 }

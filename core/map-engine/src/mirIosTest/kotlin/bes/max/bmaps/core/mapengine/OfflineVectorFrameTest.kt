@@ -129,6 +129,17 @@ class OfflineVectorFrameTest {
         assertEquals(listOf(245, 243, 234), sample(1))
     }
 
+    @Test fun indexedAndInspectedTilesKeepExactFallbackAndFeatureGeometry() {
+        val road = byteArrayOf(26,22,120,2,10,4,114,111,97,100,40,16,18,10,24,2,34,6,9,0,16,10,32,0)
+        val cpu = requireNotNull(denseVectorImage(road))
+        val mixed = requireNotNull(denseVectorImage(road, indexed = true, inspect = true))
+        assertTrue(cpu.image.rgba.contentEquals(mixed.image.rgba))
+        assertTrue(mixed.image.indexed != null)
+        assertTrue(cpu.image.indexed == null)
+        val inspected = requireNotNull(mixed.inspection)
+        assertTrue(inspected.source.features.any { it.layer == "road" })
+    }
+
     @Test fun denseOnlineRoadHasAnOpaqueBaseAndOrderedStroke() {
         val road = byteArrayOf(26,22,120,2,10,4,114,111,97,100,40,16,18,10,24,2,34,6,9,0,16,10,32,0)
         val tile = requireNotNull(denseVectorImage(road))

@@ -17,10 +17,16 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import bes.max.mir.decodeVectorPaths
+import bes.max.mir.decodeVectorFeatures
+import bes.max.mir.VectorFeatures
+import bes.max.mir.evaluate
+import bes.max.mir.namesForChild
 
 private const val SIDE = 512
 internal const val DENSE_TILE_BYTES = 2 * 1024 * 1024
 internal val denseVectorLayers = listOf("place", "transportation_name") + OfflineVectorStyle.paints.map { it.layer }.distinct()
+
+internal val inspectionLayers = denseVectorLayers + listOf("poi", "poi_label", "mountain_peak", "aerodrome_label")
 
 internal fun denseVectorImage(
     bytes: ByteArray,
@@ -29,9 +35,11 @@ internal fun denseVectorImage(
     native: Boolean = true,
     indexed: Boolean = false,
     inspect: Boolean = false,
+    retained: VectorFeatures? = null,
     checkActive: () -> Unit = {},
 ): RasterTileBytes.Dense? {
-    val contours = decodeVectorPaths(bytes, denseVectorLayers, lineNames = style.lineNames) ?: return null
+    val source = retained ?: if (inspect) decodeVectorFeatures(bytes, inspectionLayers, style.lineNames) else null
+    val contours = source?.paths ?: decodeVectorPaths(bytes, denseVectorLayers, lineNames = style.lineNames) ?: return null
     checkActive()
     val pixels = if (native) {
         contours.renderRgba(style.palette, detail.factor, detail.x, detail.y)
@@ -40,12 +48,13 @@ internal fun denseVectorImage(
     val rgba = pixels ?: canvasPixels(contours, detail, style, checkActive)
     val geometry = if (indexed) contours.indexed(style.palette, detail.factor, detail.x, detail.y) else null
     checkActive()
-    val names = contours.names.mapNotNull { name ->
-        val x = name.x * detail.factor - detail.x
-        val y = name.y * detail.factor - detail.y
-        if (x >= 0 && x < 1 && y >= 0 && y < 1) name.copy(x = x, y = y, dx = name.dx * detail.factor, dy = name.dy * detail.factor) else null
-    }
-    return RasterTileBytes.Dense(MirPixels(SIDE, SIDE, rgba, preview(rgba), quadrantAtlas = false, indexed = geometry), names)
+    val names = contours.namesForChild(detail.factor, detail.x, detail.y,
+        if (source == null) denseVectorLayers else inspectionLayers)
+    val inspection = source?.let { VectorInspection(it, it.evaluate(style.palette), detail) }
+    return RasterTileBytes.Dense(
+        MirPixels(SIDE, SIDE, rgba, preview(rgba), quadrantAtlas = false, indexed = geometry),
+        names, inspection,
+    )
 }
 
 private fun canvasPixels(
@@ -59,6 +68,7 @@ private fun canvasPixels(
     val paths = arrayOfNulls<Path>(denseVectorLayers.size)
     val strokes = arrayOfNulls<Path>(denseVectorLayers.size)
     contours.forEachPath { layer, polygon, start, count ->
+        if (layer !in paths.indices) return@forEachPath
         val bucket = if (polygon) paths else strokes
         val path = bucket[layer] ?: Path().also { bucket[layer] = it }
         path.moveTo(x(start), y(start))

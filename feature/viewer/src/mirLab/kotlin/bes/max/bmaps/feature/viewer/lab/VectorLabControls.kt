@@ -1,0 +1,151 @@
+/*
+SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+Required Notice: Copyright (c) 2026 Maksim Bespalov.
+Required Notice: Bmaps — https://github.com/besmax/Bmaps
+License: https://polyformproject.org/licenses/noncommercial/1.0.0
+Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
+*/
+
+package bes.max.bmaps.feature.viewer.lab
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import bes.max.bmaps.core.mapengine.MapVectorPath
+import bes.max.bmaps.core.mapengine.RasterMapRenderer
+import bes.max.bmaps.feature.viewer.lab.presentation.VectorLabCategory
+import bes.max.bmaps.feature.viewer.lab.presentation.toLabDetails
+import bes.max.bmaps.feature.viewer.lab.presentation.vectorLabCategories
+import bmaps.feature.viewer.generated.resources.*
+import kotlinx.collections.immutable.ImmutableList
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
+
+/** Opens diagnostics for the current vector map and releases inspection when its screen leaves composition. */
+@Composable
+fun VectorLabControls(renderer: RasterMapRenderer) {
+    var panel by remember(renderer) { mutableStateOf(VectorLabPanel.Closed) }
+    FilledTonalIconButton(onClick = { panel = VectorLabPanel.Settings }) {
+        Icon(painterResource(Res.drawable.ic_info), stringResource(Res.string.lab_vector_diagnostics))
+    }
+    if (panel == VectorLabPanel.Closed) return
+    DisposableEffect(renderer) {
+        renderer.setVectorInspection(true)
+        onDispose { renderer.setVectorInspection(false) }
+    }
+    when (panel) {
+        VectorLabPanel.Settings -> VectorLabSettings(renderer,
+            onClose = { panel = VectorLabPanel.Inspecting }, onExit = { panel = VectorLabPanel.Closed })
+        VectorLabPanel.Inspecting -> {
+            val selected by renderer.selectedVectorFeature.collectAsStateWithLifecycle()
+            val details = remember(selected) { selected?.toLabDetails() }
+            details?.let { VectorFeatureDetails(it, renderer::clearVectorFeature) }
+        }
+        VectorLabPanel.Closed -> Unit
+    }
+}
+
+private enum class VectorLabPanel { Closed, Settings, Inspecting }
+
+@Composable
+private fun VectorLabSettings(renderer: RasterMapRenderer, onClose: () -> Unit, onExit: () -> Unit) {
+    val path by renderer.vectorPath.collectAsStateWithLifecycle()
+    val available by renderer.vectorCategories.collectAsStateWithLifecycle()
+    val hidden by renderer.hiddenVectorCategories.collectAsStateWithLifecycle()
+    val categories = remember(available, hidden) { vectorLabCategories(available, hidden) }
+    AlertDialog(
+        onDismissRequest = onClose,
+        title = { Text(stringResource(Res.string.lab_vector_diagnostics)) },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                VectorPathOptions(path, renderer::setVectorPath)
+                VectorCategoryList(categories, renderer::setVectorCategoryVisible)
+                HorizontalDivider()
+                VectorLabMetrics(renderer)
+                Text(stringResource(Res.string.lab_vector_inspect), style = MaterialTheme.typography.bodySmall)
+            }
+        },
+        confirmButton = { TextButton(onClick = onClose) { Text(stringResource(Res.string.lab_done)) } },
+        dismissButton = { TextButton(onClick = onExit) { Text(stringResource(Res.string.lab_vector_exit)) } },
+    )
+}
+
+@Composable
+private fun VectorPathOptions(selected: MapVectorPath, choose: (MapVectorPath) -> Unit) {
+    Column(Modifier.selectableGroup()) {
+        for (path in MapVectorPath.entries) VectorPathOption(path, path == selected) { choose(path) }
+    }
+}
+
+@Composable
+private fun VectorPathOption(path: MapVectorPath, selected: Boolean, choose: () -> Unit) {
+    val label = when (path) {
+        MapVectorPath.Cpu -> Res.string.lab_vector_cpu
+        MapVectorPath.Indexed -> Res.string.lab_vector_indexed
+        MapVectorPath.Split -> Res.string.lab_vector_split
+    }
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+        .selectable(selected, role = Role.RadioButton, onClick = choose),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        RadioButton(selected, onClick = null)
+        Text(stringResource(label))
+    }
+}
+
+@Composable
+private fun VectorCategoryList(categories: ImmutableList<VectorLabCategory>, change: (String, Boolean) -> Unit) {
+    Text(stringResource(Res.string.lab_vector_categories), style = MaterialTheme.typography.titleSmall)
+    if (categories.isEmpty()) Text(stringResource(Res.string.lab_vector_no_categories))
+    categories.forEach { VectorCategoryItem(it, change) }
+}
+
+@Composable
+private fun VectorCategoryItem(category: VectorLabCategory, change: (String, Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(category.visible, role = Role.Checkbox,
+        onValueChange = { change(category.id, it) }), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Checkbox(category.visible, onCheckedChange = null)
+        val label = when (category.id) {
+            "food" -> Res.string.lab_vector_food
+            "lodging" -> Res.string.lab_vector_lodging
+            "transport" -> Res.string.lab_vector_transport
+            "health" -> Res.string.lab_vector_health
+            "outdoors" -> Res.string.lab_vector_outdoors
+            "shopping" -> Res.string.lab_vector_shopping
+            "other" -> Res.string.lab_vector_other
+            else -> null
+        }
+        Text(label?.let { stringResource(it) } ?: category.id)
+    }
+}
+
+@Composable
+private fun VectorLabMetrics(renderer: RasterMapRenderer) {
+    val stats by renderer.vectorStats.collectAsStateWithLifecycle()
+    val unavailable = stringResource(Res.string.lab_diag_unknown_count)
+    Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+        Text(stringResource(Res.string.lab_vector_cpu_time, labMillis(stats.cpuNanos, unavailable)))
+        Text(stringResource(Res.string.lab_vector_gpu_time, labMillis(stats.gpuNanos, unavailable)))
+        Text(stringResource(Res.string.lab_vector_pacing, labMillis(stats.presentIntervalNanos, unavailable)))
+        Text(stringResource(Res.string.lab_vector_memory, stats.residentBytes?.toString() ?: unavailable))
+        Text(stringResource(Res.string.lab_vector_uploaded, stats.uploadedBytes?.toString() ?: unavailable))
+        Text(stringResource(Res.string.lab_vector_indexed_tiles, stats.indexedTiles?.toString() ?: unavailable))
+        Text(stringResource(Res.string.lab_vector_fallback_tiles, stats.fallbackTiles?.toString() ?: unavailable))
+    }
+}
+
+@Composable
+private fun labMillis(nanos: Long?, unavailable: String): String {
+    if (nanos == null) return unavailable
+    return stringResource(Res.string.lab_diag_decimal, nanos / 1_000_000, nanos / 100_000 % 10)
+}

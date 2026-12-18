@@ -33,6 +33,7 @@ internal data class MirPresentation(
     val tap: (MapPoint) -> Unit,
     val unavailable: () -> Unit,
     val names: List<MapVectorName> = emptyList(),
+    val inspected: List<InspectedTile> = emptyList(),
 )
 
 internal data class RasterRendererState(val mir: MirPresentation? = null)
@@ -92,6 +93,7 @@ internal class MirButtonZoom(private val nextFrameNanos: suspend () -> Long) {
 internal class MirTileTransition(private val clock: TimeSource = TimeSource.Monotonic) {
     private var displayed: MirTileFrame? = null
     val names get() = displayed?.names.orEmpty()
+    val inspected get() = displayed?.inspected.orEmpty()
     private var zoomCenter: MapPoint? = null
     private var panStarted: TimeMark? = null
 
@@ -163,7 +165,7 @@ class RasterMapRenderer {
         lab.inspection(enabled)
     }
     fun setVectorPath(path: MapVectorPath) { lab.path.value = path }
-    fun clearVectorFeature() { lab.selection.value = null }
+    fun clearVectorFeature() = lab.dismiss()
     fun setVectorCategoryVisible(id: String, visible: Boolean) {
         lab.hidden.update { if (visible) it - id else it + id }
     }
@@ -266,12 +268,13 @@ class RasterMapRenderer {
 
     fun setContent(generation: Int, config: RasterMapConfig, layers: List<RasterLayer>) {
         require(layers.map { it.id }.distinct().size == layers.size)
+        lab.clear()
         content.value = Content(generation, config, layers)
         mutableCamera.value = null
         controller.cancelMove()
     }
 
-    fun clearContent() { content.value = null; mutableCamera.value = null; controller.cancelMove() }
+    fun clearContent() { lab.clear(); content.value = null; mutableCamera.value = null; controller.cancelMove() }
     internal fun resize(value: IntSize) {
         if (value.width > 0 && value.height > 0) size.value = value
     }
@@ -376,14 +379,17 @@ class RasterMapRenderer {
                         snapshot, frame, config.interactions, { move(it) },
                         { emit(MapEvent.Tap(it)) },
                         { emit(MapEvent.Unavailable(MapUnavailableReason.INITIALIZATION)) },
-                        transition.names,
+                        transition.names, transition.inspected,
                     ))
                 }
                 fun publish(update: MirTileFrame) {
                     if (!active()) return
                     val snapshot = camera(viewport.value)
                     val selected = transition.frame(update, snapshot)
-                    blend.update(if (selected === update.frame) update else MirTileFrame(snapshot, selected, update.pending))
+                    // The blend retains only texture grids. Inspection data belongs to the displayed frame.
+                    val grid = if (selected === update.frame) update.copy(names = emptyList(), inspected = emptyList())
+                        else MirTileFrame(snapshot.copy(vectorNight = update.camera.vectorNight), selected, update.pending)
+                    blend.update(grid)
                     present(snapshot)
                     if (blend.animating && fading?.isActive != true) fading = launch {
                         var last = nextFrameNanos()

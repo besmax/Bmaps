@@ -31,6 +31,7 @@ import bes.max.bmaps.feature.shell.settings.ui.SettingsScreen
 import bes.max.bmaps.feature.shell.navigation.ui.ShellDestination
 import bes.max.bmaps.feature.viewer.map.ui.ViewerScreen
 import bes.max.bmaps.feature.viewer.lab.MirLabEntry
+import bes.max.bmaps.feature.viewer.lab.VectorLabControls
 import bes.max.bmaps.feature.viewer.lab.MirLabScreen
 import bes.max.bmaps.feature.viewer.lab.mirLabEnabled
 import bes.max.bmaps.feature.viewer.activity.ui.ActivityListScreen
@@ -84,6 +85,7 @@ internal fun App(graph: AppGraph, previewMap: Boolean = false, onlineMap: Boolea
                     val provider = mapEntry.arguments?.read { getString("provider") }.orEmpty()
                     val style = mapEntry.arguments?.read { getString("style") }.orEmpty()
                     FullScreenMap(provider, style, previewMap || fixtureMap,
+                        vectorLabControls = { VectorLabControls(it) },
                         onBack = { navigation.popBackStack() },
                         onSettings = { navigation.navigate(MapSettingsRoute) { launchSingleTop = true } },
                         onCredentials = { navigation.navigate("provider-credentials/$it") })

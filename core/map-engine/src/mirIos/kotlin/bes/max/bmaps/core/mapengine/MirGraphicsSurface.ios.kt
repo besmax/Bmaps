@@ -111,6 +111,12 @@ private class MirMetalRasterView(private val unavailable: () -> Unit) : UIView(f
     }
 
     lateinit var lab: MapVectorLab
+    private var confirmed: MirGraphicsFrame? = null
+
+    private fun releaseConfirmation() {
+        confirmed?.let { lab.detach(it) }
+        confirmed = null
+    }
 
     fun observe(next: MapPresentationCapture?) {
         if (disposed || capture === next) return
@@ -124,6 +130,7 @@ private class MirMetalRasterView(private val unavailable: () -> Unit) : UIView(f
         when (sessionState.update(session, frame, pendingFrame, submitted)) {
             MirSurfaceUpdate.Ignore -> Unit
             MirSurfaceUpdate.Clear -> {
+                releaseConfirmation()
                 retry?.cancel()
                 retry = null
                 val clear = started && pendingFrame != null
@@ -192,6 +199,8 @@ private class MirMetalRasterView(private val unavailable: () -> Unit) : UIView(f
                 }
                 val staged = cache.stage(frame)
                 if (!render(staged)) return stopSurface(failed = true)
+                lab.confirm(frame, staged)
+                confirmed = frame.takeIf { lab.active.value }
                 capture?.recordSubmission()
                 val more = cache.canAdvance(frame, staged)
                 submitted = if (more) staged else frame
@@ -233,6 +242,7 @@ private class MirMetalRasterView(private val unavailable: () -> Unit) : UIView(f
     }
 
     private fun stopSurface(failed: Boolean = false) {
+        releaseConfirmation()
         metal.observation.bind(null)
         retry?.cancel()
         retry = null

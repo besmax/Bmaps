@@ -94,15 +94,26 @@ private fun RasterMapContent(
     val markers = selection?.markers ?: listMarkers
     val background = MaterialTheme.colorScheme.background
     val geometry = remember(renderer, generation) { MirGeometryCache() }
+    val hidden by renderer.hiddenVectorCategories.collectAsStateWithLifecycle()
+    val categories by renderer.vectorCategories.collectAsStateWithLifecycle()
+    val activeHit by renderer.lab.hit.collectAsStateWithLifecycle()
+    val names = scene?.let { projectedVectorNames(it.names, it.camera) }.orEmpty()
+    val inspecting by renderer.lab.active.collectAsStateWithLifecycle()
+    val pois = if (!inspecting || scene == null || scene.inspected.isEmpty()) emptyList() else {
+        val candidates = remember(scene.inspected, scene.camera, hidden) {
+            buildList { scene.inspected.forEach { it.appendPois(this, scene.camera, hidden) } }
+        }
+        projectedVectorPois(candidates, scene.camera, names, categories - hidden)
+    }
     val overlays = scene?.let {
-        val base = remember(it.frame, it.camera, background) {
+        val raw = remember(it.frame, it.camera, background) {
             it.frame.rotateRaster(it.camera).withBackground(background)
         }
+        val base = highlightedFrame(raw, activeHit)
         val vectors = remember(it.camera, vectorTiles) { projectVectors(it.camera, vectorTiles) }
-        val names = projectedVectorNames(it.names, it.camera)
-        remember(base, it.camera, paths, markers, vectors, names) {
+        remember(base, it.camera, paths, markers, vectors, names, pois) {
             val foreground = geometry.render(base, it.camera, paths, markers)
-            val named = foreground.insertVectors(base.draws.size, names)
+            val named = foreground.insertVectors(base.draws.size, names + pois.map { poi -> poi.draw })
             named.insertVectors(base.draws.size, vectors)
         }
     }
@@ -128,7 +139,10 @@ private fun RasterMapContent(
                 else mirInteractionModifier(
                     scene.camera, rotationEnabled?.let { scene.interactions.copy(rotation = it) } ?: scene.interactions, overlays, onOverlayClick, renderer.controller,
                     onGestureStart, onLongPress, onPan,
-                    { renderer.state.value.mir }, scene.tap, sizes,
+                    { renderer.state.value.mir }, { point ->
+                        if (renderer.state.value.mir === scene &&
+                            !renderer.lab.tap(scene, overlays.frame, point, pois)) scene.tap(point)
+                    }, sizes,
                 )
             },
             markerContent = markerContent,

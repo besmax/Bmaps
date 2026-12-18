@@ -50,7 +50,8 @@ fun FullScreenMap(
     showFixture: Boolean,
     onBack: () -> Unit,
     onSettings: () -> Unit,
-    onCredentials: (String) -> Unit
+    onCredentials: (String) -> Unit,
+    vectorLabControls: @Composable (RasterMapRenderer) -> Unit = {},
 ) {
     val model = metroViewModel<OnlineMapViewModel>()
     val area = metroViewModel<AreaSelectionViewModel>()
@@ -137,6 +138,7 @@ fun FullScreenMap(
                     label = { Text(stringResource(Res.string.vector_night)) },
                     colors = FilterChipDefaults.filterChipColors(containerColor = MaterialTheme.colorScheme.surface),
                 )
+                key(state.session?.generation) { vectorLabControls(renderer) }
             }
         }
         if (!showFixture) LocationNotice(locationState, locationAccess, location,

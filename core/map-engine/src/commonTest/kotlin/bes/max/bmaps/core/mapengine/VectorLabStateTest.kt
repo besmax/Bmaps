@@ -14,6 +14,38 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class VectorLabStateTest {
+    @Test fun inspectionBudgetKeepsRecentMetadataWithoutEvictingTilePixels() {
+        val retained = mutableListOf(8, 5, 6, 4)
+        trimInspections(retained.indices, 10L, { retained[it] }) { retained[it] = 0 }
+        assertEquals(listOf(0, 0, 6, 4), retained)
+    }
+
+    @Test fun previewAndHighlightedTexturesKeepTheSameInspectedOwner() {
+        val preview = MirPixels(1,1,ByteArray(4))
+        val full = MirPixels(2,2,ByteArray(16),preview,quadrantAtlas = false)
+        val highlight = MirPixels(2,2,ByteArray(16))
+        val images = inspectionImages(full, highlight)
+        assertEquals(setOf(full, preview, highlight), images)
+        assertTrue(MirPixels(1,1,ByteArray(4)) !in images)
+    }
+
+    @Test fun quickModeChangesKeepSettledMetricsAndDiscardDetachedFrames() {
+        val lab = MapVectorLab()
+        lab.inspection(true)
+        val frame = MirGraphicsFrame(32,32,emptyList())
+        lab.submitted(frame, 10, longArrayOf(0,0,0,0), null)
+        lab.path.value = MapVectorPath.Split
+        lab.confirm(frame, frame)
+        lab.submitted(frame, 15, longArrayOf(0,0,128,64), null)
+        assertEquals(128L, lab.stats.value.residentBytes)
+        lab.submitted(frame, 20, longArrayOf(0,0,256,128), null)
+        assertEquals(256L, lab.stats.value.residentBytes)
+        lab.detach(frame.copy())
+        assertEquals(256L, lab.stats.value.residentBytes)
+        lab.detach(frame)
+        assertEquals(MapVectorStats(), lab.stats.value)
+    }
+
     @Test fun comparisonDefaultsToCpuAndDoesNotLeakAcrossViewers() {
         val viewer = RasterMapRenderer()
         val lab = RasterMapRenderer()
@@ -27,5 +59,24 @@ class VectorLabStateTest {
         lab.setVectorInspection(false)
         assertEquals(MapVectorPath.Cpu, lab.vectorPath.value)
         assertEquals(null, lab.selectedVectorFeature.value)
+    }
+
+    @Test fun archivedChildPlacementReconstructsTheRotatedParentAndKeepsTheVisibleClip() {
+        val draw = MirGraphicsQuad(
+            MirPixels(1,1,byteArrayOf(0,0,0,-1)),
+            floatArrayOf(100f,20f,100f,60f,20f,60f,20f,20f), 1f,
+            floatArrayOf(.5f,0f,1f,0f,1f,1f,.5f,1f),
+        )
+        val transform = requireNotNull(draw.vectorTransform(VectorDetail(2,1,0)))
+        assertEquals(MapWindow(.75,0.0,1.0,.5), transform.clip)
+        assertEquals(100.0, transform.x)
+        assertEquals(-100.0, transform.y)
+        assertEquals(60.0, transform.rightY)
+        assertEquals(-60.0, transform.bottomX)
+    }
+
+    @Test fun collapsedUvNeverProducesAPick() {
+        val draw = MirGraphicsQuad(MirPixels(1,1,ByteArray(4)), FloatArray(8), 1f, FloatArray(8))
+        assertEquals(null, draw.vectorTransform(VectorDetail()))
     }
 }

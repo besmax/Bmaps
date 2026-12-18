@@ -113,6 +113,12 @@ private class MirRasterView(context: Context, private val unavailable: () -> Uni
     }
 
     lateinit var lab: MapVectorLab
+    private var confirmed: MirGraphicsFrame? = null
+
+    private fun releaseConfirmation() {
+        confirmed?.let { lab.detach(it) }
+        confirmed = null
+    }
 
     fun observe(next: MapPresentationCapture?) {
         if (released || capture === next) return
@@ -125,6 +131,7 @@ private class MirRasterView(context: Context, private val unavailable: () -> Uni
         when (sessionState.update(session, frame, latest, submitted)) {
             MirSurfaceUpdate.Ignore -> Unit
             MirSurfaceUpdate.Clear -> {
+                releaseConfirmation()
                 retry?.cancel()
                 retry = null
                 val clear = owner != 0L && latest != null
@@ -194,6 +201,8 @@ private class MirRasterView(context: Context, private val unavailable: () -> Uni
             result == AndroidMirStatus.OK
         })
         if (!rendered) return retrySubmission(result, frame)
+        lab.confirm(frame, staged)
+        confirmed = frame.takeIf { lab.active.value }
         if (timed != null) {
             val elapsed = timed.elapsedNow().inWholeNanoseconds
             val stats = LongArray(4).takeIf { MirAndroidNative.indexedStats(owner, it) == AndroidMirStatus.OK }
@@ -221,6 +230,7 @@ private class MirRasterView(context: Context, private val unavailable: () -> Uni
     }
 
     private fun clearSurface(result: Int = AndroidMirStatus.OK) {
+        releaseConfirmation()
         retry?.cancel()
         retry = null
         if (owner != 0L) host?.stop(owner, result)

@@ -104,7 +104,8 @@ internal class MirZoomBlend {
             val wide = overview
             if (stable == null || !next.opaque()) {
                 overview = null
-            } else if (wide == null || next.camera.viewport.scale <= wide.camera.viewport.scale ||
+            } else if (wide == null || wide.camera.vectorNight != next.camera.vectorNight ||
+                next.camera.viewport.scale <= wide.camera.viewport.scale ||
                 next.camera.viewport.scale > wide.camera.viewport.scale * MAX_OVERVIEW_MAGNIFICATION ||
                 !wide.camera.visibleWindow.containsCenter(next.camera.viewport.center)) {
                 val previews = next.frame.draws.map { draw ->
@@ -152,6 +153,7 @@ internal class MirZoomBlend {
 
     private fun MirTileFrame.changedGrid(next: MirTileFrame): Boolean {
         if (next.frame.draws.isEmpty()) return next.pending
+        if (camera.vectorNight != next.camera.vectorNight) return true
         fun MirTileFrame.span(): Double {
             val xy = frame.draws.first().xy
             return (xy[2] - xy[0]) * (camera.visibleWindow.right - camera.visibleWindow.left)

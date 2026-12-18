@@ -16,7 +16,11 @@ import kotlinx.io.RawSource
 
 internal sealed interface RasterTileBytes {
     class Available(val bytes: ByteArray) : RasterTileBytes
-    class Dense(val image: MirPixels, val names: List<bes.max.mir.VectorName>) : RasterTileBytes
+    class Dense(
+        val image: MirPixels,
+        val names: List<bes.max.mir.VectorName>,
+        val inspection: VectorInspection? = null,
+    ) : RasterTileBytes
     class Vector(val mesh: bes.max.mir.VectorMesh) : RasterTileBytes
     data object Missing : RasterTileBytes
     data class Failed(val reason: TileReadFailure) : RasterTileBytes
@@ -33,6 +37,9 @@ internal class RasterTileSession private constructor(
     private val closeLock = Mutex()
     private var closed = false
     private val readers = mutableSetOf<Job>()
+    private val inspected = InspectedSources()
+
+    suspend fun clearInspection() = inspected.clear()
 
     suspend fun stream(layer: String, row: Int, column: Int, level: Int): RawSource? =
         bytes(layer, row.toLong(), column.toLong(), level)?.let { payload -> Buffer().apply { write(payload) } }
@@ -48,6 +55,14 @@ internal class RasterTileSession private constructor(
             return@coroutineScope RasterTileBytes.Failed(TileReadFailure.CLOSED)
         }
         try {
+            val previous = if (inspect && denseGrid) inspected.get(key) else null
+            if (previous != null) {
+                val painted = withContext(denseWorkers) {
+                    denseVectorImage(ByteArray(0), previous.detail, denseStyle(key.level, night),
+                        indexed = indexed, inspect = true, retained = previous.source) { ensureActive() }
+                }
+                if (painted != null) return@coroutineScope complete(layer, key, painted)
+            }
             val outcome = when (val result = sources.getValue(layer).read(key)) {
                 is TileReadResult.Available -> validatedBytes(result)?.let { RasterTileBytes.Available(it) }
                     ?: RasterTileBytes.Failed(TileReadFailure.CORRUPT_DATA)
@@ -65,6 +80,9 @@ internal class RasterTileSession private constructor(
                 }
                 TileReadResult.Missing -> RasterTileBytes.Missing
                 is TileReadResult.Failed -> RasterTileBytes.Failed(result.reason)
+            }
+            if (inspect && denseGrid && outcome is RasterTileBytes.Dense) {
+                outcome.inspection?.let { inspected.put(key, it) }
             }
             complete(layer, key, outcome)
         } catch (cancelled: CancellationException) {

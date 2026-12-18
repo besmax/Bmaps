@@ -8,6 +8,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.viewer.map.ui
 
+import bes.max.bmaps.feature.viewer.lab.VectorLabControls
 import bes.max.bmaps.feature.viewer.map.presentation.supportsVectorDetail
 import bes.max.bmaps.feature.viewer.annotations.presentation.AnnotationEditorViewModel
 import bes.max.bmaps.feature.viewer.annotations.presentation.MapObjectsViewModel
@@ -416,6 +417,7 @@ fun ViewerScreen(
                         label = { Text(stringResource(Res.string.viewer_vector_night)) },
                         colors = FilterChipDefaults.filterChipColors(containerColor = MaterialTheme.colorScheme.surface),
                     )
+                    key(state.manifest?.id) { VectorLabControls(renderer) }
                 }
             }
             ViewerMapControls(model, state, annotations, {
