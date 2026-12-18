@@ -19,6 +19,7 @@ import bes.max.bmaps.feature.viewer.location.ui.locationMessage
 import bes.max.bmaps.feature.viewer.position.presentation.MapPositionViewModel
 import bes.max.bmaps.feature.viewer.position.ui.MapCrosshair
 import bes.max.bmaps.feature.viewer.map.presentation.ViewerViewModel
+import bes.max.bmaps.feature.viewer.map.presentation.ViewerRotationViewModel
 import bes.max.bmaps.feature.viewer.map.presentation.screenCourse
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -88,6 +89,15 @@ fun ViewerScreen(
     val renderer by model.activeRenderer.collectAsStateWithLifecycle()
     val camera by model.camera.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
+    val offline = !trackScreen && activityId == null && !state.vectorOnly
+    val rotation = metroViewModel<ViewerRotationViewModel>()
+    val rotationEnabled by rotation.enabled.collectAsStateWithLifecycle()
+    ViewerNorthReset(model, if (offline) rotationEnabled else null)
+    LaunchedEffect(rotation) {
+        rotation.errors.collect { snackbar.showSnackbar(getString(Res.string.viewer_save_error)) }
+    }
+    val canAdd = offline && state.manifest != null && state.error == null && !annotationState.busy &&
+        annotationState.draft == null && camera != null
     val track = metroViewModel<TrackViewModel>()
     val trackState by track.state.collectAsStateWithLifecycle()
     val resolvedPackageId = packageId ?: trackState.packageId?.takeIf { trackScreen }?.let(::PackageId)
@@ -124,7 +134,16 @@ fun ViewerScreen(
             annotationState.source.firstOrNull { it.id == id }?.let { route ->
                 annotations.panel(false); objects.clearSelection(); track.followAnnotation(route); annotations.dismissSelection()
             }
-        }) else null)
+        }) else null,
+        camera = camera,
+        onAdd = if (canAdd) ({ annotations.chooseObject() }) else null,
+        onLocate = { id ->
+            annotationState.source.firstOrNull { it.id == id }?.let { item ->
+                if (item.kind == AnnotationKind.MARKER) item.coordinates.firstOrNull()?.let(model::centerLocation)
+                else model.fitCoordinates(item.coordinates)
+            }
+        },
+    )
     LaunchedEffect(objects, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             objects.events.collect { event ->
@@ -272,6 +291,18 @@ fun ViewerScreen(
         }.orEmpty()
     }
 
+    val undoId = annotationState.undoMarkerId
+    LaunchedEffect(undoId) {
+        if (undoId != null) {
+            val result = snackbar.showSnackbar(
+                getString(Res.string.create_saved),
+                actionLabel = getString(Res.string.annotations_undo),
+                duration = SnackbarDuration.Short,
+            )
+            if (result == SnackbarResult.ActionPerformed) annotations.undoMarker(undoId)
+            else annotations.expireUndo(undoId)
+        }
+    }
     LaunchedEffect(state.immersive) {
         if (state.immersive) snackbar.currentSnackbarData?.dismiss()
     }
@@ -284,6 +315,7 @@ fun ViewerScreen(
             onStartPick = pickPoint.takeIf { trackState.pickingStart }, startBearing = startBearing,
             onActivityClick = { id, point -> review.selectMap(id, point, state.annotationPyramid) },
             onObjectRouteClick = { id, point -> objects.mapSelect(id, state.annotationPyramid?.coordinateAt(point)); annotations.dismissSelection() },
+            rotationEnabled = offline && rotationEnabled == true,
             navigatorMarker = trackScreen, markerCourse = markerCourse,
             onMapPan = { track.inspect(); model.cancelLocationMove() },
             onFollow = if (activityId == null && trackState.metrics == null && annotationState.draft == null) { id ->
@@ -356,7 +388,16 @@ fun ViewerScreen(
                 { track.closeStartPick(true) }, { track.closeStartPick(false) }, track::nextStartPick,
                 Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(start = 16.dp, end = 80.dp, bottom = 16.dp)
                     .heightIn(max = maxHeight * 0.5f))
-            ViewerMapControls(model, state, annotations, { if (trackState.pickingStart) track.closeStartPick(false) else onBack() },
+            ViewerMapControls(model, state, annotations, {
+                when {
+                    trackState.pickingStart -> track.closeStartPick(false)
+                    annotationState.draft != null -> annotations.requestDiscard()
+                    else -> onBack()
+                }
+            },
+                rotationEnabled = rotationEnabled == true,
+                onRotationChange = if (offline) rotation::setEnabled else null,
+                onAddObject = if (canAdd && !trackState.pickingStart) ({ annotations.chooseObject() }) else null,
                 landscape = maxWidth > maxHeight,
                 locationUnavailable = locationState.status != LocationStatus.ACTIVE,
                 locationDescription = if (locationState.status != LocationStatus.ACTIVE)
@@ -374,6 +415,9 @@ fun ViewerScreen(
                 },
                 onInteraction = { if (!trackScreen) track.inspect(); location.cancelCenter(); model.cancelLocationMove() },
             )
+            if (annotationState.draft != null && !annotationState.propertiesOpen && !trackState.pickingStart) {
+                ViewerDrawing(annotations, annotationState, positionState, camera, renderer, maxWidth > maxHeight)
+            }
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
         }
         state.error?.let { error ->

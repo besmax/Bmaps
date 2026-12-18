@@ -47,6 +47,7 @@ import bes.max.bmaps.core.mapengine.RasterMapRenderer
 import bes.max.bmaps.core.mapengine.MapMarkerImage
 import bes.max.bmaps.core.mapengine.toMarkerBitmap
 import bes.max.bmaps.core.mapengine.MapPoint
+import bes.max.bmaps.core.mapengine.coordinateAt
 import bes.max.bmaps.core.mapengine.MapPath
 import bes.max.bmaps.core.mapengine.RasterMap
 import bes.max.bmaps.core.mapengine.positionOf
@@ -79,6 +80,7 @@ internal fun ViewerMapContent(
     routeSelection: MapRouteSelection? = null,
     routeBusy: Boolean = false,
     onRouteFollow: ((String) -> Unit)? = null,
+    rotationEnabled: Boolean = false,
     onRouteEdit: () -> Unit = {},
     onRouteDelete: () -> Unit = {},
 ) {
@@ -143,9 +145,11 @@ internal fun ViewerMapContent(
             if (autoDismiss && !annotationState.hasMovingObject) annotations.dismissSelection()
         },
         onPan = { if (currentMap()) onMapPan() },
-        onLongPress = {
+        rotationEnabled = rotationEnabled,
+        onLongPress = { point ->
             if (currentMap() && onStartPick == null && !navigatorMarker && !state.immersive && (state.manifest != null || state.vectorOnly) && state.error == null && !annotationState.busy && annotationState.draft == null) {
-                annotations.panel(true)
+                if (state.vectorOnly) annotations.panel(true)
+                else state.annotationPyramid?.coordinateAt(point)?.let(annotations::chooseObject)
             }
         }
     ) { marker ->
@@ -244,11 +248,13 @@ private fun ViewerObjectCallout(
     val activeObjectUi = annotationState.activeObjectUi
     val locationModel = metroViewModel<CalloutLocationViewModel>()
     val locationState by locationModel.state.collectAsStateWithLifecycle()
-    val coordinate = if (routeSelection != null) GeographicCoordinate(routeSelection.coordinate.latitude, routeSelection.coordinate.longitude)
+    val coordinate = if (annotationState.pressedPoint != null) annotationState.pressedPoint
+    else if (routeSelection != null) GeographicCoordinate(routeSelection.coordinate.latitude, routeSelection.coordinate.longitude)
     else if (activeObject?.kind == AnnotationKind.MARKER)
         activeObject.coordinates.firstOrNull() else activeObjectUi?.calloutCoordinate
     val manifest = state.manifest
-    val storedElevation = if (routeSelection != null) routeSelection.elevationMeters else activeObject?.let { value ->
+    val storedElevation = if (annotationState.pressedPoint != null) null
+    else if (routeSelection != null) routeSelection.elevationMeters else activeObject?.let { value ->
         val index = if (value.kind == AnnotationKind.MARKER) 0 else coordinate?.let(value.coordinates::indexOf) ?: -1
         value.elevations.getOrNull(index)?.meters
     }

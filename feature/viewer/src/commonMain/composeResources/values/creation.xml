@@ -1,0 +1,13 @@
+<resources>
+    <string name="add_map_object">Add to map</string>
+    <string name="create_marker">Marker</string>
+    <string name="create_line">Line</string>
+    <string name="create_area">Area</string>
+    <string name="create_copy">Copy</string>
+    <string name="create_saved">Marker added</string>
+    <string name="create_save_marker">Save marker</string>
+    <string name="create_discard">Discard changes?</string>
+    <string name="create_discard_confirm">Discard</string>
+    <string name="create_keep">Keep editing</string>
+    <string name="create_retry">Retry</string>
+</resources>
