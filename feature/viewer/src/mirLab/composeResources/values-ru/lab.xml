@@ -43,4 +43,5 @@
     <string name="lab_mode_compose">Метки Compose</string>
     <string name="lab_mode_hybrid">Гибридные метки</string>
     <string name="lab_pane_mode">Mir · Режим «%1$s»</string>
+    <string name="lab_vectors">Векторная сетка</string>
 </resources>

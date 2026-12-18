@@ -66,9 +66,12 @@ internal data class LabOptions(
     val animated: Boolean = true,
     val cluster: Boolean = false,
     val stats: Boolean = false,
+    val vectors: Boolean = false,
     val expansion: ClusterExpansionMode = ClusterExpansionMode.AUTO,
     val lod: ClusterLod? = null,
 )
+
+internal fun LabOptions.showVectors(bundled: Boolean) = bundled && vectors
 
 internal fun LabOptions.liveScene() = MirLabScene(41, preset, density, animatePositions = false)
 
@@ -99,7 +102,7 @@ internal fun labLayerQueryScene(scene: MirLabScene, admission: LabLayerAdmission
 internal fun LabLayer(
     renderer: RasterMapRenderer, scene: MirLabScene, artwork: MirLabNativeArt?, options: LabOptions,
     time: MirLabPlayback, draft: MirLabEdit?, tiles: Int, select: (Int) -> Unit, expand: (LabGroup) -> Unit,
-    gestures: Modifier, canvasPreview: Boolean,
+    gestures: Modifier, canvasPreview: Boolean, vectorTiles: List<bes.max.bmaps.core.mapengine.MapVectorTile>,
 ) {
     val camera by renderer.camera.collectAsStateWithLifecycle()
     val unit = LocalDensity.current.density
@@ -205,7 +208,7 @@ internal fun LabLayer(
         }
     }
     RasterMap(renderer, layer, Modifier.fillMaxSize().then(gestures), paths = paths,
-        canvasPreview = canvasPreview, markerMode = presentation.mode,
+        canvasPreview = canvasPreview, vectorTiles = vectorTiles, markerMode = presentation.mode,
         onMarkerStats = { stats = it },
         onOverlayClick = { id, _ -> id.toIntOrNull()?.let(activate) }) { marker ->
         val id = marker.id.toIntOrNull()

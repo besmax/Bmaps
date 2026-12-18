@@ -61,9 +61,12 @@ internal fun labModeLabel(mode: MapMarkerMode): StringResource = when (mode) {
 }
 
 @Composable
-internal fun LabControls(options: LabOptions, update: (LabOptions) -> Unit) {
+internal fun LabControls(options: LabOptions, bundled: Boolean, update: (LabOptions) -> Unit) {
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        if (bundled) LabToggle(Res.string.lab_vectors, options.vectors) {
+            update(options.copy(vectors = !options.vectors))
+        }
         LabPicker(options.preset, MirLabPreset.entries, { stringResource(labels.getValue(it)) }) {
             update(options.choose(it))
         }
