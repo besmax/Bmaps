@@ -1,0 +1,419 @@
+{
+  "version": 1,
+  "status": "defined_pending_capture",
+  "source": {
+    "provider": "OpenFreeMap",
+    "snapshot": "20261214_190122_pt",
+    "tile_url_template": "https://tiles.openfreemap.org/planet/20261214_190122_pt/{z}/{x}/{y}.pbf",
+    "tile_size_px": 512,
+    "tile_coordinates": "XYZ inclusive bounds, y increases south",
+    "source_levels": [
+      9,
+      10,
+      11,
+      12,
+      13,
+      14
+    ]
+  },
+  "run_settings": {
+    "host_screen_px": [
+      1920,
+      3000
+    ],
+    "refresh_hz": 60,
+    "palette": "day",
+    "quality_modes": {
+      "high": {
+        "max_tiles": 24
+      },
+      "economy": {
+        "max_tiles": 6
+      }
+    },
+    "level_selection": "automatic",
+    "network": "disabled during replay",
+    "cache_states": [
+      "cold",
+      "warm"
+    ],
+    "trials_per_path_mode_cache_scene": 3
+  },
+  "gesture": {
+    "id": "pinch-v1",
+    "source_sha256": "d245e4a8b7d7cf089538a15c7b8abb7cce95f85620f1e2f10bedd9b8279130c4",
+    "source_java": [
+      "package test.local.bmapspinch;\n",
+      "import android.app.*;\n",
+      "import android.os.*;\n",
+      "import android.view.*;\n",
+      "public class Pinch extends Instrumentation {\n",
+      " UiAutomation ui;\n",
+      " long down;\n",
+      " public void onCreate(Bundle b){super.onCreate(b);start();}\n",
+      " void event(int action,int count,float x,float y,float radius){\n",
+      "  MotionEvent.PointerProperties[] props=new MotionEvent.PointerProperties[count];\n",
+      "  MotionEvent.PointerCoords[] coords=new MotionEvent.PointerCoords[count];\n",
+      "  for(int i=0;i<count;i++){\n",
+      "   props[i]=new MotionEvent.PointerProperties();props[i].id=i;props[i].toolType=MotionEvent.TOOL_TYPE_FINGER;\n",
+      "   coords[i]=new MotionEvent.PointerCoords();coords[i].x=x+(i==0?-radius:radius);coords[i].y=y;coords[i].pressure=1;coords[i].size=.08f;\n",
+      "  }\n",
+      "  MotionEvent e=MotionEvent.obtain(down,SystemClock.uptimeMillis(),action,count,props,coords,0,0,1,1,0,0,InputDevice.SOURCE_TOUCHSCREEN,0);\n",
+      "  if(!ui.injectInputEvent(e,false))throw new AssertionError(\"event rejected\");\n",
+      "  e.recycle();\n",
+      " }\n",
+      " void pinch(float x,float y,float a,float b,int ms){\n",
+      "  down=SystemClock.uptimeMillis();\n",
+      "  event(0,1,x,y,a);event(261,2,x,y,a);\n",
+      "  for(int i=1;i<=ms/16;i++){\n",
+      "   SystemClock.sleep(Math.max(0,down+16*i-SystemClock.uptimeMillis()));\n",
+      "   event(2,2,x,y,a+(b-a)*i/(ms/16));\n",
+      "  }\n",
+      "  event(262,2,x,y,b);event(1,1,x,y,b);\n",
+      " }\n",
+      " public void onStart(){\n",
+      "  ui=getUiAutomation();\n",
+      "  Bundle result=new Bundle();\n",
+      "  for(int k=0;k<4;k++){\n",
+      "   result.putLong(\"start\"+k,System.nanoTime());\n",
+      "   if(k%2==0)pinch(960,1500,200,390,2016);else pinch(960,1500,390,200,2016);\n",
+      "   result.putLong(\"end\"+k,System.nanoTime());\n",
+      "   SystemClock.sleep(650);\n",
+      "  }\n",
+      "  finish(-1,result);\n",
+      " }\n",
+      "}\n"
+    ],
+    "manifest_xml": [
+      "<manifest xmlns:android=\"http://schemas.android.com/apk/res/android\" package=\"test.local.bmapspinch\">\n",
+      "<uses-sdk android:minSdkVersion=\"29\" android:targetSdkVersion=\"35\"/>\n",
+      "<application android:testOnly=\"true\" android:debuggable=\"true\"/>\n",
+      "<instrumentation android:name=\".Pinch\" android:targetPackage=\"test.local.bmapspinch\"/>\n",
+      "</manifest>\n"
+    ],
+    "center_screen_px": [
+      960,
+      1500
+    ],
+    "radii_px": [
+      [
+        200,
+        390
+      ],
+      [
+        390,
+        200
+      ],
+      [
+        200,
+        390
+      ],
+      [
+        390,
+        200
+      ]
+    ],
+    "duration_ms": 2016,
+    "move_step_ms": 16,
+    "move_count": 126,
+    "rest_after_each_ms": 650,
+    "pointer_ids": [
+      0,
+      1
+    ],
+    "source": "touchscreen",
+    "pressure": 1,
+    "size": 0.08,
+    "action_sequence": [
+      0,
+      261,
+      2,
+      262,
+      1
+    ],
+    "injection_wait_for_completion": false,
+    "window_clock": "System.nanoTime"
+  },
+  "scenes": [
+    {
+      "id": "small",
+      "description": "Two by two neighborhood tiles in central Rome.",
+      "selection_bounds_wgs84_west_south_east_north": [
+        12.491455078125,
+        41.89409955811395,
+        12.513427734375,
+        41.91045347666419
+      ],
+      "xyz_tiles": [
+        {
+          "z": 9,
+          "min_x": 273,
+          "min_y": 190,
+          "max_x": 273,
+          "max_y": 190,
+          "tile_count": 1
+        },
+        {
+          "z": 10,
+          "min_x": 547,
+          "min_y": 380,
+          "max_x": 547,
+          "max_y": 380,
+          "tile_count": 1
+        },
+        {
+          "z": 11,
+          "min_x": 1095,
+          "min_y": 760,
+          "max_x": 1095,
+          "max_y": 761,
+          "tile_count": 2
+        },
+        {
+          "z": 12,
+          "min_x": 2190,
+          "min_y": 1521,
+          "max_x": 2190,
+          "max_y": 1522,
+          "tile_count": 2
+        },
+        {
+          "z": 13,
+          "min_x": 4380,
+          "min_y": 3043,
+          "max_x": 4380,
+          "max_y": 3044,
+          "tile_count": 2
+        },
+        {
+          "z": 14,
+          "min_x": 8760,
+          "min_y": 6087,
+          "max_x": 8761,
+          "max_y": 6088,
+          "tile_count": 4
+        }
+      ],
+      "total_tiles": 12,
+      "camera": {
+        "center_xyz_at_z14": [
+          8761,
+          6088
+        ],
+        "screen_pixels_per_z14_tile": 1536,
+        "rotation_degrees": 0
+      },
+      "gesture": "pinch-v1"
+    },
+    {
+      "id": "dense",
+      "description": "Nine by nine Rome tiles with roads, buildings and labels.",
+      "selection_bounds_wgs84_west_south_east_north": [
+        12.403564453125,
+        41.828642001860544,
+        12.579345703125,
+        41.95949009892465
+      ],
+      "xyz_tiles": [
+        {
+          "z": 9,
+          "min_x": 273,
+          "min_y": 190,
+          "max_x": 273,
+          "max_y": 190,
+          "tile_count": 1
+        },
+        {
+          "z": 10,
+          "min_x": 547,
+          "min_y": 380,
+          "max_x": 547,
+          "max_y": 380,
+          "tile_count": 1
+        },
+        {
+          "z": 11,
+          "min_x": 1094,
+          "min_y": 760,
+          "max_x": 1095,
+          "max_y": 761,
+          "tile_count": 4
+        },
+        {
+          "z": 12,
+          "min_x": 2189,
+          "min_y": 1521,
+          "max_x": 2191,
+          "max_y": 1523,
+          "tile_count": 9
+        },
+        {
+          "z": 13,
+          "min_x": 4378,
+          "min_y": 3042,
+          "max_x": 4382,
+          "max_y": 3046,
+          "tile_count": 25
+        },
+        {
+          "z": 14,
+          "min_x": 8756,
+          "min_y": 6084,
+          "max_x": 8764,
+          "max_y": 6092,
+          "tile_count": 81
+        }
+      ],
+      "total_tiles": 121,
+      "camera": {
+        "center_xyz_at_z14": [
+          8760.5,
+          6088.5
+        ],
+        "screen_pixels_per_z14_tile": 400,
+        "rotation_degrees": 0
+      },
+      "gesture": "pinch-v1"
+    },
+    {
+      "id": "sparse",
+      "description": "Nine by nine central Iceland tiles around the rural highlands.",
+      "selection_bounds_wgs84_west_south_east_north": [
+        -19.083251953125,
+        64.76007493834943,
+        -18.907470703125,
+        64.83492583984234
+      ],
+      "xyz_tiles": [
+        {
+          "z": 9,
+          "min_x": 228,
+          "min_y": 133,
+          "max_x": 229,
+          "max_y": 134,
+          "tile_count": 4
+        },
+        {
+          "z": 10,
+          "min_x": 457,
+          "min_y": 267,
+          "max_x": 458,
+          "max_y": 268,
+          "tile_count": 4
+        },
+        {
+          "z": 11,
+          "min_x": 915,
+          "min_y": 535,
+          "max_x": 916,
+          "max_y": 536,
+          "tile_count": 4
+        },
+        {
+          "z": 12,
+          "min_x": 1830,
+          "min_y": 1070,
+          "max_x": 1832,
+          "max_y": 1072,
+          "tile_count": 9
+        },
+        {
+          "z": 13,
+          "min_x": 3661,
+          "min_y": 2140,
+          "max_x": 3665,
+          "max_y": 2144,
+          "tile_count": 25
+        },
+        {
+          "z": 14,
+          "min_x": 7323,
+          "min_y": 4281,
+          "max_x": 7331,
+          "max_y": 4289,
+          "tile_count": 81
+        }
+      ],
+      "total_tiles": 127,
+      "camera": {
+        "center_xyz_at_z14": [
+          7327.5,
+          4285.5
+        ],
+        "screen_pixels_per_z14_tile": 400,
+        "rotation_degrees": 0
+      },
+      "gesture": "pinch-v1"
+    },
+    {
+      "id": "edge",
+      "description": "Rome package reused with the view centered half a tile inside the northwest corner.",
+      "selection_bounds_wgs84_west_south_east_north": [
+        12.403564453125,
+        41.828642001860544,
+        12.579345703125,
+        41.95949009892465
+      ],
+      "xyz_tiles": [
+        {
+          "z": 9,
+          "min_x": 273,
+          "min_y": 190,
+          "max_x": 273,
+          "max_y": 190,
+          "tile_count": 1
+        },
+        {
+          "z": 10,
+          "min_x": 547,
+          "min_y": 380,
+          "max_x": 547,
+          "max_y": 380,
+          "tile_count": 1
+        },
+        {
+          "z": 11,
+          "min_x": 1094,
+          "min_y": 760,
+          "max_x": 1095,
+          "max_y": 761,
+          "tile_count": 4
+        },
+        {
+          "z": 12,
+          "min_x": 2189,
+          "min_y": 1521,
+          "max_x": 2191,
+          "max_y": 1523,
+          "tile_count": 9
+        },
+        {
+          "z": 13,
+          "min_x": 4378,
+          "min_y": 3042,
+          "max_x": 4382,
+          "max_y": 3046,
+          "tile_count": 25
+        },
+        {
+          "z": 14,
+          "min_x": 8756,
+          "min_y": 6084,
+          "max_x": 8764,
+          "max_y": 6092,
+          "tile_count": 81
+        }
+      ],
+      "total_tiles": 121,
+      "camera": {
+        "center_xyz_at_z14": [
+          8756.5,
+          6084.5
+        ],
+        "screen_pixels_per_z14_tile": 640,
+        "rotation_degrees": 0
+      },
+      "gesture": "pinch-v1"
+    }
+  ]
+}

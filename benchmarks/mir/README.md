@@ -94,3 +94,76 @@ python3 -B scripts/license_headers.py
 ```
 
 The mobile wrapper starts Gradle with `--no-daemon --max-workers=3`. Reusing an existing daemon had failed to locate CMake. The documentation checks also validated 113 guide links and eight Kotlin snippets against three executable cookbook files during development.
+
+## Stage 7.2.1 offline vector replay
+
+[Scene definitions](vector/scenes.json) freeze four future workloads and the original gesture injector. [Historical captures](vector/historical-captures.json) preserve the two supplied Stage 7.1 inputs byte for byte as arrays of lines, including line endings. [Historical results](vector/historical-results.json) retain each gesture window, accepted timestamps, pooled timing and SHA-256 fingerprints of the original files.
+
+### Historical Stage 7.1 evidence
+
+Honor ROD2-W09 ran the isolated, debug-signed arm64 release on source revision `cf8bb3392e69273be8e9f9468d385ac2718c1cac`, before the offline edge fix `6c86443740708b06245d1268f93715f0e39a3101`. The saved OpenFreeMap area covered source levels 9–14. High detail ran first. The exact package contents, initial camera, cache state and APK digest were unavailable. The historical area cannot be identified with any of the four future scenes. These samples are ineligible for matched Stage 7.2 comparisons.
+
+| Mode | Presentations per gesture | Total seconds | Presentations/s | p50 (ms) | p95 (ms) | p99 (ms) | Max (ms) | Intervals > 25 ms |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| High detail | 118, 117, 120, 115 | 8.168 | 57.54 | 16.631 | 16.631 | 16.632 | 66.524 | 4 |
+| Economy | 119, 117, 116, 117 | 8.121 | 57.75 | 16.631 | 16.631 | 16.632 | 33.262 | 2 |
+
+Each mode consists of 17 successive dumps of the map SurfaceView with a reported refresh period of 16,666,666 ns. The standalone summarizer uses the second column (actual presentation), discards zero and pending (`9223372036854775807`) timestamps, and sorts and deduplicates across the entire capture. Only presentations within inclusive instrumentation start/end windows count. It pools consecutive presentation intervals within each gesture, excluding rests and all cross-gesture intervals. The rate divides the count by the sum of actual gesture durations. Percentiles use nearest rank, `ceil(p × N / 100)`, and timings are stored in integer nanoseconds. The count over 25 ms uses a strict threshold. Empty interval sets have null percentiles and maximum. Disjoint consecutive nonempty snapshots flag possible lost ring history, and overlaps alone cannot prove complete capture. Both historical runs had overlapping snapshots throughout. Input latency, CPU/GPU timings, memory, upload traffic, thermal and energy measurements remain unknown.
+
+Reproduce the historical report offline from the frozen raw inputs. The following extracts exact input files to a temporary directory, runs the same summarizer and checks equality against the recorded reports.
+
+```sh
+python3 -B - <<'PY'
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+root = Path('benchmarks/mir/vector')
+raw = json.loads((root / 'historical-captures.json').read_text())['runs']
+expected = json.loads((root / 'historical-results.json').read_text())['runs']
+with tempfile.TemporaryDirectory() as directory:
+    for mode, inputs in raw.items():
+        paths = {kind: Path(directory) / f's71-{mode}-{kind}.txt' for kind in inputs}
+        for kind, path in paths.items():
+            path.write_bytes(''.join(inputs[kind]).encode('utf-8'))
+        report = json.loads(subprocess.check_output([
+            sys.executable, '-B', 'scripts/mir_vector_replay.py',
+            '--events', str(paths['events']), '--pacing', str(paths['pacing']),
+        ]))
+        assert report == expected[mode], mode
+PY
+```
+
+The [edge fix replay](vector/edge-fixed-results.json) preserves accepted timestamps and input hashes for a repeat on 6c864437. Only the earlier historical runs include raw snapshots. Neither sample controls the starting camera and cache state.
+
+### Workloads for matched release runs
+
+The four definitions specify the OpenFreeMap snapshot observed in the local December 2026 TileJSON, inclusive XYZ tile rectangles for every source level, expected tile counts and an initial north-up camera. The WGS84 selection rectangle uses the centers of the outermost z14 tiles, so rounding the selection to tile coverage yields the specified envelope. The z14 camera center uses fractional XYZ tile coordinates, and its scale is the physical screen width in pixels of one z14 tile. Convert it through the active pyramid's origin and fit scale when setting the viewer camera. The same saved package serves both the dense and edge scenes. The latter starts half a tile inside the northwest corner, leaving the other side of the saved boundary in view during the pinch. Small exercises a two by two neighborhood footprint, dense exercises Rome roads/buildings/labels, and sparse exercises Iceland's rural highlands.
+
+Acquire and retain the listed original PBF payloads in the saved package before collecting device measurements. The snapshot URL may expire. The package bytes for these proposed scenes have yet to be captured. Verify every expected address exists, record the exact package or sorted tile-address/payload SHA-256 manifest and reuse it across both render paths and all quality settings. A different source revision requires a new recorded scene input. The scene definitions and initial poses are fixed, and their device measurements remain pending.
+
+Use the same isolated release configuration, device, map surface size and position, refresh mode, automatic display level selection and Day palette. Select High detail (24-tile budget) or Economy (six-tile budget) before each capture. Disable networking after obtaining the package. Reset the camera to its specified pose, record the actual viewport and verify it is equal for both render paths. For cold runs reopen the same saved scene with empty renderer caches and record the time to settle. For warm runs perform one complete unmeasured gesture sequence, restore the starting pose, then capture. Collect three separate measured trials for each path, mode, cache state and scene, alternating path order. Preserve starting camera, package and APK fingerprints, source revision, surface geometry, backend, and runtime measurements for every trial. Use a Stage 7.1 reference containing the edge fix and a matched GPU candidate. Repeat if the layer changes, trajectory differs or capture completeness is uncertain.
+
+The `pinch-v1` injector in the scene fixture is the exact Java source used for the historical captures. Recover `Pinch.java` and its Android instrumentation manifest by joining their respective arrays of lines from `scenes.json`. Build and install the injector through the owner's Android test setup. It injects horizontal touchscreen gestures centered at physical screen position (960, 1500), beginning with pointer 0 at the left radius and pointer 1 at the right radius. The four gestures alternate radii 200→390, 390→200, 200→390 and 390→200 px. Each emits DOWN, POINTER_DOWN(index 1), 126 linear MOVE events at 16 ms scheduled intervals, POINTER_UP(index 1) and UP. The nominal duration is 2,016 ms, followed by a 650 ms sleep, including after the final gesture. Injection uses asynchronous `UiAutomation.injectInputEvent(event, false)` with uptime milliseconds for event scheduling and `System.nanoTime()` for instrumentation windows. Keep the actual start/end results, since injection overhead changes the measured duration.
+
+Identify the current map SurfaceView with `adb shell dumpsys SurfaceFlinger --list`. Owner capture commands below collect the layer before, during and after instrumentation. Poll frequently enough for the bounded layer ring to overlap (roughly every 500 ms at 60 Hz), and confirm the clock basis and continuity of actual presentations before accepting the report. At higher refresh rates shorten the polling period or capture with FrameTimeline. This short pinch protocol does not replace sustained pacing workloads.
+
+```sh
+adb shell dumpsys SurfaceFlinger --latency-clear "$layer"
+adb shell dumpsys SurfaceFlinger --latency "$layer" > "$run/pacing.txt"
+adb shell am instrument -w test.local.bmapspinch/.Pinch > "$run/events.txt" &
+pinch_pid=$!
+while kill -0 "$pinch_pid" 2>/dev/null; do
+    adb shell dumpsys SurfaceFlinger --latency "$layer" >> "$run/pacing.txt"
+    sleep 0.5
+done
+wait "$pinch_pid"
+adb shell dumpsys SurfaceFlinger --latency "$layer" >> "$run/pacing.txt"
+python3 -B scripts/mir_vector_replay.py --events "$run/events.txt" --pacing "$run/pacing.txt" --output "$run/report.json"
+```
+
+For matched results, preserve the per-gesture evidence alongside frame/image parity, texture uploads, resource costs and recovery measurements as they become available. Evaluate 60 Hz targets of 59–60 presentations/s, p95 ≤ 16.7 ms and max ≤ 33.4 ms using measured gesture windows. The 120 Hz configuration remains exploratory. Physical iOS presentation and visual simulator parity require their own owner runs.
+
+Run `python3 -B -m unittest discover -s scripts -p 'test_mir_vector_replay.py'` for the focused host checks.

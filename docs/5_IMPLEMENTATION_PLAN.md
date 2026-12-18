@@ -162,6 +162,8 @@ Each mode used four injected two-finger gestures centered at (960, 1500), altern
 
 This short replay supports keeping High detail as the default. The difference in rare stalls needs more samples before drawing a general performance conclusion.
 
+**Stage 7.2 CPU reference.** After the offline edge fix (6c864437), the [same Honor gesture sequence](../benchmarks/mir/vector/edge-fixed-results.json) yielded 469 presentations in 8.131 s (57.68/s) in High detail and 470 in 8.129 s (57.82/s) in Economy. Both had a 16.63 ms p95, 33.26 ms maximum and two intervals over 25 ms. Networking was available. Camera and cache state were uncontrolled. Matched CPU and GPU trials remain pending.
+
 **Online gesture sample.** On Honor, SurfaceFlinger reported 304 map presentations in High detail and 419 in Economy over four approximately two-second pinch gestures per mode. The p95 intervals within gestures were 49.89 ms and 33.26 ms respectively. High detail ran first. Cache warmth, live networking and the debug runtime limit comparisons. This sample excludes first-frame response and idle gaps.
 
 **Stage 7 integration.** The ordinary offline viewer now supports the [local MVT profile](9_MAP_ENGINE.md#offline-vector-tiles). The native and Kotlin paths are implemented. Visual owner acceptance, sustained pacing and visual parity on iOS remain open. Geometry outside the [supported budgets](../mir/README.md#vector-tile-decoding) may be rejected.
