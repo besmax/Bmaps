@@ -34,6 +34,7 @@ internal object MirJni {
     external fun clusterMembers(result: Long, index: Int): LongArray?
     external fun clusterReleaseResult(result: Long)
     external fun clusterDestroy(handle: Long)
+    external fun vectorMesh(bytes: ByteArray, names: ByteArray, widths: DoubleArray, pixels: Int, output: FloatArray): Int
 }
 
 internal fun statusError(status: Int) = MirResult.Err(when (status) {

@@ -13,7 +13,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 int main() {
     const uint8_t bytes[]{26,19,120,2,10,1,'r',40,16,18,10,24,2,34,6,9,0,16,10,32,0};
-    const char layers[] = "water\0r";
+    const int8_t layers[]{119,97,116,101,114,0,114,0};
     const double widths[]{-1,4};
     std::array<float, 90> out{};
     auto read = [&](size_t n, size_t capacity) {

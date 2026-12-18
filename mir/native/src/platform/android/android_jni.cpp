@@ -9,6 +9,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 #include <jni.h>
 #include <mir/markers/clusters.h>
 #include <mir/core/mir.h>
+#include <mir/vector/vector.h>
 
 #include <algorithm>
 #include <bit>
@@ -336,3 +337,27 @@ JNIEXPORT void MIR_JNI(clusterDestroy)(JNIEnv*, jobject, jlong handle) {
 }
 
 } // extern "C"
+
+extern "C" JNIEXPORT jint JNICALL Java_bes_max_mir_MirJni_vectorMesh(
+    JNIEnv* env, jobject, jbyteArray bytes, jbyteArray names, jdoubleArray widths, jint pixels, jfloatArray output
+) try {
+    if (!bytes || !names || !widths || !output) return MIR_VECTOR_INVALID;
+    const auto size = env->GetArrayLength(bytes);
+    const auto length = env->GetArrayLength(names);
+    const auto count = env->GetArrayLength(widths);
+    const auto capacity = env->GetArrayLength(output) / 9;
+    if (size > 1048576 || length > 16384 || count > 64 || capacity > 131072) return MIR_VECTOR_LIMIT;
+    std::vector<jbyte> input(size), layers(length);
+    std::vector<double> lines(count);
+    std::vector<float> triangles(capacity * 9);
+    if (size) env->GetByteArrayRegion(bytes, 0, size, input.data());
+    if (!length || !count || !capacity) return MIR_VECTOR_INVALID;
+    env->GetByteArrayRegion(names, 0, length, layers.data());
+    env->GetDoubleArrayRegion(widths, 0, count, lines.data());
+    const int result = mir_vector_mesh(reinterpret_cast<const uint8_t*>(input.data()), size, layers.data(),
+                                       length, lines.data(), count, pixels, triangles.data(), capacity);
+    if (result > 0) env->SetFloatArrayRegion(output, 0, result * 9, triangles.data());
+    return result;
+} catch (...) {
+    return MIR_VECTOR_LIMIT;
+}

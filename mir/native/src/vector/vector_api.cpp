@@ -9,7 +9,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 #include <mir/vector/vector.h>
 #include "offline_scene.hpp"
 
-extern "C" int mir_vector_mesh(const uint8_t* bytes, size_t size, const char* layers, size_t length,
+extern "C" int mir_vector_mesh(const uint8_t* bytes, size_t size, const int8_t* layers, size_t length,
                                const double* widths, size_t count, double pixels, float* output, size_t capacity) try {
     using namespace mir;
     using namespace mir::mvt;
@@ -18,7 +18,7 @@ extern "C" int mir_vector_mesh(const uint8_t* bytes, size_t size, const char* la
         return MIR_VECTOR_LIMIT;
     if ((!bytes && size) || !layers || !widths || !count || !output || !capacity || !(pixels > 0 && pixels <= 16384))
         return MIR_VECTOR_INVALID;
-    std::string_view names(layers, length);
+    std::string_view names(reinterpret_cast<const char*>(layers), length);
     std::vector<StyleRule> rules(count);
     for (size_t i = 0; i < count; ++i) {
         const auto end = names.find('\0');

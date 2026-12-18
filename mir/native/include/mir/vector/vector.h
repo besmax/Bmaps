@@ -25,7 +25,7 @@ extern "C" {
  * contains rule index, tile-local draw ID, coverage alpha, then three xy pairs.
  * Returns triangle count or a negative MIR_VECTOR error without writing output.
  * Buffers must be disjoint and remain valid only for the duration of this call. */
-int mir_vector_mesh(const uint8_t* bytes, size_t size, const char* layers, size_t length,
+int mir_vector_mesh(const uint8_t* bytes, size_t size, const int8_t* layers, size_t length,
                     const double* widths, size_t count, double pixels, float* output, size_t capacity);
 #ifdef __cplusplus
 }

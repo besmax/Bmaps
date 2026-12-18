@@ -237,6 +237,9 @@ See [graphics dependencies and checks](GRAPHICS.md) for the pinned bgfx sources 
 
 ## Vector tile decoding
 
+Call [decodeVectorTile](mir-core/src/commonMain/kotlin/bes/max/mir/VectorMesh.kt) on a worker with up to 1 MiB of raw or gzip MVT. Supply ordered fills and strokes after evaluating zoom. A null width selects fill. A line width uses tile pixels. Read each triangle's three corners and multiply coverage by the paint alpha. The bridge rejects the whole tile on unsupported geometry, including individual shapes above 512 points. Keep the last complete frame on failure. The [mobile example](mir-core/src/nativeClusterTest/kotlin/bes/max/mir/VectorMeshTest.kt) runs against JNI and Kotlin/Native.
+
+
 The internal [offline scene](native/src/vector/offline_scene.hpp) reads one trusted local asset path and ordered typed rules supplied by the host. It returns geometry grouped by paint in style order. See the [cold-open fixture](native/tests/vector/offline_scene_test.cpp). The app still needs an adapter for vector packages.
 
 The [offline reader](native/src/vector/offline_tile.hpp) accepts raw PBF or a single gzip member with verified checksum. Both compressed and expanded inputs must fit the encoded byte limit. See [offline fixtures](native/tests/vector/offline_tile_test.cpp).
