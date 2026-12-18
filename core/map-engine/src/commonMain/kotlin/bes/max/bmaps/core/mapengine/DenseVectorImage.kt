@@ -20,7 +20,7 @@ import bes.max.mir.decodeVectorPaths
 
 private const val SIDE = 512
 internal const val DENSE_TILE_BYTES = 2 * 1024 * 1024
-internal val denseVectorLayers = listOf("place") + OfflineVectorStyle.paints.map { it.layer }.distinct()
+internal val denseVectorLayers = listOf("place", "transportation_name") + OfflineVectorStyle.paints.map { it.layer }.distinct()
 
 internal fun denseVectorImage(
     bytes: ByteArray,
@@ -28,7 +28,7 @@ internal fun denseVectorImage(
     native: Boolean = true,
     checkActive: () -> Unit = {},
 ): RasterTileBytes.Dense? {
-    val contours = decodeVectorPaths(bytes, denseVectorLayers) ?: return null
+    val contours = decodeVectorPaths(bytes, denseVectorLayers, lineNames = true) ?: return null
     checkActive()
     val pixels = if (native) {
         val widthScale = kotlin.math.sqrt(detail.factor.toDouble())
@@ -40,7 +40,7 @@ internal fun denseVectorImage(
     val names = contours.names.mapNotNull { name ->
         val x = name.x * detail.factor - detail.x
         val y = name.y * detail.factor - detail.y
-        if (x >= 0 && x < 1 && y >= 0 && y < 1) name.copy(x = x, y = y) else null
+        if (x >= 0 && x < 1 && y >= 0 && y < 1) name.copy(x = x, y = y, dx = name.dx * detail.factor, dy = name.dy * detail.factor) else null
     }
     return RasterTileBytes.Dense(MirPixels(SIDE, SIDE, rgba, preview(rgba)), names)
 }

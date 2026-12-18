@@ -43,6 +43,14 @@ class VectorMeshTest {
         assertEquals(0, requireNotNull(paths.renderRgba(paints, background, 2, 1, 0))[256*512*4].toInt())
     }
 
+    @Test fun lineLabelCarriesTheDirectionOfItsOwnedSegment() {
+        val tile = byteArrayOf(26,34,120,2,10,1,114,40,16,18,14,18,2,0,0,24,2,34,6,9,0,16,10,32,0,
+            26,4,110,97,109,101,34,3,10,1,65)
+        val paths = requireNotNull(decodeVectorPaths(tile, listOf("r"), lineNames = true))
+        assertEquals(VectorName("A", .5, .5, 1.0, 0.0), paths.names.single())
+        assertEquals(emptyList(), requireNotNull(decodeVectorPaths(tile, listOf("r"))).names)
+    }
+
     @Test fun densePathsPreserveBufferedTileCoordinatesAndKind() {
         val paths = requireNotNull(decodeVectorPaths(raw, listOf("water", "r")))
         val samples = mutableListOf<Float>()

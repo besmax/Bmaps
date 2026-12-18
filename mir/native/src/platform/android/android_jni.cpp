@@ -360,12 +360,12 @@ JNIEXPORT jboolean MIR_JNI(vectorRender)(
 JNIEXPORT jint MIR_JNI(vectorPaths)(
     JNIEnv* env, jobject, jbyteArray bytes, jbyteArray names, jfloatArray output, jbyteArray labels
 ) try {
-    if (!bytes || !names || !output || !labels || env->GetArrayLength(labels) != 16897) return MIR_VECTOR_INVALID;
+    if (!bytes || !names || !output || !labels || (env->GetArrayLength(labels) != 16897 && env->GetArrayLength(labels) != 17409)) return MIR_VECTOR_INVALID;
     const auto size = env->GetArrayLength(bytes);
     const auto length = env->GetArrayLength(names);
     const auto capacity = env->GetArrayLength(output);
     if (size > 2097152 || length > 16384 || capacity > 1048576) return MIR_VECTOR_LIMIT;
-    std::vector<jbyte> input(size), layers(length), buffer(16897);
+    std::vector<jbyte> input(size), layers(length), buffer(env->GetArrayLength(labels));
     if (size) env->GetByteArrayRegion(bytes, 0, size, input.data());
     env->GetByteArrayRegion(names, 0, length, layers.data());
     jfloat* paths = env->GetFloatArrayElements(output, nullptr);
@@ -373,7 +373,7 @@ JNIEXPORT jint MIR_JNI(vectorPaths)(
     const int result = mir_vector_paths(reinterpret_cast<const uint8_t*>(input.data()), size, layers.data(),
                                        length, paths, capacity, reinterpret_cast<uint8_t*>(buffer.data()), buffer.size());
     env->ReleaseFloatArrayElements(output, paths, result > 0 ? 0 : JNI_ABORT);
-    if (result >= 0) env->SetByteArrayRegion(labels, 0, 1 + 264 * buffer[0], buffer.data());
+    if (result >= 0) env->SetByteArrayRegion(labels, 0, buffer.size(), buffer.data());
     return result;
 } catch (...) {
     return MIR_VECTOR_LIMIT;

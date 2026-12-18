@@ -12,6 +12,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 #include <algorithm>
 #include <map>
+#include <cstring>
 
 static void writeNames(uint8_t* labels, const std::vector<mir::mvt::PointName>& names) {
     if (labels) {
@@ -83,6 +84,43 @@ extern "C" int mir_vector_mesh_names(const uint8_t* bytes, size_t size, const in
     return MIR_VECTOR_LIMIT;
 }
 
+namespace {
+void appendLineNames(const mir::mvt::Layer& layer, std::vector<mir::mvt::PointName>& names) {
+    using namespace mir::mvt;
+    for (const auto& feature : layer.features) {
+        if (names.size() >= 64) break;
+        if (feature.kind != Kind::line) continue;
+        const std::string* name = nullptr;
+        for (size_t i = 0; i + 1 < feature.tags.size(); i += 2) {
+            if (layer.keys[feature.tags[i]] == "name") {
+                name = std::get_if<std::string>(&layer.values[feature.tags[i+1]]);
+                break;
+            }
+        }
+        if (!name || name->empty() || name->size() > 255) continue;
+        PointName best{};
+        double longest = 0;
+        for (size_t part = 0; part < feature.starts.size(); ++part) {
+            const size_t end = part+1 < feature.starts.size() ? feature.starts[part+1] : feature.points.size();
+            for (size_t j = feature.starts[part]+1; j < end; ++j) {
+                auto a = feature.points[j-1], b = feature.points[j];
+                double x = (double(a.x)+b.x)/(2.*layer.extent), y = (double(a.y)+b.y)/(2.*layer.extent);
+                if (x < 0 || y < 0 || x >= 1 || y >= 1) continue;
+                double dx = (double(b.x)-a.x)/layer.extent, dy = (double(b.y)-a.y)/layer.extent;
+                double length = dx*dx+dy*dy;
+                if (length <= longest) continue;
+                longest = length;
+                best = {uint32_t(x*4294967296.), uint32_t(y*4294967296.), {}, float(dx), float(dy)};
+            }
+        }
+        if (longest > 0) {
+            best.text = *name;
+            names.push_back(std::move(best));
+        }
+    }
+}
+}
+
 extern "C" int mir_vector_paths(const uint8_t* bytes, size_t size, const int8_t* layers, size_t length,
                                 float* output, size_t capacity, uint8_t* labels, size_t labelBytes) try {
     using namespace mir;
@@ -130,6 +168,17 @@ extern "C" int mir_vector_paths(const uint8_t* bytes, size_t size, const int8_t*
                     output[used++] = static_cast<float>(y);
                 }
             }
+        }
+    }
+    if (labelBytes == 17409) {
+        for (const auto& layer : tile.layers) {
+            auto found = sources.find(layer.name);
+            if (found != sources.end() && !found->second) appendLineNames(layer, names);
+        }
+        for (size_t i = 0; i < names.size(); ++i) {
+            auto dest = labels + 16897 + 8*i;
+            std::memcpy(dest, &names[i].dx, 4);
+            std::memcpy(dest+4, &names[i].dy, 4);
         }
     }
     writeNames(labels, names);

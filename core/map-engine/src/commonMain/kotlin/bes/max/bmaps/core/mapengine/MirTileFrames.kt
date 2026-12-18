@@ -314,7 +314,8 @@ internal class MirTileFrames(
                         (tile.address.column + name.x) / (camera.pyramid.columns * side),
                         (tile.address.row + name.y) / (camera.pyramid.rows * side),
                     )
-                    names.add(MapVectorName(name.text, point, tile.opacity))
+                    names.add(MapVectorName(name.text, point, tile.opacity,
+                        name.dx / (camera.pyramid.columns * side), name.dy / (camera.pyramid.rows * side)))
                 }
                 val batch = cached.batch ?: continue
                 fun corner(i: Int) = ScenePoint(xy[i].toDouble(), xy[i + 1].toDouble())

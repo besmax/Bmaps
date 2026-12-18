@@ -31,6 +31,19 @@ class MirGeometryTest {
         floatArrayOf(0f, 0f, 100f, 0f, 100f, 80f, 0f, 80f), 1f,
     )
 
+    @Test fun roadLabelsRotateStayReadableAndSuppressNeighborDuplicates() {
+        val road = MapVectorName("Road", MapPoint(.5,.5), 1f, -.3, 0.0)
+        val texture = MirPixels(20, 10, ByteArray(800))
+        val upright = vectorNameDraws(listOf(road), camera) { texture }.single().xy
+        assertTrue(upright[2] > upright[0])
+        val rotated = camera.copy(viewport = camera.viewport.copy(rotation = 45.0))
+        val xy = vectorNameDraws(listOf(road), rotated) { texture }.single().xy
+        assertTrue(xy[2] > xy[0] && xy[3] > xy[1])
+        val neighbor = road.copy(point = MapPoint(.7, .5))
+        assertEquals(1, vectorNameDraws(listOf(road, neighbor), camera) { texture }.size)
+        assertTrue(vectorNameDraws(listOf(road.copy(dx = .01)), camera) { texture }.isEmpty())
+    }
+
     @Test fun namePagesAreImmutableAndReusedAcrossCameraChanges() {
         val atlas = NameAtlas()
         val a = raster.copy(image = MirPixels(10, 4, ByteArray(160) { -1 }))

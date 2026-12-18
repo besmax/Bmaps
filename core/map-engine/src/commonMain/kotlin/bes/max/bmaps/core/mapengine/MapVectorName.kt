@@ -17,7 +17,8 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.sp
 import bes.max.mir.compose.vector.vectorNameTexture
 
-internal data class MapVectorName(val text: String, val point: MapPoint, val opacity: Float)
+internal data class MapVectorName(val text: String, val point: MapPoint, val opacity: Float,
+    val dx: Double = 0.0, val dy: Double = 0.0)
 
 @Composable
 internal fun projectedVectorNames(names: List<MapVectorName>, camera: MapCameraSnapshot): List<MirGraphicsQuad> {
@@ -66,6 +67,7 @@ internal fun vectorNameDraws(
     val boxes = mutableListOf<Rect>()
     val draws = mutableListOf<MirGraphicsQuad>()
     val view = Rect(0f, 0f, camera.layout.width.toFloat(), camera.layout.height.toFloat())
+    val roads = mutableSetOf<String>()
     var measured = 0
     var bytes = 0
     val retained = previous.mapNotNull { old ->
@@ -80,16 +82,30 @@ internal fun vectorNameDraws(
         if (!view.contains(center) || boxes.any { it.contains(center) }) continue
         measured++
         val image = texture(name.text) ?: continue
-        val x = center.x - image.width / 2f
-        val y = center.y - image.height / 2f
-        val right = x + image.width
-        val bottom = y + image.height
-        val bounds = Rect(x, y, right, bottom).inflate(4f)
+        val line = name.dx != 0.0 || name.dy != 0.0
+        val xy = if (line) {
+            if (name.text in roads) continue
+            val end = camera.screenPosition(MapPoint(name.point.x + name.dx, name.point.y + name.dy))
+            val axis = end - center
+            val length = axis.getDistance()
+            if (!length.isFinite() || length < image.width + 8f) continue
+            val direction = axis / (if (axis.x < 0f) -length else length)
+            val u = direction * (image.width / 2f)
+            val v = androidx.compose.ui.geometry.Offset(-direction.y, direction.x) * (image.height / 2f)
+            val corners = listOf(center-u-v, center+u-v, center+u+v, center-u+v)
+            FloatArray(8) { if (it % 2 == 0) corners[it/2].x else corners[it/2].y }
+        } else {
+            val x = center.x - image.width / 2f
+            val y = center.y - image.height / 2f
+            floatArrayOf(x, y, x+image.width, y, x+image.width, y+image.height, x, y+image.height)
+        }
+        val bounds = Rect(minOf(xy[0], xy[2], xy[4], xy[6]), minOf(xy[1], xy[3], xy[5], xy[7]),
+            maxOf(xy[0], xy[2], xy[4], xy[6]), maxOf(xy[1], xy[3], xy[5], xy[7])).inflate(4f)
         if (boxes.any { it.overlaps(bounds) } || bytes + image.rgba.size > 1024 * 1024) continue
         bytes += image.rgba.size
         boxes.add(bounds)
         placed(name)
-        val xy = floatArrayOf(x, y, right, y, right, bottom, x, bottom)
+        if (line) roads.add(name.text)
         draws.add(MirGraphicsQuad(image, xy, name.opacity))
     }
     return draws

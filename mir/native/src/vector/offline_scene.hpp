@@ -29,6 +29,7 @@ struct PaintedMesh {
 struct PointName {
     std::uint32_t x, y;
     std::string text;
+    float dx{}, dy{};
 };
 
 void appendNames(const Layer& layer, std::vector<PointName>& names);

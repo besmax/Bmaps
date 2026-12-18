@@ -42,6 +42,9 @@ int mir_vector_mesh_names(const uint8_t* bytes, size_t size, const int8_t* layer
  * layer order. Each path stores layer index, kind (2 line or 3 polygon), point
  * count and normalized xy pairs. Preserve polygon winding and clip to [0,1].
  * Returns floats used (capacity 1..1048576 floats) or a negative MIR_VECTOR error.
+ * Pass exactly 17409 label bytes to also request named line segments. At byte
+ * 16897 each label has two native float32 deltas in tile units (zero for a point).
+ * Line anchors are midpoints of the longest segment owned by the tile.
  * Ignore output on error. Use disjoint buffers valid for the duration of this call. */
 int mir_vector_paths(const uint8_t* bytes, size_t size, const int8_t* layers, size_t length,
                      float* output, size_t capacity, uint8_t* names, size_t names_capacity);

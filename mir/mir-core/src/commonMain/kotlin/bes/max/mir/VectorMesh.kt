@@ -26,12 +26,18 @@ enum class VectorFailure : VectorResult {
     Limit,
 }
 
-/** An MVT point label owned by this tile.
+/** An MVT label owned by this tile.
  * @property text UTF-8 name supplied by the source.
  * @property x Horizontal fraction in [0, 1), increasing rightwards.
  * @property y Vertical fraction in [0, 1), increasing downwards.
  */
-data class VectorName(val text: String, val x: Double, val y: Double)
+data class VectorName(
+    val text: String, val x: Double, val y: Double,
+    /** Horizontal length of the chosen segment in tile units, zero for a point. */
+    val dx: Double = 0.0,
+    /** Vertical length of the chosen segment in tile units, zero for a point. */
+    val dy: Double = 0.0,
+)
 
 /** Owned tile-local triangles in paint order. Indices start at zero. */
 class VectorMesh internal constructor(
@@ -111,7 +117,14 @@ internal fun ByteArray.unpackNames(): List<VectorName> {
             val length = this@unpackNames[offset + 8].toInt() and 255
             val text = this@unpackNames.decodeToString(offset + 9, offset + 9 + length)
             if (text.isNotBlank() && text.none { it.isISOControl() }) {
-                add(VectorName(text, unit(offset), unit(offset + 4)))
+                fun delta(at: Int): Double {
+                    if (this@unpackNames.size != 17409) return 0.0
+                    var bits = 0
+                    for (j in 0..3) bits = bits or ((this@unpackNames[at+j].toInt() and 255) shl (8*j))
+                    return Float.fromBits(bits).toDouble()
+                }
+                val axis = 16897 + 8*i
+                add(VectorName(text, unit(offset), unit(offset + 4), delta(axis), delta(axis+4)))
             }
         }
     }
