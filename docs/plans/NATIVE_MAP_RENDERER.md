@@ -408,7 +408,7 @@ Keep camera mathematics reusable in Mir. Bmaps owns user preferences, controls, 
 
 ### Stage 7. Render vector maps
 
-Decide the supported MapLibre style subset before style implementation. Keep vector inputs optional and reuse raster scheduling and budgets.
+Start with typed MapLibre fill and line rules, source-layer selection, zoom intervals, attribute presence and equality filters, fixed colors, opacity and linear zoom stops for line width. Report unsupported rules by layer. JSON import and full style compatibility are outside this first subset. Keep vector inputs optional and reuse raster scheduling and budgets.
 
 | ID | Commit subject | Scope | Check or exit evidence | Recommended model |
 | --- | --- | --- | --- | --- |

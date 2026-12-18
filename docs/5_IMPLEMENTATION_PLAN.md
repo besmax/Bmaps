@@ -145,6 +145,8 @@ python3 -B mir/verification/collect_packaged_sizes.py "$apk" "$sim"
 
 ### Mir integration and stability
 
+**Stage 7, M76a.** Host fixtures cover typed rule evaluation, property matching, zoom boundaries, draw ordering and unsupported rules. JSON style import remains outside this subset.
+
 **Stage 7, M76.** Host fixtures cover polygon holes, open line joins, clipping and ordered mesh batches. Device image comparisons and cross-tile continuity checks remain pending.
 
 **Stage 7, M75.** The internal [MVT decoder](../mir/README.md#vector-tile-decoding) passed focused host fixtures with AddressSanitizer and UndefinedBehaviorSanitizer. Android NDK syntax checks passed for API 29 on arm64, ARMv7, x86 and x86_64. The viewer still uses raster sources. Host tests exercised mixed raster and vector scheduling, projection, revision changes and cache reservations. Vector rendering and device acceptance remain pending.
