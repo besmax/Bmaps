@@ -50,6 +50,8 @@ function(mir_add_bgfx)
         mir_metal_presentation()
     endif()
     if(ANDROID)
+        # The API 35 ranchu Vulkan driver aborts when naming swapchain objects.
+        target_compile_definitions(bgfx PRIVATE BGFX_CONFIG_DEBUG_OBJECT_NAME=0)
         # The optional bx child-process helper calls an API 34 function. Mir targets API 29.
         target_compile_definitions(bx PUBLIC BX_CONFIG_CRT_PROCESS=0)
         if(ANDROID_ABI STREQUAL "x86")

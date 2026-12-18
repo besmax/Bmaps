@@ -9,6 +9,9 @@ set -euo pipefail
 
 collect_diagnostics() {
     mkdir -p build/ci
+    adb logcat -b crash -d -t 2000 > build/ci/crash.txt || true
+    adb shell dumpsys activity exit-info bes.max.bmaps > build/ci/exit-info.txt || true
+    adb logcat -b events -d -t 2000 -s am_crash am_anr am_kill am_proc_died > build/ci/processes.txt || true
     adb logcat -d -t 1500 > build/ci/logcat.txt || true
     adb exec-out screencap -p > build/ci/emulator.png || true
 }

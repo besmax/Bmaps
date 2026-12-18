@@ -28,6 +28,8 @@ Preparation verifies the archived sources, revision agreement and [bundled notic
 
 The Android build disables the optional bx child-process implementation. It calls a function introduced in API 34, outside Mir's API 29 floor. Mir uses no child process creation through bx.
 
+Android bgfx builds disable debug object naming. The API 35 x86_64 emulator's ranchu driver aborted in `vk_common_SetDebugUtilsObjectNameEXT` during swapchain creation. Vulkan selection, validation and debug annotations retain their existing settings.
+
 The initial host checks used Android SDK CMake 3.22.1-g37088a8, Ninja 1.10.2 and AppleClang 21.0.0.21000401. The Android sample assets and iOS sample bundle include `third-party/bgfx/`. In addition to the upstream projects, the notice inventory includes ASTC Encoder, miniz, Metal-cpp, RenderDoc, Khronos DirectX headers, Dawn and WebGPU headers.
 
 ## Clear-only lifecycle probe

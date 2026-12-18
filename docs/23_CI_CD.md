@@ -43,7 +43,7 @@ The iOS job boots an available iPhone and passes its UDID to the Keychain test c
 
 Open **Actions → Bmaps CI** or the PR checks to inspect the job summaries. The [JUnit reader](../scripts/ci/results.py) counts passed, failed and skipped cases separately for each Gradle job. A job with no executed cases fails. The aggregate requires every applicable job to succeed. Only the two device jobs may be skipped on drafts.
 
-Failure artifacts expire after five days. They include available HTML and XML reports, Android Logcat and an emulator screenshot on connected test failure, a bounded iOS simulator error log, or the native test log. A setup failure can occur before diagnostics exist. Use synthetic data and offline fixtures. Keep provider credentials, signing material and personal recordings out of CI.
+Failure artifacts expire after five days. They include available HTML and XML reports, a bounded iOS simulator error log or the native test log. Android connected test failures preserve an emulator screenshot, recent Logcat output, the separate crash buffer, process events and Bmaps exit reasons. A setup failure can occur before diagnostics exist. Use synthetic data and offline fixtures. Keep provider credentials, signing material and personal recordings out of CI.
 
 The workflow uses `pull_request`, read-only repository access, checkout without persisted credentials and actions pinned by commit SHA. It needs no deployment secrets. The [local verification policy](../AGENTS.md#verification-policy) still applies outside GitHub Actions.
 
