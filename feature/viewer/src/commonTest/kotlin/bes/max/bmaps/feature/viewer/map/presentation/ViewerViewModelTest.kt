@@ -53,6 +53,14 @@ class ViewerViewModelTest {
         assertEquals(MapPoint(.5, .52), north.followCenter(MapPoint(.5, .5), true))
     }
 
+    @Test fun northResetTakesTheShortestArcAndEndsExactlyAtNorth() {
+        assertEquals(-10.0, northRotation(340.0, 0.5))
+        assertEquals(10.0, northRotation(20.0, 0.5))
+        assertEquals(-10.0, northRotation(-20.0, 0.5))
+        assertEquals(0.0, northRotation(359.0, 1.0))
+        assertEquals(0.0, northRotation(0.0, 0.5))
+    }
+
     private fun ViewerViewModel.failRenderer() {
         handleEvent(renderer, RasterRendererEvent(generation, MapEvent.Unavailable(MapUnavailableReason.INITIALIZATION)))
     }
@@ -69,6 +77,8 @@ class ViewerViewModelTest {
             owner.put("viewer", model)
             model.open(repository.id)
             runCurrent()
+            assertEquals(MapCameraBounds.CenterInside, model.rendererConfig?.cameraBounds)
+            assertEquals(true, model.rendererConfig?.elasticOverscroll)
             assertEquals(false, model.rendererConfig?.interactions?.rotation)
             assertEquals(setOf(8, 12), model.rendererConfig?.availableLevels)
             model.selectRegion(1)
@@ -157,6 +167,9 @@ class ViewerViewModelTest {
             val model = ViewerViewModel(repository)
             owner.put("viewer", model)
             model.openActivityMap()
+            assertEquals(MapCameraBounds.ViewportInside, model.rendererConfig?.cameraBounds)
+            assertEquals(false, model.rendererConfig?.elasticOverscroll)
+            assertEquals(false, model.rendererConfig?.interactions?.rotation)
             runCurrent()
             val pose = MapViewport(MapPoint(.3, .7), 12_345.0, 315.0)
             model.handleEvent(model.renderer, RasterRendererEvent(model.generation, MapEvent.ViewportChanged(pose)))

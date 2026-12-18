@@ -8,6 +8,8 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.viewer.map.presentation
 
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import bes.max.bmaps.core.di.AppScope
@@ -184,7 +186,31 @@ class ViewerViewModel(private val packages: PackageRepository) : ViewModel() {
         }
     }
 
-    fun cancelLocationMove() { activityMove?.cancel(); activityMove = null; pendingLocation = null; pendingLocationZoomScale = null; if (state.value.vectorOnly) vectorFocused = true }
+    private var northMove: Job? = null
+
+    fun cancelLocationMove() {
+        northMove?.cancel()
+        activityMove?.cancel()
+        activityMove = null
+        pendingLocation = null
+        pendingLocationZoomScale = null
+        if (state.value.vectorOnly) vectorFocused = true
+    }
+
+    internal suspend fun resetNorth(locked: Boolean) = coroutineScope {
+        val owner = renderer
+        val start = owner.camera.value ?: return@coroutineScope
+        if (start.viewport.rotation == 0.0 || start.generation != generation) return@coroutineScope
+        northMove?.cancel()
+        if (!locked) northMove = coroutineContext.job
+        animate(0f, 1f, animationSpec = tween(240)) { fraction, _ ->
+            val current = owner.camera.value
+            if (owner === renderer && current?.session == start.session && current.generation == start.generation) {
+                val angle = northRotation(start.viewport.rotation, fraction.toDouble())
+                owner.controller.moveTo(start.session, locationRequestId++, current.viewport.copy(rotation = angle))
+            }
+        }
+    }
 
     private fun applyPendingLocation() {
         val coordinate = pendingLocation ?: return
@@ -408,6 +434,8 @@ class ViewerViewModel(private val packages: PackageRepository) : ViewModel() {
             selected == null && it.size < next.levels.max - next.levels.min + 1
         }?.toSet()
         val config = RasterMapConfig(next, initialViewport = initial, minScale = minimumScale, availableLevels = availableLevels,
+            cameraBounds = MapCameraBounds.CenterInside,
+            elasticOverscroll = true,
             interactions = MapInteractions(expandMirPinTargets = true))
         setScene(config, layers.map { item ->
             RasterLayer(item.id.value, TileSourceFactory {

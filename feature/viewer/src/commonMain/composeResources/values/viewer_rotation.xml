@@ -1,0 +1,6 @@
+<resources>
+    <string name="offline_map_settings">Map settings</string>
+    <string name="offline_map_rotation">Map rotation</string>
+    <string name="offline_map_rotation_hint">Rotate with two fingers</string>
+    <string name="offline_map_north">Reset map to north</string>
+</resources>
