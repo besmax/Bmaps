@@ -27,10 +27,15 @@ data class UserPreferences(
     val defaultCoordinateSystem: String = "EPSG:4326",
     val clusterMapObjects: Boolean = true,
     val coordinateFormat: CoordinateFormat = CoordinateFormat.DECIMAL_DEGREES,
+    val offlineMapRotation: Boolean = false,
+    val markerColor: String = "#E53935",
+    val markerIcon: String = "place",
 )
 
 interface UserPreferencesRepository {
     val preferences: Flow<UserPreferences>
+    suspend fun setOfflineMapRotation(enabled: Boolean) = Unit
+    suspend fun setMarkerStyle(color: String, icon: String) = Unit
     suspend fun setTheme(theme: ThemePreference)
     suspend fun setClusterMapObjects(enabled: Boolean)
     suspend fun setCoordinateFormat(format: CoordinateFormat)
