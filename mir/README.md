@@ -255,6 +255,8 @@ The [Compose label shaper](mir-compose/src/commonMain/kotlin/bes/max/mir/compose
 
 [Vector fragments](native/src/vector/vector_fragments.hpp) use the raster fallback planner’s disjoint coverage. Clip geometry to each fragment in source pixels and use its half-open level-52 bounds to select point anchors. Project shared corners with the same camera level and transform. The [fragment replay](native/tests/vector/vector_fragments_test.cpp) checks mixed-level area and edge equality through rotation and zoom.
 
+[Hybrid frames](native/src/vector/hybrid_frame.hpp) append texture quads, transformed mesh triangles and label quads in caller order. Supply a resident color slot for each paint. Geometry uses the same quantized coordinates for drawing and picking. Interactive image hits cover the quad. Retain the last presented frame for picks. The [host replay](native/tests/vector/hybrid_frame_test.cpp) tests ordering and hit positions before GPU submission.
+
 ## Raster cartography
 
 [TileMatrix](native/include/mir/cartography/cartography.hpp) describes one source level. Image inputs use pixels from the top left. Web Mercator uses longitude and latitude in degrees at levels 0 through 52. Forward projection clamps valid polar latitudes. Geographic lookup rejects positions beyond the Mercator cutoff. In a bounded world the eastern and southern endpoints select the last tile. Horizontal wrapping maps the eastern seam to the first column. Plane queries use half-open extents. Check coverage after wrapping and use the actual dimensions of partial image tiles.

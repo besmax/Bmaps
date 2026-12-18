@@ -93,6 +93,11 @@ public:
         return mesh;
     }
 
+    /// Test a positive-winding triangle using the same edge ownership as mesh picking.
+    [[nodiscard]] static bool contains(LocalPoint a, LocalPoint b, LocalPoint c, LocalPoint p) {
+        return bounded(p) && cross(a, b, c) > 0 && covers(a, b, p) && covers(b, c, p) && covers(c, a, p);
+    }
+
     [[nodiscard]] std::optional<SymbolId> pick(LocalPoint p) const {
         if (!bounded(p)) return {};
         for (auto it = triangles_.rbegin(); it != triangles_.rend(); ++it) {
