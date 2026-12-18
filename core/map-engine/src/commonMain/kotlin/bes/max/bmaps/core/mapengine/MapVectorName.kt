@@ -9,16 +9,38 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 package bes.max.bmaps.core.mapengine
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.sp
+import bes.max.mir.VectorName
+import bes.max.mir.compose.vector.curvedVectorName
 import bes.max.mir.compose.vector.vectorNameTexture
+import kotlin.time.TimeSource
 
-internal data class MapVectorName(val text: String, val point: MapPoint, val opacity: Float,
-    val dx: Double = 0.0, val dy: Double = 0.0)
+internal data class MapVectorName(
+    val text: String,
+    val point: MapPoint,
+    val opacity: Float,
+    val dx: Double = 0.0,
+    val dy: Double = 0.0,
+    val path: List<MapPoint> = emptyList(),
+    val source: String = "",
+    val priority: Int = if (path.isEmpty() && dx == 0.0 && dy == 0.0) 2 else 1,
+) {
+    val road get() = path.isNotEmpty() || dx != 0.0 || dy != 0.0
+}
+
+internal fun VectorName.projectedName(point: MapPoint, opacity: Float, columns: Double, rows: Double, source: String) =
+    MapVectorName(text, point, opacity, dx / columns, dy / rows, path.map {
+        MapPoint(point.x + (it.x - x) / columns, point.y + (it.y - y) / rows)
+    }, "$source\u0000${layer.orEmpty()}")
 
 internal fun nameSizeSp(level: Double): Int = when {
     level < 8 -> 16
@@ -26,24 +48,55 @@ internal fun nameSizeSp(level: Double): Int = when {
     else -> 14
 }
 
+internal fun labelFade(elapsedMillis: Long): Float = (elapsedMillis / 96f).coerceIn(0f, 1f)
+
+private data class VisibleName(val name: MapVectorName, val since: Long, val count: Int)
+
 @Composable
-internal fun projectedVectorNames(names: List<MapVectorName>, camera: MapCameraSnapshot): List<MirGraphicsQuad> {
+internal fun projectedVectorNames(
+    names: List<MapVectorName>,
+    camera: MapCameraSnapshot,
+    obstacles: List<Rect> = emptyList(),
+): List<MirGraphicsQuad> {
     val measurer = rememberTextMeasurer()
     val level = camera.pyramid.levels.max + kotlin.math.log2(camera.fitScale * camera.viewport.scale)
     val size = with(LocalDensity.current) { nameSizeSp(level).sp.toPx().coerceIn(12f, 64f) }
     val cache = remember(measurer, size) { NameTextures { vectorNameTexture(measurer, it, size) } }
     val atlas = remember(cache) { NameAtlas() }
-    val previous = remember(camera.generation) { mutableListOf<MapVectorName>() }
-    if (names.isEmpty()) return emptyList()
-    val (draws, visible) = remember(names, camera, cache) {
-        val placed = mutableListOf<MapVectorName>()
-        atlas.pack(vectorNameDraws(names, camera, previous, placed::add, cache::get)) to placed
+    val previous = remember(camera.session, camera.generation) { mutableListOf<VisibleName>() }
+    val clock = remember { TimeSource.Monotonic.markNow() }
+    val (draws, visible) = remember(names, camera, cache, obstacles) {
+        val placed = mutableListOf<VisibleName>()
+        val now = clock.elapsedNow().inWholeMilliseconds
+        val quads = vectorNameDraws(names, camera, previous.map { it.name }, obstacles = obstacles,
+            accepted = { name, count ->
+                val prior = previous.firstOrNull { name.matches(it.name, camera) }
+                placed.add(VisibleName(name, prior?.since ?: now, count))
+            }, texture = cache::get)
+        atlas.pack(quads) to placed
     }
     SideEffect {
         previous.clear()
         previous.addAll(visible)
     }
-    return draws
+    val latest = visible.maxOfOrNull { it.since } ?: return emptyList()
+    val tick = remember(latest) { mutableLongStateOf(clock.elapsedNow().inWholeMilliseconds) }
+    LaunchedEffect(latest) {
+        while (tick.longValue - latest < 96) {
+            withFrameNanos { tick.longValue = clock.elapsedNow().inWholeMilliseconds }
+        }
+    }
+    val now = tick.longValue
+    if (now - latest >= 96) return draws
+    return buildList {
+        for (entry in visible) {
+            val alpha = labelFade(now - entry.since)
+            repeat(entry.count) {
+                val draw = draws[this.size]
+                add(draw.copy(opacity = draw.opacity * alpha))
+            }
+        }
+    }
 }
 
 internal class NameTextures(private val create: (String) -> MirPixels?) {
@@ -64,61 +117,78 @@ internal class NameTextures(private val create: (String) -> MirPixels?) {
     }
 }
 
+private fun MapVectorName.matches(old: MapVectorName, camera: MapCameraSnapshot): Boolean =
+    source == old.source && text == old.text && road == old.road &&
+        (camera.screenPosition(old.point) - camera.screenPosition(point)).getDistanceSquared() <= 16f
+
 internal fun vectorNameDraws(
     names: List<MapVectorName>,
     camera: MapCameraSnapshot,
     previous: List<MapVectorName> = emptyList(),
     placed: (MapVectorName) -> Unit = {},
+    obstacles: List<Rect> = emptyList(),
+    accepted: (MapVectorName, Int) -> Unit = { _, _ -> },
     texture: (String) -> MirPixels?,
 ): List<MirGraphicsQuad> {
-    val boxes = mutableListOf<Rect>()
+    val boxes = obstacles.toMutableList()
     val draws = mutableListOf<MirGraphicsQuad>()
     val view = Rect(0f, 0f, camera.layout.width.toFloat(), camera.layout.height.toFloat())
     val roads = mutableSetOf<String>()
     var measured = 0
     var bytes = 0
-    val retained = previous.mapNotNull { old ->
-        val anchor = camera.screenPosition(old.point)
-        names.firstOrNull {
-            it.text == old.text && (camera.screenPosition(it.point) - anchor).getDistanceSquared() <= 16f
+    var count = 0
+    val candidates = connectedNames(names, camera).map { name ->
+        val old = previous.firstOrNull {
+            if (name.path.isEmpty()) name.matches(it, camera)
+            else it.road && it.text == name.text && it.source == name.source
         }
-    }
-    for (name in retained.asSequence() + names.asSequence()) {
-        if (draws.size == 12 || measured == 32) break
+        name to old
+    }.sortedWith(compareByDescending<Pair<MapVectorName, MapVectorName?>> { it.first.priority }
+        .thenByDescending { it.second != null }.thenByDescending { it.first.opacity })
+    for ((name, old) in candidates) {
+        if (count == 12 || measured == 32) break
+        if (name.road && name.text in roads) continue
         val center = camera.screenPosition(name.point)
-        if (!view.contains(center) || boxes.any { it.contains(center) }) continue
-        val line = name.dx != 0.0 || name.dy != 0.0
-        if (line && name.text in roads) continue
+        if (name.path.isEmpty() && (!view.contains(center) || boxes.any { it.contains(center) })) continue
         measured++
         val image = texture(name.text) ?: continue
-        val xy = if (line) {
-            val end = camera.screenPosition(MapPoint(name.point.x + name.dx, name.point.y + name.dy))
-            val axis = end - center
-            val length = axis.getDistance()
-            if (!length.isFinite() || length < image.width + 8f) continue
-            val reverse = if (kotlin.math.abs(axis.x) < length * 0.001f) axis.y > 0 else axis.x < 0
-            val direction = axis / (if (reverse) -length else length)
-            val u = direction * (image.width / 2f)
-            val v = androidx.compose.ui.geometry.Offset(-direction.y, direction.x) * (image.height / 2f)
-            val corners = listOf(center-u-v, center+u-v, center+u+v, center-u+v)
-            FloatArray(8) { if (it % 2 == 0) corners[it/2].x else corners[it/2].y }
+        if (bytes + image.rgba.size > 1024 * 1024) continue
+        val visible: MapVectorName
+        val strips: List<MirGraphicsQuad>
+        if (name.road) {
+            val path = if (name.path.isNotEmpty()) name.path.map(camera::screenPosition) else {
+                val axis = camera.screenPosition(MapPoint(name.point.x + name.dx, name.point.y + name.dy)) - center
+                listOf(center - axis/2f, center + axis/2f)
+            }
+            val run = curvedVectorName(image, path, old?.let { camera.screenPosition(it.point) }, name.opacity) ?: continue
+            if (!view.contains(run.center)) continue
+            val point = camera.contentPoint(run.center.x.toDouble(), run.center.y.toDouble()) ?: continue
+            visible = name.copy(point = point)
+            strips = run.draws
         } else {
+            visible = name
             val x = center.x - image.width / 2f
             val y = center.y - image.height / 2f
-            floatArrayOf(x, y, x+image.width, y, x+image.width, y+image.height, x, y+image.height)
+            val xy = floatArrayOf(x, y, x+image.width, y, x+image.width, y+image.height, x, y+image.height)
+            strips = listOf(MirGraphicsQuad(image, xy, name.opacity))
         }
-        val content = camera.pyramid.contentBounds
-        if (content != null && (0..6 step 2).any { i ->
-                camera.contentPoint(xy[i].toDouble(), xy[i+1].toDouble()) == null
+        val bounds = strips.map { it.bounds() }
+        if (bounds.any { box -> boxes.any { it.overlaps(box) } }) continue
+        if (camera.pyramid.contentBounds != null && strips.any { draw ->
+                (0..6 step 2).any { camera.contentPoint(draw.xy[it].toDouble(), draw.xy[it+1].toDouble()) == null }
             }) continue
-        val bounds = Rect(minOf(xy[0], xy[2], xy[4], xy[6]), minOf(xy[1], xy[3], xy[5], xy[7]),
-            maxOf(xy[0], xy[2], xy[4], xy[6]), maxOf(xy[1], xy[3], xy[5], xy[7])).inflate(4f)
-        if (boxes.any { it.overlaps(bounds) } || bytes + image.rgba.size > 1024 * 1024) continue
+        count++
         bytes += image.rgba.size
-        boxes.add(bounds)
-        placed(name)
-        if (line) roads.add(name.text)
-        draws.add(MirGraphicsQuad(image, xy, name.opacity))
+        boxes.addAll(bounds)
+        placed(visible)
+        accepted(visible, strips.size)
+        if (name.road) roads.add(name.text)
+        draws.addAll(strips)
     }
     return draws
 }
+
+private fun MirGraphicsQuad.bounds() = Rect(
+    minOf(xy[0], xy[2], xy[4], xy[6]), minOf(xy[1], xy[3], xy[5], xy[7]),
+    maxOf(xy[0], xy[2], xy[4], xy[6]), maxOf(xy[1], xy[3], xy[5], xy[7]),
+).inflate(4f)

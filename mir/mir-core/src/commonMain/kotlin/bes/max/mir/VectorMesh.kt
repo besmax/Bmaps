@@ -37,6 +37,10 @@ data class VectorName(
     val dx: Double = 0.0,
     /** Vertical length of the chosen segment in tile units, zero for a point. */
     val dy: Double = 0.0,
+    /** Connected line fragment returned by [namesForChild], empty for a point or legacy anchor. */
+    val path: List<VectorNamePoint> = emptyList(),
+    /** Source layer of an identified line fragment. */
+    val layer: String? = null,
 )
 
 /** Owned tile-local triangles in paint order. Indices start at zero. */

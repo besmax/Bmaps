@@ -15,11 +15,21 @@ internal class NameAtlas {
     fun pack(draws: List<MirGraphicsQuad>): List<MirGraphicsQuad> {
         if (draws.size < 2) return draws
         val images = draws.map { it.image }.distinct()
+        if (images.size == 1) return draws
         val page = pages.firstOrNull { it.regions.keys.containsAll(images) } ?: create(images) ?: return draws
         pages.remove(page)
         pages.addFirst(page)
         if (pages.size > 2) pages.removeLast()
-        return draws.map { it.copy(image = page.image, uv = page.regions.getValue(it.image)) }
+        return draws.map { draw ->
+            val region = page.regions.getValue(draw.image)
+            val uv = draw.uv?.let { strip ->
+                FloatArray(8) { i ->
+                    val axis = i % 2
+                    region[axis] + strip[i] * (region[4 + axis] - region[axis])
+                }
+            } ?: region
+            draw.copy(image = page.image, uv = uv)
+        }
     }
 
     private fun create(images: List<MirPixels>): Page? {
