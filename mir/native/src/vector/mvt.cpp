@@ -270,6 +270,7 @@ Result decode(Bytes bytes, TileDecodeLimits limits) {
         return {TileStatus::tooLarge, {}};
     }
     Budget budget{std::min(limits.maxDecodedBytes, limits.maxDecodePeakBytes - bytes.size())};
+    const auto available = budget.available;
     Reader reader{bytes};
     Result result;
     try {
@@ -284,6 +285,7 @@ Result decode(Bytes bytes, TileDecodeLimits limits) {
             std::sort(names.begin(), names.end());
             require(std::adjacent_find(names.begin(), names.end()) == names.end());
         }
+        result.chargedBytes = available - budget.available;
         return result;
     } catch (TileStatus error) {
         return {error, {}};

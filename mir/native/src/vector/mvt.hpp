@@ -43,6 +43,7 @@ struct Layer {
 struct Result {
     TileStatus status{};
     std::vector<Layer> layers;
+    std::size_t chargedBytes{};
 };
 
 /// Decode one uncompressed MVT 2.x payload. Coordinates retain the layer's
