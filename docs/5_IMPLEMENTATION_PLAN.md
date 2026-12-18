@@ -145,6 +145,8 @@ python3 -B mir/verification/collect_packaged_sizes.py "$apk" "$sim"
 
 ### Mir integration and stability
 
+**Stage 7, M78.** A native replay checks 100 translated frames, overlap priority, wrap copies and input reordering. The M75–M78 checkpoint remains open for renderer integration and device evidence.
+
 **Stage 7, M77.** JVM tests exercise combining marks, Arabic direction and bounded label sizes. Native host tests cover atlas reuse, delayed release and image cache regression cases. Mobile transport and actual GPU uploads remain pending.
 
 **Stage 7, M76a.** Host fixtures cover typed rule evaluation, property matching, zoom boundaries, draw ordering and unsupported rules. JSON style import remains outside this subset.

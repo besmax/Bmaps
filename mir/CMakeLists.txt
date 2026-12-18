@@ -60,6 +60,7 @@ target_sources(mir_core PRIVATE
     native/src/vector/mvt_mesh.cpp
     native/src/vector/mvt_style.cpp
     native/src/vector/glyph_atlas.cpp
+    native/src/vector/label_layout.cpp
 )
 find_package(Threads REQUIRED)
 find_package(ZLIB REQUIRED)
@@ -167,6 +168,9 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     mir_test(core abi_thread_test)
     mir_test(camera plane_test)
     mir_test(cartography cartography_test)
+    mir_test(vector label_layout_test)
+    target_include_directories(mir_label_layout_test PRIVATE native/src)
+    target_compile_options(mir_label_layout_test PRIVATE -UNDEBUG)
     mir_test(vector glyph_atlas_test)
     target_include_directories(mir_glyph_atlas_test PRIVATE native/src)
     target_compile_options(mir_glyph_atlas_test PRIVATE -UNDEBUG)
