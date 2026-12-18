@@ -122,6 +122,14 @@ class OfflinePyramidTest {
         assertTrue(viewport.scale > 1.0)
     }
 
+    @Test fun basicVectorIsVisibleButUnstyledContentIsRejected() {
+        val content = TileContentDescriptor(TileContentKind.VECTOR, emptySet(), "basic-v1")
+        val vector = layer(BoundingBox(-10.0, -10.0, 10.0, 10.0), ZoomRange(0, 2))
+            .copy(tileWidth = 512, tileHeight = 512, content = content)
+        assertTrue(alignedLayers(listOf(vector)))
+        assertFalse(alignedLayers(listOf(vector.copy(content = content.copy(vectorStyle = null)))))
+    }
+
     @Test fun compositionRejectsDifferentBoundsDimensionsAndZoomCoverage() {
         val base = layer(BoundingBox(-10.0, -10.0, 10.0, 10.0), ZoomRange(0, 2))
         val overlay = base.copy(id = LayerId("satellite"), tiles = PackageAsset("layers/satellite.mbtiles", 0))

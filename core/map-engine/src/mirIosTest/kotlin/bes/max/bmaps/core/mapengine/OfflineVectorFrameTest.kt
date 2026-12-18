@@ -1,0 +1,60 @@
+/*
+SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+Required Notice: Copyright (c) 2026 Maksim Bespalov.
+Required Notice: Bmaps — https://github.com/besmax/Bmaps
+License: https://polyformproject.org/licenses/noncommercial/1.0.0
+Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
+*/
+
+package bes.max.bmaps.core.mapengine
+
+import androidx.compose.ui.unit.IntSize
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
+import kotlinx.io.bytestring.ByteString
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+class OfflineVectorFrameTest {
+    @Test fun overviewUsesTheSameRoadPaintOnAnOpaqueBase() {
+        val mesh = requireNotNull(OfflineVectorStyle.mesh(byteArrayOf(
+            26,22,120,2,10,4,114,111,97,100,40,16,18,10,24,2,34,6,9,0,16,10,32,0,
+        )))
+        val overview = requireNotNull(mesh.offlinePixels())
+        assertTrue(overview.opaque)
+        assertEquals(512, overview.width)
+        val index = (256 * 512 + 256) * 4
+        assertEquals(listOf(255,248,230), (0..2).map { overview.rgba[index+it].toInt() and 255 })
+    }
+
+    @Test fun rawRoadUsesGpuGeometryAndTileCache() = runBlocking {
+        var reads = 0
+        val source = object : TileSource {
+            override suspend fun read(key: TileKey): TileReadResult {
+                reads++
+                return TileReadResult.Vector(ByteString(byteArrayOf(
+                    26,22,120,2,10,4,114,111,97,100,40,16,18,10,24,2,34,6,9,0,16,10,32,0,
+                )))
+            }
+            override suspend fun close() = Unit
+        }
+        val layers = listOf(RasterLayer("v", TileSourceFactory { source }))
+        val pyramid = TilePyramid(ZoomRange(0,0), tileSize = 512)
+        val camera = mirCamera(1, 1, RasterMapConfig(pyramid), IntSize(512,512), MapViewport())
+        val events = mutableListOf<MapEvent>()
+        val session = RasterTileSession.open(pyramid, layers, events::add)
+        try {
+            val frames = MirTileFrames(session, layers) { error("raster decoder called") }
+            repeat(2) {
+                val frame = frames.loadRefined(flowOf(camera)).first { !it.pending }.frame
+                assertEquals(5, frame.draws.size)
+                assertTrue(frame.draws.drop(1).all { it.xy[4] == it.xy[6] && it.xy[5] == it.xy[7] })
+                assertTrue(frame.draws.drop(1).all { it.xy[1] in 254f..258f })
+            }
+            assertEquals(1, reads)
+            assertTrue(events.single() is MapEvent.TileLoaded)
+        } finally { session.close() }
+    }
+}

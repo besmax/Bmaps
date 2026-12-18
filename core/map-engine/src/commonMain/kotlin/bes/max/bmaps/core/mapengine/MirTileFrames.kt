@@ -35,6 +35,8 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
+import bes.max.mir.ScenePoint
+import bes.max.mir.VectorTileBatch
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -170,7 +172,7 @@ internal class MirTileFrames(
         val camera = plan.coarse.camera
         val size = camera.pyramid.tileSize
         val pageBytes = 16L * size * size
-        if (layers.size != 1 || plan.addresses.isEmpty() || plan.addresses.first().stride > 1 || pageBytes > FRAME_BYTES) return 0
+        if (plan.vector || layers.size != 1 || plan.addresses.isEmpty() || plan.addresses.first().stride > 1 || pageBytes > FRAME_BYTES) return 0
         val child = camera.pyramid.levels.min + plan.addresses.first().level + 1
         if (child != plan.refinementLevel || levels?.contains(child) == false) return 0
         return minOf(FRAME_TILES, (REFINEMENT_BYTES / pageBytes).toInt())
@@ -198,7 +200,7 @@ internal class MirTileFrames(
             currentCoroutineContext().ensureActive()
             val address = parent.copy(level = parent.level + 1, row = parent.row * 2 + y, column = parent.column * 2 + x)
             val child = try {
-                read(address, size) as? TileImage.Available ?: return null
+                read(address, size, flatten = true) as? TileImage.Available ?: return null
             } catch (cancelled: CancellationException) {
                 currentCoroutineContext().ensureActive()
                 return null
@@ -294,19 +296,34 @@ internal class MirTileFrames(
 
         fun frame(): PlannedFrame {
             val addresses = mutableListOf<Address>()
-            val draws = placements.mapNotNull { tile ->
-                cache[tile.address]?.let {
-                    addresses += tile.address
-                    MirGraphicsQuad(it.image, tile.xy, tile.opacity)
-                }
+            val draws = mutableListOf<MirGraphicsQuad>()
+            var vector = false
+            for (tile in placements) {
+                val cached = cache[tile.address] ?: continue
+                addresses += tile.address
+                val xy = tile.xy
+                draws += MirGraphicsQuad(cached.image, xy, tile.opacity)
+                if (cached.vector) vector = true
+                val batch = cached.batch ?: continue
+                fun corner(i: Int) = ScenePoint(xy[i].toDouble(), xy[i + 1].toDouble())
+                draws.addAll(batch.project(corner(0), corner(2), corner(6)))
             }
             val coarse = MirTileFrame(camera, MirGraphicsFrame(camera.layout.width, camera.layout.height, draws), pending)
-            return PlannedFrame(coarse, addresses, placements.size, refinementLevel)
+            return PlannedFrame(coarse, addresses, placements.size, refinementLevel, vector)
         }
     }
 
-    private suspend fun read(address: Address, size: Int): TileImage {
+    private suspend fun read(address: Address, size: Int, flatten: Boolean = false): TileImage {
         val bytes = when (val result = session.readBytes(address.layer, address.row, address.column, address.level)) {
+            is RasterTileBytes.Vector -> {
+                val mesh = result.mesh
+                // At 512 px the planner admits at most six tiles per frame.
+                if (!flatten && layers.size == 1 && layers.first().opacity == 1f && mesh.size <= 1024) {
+                    return TileImage.Available(vectorBase, vector = true, batch = VectorTileBatch(mesh))
+                }
+                val image = mesh.offlinePixels() ?: return TileImage.Failed
+                return TileImage.Available(image, vector = true)
+            }
             is RasterTileBytes.Available -> result.bytes
             RasterTileBytes.Missing -> return TileImage.Missing
             is RasterTileBytes.Failed -> return TileImage.Failed
@@ -337,7 +354,7 @@ internal class MirTileFrames(
         for (row in 0 until page.rows) for (column in 0 until page.columns) {
             val tile = Address(page.layer, 0, page.row + row, page.column + column)
             if (previous != null && tile !in previous.retry) continue
-            when (val result = read(tile, size)) {
+            when (val result = read(tile, size, flatten = true)) {
                 TileImage.Failed -> retry.add(tile)
                 TileImage.Missing -> continue
                 is TileImage.Available -> {
@@ -365,11 +382,12 @@ internal class MirTileFrames(
     }
 
     private fun retain(address: Address, image: TileImage.Available) {
-        if (cache.remove(address) == null) cachedBytes += image.image.rgba.size
+        cachedBytes -= cache.remove(address)?.cost ?: 0
+        cachedBytes += image.cost
         cache[address] = image
         while (cachedBytes > 2 * FRAME_BYTES || cache.size > 2 * FRAME_TILES) {
             val oldest = cache.entries.iterator()
-            cachedBytes -= oldest.next().value.image.rgba.size
+            cachedBytes -= oldest.next().value.cost
             oldest.remove()
         }
     }
@@ -456,13 +474,20 @@ internal class MirTileFrames(
         val layer: String, val level: Int, val row: Long, val column: Long,
         val stride: Int = 1, val columns: Int = 1, val rows: Int = 1,
     )
-    private class PlannedFrame(val coarse: MirTileFrame, val addresses: List<Address>, val expected: Int, val refinementLevel: Int)
+    private class PlannedFrame(val coarse: MirTileFrame, val addresses: List<Address>, val expected: Int, val refinementLevel: Int, val vector: Boolean)
     private class Placement(val address: Address, val opacity: Float, val xy: FloatArray)
     private class TileCompletion(val address: Address, val job: Job, val outcome: TileImage)
     private class TileFailure(val count: Int, val completedAt: TimeMark)
 
     private sealed interface TileImage {
-        class Available(val image: MirPixels, val retry: Set<Address> = emptySet()) : TileImage
+        class Available(
+            val image: MirPixels,
+            val retry: Set<Address> = emptySet(),
+            val vector: Boolean = false,
+            val batch: VectorTileBatch? = null,
+        ) : TileImage {
+            val cost = image.rgba.size + (batch?.let { 4096 + 80 * it.mesh.size } ?: 0)
+        }
         data object Missing : TileImage
         data object Failed : TileImage
     }

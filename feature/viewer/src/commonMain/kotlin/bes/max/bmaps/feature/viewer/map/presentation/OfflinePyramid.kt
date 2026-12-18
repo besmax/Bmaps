@@ -112,7 +112,8 @@ internal fun alignedLayers(layers: List<PackageLayer>): Boolean {
     val root = layers.firstOrNull() ?: return false
     fun PackageLayer.levels() = zoomLevels.ifEmpty { (zoomRange.min..zoomRange.max).toSet() }
     return layers.all {
-        it.content.kind == TileContentKind.RASTER && it.content.rasterFormats.isNotEmpty() &&
+        ((it.content.kind == TileContentKind.RASTER && it.content.rasterFormats.isNotEmpty() && it.content.vectorStyle == null) ||
+            (it.content.isBasicVector && it.tileWidth == 512)) &&
             it.bounds == root.bounds && it.coordinateSystem == CoordinateSystemId.WebMercator &&
             it.tileWidth > 0 && it.tileWidth == root.tileWidth && it.tileHeight == root.tileWidth &&
             it.zoomRange == root.zoomRange && it.levels() == root.levels() &&
