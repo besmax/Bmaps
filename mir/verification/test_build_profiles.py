@@ -9,7 +9,9 @@
 
 import os
 from pathlib import Path
+import shutil
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -109,6 +111,40 @@ tasks.register('verifyMirSubstitution') {
 
 
 class AppleRendererLinkage(unittest.TestCase):
+    @unittest.skipUnless(sys.platform == 'darwin', 'requires Xcode and the Android SDK')
+    def test_archive_tools_without_shell_path(self):
+        gradle = shutil.which(os.environ.get('GRADLE', 'gradle'))
+        self.assertIsNotNone(gradle, 'Set GRADLE to the Gradle wrapper path')
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / 'CMakeLists.txt').write_text("""
+cmake_minimum_required(VERSION 3.22)
+project(ToolProbe LANGUAGES NONE)
+add_custom_target(mir_core
+    COMMAND "${CMAKE_COMMAND}" -E touch "${CMAKE_ARCHIVE_OUTPUT_DIRECTORY}/probe")
+""")
+            script = root / 'probe.gradle'
+            script.write_text("""
+gradle.projectsEvaluated {
+    if (gradle.rootProject.name != 'mir') return
+    def probe = new File(System.getenv('MIR_PROBE'))
+    gradle.rootProject.project(':mir-core').tasks.named('buildMirArchiveForIosSimulatorArm64') {
+        sourceDirectory.set(probe)
+        sources.setFrom(new File(probe, 'CMakeLists.txt'))
+        cmakeDirectory.set(new File(probe, 'build'))
+        archiveDirectory.set(new File(probe, 'archive'))
+    }
+}
+""")
+            result = subprocess.run([
+                gradle, '--offline', '--no-configuration-cache',
+                '--max-workers=2', '-I', str(script), '-p', str(MIR),
+                ':mir-core:buildMirArchiveForIosSimulatorArm64',
+            ], env=dict(os.environ, MIR_PROBE=tmp, PATH='/usr/bin:/bin:/usr/sbin:/sbin'),
+                text=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+            self.assertEqual(0, result.returncode, result.stdout[-2400:])
+            self.assertTrue((root / 'archive/probe').is_file())
+
     def test_mobile_consumer_inherits_frameworks_from_interop_definition(self):
         bindings = MIR / 'mir-core/src/nativeInterop/cinterop'
         def options(name):

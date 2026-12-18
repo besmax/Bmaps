@@ -13,6 +13,12 @@ On iOS, Mir builds separate arm64 archives for devices and simulators. Each targ
 
 The graphics variant embeds the renderer archives and carries the Apple framework flags through [its cinterop definition](mir-core/src/nativeInterop/cinterop/mir-renderer.def). The consuming application owns its umbrella framework.
 
+## Android Studio sync
+
+The mobile Gradle build can run the iOS archive tasks during IDE sync to prepare Kotlin/Native interop. Each task looks for CMake and Ninja on the Gradle process PATH, then resolves missing tools from the Android SDK CMake package pinned in `gradle/libs.versions.toml`. Install that version through SDK Manager. No shell PATH change is needed for these tasks.
+
+Mir is an independent Gradle build. When the IDE does not supply `ANDROID_HOME`, set `sdk.dir` in the ignored `local.properties` at the Mir root as well as in the consuming build. Copy only the SDK location. Direct shell commands that invoke CMake still need the tools on PATH.
+
 ## Host verification
 
 From the repository root, set `MIR_DIR` to the Mir build directory and run the focused linkage checks with JDK 21. Substitute the SDK location in `ANDROID_HOME` if needed.

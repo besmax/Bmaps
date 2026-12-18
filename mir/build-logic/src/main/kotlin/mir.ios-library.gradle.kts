@@ -6,6 +6,8 @@ License: https://polyformproject.org/licenses/noncommercial/1.0.0
 Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 */
 
+import com.android.build.api.variant.KotlinMultiplatformAndroidComponentsExtension
+import java.io.File
 import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
 
 val catalog = extensions.getByType<VersionCatalogsExtension>().named("libs")
@@ -14,6 +16,16 @@ val mirRoot = rootProject.layout.projectDirectory
 val samplesEnabled = providers.gradleProperty("mir.samples").orNull == "true"
 val rendererEnabled = mirRendererEnabled
 val graphicsEnabled = samplesEnabled || rendererEnabled
+val sdk = extensions.getByType<KotlinMultiplatformAndroidComponentsExtension>().sdkComponents
+val cmakeVersion = catalog.findVersion("native-cmake").get().requiredVersion
+val sdkTools = sdk.sdkDirectory.map { it.dir("cmake/$cmakeVersion/bin") }
+
+fun hostTool(name: String) = providers.environmentVariable("PATH").orElse("").map { path ->
+    path.split(File.pathSeparatorChar).asSequence()
+        .map { File(it, name) }
+        .firstOrNull { it.isAbsolute && it.isFile && it.canExecute() }
+        ?.absolutePath
+}.orElse(sdkTools.map { it.file(name).asFile.absolutePath })
 
 extensions.configure<KotlinMultiplatformExtension> {
     if (rendererEnabled) {
@@ -25,6 +37,8 @@ extensions.configure<KotlinMultiplatformExtension> {
         val archiveDirectory = layout.buildDirectory.dir("native/${target.name}/archive")
         val buildArchive = tasks.register<MirIosArchive>("buildMirArchiveFor${target.name.replaceFirstChar(Char::uppercaseChar)}") {
             sourceDirectory.set(mirRoot)
+            cmakeExecutable.set(hostTool("cmake"))
+            ninjaExecutable.set(hostTool("ninja"))
             withSamples.set(samplesEnabled)
             withRenderer.set(rendererEnabled)
             if (graphicsEnabled) {

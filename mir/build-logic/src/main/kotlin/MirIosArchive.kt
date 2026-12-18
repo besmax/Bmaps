@@ -35,6 +35,12 @@ abstract class MirIosArchive @Inject constructor(
     abstract val sdkPath: Property<String>
 
     @get:Input
+    abstract val cmakeExecutable: Property<String>
+
+    @get:Input
+    abstract val ninjaExecutable: Property<String>
+
+    @get:Input
     abstract val deploymentTarget: Property<String>
 
     @get:Input
@@ -52,9 +58,17 @@ abstract class MirIosArchive @Inject constructor(
     @TaskAction
     fun buildArchive() {
         val build = cmakeDirectory.get().asFile
+        val cmake = cmakeExecutable.get()
+        val ninja = ninjaExecutable.get()
+        for (tool in listOf(cmake, ninja)) {
+            check(java.io.File(tool).canExecute()) {
+                "Missing executable $tool. Install CMake and Ninja in Android SDK Manager or add them to PATH."
+            }
+        }
         execOperations.exec {
             commandLine(
-                "cmake", "-S", sourceDirectory.get().asFile, "-B", build, "-G", "Ninja",
+                cmake, "-S", sourceDirectory.get().asFile, "-B", build, "-G", "Ninja",
+                "-DCMAKE_MAKE_PROGRAM:FILEPATH=$ninja",
                 "-DCMAKE_BUILD_TYPE=Release",
                 "-DCMAKE_SYSTEM_NAME=iOS",
                 "-DCMAKE_OSX_SYSROOT=${sdkPath.get()}",
@@ -67,7 +81,7 @@ abstract class MirIosArchive @Inject constructor(
             )
         }
         execOperations.exec {
-            commandLine("cmake", "--build", build, "--target", "mir_core", "--parallel", "3")
+            commandLine(cmake, "--build", build, "--target", "mir_core", "--parallel", "3")
         }
     }
 }
