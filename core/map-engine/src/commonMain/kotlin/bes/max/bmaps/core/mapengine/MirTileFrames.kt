@@ -327,7 +327,7 @@ internal class MirTileFrames(
     }
 
     private suspend fun read(address: Address, size: Int, flatten: Boolean = false): TileImage {
-        val bytes = when (val result = session.readBytes(address.layer, address.row, address.column, address.level)) {
+        val bytes = when (val result = session.readBytes(address.layer, address.row, address.column, address.level, address.night)) {
             is RasterTileBytes.Dense -> return TileImage.Available(result.image, vector = true, names = result.names)
             is RasterTileBytes.Vector -> {
                 val mesh = result.mesh
@@ -366,7 +366,7 @@ internal class MirTileFrames(
         val retry = mutableSetOf<Address>()
         var present = previous != null
         for (row in 0 until page.rows) for (column in 0 until page.columns) {
-            val tile = Address(page.layer, 0, page.row + row, page.column + column)
+            val tile = Address(page.layer, 0, page.row + row, page.column + column, night = page.night)
             if (previous != null && tile !in previous.retry) continue
             when (val result = read(tile, size, flatten = true)) {
                 TileImage.Failed -> retry.add(tile)
@@ -440,7 +440,7 @@ internal class MirTileFrames(
                     val bottom = y.pixel(row, 1)
                     val xy = floatArrayOf(left, top, right, top, right, bottom, left, bottom)
                     if (xy.all { (it * 2f).isFinite() }) {
-                        add(Placement(Address(layer.id, level, row, column), layer.opacity, xy))
+                        add(Placement(Address(layer.id, level, row, column, night = camera.vectorNight), layer.opacity, xy))
                     }
                 }
             }
@@ -470,7 +470,7 @@ internal class MirTileFrames(
                     val right = x.pixel(column, w)
                     val top = y.pixel(row, 0)
                     val bottom = y.pixel(row, h)
-                    val address = Address(layer.id, 0, row, column, stride, w, h)
+                    val address = Address(layer.id, 0, row, column, stride, w, h, camera.vectorNight)
                     add(Placement(address, layer.opacity, floatArrayOf(left, top, right, top, right, bottom, left, bottom)))
                 }
             }
@@ -488,7 +488,7 @@ internal class MirTileFrames(
 
     private data class Address(
         val layer: String, val level: Int, val row: Long, val column: Long,
-        val stride: Int = 1, val columns: Int = 1, val rows: Int = 1,
+        val stride: Int = 1, val columns: Int = 1, val rows: Int = 1, val night: Boolean = false,
     )
     private class PlannedFrame(val coarse: MirTileFrame, val addresses: List<Address>, val expected: Int, val refinementLevel: Int, val vector: Boolean)
     private class Placement(val address: Address, val opacity: Float, val xy: FloatArray)

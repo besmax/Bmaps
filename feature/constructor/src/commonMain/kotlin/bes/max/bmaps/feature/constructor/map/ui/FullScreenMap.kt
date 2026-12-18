@@ -120,18 +120,29 @@ fun FullScreenMap(
                 onGestureStart = interacted,
             ) { CurrentLocationMarker(locationLabel) }
         }
-        if (ready && !showFixture && state.selected?.detailLevel != null) {
+        val vectorControls = ready && !showFixture && !selection.selecting && state.selected?.detailLevel != null
+        if (vectorControls) {
             val economy by renderer.vectorEconomy.collectAsStateWithLifecycle()
-            FilterChip(
-                selected = economy,
-                onClick = { renderer.setVectorEconomy(!economy) },
-                label = { Text(stringResource(if (economy) Res.string.vector_economy else Res.string.vector_detail)) },
-                colors = FilterChipDefaults.filterChipColors(containerColor = MaterialTheme.colorScheme.surface),
-                modifier = Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(margin),
-            )
+            val night by renderer.vectorNight.collectAsStateWithLifecycle()
+            Row(Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(margin), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilterChip(
+                    selected = economy,
+                    onClick = { renderer.setVectorEconomy(!economy) },
+                    label = { Text(stringResource(if (economy) Res.string.vector_economy else Res.string.vector_detail)) },
+                    colors = FilterChipDefaults.filterChipColors(containerColor = MaterialTheme.colorScheme.surface),
+                )
+                FilterChip(
+                    selected = night,
+                    onClick = { renderer.setVectorNight(!night) },
+                    label = { Text(stringResource(Res.string.vector_night)) },
+                    colors = FilterChipDefaults.filterChipColors(containerColor = MaterialTheme.colorScheme.surface),
+                )
+            }
         }
         if (!showFixture) LocationNotice(locationState, locationAccess, location,
-            Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(horizontal = 80.dp, vertical = 16.dp).widthIn(max = 360.dp))
+            Modifier.align(Alignment.TopCenter).safeDrawingPadding()
+                .padding(top = if (vectorControls) margin + 56.dp else 16.dp)
+                .padding(horizontal = 80.dp).widthIn(max = 360.dp))
         if (selection.selecting) SelectionFrame(selection, area::startDrawing, area::draw, area::finishDrawing, area::cancelDrawing)
         Row(
             Modifier.align(Alignment.TopStart).safeDrawingPadding().padding(margin),

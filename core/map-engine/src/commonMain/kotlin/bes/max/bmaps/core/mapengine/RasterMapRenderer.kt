@@ -100,7 +100,7 @@ internal class MirTileTransition(private val clock: TimeSource = TimeSource.Mono
         val previous = displayed
         if (update.pending && previous != null && previous.frame.draws.isNotEmpty()) {
             val zooming = previous.camera.viewport.scale != update.camera.viewport.scale
-            if (zooming || previous.camera.vectorEconomy != update.camera.vectorEconomy || current.draws.isEmpty()) {
+            if (zooming || previous.camera.vectorNight != update.camera.vectorNight || previous.camera.vectorEconomy != update.camera.vectorEconomy || current.draws.isEmpty()) {
                 val fallback = previous.at(snapshot)
                 val coverage = fallback.visibleTileArea()
                 if (zooming) {
@@ -144,6 +144,11 @@ internal class MirTileTransition(private val clock: TimeSource = TimeSource.Mono
 
 class RasterMapRenderer {
     val usesMir: Boolean get() = true
+    private val night = MutableStateFlow(false)
+    val vectorNight = night.asStateFlow()
+
+    fun setVectorNight(enabled: Boolean) { night.value = enabled }
+
     private val economy = MutableStateFlow(false)
     val vectorEconomy = economy.asStateFlow()
 
@@ -373,7 +378,9 @@ class RasterMapRenderer {
                     } else {
                         val frames = MirTileFrames(sourceSession, layers, ::decodeMirPixels, config.availableLevels)
                         val plans = if (sourceSession.denseGrid) {
-                            combine(viewport, economy) { value, saving -> camera(value).copy(vectorEconomy = saving) }
+                            combine(viewport, economy, night) { value, saving, dark ->
+                                camera(value).copy(vectorEconomy = saving, vectorNight = dark)
+                            }
                         } else viewport.map(::camera)
                         frames.loadRefined(plans).collect { publish(it) }
                     }

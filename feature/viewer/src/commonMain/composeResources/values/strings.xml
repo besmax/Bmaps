@@ -324,4 +324,5 @@
     <string name="history_show_full_path">Fit full path without background map</string>
     <string name="viewer_vector_economy">Economy</string>
     <string name="viewer_vector_detail">High detail</string>
+    <string name="viewer_vector_night">Night</string>
 </resources>

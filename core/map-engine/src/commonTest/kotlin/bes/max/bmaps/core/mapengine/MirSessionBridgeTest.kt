@@ -134,6 +134,17 @@ class MirSessionBridgeTest {
         assertSame(fresh, blend.project(zoomed))
     }
 
+    @Test fun themeChangeKeepsCompleteFrameWhileReplacementLoads() {
+        val camera = mirCamera(1, 1, zoomConfig, layout, MapViewport())
+        val dark = camera.copy(vectorNight = true)
+        val day = MirGraphicsFrame(256, 256, listOf(quad(0f, 0f, 256f, 256f, 1f)))
+        val partial = day.copy(draws = listOf(quad(0f, 0f, 128f, 128f, 1f)))
+        val transition = MirTileTransition()
+        transition.frame(MirTileFrame(camera, day, false), camera)
+        assertSame(day, transition.frame(MirTileFrame(dark, partial, true), dark))
+        assertSame(partial, transition.frame(MirTileFrame(dark, partial, false), dark))
+    }
+
     @Test fun paintedTrianglesCannotIncreasePendingTileCoverage() {
         val initial = mirCamera(1, 1, zoomConfig, layout, MapViewport())
         val zoomed = mirCamera(1, 1, zoomConfig, layout, MapViewport(scale = 2.0))

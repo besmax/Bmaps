@@ -402,13 +402,21 @@ fun ViewerScreen(
             val activeLayers = if (state.layersVisible) state.layerDraft else state.manifest?.layers.orEmpty()
             if (offline && state.selectedLevel == null && activeLayers.supportsVectorDetail()) {
                 val economy by renderer.vectorEconomy.collectAsStateWithLifecycle()
-                FilterChip(
-                    selected = economy,
-                    onClick = { renderer.setVectorEconomy(!economy) },
-                    label = { Text(stringResource(if (economy) Res.string.viewer_vector_economy else Res.string.viewer_vector_detail)) },
-                    colors = FilterChipDefaults.filterChipColors(containerColor = MaterialTheme.colorScheme.surface),
-                    modifier = Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(top = 16.dp),
-                )
+                val night by renderer.vectorNight.collectAsStateWithLifecycle()
+                Row(Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    FilterChip(
+                        selected = economy,
+                        onClick = { renderer.setVectorEconomy(!economy) },
+                        label = { Text(stringResource(if (economy) Res.string.viewer_vector_economy else Res.string.viewer_vector_detail)) },
+                        colors = FilterChipDefaults.filterChipColors(containerColor = MaterialTheme.colorScheme.surface),
+                    )
+                    FilterChip(
+                        selected = night,
+                        onClick = { renderer.setVectorNight(!night) },
+                        label = { Text(stringResource(Res.string.viewer_vector_night)) },
+                        colors = FilterChipDefaults.filterChipColors(containerColor = MaterialTheme.colorScheme.surface),
+                    )
+                }
             }
             ViewerMapControls(model, state, annotations, {
                 when {

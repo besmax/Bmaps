@@ -23,6 +23,7 @@ data class MapCameraSnapshot(
     val zoomEnabled: Boolean = true,
     val generation: Int = 0,
     val vectorEconomy: Boolean = false,
+    val vectorNight: Boolean = false,
 )
 
 internal fun cameraDestination(snapshot: MapCameraSnapshot, viewport: MapViewport): MapViewport? {

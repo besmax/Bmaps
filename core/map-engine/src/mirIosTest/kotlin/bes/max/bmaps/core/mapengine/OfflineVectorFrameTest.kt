@@ -36,6 +36,40 @@ class OfflineVectorFrameTest {
         }
     }
 
+    @Test fun nightRoadCasingsStayDarkerThanTheirCenters() {
+        for (level in listOf(5, 10, 14, 17)) {
+            val road = denseStyle(level, night = true).paints.filter { it.layer == "road" }
+            assertTrue((road.first().argb and 255) < (road.last().argb and 255))
+        }
+    }
+
+    @Test fun nightRoundTripReusesSourceAndSeparatesDecodedTileCache() = runBlocking {
+        var reads = 0
+        val source = VectorDetailSource(object : TileSource {
+            override suspend fun read(key: TileKey): TileReadResult {
+                reads++
+                return TileReadResult.Vector(ByteString(byteArrayOf(26,22,120,2,10,4,114,111,97,100,40,16,18,10,24,2,34,6,9,0,16,10,32,0)), dense = true)
+            }
+            override suspend fun close() = Unit
+        }, 0)
+        val layers = listOf(RasterLayer("dense", TileSourceFactory { source }))
+        val pyramid = TilePyramid(ZoomRange(0, 0), tileSize = 512)
+        val camera = mirCamera(1, 1, RasterMapConfig(pyramid), IntSize(512,512), MapViewport())
+        val session = RasterTileSession.open(pyramid, layers, {})
+        try {
+            val frames = MirTileFrames(session, layers) { error("raster decoder called") }
+            suspend fun color(night: Boolean): Int {
+                val result = frames.loadRefined(flowOf(camera.copy(vectorNight = night))).first { !it.pending }
+                assertEquals(camera.viewport, result.camera.viewport)
+                return result.frame.draws.single().image.rgba.first().toInt() and 255
+            }
+            assertEquals(245, color(false))
+            assertTrue(color(true) < 70)
+            assertEquals(245, color(false))
+            assertEquals(1, reads)
+        } finally { session.close() }
+    }
+
     @Test fun denseWorldUsesSixteenSharpTilesWithinPreviewUploadLimit() = runBlocking {
         val road = ByteString(byteArrayOf(26,22,120,2,10,4,114,111,97,100,40,16,18,10,24,2,34,6,9,0,16,10,32,0))
         val source = VectorDetailSource(object : TileSource {
