@@ -15,6 +15,12 @@ using namespace mir::mvt;
 
 struct Page : GlyphPage {
     int writes{};
+    int clears{};
+    bool clear(AtlasRegion cell) override {
+        assert(cell.valid() && cell.width == 4 && cell.height == 4);
+        ++clears;
+        return true;
+    }
     bool update(AtlasRegion region, std::span<const std::uint8_t> pixels) override {
         assert(region.valid() && region.width == 2 && region.height == 2);
         assert(pixels.size() == 16);
@@ -50,6 +56,9 @@ int main() {
     assert(replacement && replacement != old && page.writes == 2 && !atlas.region(old));
     assert(images.detach(7) && atlas.region(*replacement));
     assert(images.complete(7, 6) && !atlas.region(*replacement));
+    assert(page.clears == 2);
+    GlyphAtlas wide(page, 1024, 512, 256, 32);
+    assert(wide.cellCount() == 64);
     assert(!atlas.upload({8, 1}, {9, 0, 3, 2}, std::vector<std::uint8_t>(24)));
     assert(!atlas.upload({8, 2}, a.key, {}));
 }

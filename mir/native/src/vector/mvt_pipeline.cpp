@@ -11,10 +11,16 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 namespace mir::mvt {
 
 void appendDemand(std::vector<TileDemand>& demands, const std::string& layer, const TilePlan& plan) {
-    std::set<TileKey> seen;
+    std::map<TileKey, std::size_t> seen;
+    for (std::size_t i = 0; i < demands.size(); ++i) seen.emplace(demands[i].key, i);
     auto append = [&](const PlannedTile& tile, int level, TilePriority priority) {
         TileKey key{layer, level, tile.canonical.x, tile.canonical.y};
-        if (seen.insert(key).second) demands.push_back({std::move(key), priority});
+        auto [entry, added] = seen.emplace(key, demands.size());
+        if (added) demands.push_back({std::move(key), priority});
+        else {
+            auto& current = demands[entry->second].priority;
+            current = std::min(current, priority);
+        }
     };
     for (const auto& tile : plan.tiles) append(tile, plan.level, TilePriority::Uncovered);
     for (const auto& fallback : plan.fallbacks) append(fallback.tile, fallback.level, TilePriority::Detail);

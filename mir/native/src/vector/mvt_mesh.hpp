@@ -30,7 +30,8 @@ struct MeshLimits {
 };
 
 /// Split at feature boundaries, carrying work limits across all batches.
+/// Supply skipped to isolate unsupported shapes and collect their IDs on success.
 std::optional<std::vector<PolygonMesh>> tessellateBatches(std::span<const Draw> order, std::uint32_t extent,
                                                           double pixelsPerTile, MeshLimits limits,
-                                     std::optional<SymbolBox> clip = {});
+                                     std::optional<SymbolBox> clip = {}, std::vector<SymbolId>* skipped = nullptr);
 }

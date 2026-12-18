@@ -263,6 +263,24 @@ Layer layer(Reader reader, Budget& budget) {
     }
     return result;
 }
+
+std::size_t residentBytes(const std::vector<Layer>& layers) {
+    std::size_t total = layers.capacity() * sizeof(Layer);
+    for (const auto& layer : layers) {
+        total += layer.name.capacity() + 1 + layer.keys.capacity() * sizeof(std::string) +
+                 layer.values.capacity() * sizeof(Value) + layer.features.capacity() * sizeof(Feature);
+        for (const auto& key : layer.keys) total += key.capacity() + 1;
+        for (const auto& item : layer.values) {
+            if (const auto* text = std::get_if<std::string>(&item)) total += text->capacity() + 1;
+        }
+        for (const auto& feature : layer.features) {
+            total += feature.points.capacity() * sizeof(Point) +
+                     feature.starts.capacity() * sizeof(std::size_t) +
+                     feature.tags.capacity() * sizeof(std::uint32_t);
+        }
+    }
+    return total;
+}
 }
 
 Result decode(Bytes bytes, TileDecodeLimits limits) {
@@ -270,7 +288,6 @@ Result decode(Bytes bytes, TileDecodeLimits limits) {
         return {TileStatus::tooLarge, {}};
     }
     Budget budget{std::min(limits.maxDecodedBytes, limits.maxDecodePeakBytes - bytes.size())};
-    const auto available = budget.available;
     Reader reader{bytes};
     Result result;
     try {
@@ -285,7 +302,9 @@ Result decode(Bytes bytes, TileDecodeLimits limits) {
             std::sort(names.begin(), names.end());
             require(std::adjacent_find(names.begin(), names.end()) == names.end());
         }
-        result.chargedBytes = available - budget.available;
+        result.chargedBytes = residentBytes(result.layers);
+        if (result.chargedBytes > limits.maxDecodedBytes ||
+            result.chargedBytes > limits.maxDecodePeakBytes - bytes.size()) return {TileStatus::tooLarge, {}};
         return result;
     } catch (TileStatus error) {
         return {error, {}};

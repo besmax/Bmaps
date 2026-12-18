@@ -61,6 +61,15 @@ int main() {
     assert(!tessellateBatches(dense, 10, 20, {4096, 1000000, 1500}));
     dense.back().id = 1;
     assert(!tessellateBatches(dense, 10, 20, {4096, 1000000, 20000}));
+    Feature longRoad = road;
+    longRoad.points.resize(513);
+    Feature touching = park;
+    touching.points[4] = {-2, -2};
+    const Draw mixed[]{{&longRoad, 1, 0, 1}, {&road, 2, 0, 1}, {&touching, 3, 1, 0}};
+    std::vector<SymbolId> skipped;
+    const auto visible = tessellateBatches(mixed, 10, 10, {4096, 1000000, 20000}, {}, &skipped);
+    assert(visible && visible->size() == 1 && visible->front().triangles().front().id == 2);
+    assert((skipped == std::vector<SymbolId>{1, 3}));
     road.starts = {0, 7};
     assert(!tessellate(order, 10, 10));
 }

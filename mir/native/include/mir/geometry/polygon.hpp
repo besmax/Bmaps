@@ -47,6 +47,12 @@ public:
     /// Unspent edge tests for a subsequent batch in the same frame.
     [[nodiscard]] std::size_t remainingEdges() const { return remaining_; }
 
+    /// Check a single shape before including it in a batch with unrelated features.
+    [[nodiscard]] static bool supportsShape(const Polygon& polygon) {
+        auto remaining = maxPoints;
+        return valid(polygon, remaining);
+    }
+
     /// Unique IDs in back-to-front order, in local pixels. Even-odd fill precedes
     /// a centered bevel stroke. Simple, disjoint boundaries may nest in either
     /// winding and repeat the first point once. Invalid or over-budget batches fail atomically.

@@ -51,6 +51,13 @@ int main() {
     assert(result.draws[1].draw.strokePixels == 1 && result.draws[2].draw.feature == &roads.features[1]);
     assert(result.draws[0].draw.id != result.draws[1].draw.id);
     assert(evaluate(roads, rules, 5, 1).error == StyleError::limit);
+    rules[1].color = 0x00112233;
+    rules[0].color = 0x80112233;
+    const auto alpha = run(5);
+    assert(alpha.draws.size() == 1 && alpha.draws[0].draw.strokeAlpha == 128. / 255.);
+    rules[0].widthStops = {{-1e308, 1}, {1e308, 4}};
+    assert(run(5).error == StyleError::invalid);
+    rules = {outline, inside};
     rules[1].filter.op = "unknown";
     assert(run(4).error == StyleError::unsupported && run(4).rule == 1 && run(4).draws.empty());
     rules[1] = inside;

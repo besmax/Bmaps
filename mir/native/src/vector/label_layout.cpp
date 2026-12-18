@@ -41,7 +41,8 @@ std::optional<std::vector<Label>> LabelLayout::place(std::span<const Label> labe
         if (!label.box.valid()) return {};
         if (!overlaps(view, label.box)) continue;
         const auto old = previous_.find({label.id, label.copy});
-        const int continuity = old == previous_.end() ? 0 : old->second == label.source ? 2 : 1;
+        const int continuity = old == previous_.end() ? int(older_.contains({label.id, label.copy}))
+                                                       : old->second == label.source ? 3 : 2;
         ranked.push_back({label, continuity});
     }
     std::sort(ranked.begin(), ranked.end(), [](const Candidate& a, const Candidate& b) {
@@ -83,6 +84,7 @@ std::optional<std::vector<Label>> LabelLayout::place(std::span<const Label> labe
         selected.emplace(key, label.source);
         result.push_back(label);
     }
+    older_ = std::move(previous_);
     previous_ = std::move(selected);
     return result;
 }

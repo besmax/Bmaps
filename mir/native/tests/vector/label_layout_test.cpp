@@ -45,6 +45,10 @@ int main() {
     const Label newcomer{0, 0, 3, 10, {230, 82, 260, 100}};
     labels.push_back(newcomer);
     assert(layout.place(labels, view)->at(0).id == 1);
+    assert(layout.place({}, view)->empty());
+    assert(layout.place(labels, view)->at(0).id == 1);
+    layout.reset();
+    assert(layout.place(labels, view)->at(0).id == 0);
     labels.back().priority++;
     assert(layout.place(labels, view)->at(0).id == 0);
     labels.back().priority--;

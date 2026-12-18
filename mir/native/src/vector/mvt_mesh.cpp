@@ -9,6 +9,24 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 #include "mvt_mesh.hpp"
 
 namespace mir::mvt {
+namespace {
+std::optional<Polygon> convert(const Draw& draw, double scale) {
+    const auto& feature = *draw.feature;
+    Polygon shape{draw.id, {}, draw.fillAlpha, draw.strokePixels, draw.strokeAlpha, feature.kind == Kind::line};
+    for (std::size_t i = 0; i < feature.starts.size(); ++i) {
+        const auto start = feature.starts[i];
+        const auto end = i + 1 == feature.starts.size() ? feature.points.size() : feature.starts[i + 1];
+        if (start >= end || end > feature.points.size()) return {};
+        auto& path = shape.rings.emplace_back();
+        path.reserve(end - start);
+        for (auto j = start; j < end; ++j) {
+            auto p = feature.points[j];
+            path.push_back({scale * p.x, scale * p.y});
+        }
+    }
+    return shape;
+}
+}
 
 std::optional<PolygonMesh> tessellate(std::span<const Draw> order, std::uint32_t extent,
                                      double pixelsPerTile, std::size_t edgeBudget,
@@ -29,27 +47,40 @@ std::optional<PolygonMesh> tessellate(std::span<const Draw> order, std::uint32_t
             feature.starts.empty() || feature.starts.front() != 0 ||
             feature.points.size() > remaining || feature.starts.size() > feature.points.size() / 2) return {};
         remaining -= feature.points.size();
-        Polygon shape{draw.id, {}, draw.fillAlpha, draw.strokePixels, draw.strokeAlpha, feature.kind == Kind::line};
-        for (std::size_t i = 0; i < feature.starts.size(); ++i) {
-            const auto start = feature.starts[i];
-            const auto end = i + 1 == feature.starts.size() ? feature.points.size() : feature.starts[i + 1];
-            if (start >= end || end > feature.points.size()) return {};
-            auto& path = shape.rings.emplace_back();
-            path.reserve(end - start);
-            for (auto j = start; j < end; ++j) {
-                auto p = feature.points[j];
-                path.push_back({scale * p.x, scale * p.y});
-            }
-        }
-        polygons.push_back(std::move(shape));
+        auto shape = convert(draw, scale);
+        if (!shape) return {};
+        polygons.push_back(std::move(*shape));
     }
     return PolygonMesh::make(polygons, box, edgeBudget);
 }
 
 std::optional<std::vector<PolygonMesh>> tessellateBatches(std::span<const Draw> order, std::uint32_t extent,
                                                           double pixelsPerTile, MeshLimits limits,
-                                     std::optional<SymbolBox> clip) {
+                                     std::optional<SymbolBox> clip, std::vector<SymbolId>* skipped) {
     if (!extent || !(pixelsPerTile > 0) || !std::isfinite(pixelsPerTile)) return {};
+    if (skipped) {
+        std::vector<SymbolId> rejected;
+        std::vector<Draw> supported;
+        std::set<SymbolId> checked;
+        auto remaining = limits.points;
+        for (const auto& draw : order) {
+            if (!draw.feature || !checked.insert(draw.id).second) return {};
+            const auto& f = *draw.feature;
+            if (f.points.empty() || f.points.size() > remaining) return {};
+            remaining -= f.points.size();
+            if (f.points.size() > PolygonMesh::maxPoints || f.starts.empty() || f.starts.front() != 0 ||
+                f.starts.size() > f.points.size() / 2 || (f.kind != Kind::polygon && f.kind != Kind::line)) {
+                rejected.push_back(draw.id);
+                continue;
+            }
+            const auto shape = convert(draw, pixelsPerTile / extent);
+            if (shape && PolygonMesh::supportsShape(*shape)) supported.push_back(draw);
+            else rejected.push_back(draw.id);
+        }
+        auto batches = tessellateBatches(supported, extent, pixelsPerTile, limits, clip);
+        if (batches) *skipped = std::move(rejected);
+        return batches;
+    }
     std::set<SymbolId> ids;
     std::vector<PolygonMesh> result;
     while (!order.empty()) {

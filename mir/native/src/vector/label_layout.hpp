@@ -35,10 +35,11 @@ struct LabelLimits {
 /// this frame. Stable label IDs span source tiles and levels within a world copy.
 class LabelLayout {
 public:
+    void reset() { previous_.clear(); older_.clear(); }
     std::optional<std::vector<Label>> place(std::span<const Label> labels, SymbolBox view,
                                             LabelLimits limits = {});
 private:
     using Key = std::pair<std::uint64_t, std::int64_t>;
-    std::map<Key, std::uint64_t> previous_;
+    std::map<Key, std::uint64_t> previous_, older_;
 };
 }

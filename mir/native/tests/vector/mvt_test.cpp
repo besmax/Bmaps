@@ -35,9 +35,16 @@ Bytes tile(unsigned char kind, Bytes commands, Bytes tags = {0, 0}) {
     return result;
 }
 
+std::size_t layerStringBudget(const Layer& layer) {
+    return layer.name.capacity() + layer.keys[0].capacity() + std::get<std::string>(layer.values[0]).capacity() + 3;
+}
+
 void valid() {
     const auto decoded = decode(tile(1, {17, 6, 3, 1, 8}));
     assert(decoded.status == TileStatus::ok);
+    assert(decoded.chargedBytes == sizeof(Layer) + sizeof(Feature) + sizeof(Value) + sizeof(std::string) +
+           sizeof(std::size_t) + 2 * sizeof(Point) + 2 * sizeof(std::uint32_t) +
+           layerStringBudget(decoded.layers[0]));
     const auto& layer = decoded.layers.at(0);
     assert(layer.name == "a" && layer.extent == 4096);
     const auto& feature = layer.features.at(0);

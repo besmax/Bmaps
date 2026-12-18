@@ -27,7 +27,9 @@ void coverage() {
     assert(plan && plan->tiles.size() == 2);
     std::vector<TileDemand> demands{{{"raster", 1, 0, 0}, TilePriority::Detail}};
     appendDemand(demands, "roads", *plan);
-    assert(demands.size() == 2);
+    demands.back().priority = TilePriority::Prefetch;
+    appendDemand(demands, "roads", *plan);
+    assert(demands.size() == 2 && demands.back().priority == TilePriority::Uncovered);
     assert((demands[1].key == TileKey{"roads", 1, 1, 0}));
     const PlaneTransform view{{{-1, 0}, {0, 0}}, 512};
     assert((project(view, plan->tiles[0], {2048, -8}, 4096) == LocalPoint{256, -1}));

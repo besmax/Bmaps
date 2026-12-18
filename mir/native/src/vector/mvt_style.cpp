@@ -24,7 +24,7 @@ StyleError validate(const StyleRule& rule) {
     if (rule.type == "fill" && !rule.widthStops.empty()) return StyleError::unsupported;
     double last = -INFINITY;
     for (auto stop : rule.widthStops) {
-        if (!std::isfinite(stop.zoom) || stop.zoom <= last || !std::isfinite(stop.width) ||
+        if (!(stop.zoom >= 0 && stop.zoom <= 24) || stop.zoom <= last || !std::isfinite(stop.width) ||
             stop.width < 0) return StyleError::invalid;
         last = stop.zoom;
     }
@@ -87,7 +87,8 @@ StyleResult evaluate(const Layer& layer, std::span<const StyleRule> rules, doubl
         if (layer.name != rule.sourceLayer || zoom < rule.minZoom || zoom >= rule.maxZoom) continue;
         const bool fill = rule.type == "fill";
         const double width = fill ? 0 : widthAt(rule, zoom);
-        if (rule.opacity == 0 || (!fill && width == 0)) continue;
+        const double alpha = rule.opacity * ((rule.color >> 24) / 255.);
+        if (alpha == 0 || (!fill && width == 0)) continue;
         for (const auto& feature : layer.features) {
             if (feature.tags.size() >= workLimit) return {StyleError::limit, i, {}};
             workLimit -= feature.tags.size() + 1;
@@ -95,8 +96,8 @@ StyleResult evaluate(const Layer& layer, std::span<const StyleRule> rules, doubl
                 !matches(layer, feature, rule.filter)) continue;
             if (result.draws.size() >= drawLimit || result.draws.size() > UINT64_MAX - firstId)
                 return {StyleError::limit, i, {}};
-            Draw draw{&feature, firstId + result.draws.size(), fill ? rule.opacity : 0, width, rule.opacity};
-            result.draws.push_back({draw, rule.color, i});
+            Draw draw{&feature, firstId + result.draws.size(), fill ? alpha : 0, width, alpha};
+            result.draws.push_back({draw, rule.color | 0xff000000u, i});
         }
     }
     return result;
