@@ -33,6 +33,9 @@ import kotlinx.coroutines.launch
 
 
 data class MapChoice(val provider: TileProvider, val style: TileStyle) {
+    val detailLevel get() = provider.configFor(style).levelLimits.levelMax?.takeIf {
+        style.content.isBasicVector && it in 0..49
+    }
     val supportsAreaSelection get() = style.content.kind == TileContentKind.RASTER
     val id get() = ProviderStyleId(provider.id, style.id)
     val unavailableReason: StringResource? get() = when (id.onlineMapAvailability()) {
@@ -163,7 +166,11 @@ class OnlineMapViewModel(private val providers: ProviderRepository, private val 
             recordViewport(it.viewport, it.visibleWindow)
         }
         val token = ++generation
-        val config = rasterConfig(choice.provider.configFor(choice.style), viewport)
+        val settings = choice.provider.configFor(choice.style)
+        val display = choice.detailLevel?.takeUnless { fixture }?.let {
+            settings.copy(levelLimits = settings.levelLimits.copy(levelMax = it + VectorDetailSource.EXTRA_LEVELS))
+        } ?: settings
+        val config = rasterConfig(display, viewport)
         val reason = choice.unavailableReason ?: if (config == null) Res.string.unsupported_source_configuration else null
         if (reason != null) {
             mutableState.update {
@@ -200,7 +207,7 @@ class OnlineMapViewModel(private val providers: ProviderRepository, private val 
                 withContext(NonCancellable) { source.close() }
                 throw cancelled
             }
-            source
+            choice.detailLevel?.takeUnless { fixture }?.let { VectorDetailSource(source, it) } ?: source
         })
     }
 

@@ -120,6 +120,16 @@ fun FullScreenMap(
                 onGestureStart = interacted,
             ) { CurrentLocationMarker(locationLabel) }
         }
+        if (ready && !showFixture && state.selected?.detailLevel != null) {
+            val economy by renderer.vectorEconomy.collectAsStateWithLifecycle()
+            FilterChip(
+                selected = economy,
+                onClick = { renderer.setVectorEconomy(!economy) },
+                label = { Text(stringResource(if (economy) Res.string.vector_economy else Res.string.vector_detail)) },
+                colors = FilterChipDefaults.filterChipColors(containerColor = MaterialTheme.colorScheme.surface),
+                modifier = Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(margin),
+            )
+        }
         if (!showFixture) LocationNotice(locationState, locationAccess, location,
             Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(horizontal = 80.dp, vertical = 16.dp).widthIn(max = 360.dp))
         if (selection.selecting) SelectionFrame(selection, area::startDrawing, area::draw, area::finishDrawing, area::cancelDrawing)

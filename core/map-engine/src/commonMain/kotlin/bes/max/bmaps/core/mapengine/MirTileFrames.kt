@@ -69,6 +69,7 @@ internal class MirTileFrames(
 
     private val layers = layers.filter { it.visible && it.opacity > 0f }
     private val levels = availableLevels?.toSet()
+    private val cacheLimit = if (session.denseGrid) 32 * 1024 * 1024 else 2 * FRAME_BYTES
     private val frameLock = Mutex()
     private val reads = Semaphore(4)
     private val cache = linkedMapOf<Address, TileImage.Available>()
@@ -397,7 +398,7 @@ internal class MirTileFrames(
         cachedBytes -= cache.remove(address)?.cost ?: 0
         cachedBytes += image.cost
         cache[address] = image
-        while (cachedBytes > 2 * FRAME_BYTES || cache.size > 2 * FRAME_TILES) {
+        while (cachedBytes > cacheLimit || cache.size > 2 * FRAME_TILES) {
             val oldest = cache.entries.iterator()
             cachedBytes -= oldest.next().value.cost
             oldest.remove()
@@ -407,7 +408,9 @@ internal class MirTileFrames(
     private fun plan(camera: MapCameraSnapshot, previous: Int?): List<Placement> {
         if (layers.isEmpty() || camera.layout.width <= 0 || camera.layout.height <= 0) return emptyList()
         val pyramid = camera.pyramid
-        val limit = minOf(FRAME_TILES, FRAME_BYTES / (pyramid.tileSize * pyramid.tileSize * 4)) / layers.size
+        // Dense tiles can fall back to quarter-size previews during GPU uploads.
+        val budgetEdge = if (session.denseGrid && !camera.vectorEconomy) pyramid.tileSize / 2 else pyramid.tileSize
+        val limit = minOf(FRAME_TILES, FRAME_BYTES / (budgetEdge * budgetEdge * 4)) / layers.size
         if (layers.size > FRAME_TILES) return emptyList()
         val candidates = (pyramid.levels.max downTo pyramid.levels.min).filter { levels == null || it in levels }
         val ideal = idealLevel(camera)
@@ -499,7 +502,7 @@ internal class MirTileFrames(
             val batch: VectorTileBatch? = null,
             val names: List<bes.max.mir.VectorName> = emptyList(),
         ) : TileImage {
-            val cost = image.rgba.size + names.sumOf { 128 + it.text.length * 2 } + (batch?.let { 4096 + 80 * it.mesh.size } ?: 0)
+            val cost = image.rgba.size + (image.preview?.rgba?.size ?: 0) + names.sumOf { 128 + it.text.length * 2 } + (batch?.let { 4096 + 80 * it.mesh.size } ?: 0)
         }
         data object Missing : TileImage
         data object Failed : TileImage

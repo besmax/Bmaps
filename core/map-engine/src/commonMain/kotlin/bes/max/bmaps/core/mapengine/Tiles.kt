@@ -49,7 +49,7 @@ interface TileSource {
 
 sealed interface TileReadResult {
     data class Available(val bytes: ByteString, val format: RasterTileFormat) : TileReadResult
-    data class Vector(val bytes: ByteString, val dense: Boolean = false) : TileReadResult
+    data class Vector(val bytes: ByteString, val dense: Boolean = false, val detail: VectorDetail = VectorDetail()) : TileReadResult
     data object Missing : TileReadResult
     data class Failed(val reason: TileReadFailure) : TileReadResult
 }

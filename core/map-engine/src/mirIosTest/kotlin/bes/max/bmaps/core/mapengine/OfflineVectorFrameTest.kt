@@ -36,6 +36,41 @@ class OfflineVectorFrameTest {
         }
     }
 
+    @Test fun denseWorldUsesSixteenSharpTilesWithinPreviewUploadLimit() = runBlocking {
+        val road = ByteString(byteArrayOf(26,22,120,2,10,4,114,111,97,100,40,16,18,10,24,2,34,6,9,0,16,10,32,0))
+        val source = VectorDetailSource(object : TileSource {
+            override suspend fun read(key: TileKey) = TileReadResult.Vector(road, dense = true)
+            override suspend fun close() = Unit
+        }, 2)
+        val layers = listOf(RasterLayer("dense", TileSourceFactory { source }))
+        val pyramid = TilePyramid(ZoomRange(0, 5), tileSize = 512)
+        val camera = mirCamera(1, 1, RasterMapConfig(pyramid), IntSize(2048, 2048), MapViewport())
+        val session = RasterTileSession.open(pyramid, layers, {})
+        try {
+            val frames = MirTileFrames(session, layers) { error("raster decoder called") }
+            val draws = frames.loadRefined(flowOf(camera)).first { !it.pending }.frame.draws
+            assertEquals(16, draws.size)
+            assertTrue(draws.all { it.image.width == 512 && it.image.preview?.width == 256 })
+            assertTrue(draws.sumOf { requireNotNull(it.image.preview).rgba.size } <= 6 * 1024 * 1024)
+            val economical = frames.loadRefined(flowOf(camera.copy(vectorEconomy = true))).first { !it.pending }
+            assertEquals(4, economical.frame.draws.size)
+            assertEquals(camera.viewport, economical.camera.viewport)
+            val restored = frames.loadRefined(flowOf(camera)).first { !it.pending }
+            assertEquals(16, restored.frame.draws.size)
+        } finally { session.close() }
+    }
+
+    @Test fun childReprojectsTheOriginalPathAndExcludesTheOtherHalf() {
+        val road = byteArrayOf(26,22,120,2,10,4,114,111,97,100,40,16,18,10,24,2,34,6,9,0,8,10,32,0)
+        fun sample(y: Int): List<Int> {
+            val tile = requireNotNull(denseVectorImage(road, VectorDetail(2, 1, y)))
+            val index = (256 * 512 + 256) * 4
+            return (0..2).map { tile.image.rgba[index + it].toInt() and 255 }
+        }
+        assertEquals(listOf(255, 248, 230), sample(0))
+        assertEquals(listOf(245, 243, 234), sample(1))
+    }
+
     @Test fun denseOnlineRoadHasAnOpaqueBaseAndOrderedStroke() {
         val road = byteArrayOf(26,22,120,2,10,4,114,111,97,100,40,16,18,10,24,2,34,6,9,0,16,10,32,0)
         val tile = requireNotNull(denseVectorImage(road))

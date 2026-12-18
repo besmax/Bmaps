@@ -18,6 +18,21 @@ import kotlin.test.*
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class OnlineMapViewModelTest {
+    @Test fun vectorEconomyChangesWithoutReopeningTheSource() = runTest {
+        checkMap(OnlineSourceOpener { error("No surface") }) {
+            select(state.value.choices.single { it.provider == BuiltInProviders.openFreeMap })
+            val original = assertNotNull(state.value.session)
+            assertFalse(renderer.vectorEconomy.value)
+            assertEquals(17, original.config.pyramid.levels.max)
+            renderer.setVectorEconomy(true)
+            assertTrue(renderer.vectorEconomy.value)
+            assertSame(original, state.value.session)
+            renderer.setVectorEconomy(false)
+            assertFalse(renderer.vectorEconomy.value)
+            assertSame(original, state.value.session)
+        }
+    }
+
     @Test fun vectorPreviewKeepsStreetZoomWithoutOfferingRasterDownload() {
         val provider = BuiltInProviders.openFreeMap
         val choice = MapChoice(provider, provider.styles.single())

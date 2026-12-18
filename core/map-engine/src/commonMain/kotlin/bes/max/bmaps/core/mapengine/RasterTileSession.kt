@@ -28,6 +28,7 @@ internal class RasterTileSession private constructor(
     private val onEvent: (MapEvent) -> Unit,
     private val validate: (ByteArray, Int) -> Boolean,
 ) {
+    val denseGrid = pyramid.tileSize == 512 && sources.values.singleOrNull() is VectorDetailSource
     private val lock = Mutex()
     private val closeLock = Mutex()
     private var closed = false
@@ -53,11 +54,12 @@ internal class RasterTileSession private constructor(
                 is TileReadResult.Vector -> when {
                     result.bytes.size > (if (result.dense) DENSE_TILE_BYTES else OfflineVectorStyle.MAX_BYTES) -> RasterTileBytes.Failed(TileReadFailure.RESPONSE_TOO_LARGE)
                     pyramid.tileSize != 512 -> RasterTileBytes.Failed(TileReadFailure.UNSUPPORTED_CONTENT)
+                    result.dense -> withContext(denseWorkers) {
+                        denseVectorImage(result.bytes.toByteArray(), result.detail) { ensureActive() }
+                            ?: RasterTileBytes.Failed(TileReadFailure.CORRUPT_DATA)
+                    }
                     else -> withContext(Dispatchers.Default) {
-                        val bytes = result.bytes.toByteArray()
-                        val tile = if (result.dense) denseVectorImage(bytes)
-                            else OfflineVectorStyle.mesh(bytes)?.let { RasterTileBytes.Vector(it) }
-                        tile
+                        OfflineVectorStyle.mesh(result.bytes.toByteArray())?.let { RasterTileBytes.Vector(it) }
                             ?: RasterTileBytes.Failed(TileReadFailure.CORRUPT_DATA)
                     }
                 }
@@ -106,6 +108,8 @@ internal class RasterTileSession private constructor(
     }
 
     companion object {
+        private val denseWorkers = Dispatchers.Default.limitedParallelism(2)
+
         suspend fun open(pyramid: TilePyramid, layers: List<RasterLayer>, onEvent: (MapEvent) -> Unit,
                          validate: (ByteArray, Int) -> Boolean = ::hasExpectedRasterDimensions): RasterTileSession {
             require(layers.map { it.id }.distinct().size == layers.size)
