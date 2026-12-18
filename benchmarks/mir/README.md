@@ -99,6 +99,42 @@ The mobile wrapper starts Gradle with `--no-daemon --max-workers=3`. Reusing an 
 
 [Scene definitions](vector/scenes.json) freeze four future workloads and the original gesture injector. [Historical captures](vector/historical-captures.json) preserve the two supplied Stage 7.1 inputs byte for byte as arrays of lines, including line endings. [Historical results](vector/historical-results.json) retain each gesture window, accepted timestamps, pooled timing and SHA-256 fingerprints of the original files.
 
+### Indexed tile preparation
+
+The [host probe](../../scripts/mir_vector_probe.py) compares CPU raster availability and indexed packing on the same saved PBF inputs. Use an existing host JNI library and local, unmodified tiles. The [recorded inputs and results](vector/indexed-probe.json) list SHA-256 fingerprints in argument order. The source tiles are external.
+
+```sh
+python3 -B scripts/mir_vector_probe.py /private/tmp/mir7-jni/libmir.dylib /private/tmp/ofm0.pbf /private/tmp/ofm5.pbf /private/tmp/ofm9.pbf /private/tmp/ofm12.pbf /private/tmp/ofm14.pbf
+```
+
+The fixed daytime paint order is identical at all source levels. Each input generates 1 + 4 + 16 + 64 requests across all children at scales 1, 2, 4 and 8. The probe repeats each request and checks return codes and packed lengths. The output buffer is 1 MiB per request. Counts below include each request once.
+
+| Worker revision | CPU success | Packed | Fallback | Total packed bytes |
+| --- | ---: | ---: | ---: | ---: |
+| 8d9f525f | 425 | 233 | 192 | 45,112,522 |
+| 96b25722 | 425 | 419 | 6 | 33,245,122 |
+
+Four of five whole tiles and two of twenty 2× children still need CPU fallback. The sample heavily weights small children. These totals describe geometry preparation only. They cannot establish GPU residency, rendered pixel parity, upload volume or frame pacing. Use the matched release protocol below before promoting indexed rendering.
+
+### Focused verification for Stage 7.2
+
+The following checks used existing host test directories and JDK 21. Replace the three local build directories with the corresponding JNI, sanitizer and bgfx Debug trees. The Android Gradle tasks run on the host. The last Lab run logged an incremental Kotlin compiler failure for `RasterTileFormat` during the profile switch and completed successfully. The reports contained 31 JVM cases, 21 ordinary-profile cases and 72 Lab cases. The two profiles share six cases.
+
+```sh
+cmake --build /private/tmp/mir7-jni --target mir_core -j 4
+./gradlew --offline -p mir -Pmir.jniHostDir=/private/tmp/mir7-jni :mir-core:jvmTest --rerun --tests '*VectorMeshTest' --tests '*VectorFeaturesTest' --tests '*VectorPresentationTest' --tests '*VectorNameTest' --tests '*PoiIconPagesTest' --tests '*VectorStyleTest' :mir-compose:jvmTest --tests '*CurvedVectorNameTest'
+./gradlew --offline -Pmir.lab=false :feature:viewer:testAndroidHostTest --tests '*OfflinePyramidTest' :core:map-engine:testAndroidHostTest --tests '*VectorLabStateTest'
+./gradlew --offline -Pmir.lab=true :core:map-engine:testAndroidHostTest --tests '*VectorLabStateTest' --tests '*MapVectorPoiTest' --tests '*MapVectorNameTest' --tests '*MirSessionBridgeTest' --tests '*MirGeometryTest' :feature:viewer:testAndroidHostTest --tests '*VectorLabDisplayTest' :feature:constructor:testAndroidHostTest --tests '*OnlineMapViewModelTest.vectorEconomyChangesWithoutReopeningTheSource'
+cmake --build /private/tmp/mir72-sanitize -j 4 --target mir_indexed_tile_test mir_vector_api_test mir_geometry_tile_test mir_polygon_test mir_polygon_sample_test mir_mvt_mesh_test mir_geometry_cache_test mir_contours_test
+ctest --test-dir /private/tmp/mir72-sanitize -R '^mir_(indexed_tile|vector_api|geometry_tile|polygon|polygon_sample|mvt_mesh|geometry_cache|contours)_test$' --output-on-failure
+cmake --build /private/tmp/s62/probe-Debug --target mir_bgfx_roads_test mir_bgfx_geometry_test mir_bgfx_raster_test mir_bgfx_coordinator_test mir_bgfx_revision_patch_test -j 4
+ctest --test-dir /private/tmp/s62/probe-Debug -R '^mir_bgfx_(roads|geometry|raster|coordinator|revision_patch)_test$' --output-on-failure
+python3 -B -m unittest discover -s scripts -p 'test_mir_vector*.py'
+python3 -B -m unittest discover -s feature/viewer/src/mirLabTest/python -p 'test_vector_lab_controls.py'
+```
+
+All eight sanitizer checks, five bgfx Noop cases and 17 Python checks passed. The mobile device and simulator steps below remain open.
+
 ### Historical Stage 7.1 evidence
 
 Honor ROD2-W09 ran the isolated, debug-signed arm64 release on source revision `cf8bb3392e69273be8e9f9468d385ac2718c1cac`, before the offline edge fix `6c86443740708b06245d1268f93715f0e39a3101`. The saved OpenFreeMap area covered source levels 9–14. High detail ran first. The exact package contents, initial camera, cache state and APK digest were unavailable. The historical area cannot be identified with any of the four future scenes. These samples are ineligible for matched Stage 7.2 comparisons.

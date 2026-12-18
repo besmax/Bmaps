@@ -245,6 +245,25 @@ Use [decodeVectorPaths](mir-core/src/commonMain/kotlin/bes/max/mir/VectorPaths.k
 
 [Indexed roads](native/src/vector/indexed_roads.hpp) use opaque segments with round ends. The worker expands strokes on the same 512-pixel child grid as the CPU painter. The [road tests](native/tests/graphics/bgfx/bgfx_roads_test.cpp) exercise overlap, scale and rotation. The [worker test](native/tests/vector/indexed_tile_test.cpp) checks packing and compares coverage. Background, fills and strokes form an atomic tile. Do not retain a partial result when a limit is exceeded.
 
+For typed properties and point geometry use [decodeVectorFeatures](mir-core/src/commonMain/kotlin/bes/max/mir/VectorFeatureData.kt). Decode once on a worker. The metadata buffer is capped at 8 MiB and the result at an estimated 20 MiB per tile. A null result allows a retry with plain contours. A missing ID is valid. Use feature identity within the retained tile for selection.
+
+```kotlin
+val tile = requireNotNull(decodeVectorFeatures(bytes, listOf("transportation")))
+val road = VectorRule(
+    VectorPaint("transportation", 0xff225588.toInt(), 3.0),
+    VectorFilter.Equal("class", VectorValue.Text("primary")),
+    width = VectorWidth(10.0, 2.0, 16.0, 6.0),
+)
+val day = VectorFeatureStyle(-1, listOf(road))
+val night = day.recolor(0xff171717.toInt(), listOf(0xff97c9ff.toInt()))
+val drawing = tile.evaluate(day.interpolate(night, 0.5), 14.0)
+val rgba = requireNotNull(drawing.renderRgba())
+```
+
+Submit the pixels or use `drawing.contours()` with the returned style for indexed packing. Keep a single `VectorPresentation` per renderer. After confirmation of a full 512 × 512 tile, call `presentation.present(frame, listOf(VectorPlacement(drawing, 0.0, 0.0, 512.0, 0.0, 0.0, 512.0)))`. Pass the same increasing frame ID to `presentation.query(frame, x, y, setOf("transportation"))`. Use the original tile basis with normalized clip bounds and child scale for cropped fragments. Clear with a newer empty presentation. The [style tests](mir-core/src/nativeClusterTest/kotlin/bes/max/mir/VectorFeaturesTest.kt) cover typed filters and highlighting. The [query examples](mir-core/src/nativeClusterTest/kotlin/bes/max/mir/VectorPresentationTest.kt) cover rotation, holes and stale frames.
+
+For point symbols, use [PoiIconPages](mir-core/src/commonMain/kotlin/bes/max/mir/graphics/PoiIconPages.kt) and pick the icons actually placed. For connected text, pass the original layer order to `paths.namesForChild(scale, x, y, layers)`. See [child labels](mir-core/src/nativeClusterTest/kotlin/bes/max/mir/VectorNameTest.kt), [shaped runs](mir-compose/src/jvmTest/kotlin/bes/max/mir/compose/vector/CurvedVectorNameTest.kt) and [icon recycling](mir-core/src/commonTest/kotlin/bes/max/mir/graphics/PoiIconPagesTest.kt).
+
 Enable `decodeVectorPaths(bytes, layers, lineNames = true)` to receive named lines after point labels. The longest segment with its midpoint in the half-open tile supplies the anchor and normalized direction. Use the projected segment length to reject text that does not fit.
 
 Snapshot ordered paints in [VectorStyle](mir-core/src/commonMain/kotlin/bes/max/mir/VectorStyle.kt). Pass `style.withVisibility("road", false)` to `paths.renderRgba(style)` to omit both road passes while retaining the decoded tile. The [example](mir-core/src/commonTest/kotlin/bes/max/mir/VectorStyleTest.kt) restores the original paint order.
