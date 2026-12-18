@@ -620,3 +620,4 @@ Record a defect here only when its resolution affects later design choices or pr
 - M78b. Overlapping fills could exceed the overview work limit and leave a blank tile. Process opaque paint front to back and skip filled spans so each pixel is painted at most once.
 - M78a. Mesh triangles could inflate a partially loaded grid’s apparent coverage and retire the zoom fallback early. Count the tile base once and ignore the triangular paint commands.
 - M78c. Dense online tiles exceeded the triangle budget and low-resolution textures blurred street detail. Decode bounded contours, redraw local subdivisions and stage previews before full-resolution uploads. Keep the smaller grid selectable.
+- M78s. On Honor, whole parent tiles exposed neighboring streets while panning near an offline boundary. Use the finest saved tile envelope for camera fit, elastic movement and clipping across active, fading and overview grids.

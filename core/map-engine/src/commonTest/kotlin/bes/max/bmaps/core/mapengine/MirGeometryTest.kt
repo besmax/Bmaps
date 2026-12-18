@@ -31,6 +31,16 @@ class MirGeometryTest {
         floatArrayOf(0f, 0f, 100f, 0f, 100f, 80f, 0f, 80f), 1f,
     )
 
+    @Test fun labelsCanCrossTheScreenEdgeButNotTheSavedBoundary() {
+        val label = MapVectorName("Road", MapPoint(.26,.5), 1f)
+        val texture = MirPixels(20, 10, ByteArray(800))
+        fun draws(left: Double) = vectorNameDraws(listOf(label), camera.copy(
+            pyramid = camera.pyramid.copy(contentBounds = MapWindow(left, .2, .8, .8))
+        )) { texture }
+        assertEquals(1, draws(.1).size)
+        assertTrue(draws(.25).isEmpty())
+    }
+
     @Test fun overviewPlaceLabelsStayLargerThanStreetScaleLabels() {
         assertEquals(16, nameSizeSp(5.0))
         assertEquals(15, nameSizeSp(10.0))

@@ -54,7 +54,15 @@ internal fun offlineAutomaticPyramid(layer: PackageLayer, region: Int = 0): Tile
 internal fun OfflineCoverage.mirPyramid(level: Int? = null, region: Int = 0): TilePyramid? {
     if (tileWidth != tileHeight) return null
     val base = level ?: levels.firstOrNull() ?: return null
-    return tileWindow(base, region)?.pyramid(ZoomRange(base, level ?: displayLevels().max()), tileWidth)
+    val pyramid = tileWindow(base, region)?.pyramid(ZoomRange(base, level ?: displayLevels().max()), tileWidth) ?: return null
+    if (!detail || level != null || base == levels.last()) return pyramid
+    val fine = tileWindow(levels.last(), region) ?: return null
+    val factor = 1L shl (levels.last() - base)
+    fun x(column: Long) = (column - pyramid.originColumn * factor).toDouble() / (pyramid.columns * factor)
+    fun y(row: Long) = (row - pyramid.originRow * factor).toDouble() / (pyramid.rows * factor)
+    return pyramid.copy(contentBounds = MapWindow(
+        x(fine.columns.first), y(fine.rows.first), x(fine.columns.last + 1), y(fine.rows.last + 1),
+    ))
 }
 
 internal fun offlinePyramid(layer: PackageLayer, level: Int, region: Int = 0): TilePyramid? =

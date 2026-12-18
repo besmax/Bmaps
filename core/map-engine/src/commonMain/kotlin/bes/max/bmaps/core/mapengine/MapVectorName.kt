@@ -107,6 +107,10 @@ internal fun vectorNameDraws(
             val y = center.y - image.height / 2f
             floatArrayOf(x, y, x+image.width, y, x+image.width, y+image.height, x, y+image.height)
         }
+        val content = camera.pyramid.contentBounds
+        if (content != null && (0..6 step 2).any { i ->
+                camera.contentPoint(xy[i].toDouble(), xy[i+1].toDouble()) == null
+            }) continue
         val bounds = Rect(minOf(xy[0], xy[2], xy[4], xy[6]), minOf(xy[1], xy[3], xy[5], xy[7]),
             maxOf(xy[0], xy[2], xy[4], xy[6]), maxOf(xy[1], xy[3], xy[5], xy[7])).inflate(4f)
         if (boxes.any { it.overlaps(bounds) } || bytes + image.rgba.size > 1024 * 1024) continue

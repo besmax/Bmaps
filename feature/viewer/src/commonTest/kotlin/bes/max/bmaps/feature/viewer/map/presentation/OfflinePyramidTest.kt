@@ -15,6 +15,19 @@ import bes.max.bmaps.domain.mapbuilder.model.PackageLayer
 import kotlin.test.*
 
 class OfflinePyramidTest {
+    @Test fun denseBoundaryUsesTheFinestSavedTileGridEvenWhenLevelsAreSparse() {
+        val box = BoundingBox(12.49, 41.89, 12.50, 41.90)
+        val coverage = OfflineCoverage(listOf(9, 14), listOf(box), 512, 512, detail = true)
+        val pyramid = assertNotNull(coverage.mirPyramid())
+        val fine = assertNotNull(coverage.tileWindow(14))
+        val bounds = assertNotNull(pyramid.contentBounds)
+        assertEquals(fine.columns.first.toDouble(), (pyramid.originColumn + bounds.left * pyramid.columns) * 32)
+        assertEquals((fine.rows.last + 1).toDouble(), (pyramid.originRow + bounds.bottom * pyramid.rows) * 32)
+        assertTrue(bounds.right - bounds.left < 1.0)
+        assertNull(coverage.mirPyramid(9)?.contentBounds)
+        assertNull(OfflineCoverage(listOf(9, 14), listOf(box), 256, 256).mirPyramid()?.contentBounds)
+    }
+
     @Test fun downloadedVectorKeepsSourceCoverageAndExtendsOnlyTheDisplayGrid() {
         val provider = bes.max.bmaps.domain.providers.BuiltInProviders.openFreeMap
         val base = layer(BoundingBox(12.49, 41.89, 12.50, 41.90), ZoomRange(12, 14)).copy(

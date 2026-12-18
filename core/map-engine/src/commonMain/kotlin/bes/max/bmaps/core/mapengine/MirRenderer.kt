@@ -26,7 +26,11 @@ internal fun mirCamera(
     val height = unit * pyramid.rows
     val fit = min(layout.width / width, layout.height / height)
     val limit = config.maxScale ?: max(config.minScale, 2.0 / fit)
-    val viewport = requested.copy(scale = requested.scale.coerceIn(config.minScale, limit))
+    val minimum = pyramid.contentBounds?.let {
+        val fitContent = min(layout.width / (width * (it.right - it.left)), layout.height / (height * (it.bottom - it.top)))
+        (fitContent / fit).coerceIn(config.minScale, limit)
+    } ?: config.minScale
+    val viewport = requested.copy(scale = requested.scale.coerceIn(minimum, limit))
     val halfWidth = layout.width / (2 * width * fit * viewport.scale)
     val halfHeight = layout.height / (2 * height * fit * viewport.scale)
     val center = viewport.center
@@ -34,12 +38,16 @@ internal fun mirCamera(
         center.x - halfWidth, center.y - halfHeight, center.x + halfWidth, center.y + halfHeight,
     )
     return MapCameraSnapshot(session, pyramid, viewport, window, layout, fit, limit,
-        config.minScale, config.interactions.zoom, generation)
+        minimum, config.interactions.zoom, generation)
 }
 
 internal fun MapCameraSnapshot.point(x: Double, y: Double): MapPoint? {
     if (x < 0 || y < 0 || x >= layout.width || y >= layout.height) return null
-    if (x == layout.width / 2.0 && y == layout.height / 2.0) return viewport.center.takeIf { it.isValid }
+    return contentPoint(x,y)
+}
+
+internal fun MapCameraSnapshot.contentPoint(x: Double, y: Double): MapPoint? {
+    if (x == layout.width / 2.0 && y == layout.height / 2.0) return viewport.center.takeIf { it in pyramid.content }
     val rotation = MirGestureRotation(viewport.rotation)
     val cx = layout.width / 2.0
     val cy = layout.height / 2.0
@@ -47,7 +55,7 @@ internal fun MapCameraSnapshot.point(x: Double, y: Double): MapPoint? {
     val py = cy + rotation.inverseY(x - cx, y - cy)
     return with(visibleWindow) {
         MapPoint(left + (right-left) * px / layout.width, top + (bottom-top) * py / layout.height)
-            .takeIf { it.isValid }
+            .takeIf { it in pyramid.content }
     }
 }
 
@@ -114,6 +122,12 @@ internal class MirZoomBlend {
     }
 
     fun project(camera: MapCameraSnapshot): MirGraphicsFrame? {
+        val frame = composite(camera) ?: return null
+        val bounds = camera.pyramid.contentBounds ?: return frame
+        return frame.clipDenseGrid(bounds, camera.visibleWindow)
+    }
+
+    private fun composite(camera: MapCameraSnapshot): MirGraphicsFrame? {
         val next = incoming ?: return null
         val projected = next.at(camera)
         val wide = overview

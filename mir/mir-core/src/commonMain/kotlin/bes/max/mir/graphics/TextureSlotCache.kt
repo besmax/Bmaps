@@ -125,7 +125,7 @@ class TextureSlotCache {
         for (draw in frame.draws) {
             if (draw.opacity !in 0f..1f || draw.xy.size != 8 || draw.xy.any { !(it * 2f).isFinite() }) return false
             draw.uv?.let { uv ->
-                if (uv.size != 8 || uv.any { it !in 0f..1f } || draw.image.preview != null) return false
+                if (uv.size != 8 || uv.any { it !in 0f..1f } || draw.image.quadrantAtlas) return false
             }
             indices[draw.image] = -1
             if (indices.size > slots.size) return false
@@ -149,7 +149,7 @@ class TextureSlotCache {
             if (entry.value >= 0) continue
             val image = entry.key
             if (image.width !in 1..MAX_NATIVE_DIMENSION || image.height !in 1..MAX_NATIVE_DIMENSION) return false
-            if (image.preview != null && (image.width % 2 != 0 || image.height % 2 != 0)) return false
+            if (image.quadrantAtlas && (image.width % 2 != 0 || image.height % 2 != 0)) return false
             if (image.width.toLong() * image.height * 4 != image.rgba.size.toLong()) return false
             if (image.rgba.size > remaining) return false
             remaining -= image.rgba.size
@@ -178,7 +178,7 @@ class TextureSlotCache {
             val image = frame.draws[index].image
             val slot = indices.getValue(image)
             drawSlots[index] = slot
-            if (image.preview != null) mask = mask or (1L shl slot)
+            if (image.quadrantAtlas) mask = mask or (1L shl slot)
         }
         atlasSlots = mask
         return submit(drawSlots)

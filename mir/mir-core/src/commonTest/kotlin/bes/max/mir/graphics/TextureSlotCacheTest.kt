@@ -16,6 +16,16 @@ import kotlin.test.assertTrue
 import kotlin.test.fail
 
 class TextureSlotCacheTest {
+    @Test fun clippedContinuousPreviewDoesNotEnableQuadrantSampling() {
+        val tile = TextureImage(2, 2, ByteArray(16), pixel(), quadrantAtlas = false)
+        val crop = quad(tile).copy(uv = floatArrayOf(0f,0f,.5f,0f,.5f,.5f,0f,.5f))
+        val frame = GraphicsFrame(16, 16, listOf(crop))
+        assertTrue(cache.render(cache.stage(frame), ::upload) {
+            assertEquals(0L, cache.atlasSlots)
+            true
+        })
+    }
+
     @Test fun labelPageUsesSharedSlotAndPreservesLegacyPacking() {
         val page = TextureImage(8, 8, ByteArray(256))
         val uv = floatArrayOf(.25f,.25f,.5f,.25f,.5f,.5f,.25f,.5f)

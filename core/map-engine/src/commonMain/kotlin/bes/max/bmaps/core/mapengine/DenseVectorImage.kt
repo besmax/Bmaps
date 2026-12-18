@@ -41,7 +41,7 @@ internal fun denseVectorImage(
         val y = name.y * detail.factor - detail.y
         if (x >= 0 && x < 1 && y >= 0 && y < 1) name.copy(x = x, y = y, dx = name.dx * detail.factor, dy = name.dy * detail.factor) else null
     }
-    return RasterTileBytes.Dense(MirPixels(SIDE, SIDE, rgba, preview(rgba)), names)
+    return RasterTileBytes.Dense(MirPixels(SIDE, SIDE, rgba, preview(rgba), quadrantAtlas = false), names)
 }
 
 private fun canvasPixels(

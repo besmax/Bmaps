@@ -291,7 +291,7 @@ class RasterMapRenderer {
                 }
             }
             // Only the presentation can move beyond coverage. Retention and editing require a valid center.
-            retainedViewport = next.viewport.centerInside()
+            retainedViewport = next.viewport.centerInside(config.pyramid.content)
             viewport.value = next.viewport
             val logical = if (retainedViewport === next.viewport) next else camera(retainedViewport)
             mutableCamera.value = logical
@@ -302,7 +302,7 @@ class RasterMapRenderer {
             val layers = scene.layers.drawableLayers()
             val sourceSession = RasterTileSession.open(config.pyramid, layers, ::emit)
             tiles = sourceSession
-            move(retainedViewport)
+            move(retainedViewport.centerInside(config.pyramid.content))
             coroutineScope {
                 val commands = launch {
                     val zoom = MirButtonZoom(::nextFrameNanos)
@@ -316,7 +316,7 @@ class RasterMapRenderer {
                             controller.finish(command, CameraMoveOutcome.COMPLETED)
                             return@collect
                         }
-                        if (!viewport.value.center.isValid) move(retainedViewport, notify = false)
+                        if (viewport.value.center !in config.pyramid.content) move(retainedViewport, notify = false)
                         val current = camera(viewport.value)
                         if (command is CameraCommand.Zoom) {
                             animation = launch zoomAnimation@{
@@ -338,8 +338,8 @@ class RasterMapRenderer {
                             controller.finish(command, CameraMoveOutcome.REJECTED)
                         } else {
                             val seek = command is CameraCommand.Seek
-                            move(target, notify = !seek)
-                            controller.finish(command, CameraMoveOutcome.COMPLETED, if (seek) null else camera(target))
+                            move(target.centerInside(config.pyramid.content), notify = !seek)
+                            controller.finish(command, CameraMoveOutcome.COMPLETED, if (seek) null else camera(retainedViewport))
                         }
                     }
                 }

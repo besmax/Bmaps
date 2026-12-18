@@ -25,6 +25,30 @@ class MirSessionBridgeTest {
         floatArrayOf(left, top, right, top, right, bottom, left, bottom), opacity,
     )
 
+    @Test fun savedBoundsClipCurrentFadingAndPendingGridsWithoutStretching() {
+        val config = zoomConfig.copy(pyramid = zoomConfig.pyramid.copy(contentBounds = MapWindow(.375,.375,.625,.625)))
+        // Exercise a parent grid outside the normal fit limit, as during a transition.
+        fun snapshot(view: MapViewport) = mirCamera(1,1,zoomConfig,layout,view).copy(pyramid = config.pyramid)
+        val wide = snapshot(MapViewport())
+        val detail = snapshot(MapViewport(scale = 2.0))
+        val full = MirGraphicsFrame(256,256,listOf(quad(0f,0f,256f,256f,1f)))
+        val fresh = full.copy(draws = listOf(quad(0f,0f,256f,256f,1f)))
+        val blend = MirZoomBlend()
+        blend.update(MirTileFrame(wide,full,false))
+        blend.update(MirTileFrame(detail,fresh,false))
+        val fading = assertNotNull(blend.project(detail))
+        val expected = floatArrayOf(64f,64f,192f,64f,192f,192f,64f,192f)
+        assertContentEquals(expected, fading.draws.single().xy)
+        assertContentEquals(expected, fading.outgoing.single().xy)
+        assertContentEquals(floatArrayOf(.375f,.375f,.625f,.375f,.625f,.625f,.375f,.625f), fading.outgoing.single().uv)
+        blend.advance(120_000_000)
+        val pan = snapshot(MapViewport(MapPoint(.625,.5),2.0))
+        blend.update(MirTileFrame(pan,fresh,true))
+        val moving = assertNotNull(blend.project(pan))
+        assertEquals(128f, moving.backdrop.single().xy[2])
+        assertEquals(128f, moving.draws.single().xy[2])
+    }
+
     @Test fun zoomReprojectsResidentPixelsAcrossDelayedReplacementAndFadesOnlyTheOutgoingRaster() {
         val initial = mirCamera(1, 1, zoomConfig, layout, MapViewport())
         val zoomed = mirCamera(1, 1, zoomConfig, layout, MapViewport(scale = 2.0))

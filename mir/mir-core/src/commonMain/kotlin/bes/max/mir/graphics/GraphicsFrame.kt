@@ -55,10 +55,12 @@ class TextureImage(
     val rgba: ByteArray,
     /**
      * Lower-resolution fallback for the same footprint, without a preview of its own.
-     * A non-null value marks this full image as a 2-by-2 atlas for independent quadrant sampling.
+     * By default the full image is a 2-by-2 atlas for independent quadrant sampling.
      * Both atlas dimensions must be even.
      */
     val preview: TextureImage? = null,
+    /** Set false for a continuous texture whose preview covers the same normalized UV range. */
+    val quadrantAtlas: Boolean = preview != null,
 ) {
     /** True when every alpha byte is 255. Computed once at construction. */
     val opaque: Boolean = (3 until rgba.size step 4).all { rgba[it] == (-1).toByte() }

@@ -314,6 +314,7 @@ internal class MirTileFrames(
                         (tile.address.column + name.x) / (camera.pyramid.columns * side),
                         (tile.address.row + name.y) / (camera.pyramid.rows * side),
                     )
+                    if (point !in camera.pyramid.content) continue
                     names.add(MapVectorName(name.text, point, tile.opacity,
                         name.dx / (camera.pyramid.columns * side), name.dy / (camera.pyramid.rows * side)))
                 }
@@ -421,7 +422,12 @@ internal class MirTileFrames(
             it in candidates && abs(it - ideal) <= abs(nearest - ideal) + 2 * LEVEL_HYSTERESIS
         } ?: nearest
         val window = camera.visibleWindow
-        val coverage = camera.coverageWindow
+        val visible = camera.coverageWindow
+        val coverage = camera.pyramid.contentBounds?.let {
+            MapWindow(maxOf(it.left, visible.left), maxOf(it.top, visible.top),
+                minOf(it.right, visible.right), minOf(it.bottom, visible.bottom))
+        } ?: visible
+        if (coverage.left >= coverage.right || coverage.top >= coverage.bottom) return emptyList()
         for (absolute in candidates) {
             if (absolute > preferred) continue
             val level = absolute - pyramid.levels.min
