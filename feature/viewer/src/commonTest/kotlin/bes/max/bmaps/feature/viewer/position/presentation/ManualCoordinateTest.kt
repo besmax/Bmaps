@@ -31,6 +31,15 @@ class ManualCoordinateTest {
     }
 
     @Test
+    fun acceptsDecimalCommasInSeparateFieldsAndUnambiguousPairs() {
+        val expected = ProjectedCoordinate(-30.125, 60.25, wgs)
+        assertEquals(expected, decimal.parse("60,25", "-30,125"))
+        val axes = assertNotNull(decimal.splitPair("60,25; -30,125"))
+        assertEquals(expected, decimal.parse(axes.first, axes.second))
+        assertNull(decimal.splitPair("60,25,30,125"))
+    }
+
+    @Test
     fun pasteRequiresExactlyTwoCompleteAxes() {
         for (text in listOf("12.25, -33.5", "12.25\n−33.5", "12.25; -33.5", "12.25 -33.5")) {
             val axes = assertNotNull(decimal.splitPair(text))

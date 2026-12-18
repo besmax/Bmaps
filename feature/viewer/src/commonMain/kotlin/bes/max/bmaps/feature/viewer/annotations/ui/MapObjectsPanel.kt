@@ -74,7 +74,10 @@ internal fun AnnotationManagerDialog(
     }
     val selected = category
     if (selected != null) {
-        val camera = objectActions.camera
+        // Filter against the view the user opened, even if a camera animation is still running.
+        val camera = remember(selected, objectActions.camera?.session, objectActions.camera?.generation) {
+            objectActions.camera
+        }
         val rows by produceState<ImmutableList<BrowserObject>?>(null, state.source, objects.mapLines,
             objects.catalogRoutes, camera) {
             value = withContext(Dispatchers.Default) { state.browserObjects(objects, camera) }

@@ -34,7 +34,8 @@ internal class CoordinateEntry(val system: CoordinateSystemId, val format: Coord
 
     fun splitPair(text: String): Pair<String, String>? {
         if (text.length > 160) return null
-        val input = text.trim()
+        val raw = text.trim()
+        val input = if (';' in raw) raw.replace(',', '.') else raw
         val match = pair.matchEntire(input) ?: (if (metric) metres.matchEntire(input) else null) ?: return null
         val (first, second) = match.destructured
         return (first to second).takeIf { parse(first, second) != null }
@@ -56,7 +57,7 @@ internal class CoordinateEntry(val system: CoordinateSystemId, val format: Coord
 
     private fun value(text: String, limit: Double): Double? {
         if (text.length > 80) return null
-        val input = text.trim()
+        val input = text.trim().replace(',', '.')
         if (!axis.matches(input)) return null
         val parts = numbers.findAll(input).map { it.value.toDouble() }.toList()
         val minutes = parts.getOrNull(1) ?: 0.0

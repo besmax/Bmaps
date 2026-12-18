@@ -24,16 +24,15 @@ import bmaps.feature.viewer.generated.resources.*
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
 internal fun ViewerNorthReset(model: ViewerViewModel, enabled: Boolean?) {
     if (enabled == false) {
         LaunchedEffect(model) {
-            model.camera.map { camera -> camera?.let { it.generation to it.session } }
+            model.camera.map { camera -> camera?.let { Triple(it.generation, it.session, it.viewport.rotation != 0.0) } }
                 .distinctUntilChanged().collectLatest { session ->
-                    if (session != null) model.resetNorth(locked = true)
+                    if (session?.third == true) model.resetNorth(locked = true)
                 }
         }
     }
@@ -43,6 +42,7 @@ internal fun ViewerNorthReset(model: ViewerViewModel, enabled: Boolean?) {
 internal fun ViewerRotationControls(
     model: ViewerViewModel,
     enabled: Boolean,
+    onNorth: () -> Unit,
     onChange: (Boolean) -> Unit,
     onInteraction: () -> Unit,
 ) {
@@ -57,11 +57,10 @@ internal fun ViewerRotationControls(
     )
     if (enabled) {
         val camera by model.camera.collectAsStateWithLifecycle()
-        val scope = rememberCoroutineScope()
         MapIconButton(
             onClick = {
                 onInteraction()
-                scope.launch { model.resetNorth(locked = false) }
+                onNorth()
             },
             iconResId = Res.drawable.ic_map_north,
             contentDescription = stringResource(Res.string.offline_map_north),

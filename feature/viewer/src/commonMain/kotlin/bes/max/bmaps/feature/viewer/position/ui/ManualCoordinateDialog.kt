@@ -84,9 +84,12 @@ internal fun ManualCoordinateDialog(
                         }
                         busy = true
                         scope.launch {
-                            val result = model.resolve(input, pyramid)
+                            val result = try {
+                                model.resolve(input, pyramid)
+                            } finally {
+                                busy = false
+                            }
                             ensureActive()
-                            busy = false
                             when (result) {
                                 is PositionResolution.Found -> confirm(result.point)
                                 is PositionResolution.Error -> error = result.message

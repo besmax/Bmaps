@@ -57,6 +57,7 @@ internal data class AnnotationEditorState(
     val undoMarkerId: String? = null,
     val choosing: Boolean = false,
     val pressedPoint: GeographicCoordinate? = null,
+    val enteredPoint: GeographicCoordinate? = null,
     val discardRequested: Boolean = false,
     val propertiesOpen: Boolean = false,
     val clusterMembers: List<Annotation> = emptyList(),
@@ -364,7 +365,7 @@ class AnnotationEditorViewModel(
     }
 
     fun panel(show: Boolean) {
-        if (!state.value.busy) mutableState.update { it.copy(panel = show) }
+        if (!state.value.busy) mutableState.update { it.copy(panel = show, undoMarkerId = null) }
     }
 
     fun retry() { refresh(); loadCatalog() }
@@ -381,7 +382,7 @@ class AnnotationEditorViewModel(
     fun select(id: String, position: MapPoint? = null) {
         if (state.value.busy) return
         if (state.value.draft != null) {
-            if (position != null) mapPyramid?.coordinateAt(position)?.let(::addPoint)
+            if (!state.value.centerMode && position != null) mapPyramid?.coordinateAt(position)?.let(::addPoint)
             return
         }
         cancelExpansion()
@@ -415,7 +416,7 @@ class AnnotationEditorViewModel(
     fun chooseObject(point: GeographicCoordinate? = null) {
         if (state.value.busy || state.value.draft != null) return
         dismissSelection()
-        mutableState.update { it.copy(choosing = true, pressedPoint = point, panel = false, clusterMembers = emptyList()) }
+        mutableState.update { it.copy(choosing = true, undoMarkerId = null, pressedPoint = point, panel = false, clusterMembers = emptyList()) }
     }
 
     fun closeChooser() {
@@ -436,7 +437,22 @@ class AnnotationEditorViewModel(
 
     fun centerMode(enabled: Boolean) {
         if (state.value.busy || state.value.draft == null) return
-        mutableState.update { it.copy(centerMode = enabled) }
+        mutableState.update { it.copy(centerMode = enabled, enteredPoint = null) }
+    }
+
+    fun manualPoint(point: GeographicCoordinate?) {
+        if (!state.value.centerMode || !state.value.newMarker || state.value.busy) return
+        if (point != null && !point.isValidMarkerPoint()) return
+        mutableState.update { it.copy(enteredPoint = point) }
+    }
+
+    fun markerProperties(point: GeographicCoordinate) {
+        if (state.value.busy || state.value.draft?.kind != AnnotationKind.MARKER) return
+        if (state.value.centerMode) {
+            centerMode(false)
+            addPoint(point)
+        }
+        properties(true)
     }
 
     fun quickMarker(point: GeographicCoordinate) {
@@ -448,15 +464,23 @@ class AnnotationEditorViewModel(
     fun placeMarker(point: GeographicCoordinate) {
         if (!state.value.newMarker || state.value.busy || !point.isValidMarkerPoint()) return
         centerMode(false)
-        addPoint(point)
+        if (state.value.draft?.coordinates?.singleOrNull() != point) addPoint(point)
         save()
     }
 
     private fun GeographicCoordinate.isValidMarkerPoint() =
         latitude in -90.0..90.0 && longitude in -180.0..180.0
 
+    fun repeatMarker(id: String) {
+        if (state.value.busy || state.value.undoMarkerId != id || state.value.draft != null) return
+        start(AnnotationKind.MARKER)
+        centerMode(true)
+    }
+
     fun undoMarker(id: String) {
-        if (state.value.busy || state.value.undoMarkerId != id) return
+        if (state.value.undoMarkerId != id) return
+        expireUndo(id)
+        if (state.value.busy || state.value.draft != null) return
         mutate { repository.deleteAnnotation(it, id) }
     }
 
@@ -482,6 +506,7 @@ class AnnotationEditorViewModel(
                 history = emptyList(),
                 redoHistory = emptyList(),
                 centerMode = false,
+                enteredPoint = null,
                 discardRequested = false,
                 panel = false,
                 clusterMembers = emptyList(),
@@ -507,6 +532,7 @@ class AnnotationEditorViewModel(
                 history = emptyList(),
                 redoHistory = emptyList(),
                 centerMode = false,
+                enteredPoint = null,
                 discardRequested = false,
                 propertiesOpen = true,
                 replacingVertex = null
@@ -651,6 +677,7 @@ class AnnotationEditorViewModel(
                 history = emptyList(),
                 redoHistory = emptyList(),
                 centerMode = false,
+                enteredPoint = null,
                 discardRequested = false,
                 propertiesOpen = false,
                 replacingVertex = null,
@@ -709,6 +736,7 @@ class AnnotationEditorViewModel(
                                 history = emptyList(),
                                 redoHistory = emptyList(),
                                 centerMode = false,
+                                enteredPoint = null,
                                 discardRequested = false,
                                 clusterMembers = emptyList(),
                                 propertiesOpen = false,

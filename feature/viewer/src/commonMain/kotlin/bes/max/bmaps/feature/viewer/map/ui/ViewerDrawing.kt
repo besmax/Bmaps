@@ -24,7 +24,9 @@ import bes.max.bmaps.domain.mapbuilder.annotations.AnnotationKind
 import bes.max.bmaps.feature.viewer.annotations.presentation.AnnotationEditorState
 import bes.max.bmaps.feature.viewer.annotations.presentation.AnnotationEditorViewModel
 import bes.max.bmaps.feature.viewer.annotations.ui.DrawingToolbar
-import bes.max.bmaps.feature.viewer.annotations.ui.icons.MarkerIcon
+import bes.max.bmaps.feature.viewer.annotations.ui.icons.MovingMarkerIcon
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import bes.max.bmaps.feature.viewer.position.presentation.MapPositionState
 import bes.max.bmaps.feature.viewer.position.ui.ManualCoordinateDialog
 import bes.max.bmaps.feature.viewer.position.ui.MapPositionOverlay
@@ -40,18 +42,19 @@ internal fun BoxScope.ViewerDrawing(
     camera: MapCameraSnapshot?,
     renderer: RasterMapRenderer,
     landscape: Boolean,
+    wide: Boolean,
 ) {
     val draft = state.draft ?: return
     val frame = camera?.takeIf { it.session == renderer.camera.value?.session && it.generation == renderer.camera.value?.generation }
     val center = frame?.let { it.pyramid.coordinateAt(it.viewport.center) }
     val bottom = Modifier.align(Alignment.BottomCenter).safeDrawingPadding()
-        .padding(start = 8.dp, end = if (landscape) 76.dp else 8.dp, bottom = 12.dp)
+        .padding(start = if (wide) 76.dp else 8.dp, end = 76.dp, bottom = 12.dp)
     if (draft.kind != AnnotationKind.MARKER) {
         DrawingToolbar(model, state, bottom, center?.let { point -> { model.addPoint(point) } }, { model.requestDiscard() })
         return
     }
     var manual by remember(draft.id) { mutableStateOf(false) }
-    var entered by remember(draft.id) { mutableStateOf<GeographicCoordinate?>(null) }
+    val entered = state.enteredPoint
     if (state.centerMode) {
         val color = Color((0xFF000000L or draft.color.drop(1).toLong(16)).toInt())
         var lifted by remember { mutableStateOf(false) }
@@ -61,23 +64,39 @@ internal fun BoxScope.ViewerDrawing(
             lifted = false
         }
         val lift by animateFloatAsState(if (lifted) 12f else 0f)
-        MarkerIcon(draft.icon, color, stringResource(Res.string.create_marker),
-            Modifier.align(Alignment.Center).size(56.dp).graphicsLayer { translationY = -size.height / 2 - lift.dp.toPx() })
+        val description = stringResource(Res.string.create_marker)
+        MovingMarkerIcon(
+            draft.icon, color, moving = false, selected = false,
+            modifier = Modifier.align(Alignment.Center).size(64.dp, 96.dp)
+                .semantics { contentDescription = description }
+                .graphicsLayer { translationY = -lift.dp.toPx() },
+        )
     }
     if (manual && frame != null) {
         ManualCoordinateDialog(position, frame.pyramid, { manual = false }) { coordinate ->
             val target = frame.pyramid.positionOf(coordinate)
             if (target != null) {
                 manual = false
-                entered = coordinate
+                model.manualPoint(coordinate)
                 renderer.controller.seek(frame.session, frame.viewport.copy(center = target))
             }
         }
     }
-    val exact = entered
-    val target = exact?.let { frame?.pyramid?.positionOf(it) }
-    val point = if (state.centerMode) exact?.takeIf { target != null && target == frame?.viewport?.center } ?: center
-        else draft.coordinates.singleOrNull()
+    val target = entered?.let { frame?.pyramid?.positionOf(it) }
+    val awaitingMove = entered != null && (target == null || target != frame?.viewport?.center)
+    LaunchedEffect(entered, awaitingMove) {
+        if (awaitingMove) {
+            kotlinx.coroutines.delay(1000)
+            // A superseded seek must never silently save the old camera center.
+            manual = true
+            model.manualPoint(null)
+        }
+    }
+    val point = when {
+        awaitingMove -> null
+        state.centerMode -> entered ?: center
+        else -> draft.coordinates.singleOrNull()
+    }
     Column(bottom, horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (state.centerMode) {
             Surface(shape = MaterialTheme.shapes.large, tonalElevation = 4.dp) {
@@ -89,12 +108,17 @@ internal fun BoxScope.ViewerDrawing(
                 }
             }
         }
+        state.error?.let {
+            Surface(shape = MaterialTheme.shapes.medium) {
+                Text(stringResource(it), Modifier.padding(12.dp), color = MaterialTheme.colorScheme.error)
+            }
+        }
         Surface(shape = CircleShape, shadowElevation = 5.dp) {
             Row(Modifier.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
                 IconButton({ model.requestDiscard() }, enabled = !state.busy) {
                     Icon(painterResource(Res.drawable.ic_drawing_cancel), stringResource(Res.string.layers_cancel))
                 }
-                IconButton({ model.properties(true) }, enabled = !state.busy) {
+                IconButton({ point?.let(model::markerProperties) }, enabled = !state.busy && point != null) {
                     Icon(painterResource(Res.drawable.ic_edit), stringResource(Res.string.annotations_edit))
                 }
                 Button(
@@ -108,4 +132,29 @@ internal fun BoxScope.ViewerDrawing(
             }
         }
     }
+}
+
+internal data class MarkerSavedNotice(
+    val id: String,
+    override val message: String,
+    override val actionLabel: String,
+) : SnackbarVisuals {
+    override val duration = SnackbarDuration.Short
+    override val withDismissAction = false
+}
+
+@Composable
+internal fun MarkerSavedBar(notice: MarkerSavedNotice, data: SnackbarData, repeat: (String) -> Unit) {
+    Snackbar(Modifier.padding(12.dp), action = {
+        TextButton(onClick = data::performAction) {
+            Text(notice.actionLabel, color = MaterialTheme.colorScheme.inversePrimary)
+        }
+    }, dismissAction = {
+        IconButton(onClick = {
+            repeat(notice.id)
+            data.dismiss()
+        }) {
+            Icon(painterResource(Res.drawable.ic_add_object), stringResource(Res.string.create_another))
+        }
+    }) { Text(notice.message) }
 }

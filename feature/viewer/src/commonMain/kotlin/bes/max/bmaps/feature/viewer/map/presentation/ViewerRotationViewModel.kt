@@ -18,7 +18,8 @@ import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
@@ -33,9 +34,11 @@ class ViewerRotationViewModel(
     private val failures = Channel<Unit>(Channel.CONFLATED)
     val errors = failures.receiveAsFlow()
     val enabled = preferences.preferences.map { it.offlineMapRotation }
-        .catch {
-            failures.trySend(Unit)
+        .retryWhen { _, attempt ->
+            if (attempt == 0L) failures.trySend(Unit)
             emit(false)
+            delay(1000)
+            true
         }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     fun setEnabled(enabled: Boolean) {

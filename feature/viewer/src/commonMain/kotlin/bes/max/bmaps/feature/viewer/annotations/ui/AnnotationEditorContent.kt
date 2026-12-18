@@ -60,13 +60,13 @@ internal fun AnnotationEditorContent(
     }
 
     if (state.choosing) CreationSheet(model, state)
-    if (state.discardRequested) DiscardChanges(model)
     if (state.panel) AnnotationManagerDialog(model, state, fileModel, fileState, objects, objectActions)
     state.activeObject?.takeIf { state.objectUi(it.id)?.deleteConfirmation == true }?.let {
         SelectionDeleteDialog(model, state, it)
     }
-    state.draft?.takeIf { state.propertiesOpen }?.let { DraftPropertiesDialog(model, state, it) }
+    state.draft?.takeIf { state.propertiesOpen && !state.discardRequested }?.let { DraftPropertiesDialog(model, state, it) }
     if (state.geoJsonOpen) GeoJsonDialog(model, state, fileModel, fileState)
+    if (state.discardRequested) DiscardChanges(model)
 }
 
 @Composable

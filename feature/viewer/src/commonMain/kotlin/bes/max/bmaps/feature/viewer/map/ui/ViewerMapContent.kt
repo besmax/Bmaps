@@ -106,6 +106,7 @@ internal fun ViewerMapContent(
         if (!currentMap()) return@click
         if (onStartPick != null) onStartPick(point)
         else if (!state.immersive) {
+            if (annotationState.centerMode && overlays.targets[id] !is AnnotationHit.Vertex) return@click
             if (id.startsWith("track:object-route:")) onObjectRouteClick(id.removePrefix("track:object-route:").substringBefore('~'), point)
             if (id.startsWith("track:recorded:")) onActivityClick?.invoke(id, point)
             overlays.targets[id]?.let { annotations.clickOverlay(it, point, owner.controller) }
@@ -144,7 +145,12 @@ internal fun ViewerMapContent(
             annotations.cancelExpansion()
             if (autoDismiss && !annotationState.hasMovingObject) annotations.dismissSelection()
         },
-        onPan = { if (currentMap()) onMapPan() },
+        onPan = {
+            if (currentMap()) {
+                annotations.manualPoint(null)
+                onMapPan()
+            }
+        },
         rotationEnabled = rotationEnabled,
         onLongPress = { point ->
             if (currentMap() && onStartPick == null && !navigatorMarker && !state.immersive && (state.manifest != null || state.vectorOnly) && state.error == null && !annotationState.busy && annotationState.draft == null) {
@@ -215,7 +221,7 @@ private fun ViewerMarker(
                 MovingMarkerIcon(
                     marker.icon, marker.color, moving, isSelected, Modifier.fillMaxSize(),
                     appearanceProgress = {
-                        if (annotationState.draft?.kind == AnnotationKind.MARKER && annotationState.draft?.id == objectId)
+                        if (annotationState.draft?.kind == AnnotationKind.MARKER && annotationState.draft.id == objectId)
                             placementProgress() else 1f
                     },
                 )

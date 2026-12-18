@@ -29,7 +29,7 @@ internal fun AnnotationEditorState.drawingActions(centerAvailable: Boolean): Dra
     return DrawingActions(
         undo = active && history.isNotEmpty(),
         redo = active && redoHistory.isNotEmpty(),
-        finish = active && draft?.enoughPoints == true,
+        finish = active && draft.enoughPoints,
         addCenter = active && centerMode && centerAvailable && hasSpace,
     )
 }

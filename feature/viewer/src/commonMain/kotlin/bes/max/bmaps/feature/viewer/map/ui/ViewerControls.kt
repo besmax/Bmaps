@@ -62,6 +62,7 @@ internal fun BoxScope.ViewerMapControls(
     state: ViewerState,
     annotations: AnnotationEditorViewModel,
     onBack: () -> Unit,
+    onNorth: () -> Unit,
     landscape: Boolean,
     onLocation: () -> Unit = {},
     locationUnavailable: Boolean = false,
@@ -87,7 +88,7 @@ internal fun BoxScope.ViewerMapControls(
                 enabled = state.manifest != null && state.error == null,
             )
             if (onRotationChange != null && !state.vectorOnly && state.manifest != null && state.error == null) {
-                ViewerRotationControls(model, rotationEnabled, onRotationChange) {
+                ViewerRotationControls(model, rotationEnabled, onNorth, onRotationChange) {
                     onInteraction()
                     annotations.cancelExpansion()
                 }

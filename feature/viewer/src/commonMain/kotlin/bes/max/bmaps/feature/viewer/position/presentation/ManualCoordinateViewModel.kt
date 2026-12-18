@@ -23,8 +23,8 @@ import org.jetbrains.compose.resources.StringResource
 @ContributesIntoMap(AppScope::class)
 class ManualCoordinateViewModel(private val transformers: ProjTransformerFactory) : ViewModel() {
     internal suspend fun resolve(input: ProjectedCoordinate, pyramid: TilePyramid): PositionResolution {
-        val session = transformers.openSession()
         val result = try {
+            val session = transformers.openSession()
             try {
                 session.transform(input, CoordinateSystemId.Wgs84)
             } finally {

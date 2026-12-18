@@ -24,6 +24,10 @@ import bes.max.bmaps.feature.viewer.map.presentation.screenCourse
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.launch
+import androidx.navigationevent.NavigationEventInfo
+import androidx.navigationevent.compose.NavigationBackHandler
+import androidx.navigationevent.compose.rememberNavigationEventState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.background
@@ -86,9 +90,14 @@ fun ViewerScreen(
     val positionState by position.state.collectAsStateWithLifecycle()
     val annotations = metroViewModel<AnnotationEditorViewModel>()
     val annotationState by annotations.state.collectAsStateWithLifecycle()
+    NavigationBackHandler(
+        state = rememberNavigationEventState(NavigationEventInfo.None),
+        isBackEnabled = annotationState.draft != null && !annotationState.propertiesOpen && !annotationState.discardRequested,
+    ) { annotations.requestDiscard() }
     val renderer by model.activeRenderer.collectAsStateWithLifecycle()
     val camera by model.camera.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
+    val screenScope = rememberCoroutineScope()
     val offline = !trackScreen && activityId == null && !state.vectorOnly
     val rotation = metroViewModel<ViewerRotationViewModel>()
     val rotationEnabled by rotation.enabled.collectAsStateWithLifecycle()
@@ -294,13 +303,14 @@ fun ViewerScreen(
     val undoId = annotationState.undoMarkerId
     LaunchedEffect(undoId) {
         if (undoId != null) {
-            val result = snackbar.showSnackbar(
-                getString(Res.string.create_saved),
-                actionLabel = getString(Res.string.annotations_undo),
-                duration = SnackbarDuration.Short,
-            )
-            if (result == SnackbarResult.ActionPerformed) annotations.undoMarker(undoId)
-            else annotations.expireUndo(undoId)
+            try {
+                val result = snackbar.showSnackbar(MarkerSavedNotice(
+                    undoId, getString(Res.string.create_saved), getString(Res.string.annotations_undo),
+                ))
+                if (result == SnackbarResult.ActionPerformed) annotations.undoMarker(undoId)
+            } finally {
+                annotations.expireUndo(undoId)
+            }
         }
     }
     LaunchedEffect(state.immersive) {
@@ -396,6 +406,7 @@ fun ViewerScreen(
                 }
             },
                 rotationEnabled = rotationEnabled == true,
+                onNorth = { screenScope.launch { model.resetNorth(locked = false) } },
                 onRotationChange = if (offline) rotation::setEnabled else null,
                 onAddObject = if (canAdd && !trackState.pickingStart) ({ annotations.chooseObject() }) else null,
                 landscape = maxWidth > maxHeight,
@@ -416,9 +427,13 @@ fun ViewerScreen(
                 onInteraction = { if (!trackScreen) track.inspect(); location.cancelCenter(); model.cancelLocationMove() },
             )
             if (annotationState.draft != null && !annotationState.propertiesOpen && !trackState.pickingStart) {
-                ViewerDrawing(annotations, annotationState, positionState, camera, renderer, maxWidth > maxHeight)
+                ViewerDrawing(annotations, annotationState, positionState, camera, renderer, maxWidth > maxHeight, maxWidth >= 500.dp)
             }
-            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding())
+            SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding()) { data ->
+                val saved = data.visuals as? MarkerSavedNotice
+                if (saved == null) Snackbar(data)
+                else MarkerSavedBar(saved, data, annotations::repeatMarker)
+            }
         }
         state.error?.let { error ->
             ViewerError(

@@ -89,6 +89,7 @@ class AnnotationEditorTest {
             model.start(AnnotationKind.LINE)
             model.centerMode(true)
             model.mapEvent(world, MapEvent.Tap(MapPoint(0.5, 0.5)))
+            model.select("other", MapPoint(0.25, 0.25))
             assertTrue(model.state.value.draft!!.coordinates.isEmpty())
             val a = GeographicCoordinate(1.0, 2.0)
             val b = GeographicCoordinate(2.0, 3.0)
@@ -131,6 +132,92 @@ class AnnotationEditorTest {
             model.create(AnnotationKind.MARKER)
             runCurrent()
             assertEquals(listOf(point), repo.values.single().coordinates)
+        }
+    }
+
+    @Test fun typedPointIsAuthoritativeUntilNextPanAndSurvivesPropertyEditing() = runTest {
+        withAnnotationOwner { owner ->
+            val repo = MemoryAnnotations()
+            val model = AnnotationEditorViewModel(repo, MemoryPreferences(), AnnotationElevationResolver { _, values -> values })
+            owner.attach(model)
+            model.open(PackageId("one"))
+            model.chooseObject()
+            model.create(AnnotationKind.MARKER)
+            val typed = GeographicCoordinate(1.23456789012, 4.56789012345)
+            model.manualPoint(typed)
+            assertEquals(typed, model.state.value.enteredPoint)
+            model.manualPoint(null)
+            assertNull(model.state.value.enteredPoint)
+            model.manualPoint(typed)
+            model.markerProperties(typed)
+            assertEquals(listOf(typed), model.state.value.draft?.coordinates)
+            model.name("Manual")
+            model.save()
+            runCurrent()
+            assertEquals(listOf(typed), repo.values.single().coordinates)
+            assertNull(model.state.value.enteredPoint)
+        }
+    }
+
+    @Test fun repeatUsesFreshIdAndDoesNotLetOldUndoDiscardCurrentWork() = runTest {
+        withAnnotationOwner { owner ->
+            val repo = MemoryAnnotations()
+            val model = AnnotationEditorViewModel(repo, MemoryPreferences(), AnnotationElevationResolver { _, values -> values })
+            owner.attach(model)
+            model.open(PackageId("one"))
+            model.quickMarker(GeographicCoordinate(5.0, 6.0))
+            runCurrent()
+            val first = repo.values.single()
+            model.repeatMarker(first.id)
+            assertTrue(model.state.value.centerMode)
+            val draft = assertNotNull(model.state.value.draft)
+            assertNotEquals(first.id, draft.id)
+            model.undoMarker(first.id)
+            runCurrent()
+            assertEquals(listOf(first), repo.values)
+            assertEquals(draft, model.state.value.draft)
+            model.placeMarker(GeographicCoordinate(7.0, 8.0))
+            runCurrent()
+            assertEquals(2, repo.values.size)
+        }
+    }
+
+    @Test fun failedUndoExpiresAndCannotDeleteTheMarkerLater() = runTest {
+        withAnnotationOwner { owner ->
+            val repo = MemoryAnnotations()
+            val model = AnnotationEditorViewModel(repo, MemoryPreferences(), AnnotationElevationResolver { _, values -> values })
+            owner.attach(model)
+            model.open(PackageId("one"))
+            model.quickMarker(GeographicCoordinate(3.0, 4.0))
+            runCurrent()
+            val id = repo.values.single().id
+            repo.fail = true
+            model.undoMarker(id)
+            runCurrent()
+            assertNull(model.state.value.undoMarkerId)
+            repo.fail = false
+            model.undoMarker(id)
+            runCurrent()
+            assertEquals(id, repo.values.single().id)
+        }
+    }
+
+    @Test fun rotationSettingRecoversFromTransientReadFailure() = runTest {
+        withAnnotationOwner { owner ->
+            var attempts = 0
+            val store = object : UserPreferencesRepository by MemoryPreferences() {
+                override val preferences = kotlinx.coroutines.flow.flow {
+                    if (attempts++ == 0) error("read interrupted")
+                    emit(UserPreferences(offlineMapRotation = true))
+                }
+            }
+            val model = bes.max.bmaps.feature.viewer.map.presentation.ViewerRotationViewModel(store)
+            owner.attach(model)
+            runCurrent()
+            assertEquals(false, model.enabled.value)
+            advanceTimeBy(1100)
+            runCurrent()
+            assertEquals(true, model.enabled.value)
         }
     }
 
@@ -421,6 +508,7 @@ private class MemoryAnnotations : AnnotationRepository {
         return PackageResult.Success(Unit)
     }
     override suspend fun deleteAnnotation(packageId: PackageId, id: String): PackageResult<Unit> {
+        if (fail) return PackageResult.Failure(PackageFailure.Io)
         values = values.filterNot { it.id == id }
         return PackageResult.Success(Unit)
     }
