@@ -20,10 +20,17 @@ import bes.max.mir.compose.vector.vectorNameTexture
 internal data class MapVectorName(val text: String, val point: MapPoint, val opacity: Float,
     val dx: Double = 0.0, val dy: Double = 0.0)
 
+internal fun nameSizeSp(level: Double): Int = when {
+    level < 8 -> 16
+    level < 13 -> 15
+    else -> 14
+}
+
 @Composable
 internal fun projectedVectorNames(names: List<MapVectorName>, camera: MapCameraSnapshot): List<MirGraphicsQuad> {
     val measurer = rememberTextMeasurer()
-    val size = with(LocalDensity.current) { 14.sp.toPx().coerceIn(12f, 64f) }
+    val level = camera.pyramid.levels.max + kotlin.math.log2(camera.fitScale * camera.viewport.scale)
+    val size = with(LocalDensity.current) { nameSizeSp(level).sp.toPx().coerceIn(12f, 64f) }
     val cache = remember(measurer, size) { NameTextures { vectorNameTexture(measurer, it, size) } }
     val atlas = remember(cache) { NameAtlas() }
     val previous = remember(camera.generation) { mutableListOf<MapVectorName>() }

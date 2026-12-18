@@ -55,7 +55,7 @@ internal class RasterTileSession private constructor(
                     result.bytes.size > (if (result.dense) DENSE_TILE_BYTES else OfflineVectorStyle.MAX_BYTES) -> RasterTileBytes.Failed(TileReadFailure.RESPONSE_TOO_LARGE)
                     pyramid.tileSize != 512 -> RasterTileBytes.Failed(TileReadFailure.UNSUPPORTED_CONTENT)
                     result.dense -> withContext(denseWorkers) {
-                        denseVectorImage(result.bytes.toByteArray(), result.detail) { ensureActive() }
+                        denseVectorImage(result.bytes.toByteArray(), result.detail, denseStyle(key.level)) { ensureActive() }
                             ?: RasterTileBytes.Failed(TileReadFailure.CORRUPT_DATA)
                     }
                     else -> withContext(Dispatchers.Default) {

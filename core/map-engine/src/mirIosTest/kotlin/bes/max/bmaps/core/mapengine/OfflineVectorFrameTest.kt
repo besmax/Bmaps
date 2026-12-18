@@ -60,6 +60,19 @@ class OfflineVectorFrameTest {
         } finally { session.close() }
     }
 
+    @Test fun zoomStylePreservesCasingsAndDelaysBuildingsAndStreetNames() {
+        val city = denseStyle(10)
+        val district = denseStyle(14)
+        val street = denseStyle(17)
+        assertTrue(city.paints.none { it.layer == "building" })
+        assertTrue(district.paints.any { it.layer == "building" })
+        assertTrue(!city.lineNames && street.lineNames)
+        fun widths(style: DenseStyle) = style.paints.filter { it.layer == "transportation" }.map { requireNotNull(it.width) }
+        assertTrue(widths(city).first() < widths(district).first())
+        assertTrue(widths(street).first() > widths(district).first())
+        assertTrue(widths(street).first() > widths(street).last())
+    }
+
     @Test fun nativeAndCanvasAgreeOnAxisAlignedStrokeAndPreview() {
         val road = byteArrayOf(26,22,120,2,10,4,114,111,97,100,40,16,18,10,24,2,34,6,9,0,16,10,32,0)
         val native = requireNotNull(denseVectorImage(road, native = true)).image

@@ -25,18 +25,17 @@ internal val denseVectorLayers = listOf("place", "transportation_name") + Offlin
 internal fun denseVectorImage(
     bytes: ByteArray,
     detail: VectorDetail = VectorDetail(),
+    style: DenseStyle = denseStyle(14 + detail.factor.countTrailingZeroBits()),
     native: Boolean = true,
     checkActive: () -> Unit = {},
 ): RasterTileBytes.Dense? {
-    val contours = decodeVectorPaths(bytes, denseVectorLayers, lineNames = true) ?: return null
+    val contours = decodeVectorPaths(bytes, denseVectorLayers, lineNames = style.lineNames) ?: return null
     checkActive()
     val pixels = if (native) {
-        val widthScale = kotlin.math.sqrt(detail.factor.toDouble())
-        val paints = OfflineVectorStyle.paints.map { it.copy(width = it.width?.times(widthScale)) }
-        contours.renderRgba(paints, 0xfff5f3ea.toInt(), detail.factor, detail.x, detail.y)
+        contours.renderRgba(style.paints, style.background, detail.factor, detail.x, detail.y)
     } else null
     checkActive()
-    val rgba = pixels ?: canvasPixels(contours, detail, checkActive)
+    val rgba = pixels ?: canvasPixels(contours, detail, style, checkActive)
     val names = contours.names.mapNotNull { name ->
         val x = name.x * detail.factor - detail.x
         val y = name.y * detail.factor - detail.y
@@ -48,36 +47,37 @@ internal fun denseVectorImage(
 private fun canvasPixels(
     contours: bes.max.mir.VectorPaths,
     detail: VectorDetail,
+    style: DenseStyle,
     checkActive: () -> Unit,
 ): ByteArray {
     fun x(index: Int) = (contours.x(index) * detail.factor - detail.x) * SIDE
     fun y(index: Int) = (contours.y(index) * detail.factor - detail.y) * SIDE
     val paths = arrayOfNulls<Path>(denseVectorLayers.size)
-    val fill = denseVectorLayers.map { layer -> OfflineVectorStyle.paints.any { it.layer == layer && it.width == null } }
+    val strokes = arrayOfNulls<Path>(denseVectorLayers.size)
     contours.forEachPath { layer, polygon, start, count ->
-        if (polygon == fill[layer]) {
-            val path = paths[layer] ?: Path().also { paths[layer] = it }
-            path.moveTo(x(start), y(start))
-            for (index in start + 1 until start + count) {
-                path.lineTo(x(index), y(index))
-            }
-            if (polygon) path.close()
+        val bucket = if (polygon) paths else strokes
+        val path = bucket[layer] ?: Path().also { bucket[layer] = it }
+        path.moveTo(x(start), y(start))
+        for (index in start + 1 until start + count) {
+            path.lineTo(x(index), y(index))
         }
+        if (polygon) path.close()
     }
     checkActive()
     val bitmap = ImageBitmap(SIDE, SIDE)
     val canvas = Canvas(bitmap)
     val paint = Paint().apply {
-        color = Color(0xfff5f3ea)
+        color = Color(style.background)
         strokeCap = StrokeCap.Round
         strokeJoin = StrokeJoin.Round
     }
     canvas.drawRect(0f, 0f, SIDE.toFloat(), SIDE.toFloat(), paint)
-    for (rule in OfflineVectorStyle.paints) {
-        val path = paths[denseVectorLayers.indexOf(rule.layer)] ?: continue
+    for (rule in style.paints) {
+        val bucket = if (rule.width == null) paths else strokes
+        val path = bucket[denseVectorLayers.indexOf(rule.layer)] ?: continue
         paint.color = Color(rule.argb)
         paint.style = if (rule.width == null) PaintingStyle.Fill else PaintingStyle.Stroke
-        paint.strokeWidth = (rule.width?.toFloat() ?: 0f) * kotlin.math.sqrt(detail.factor.toFloat())
+        paint.strokeWidth = (rule.width?.toFloat() ?: 0f)
         canvas.drawPath(path, paint)
     }
     val colors = IntArray(SIDE * SIDE)

@@ -31,6 +31,12 @@ class MirGeometryTest {
         floatArrayOf(0f, 0f, 100f, 0f, 100f, 80f, 0f, 80f), 1f,
     )
 
+    @Test fun overviewPlaceLabelsStayLargerThanStreetScaleLabels() {
+        assertEquals(16, nameSizeSp(5.0))
+        assertEquals(15, nameSizeSp(10.0))
+        assertEquals(14, nameSizeSp(14.0))
+    }
+
     @Test fun roadLabelsRotateStayReadableAndSuppressNeighborDuplicates() {
         val road = MapVectorName("Road", MapPoint(.5,.5), 1f, -.3, 0.0)
         val texture = MirPixels(20, 10, ByteArray(800))
