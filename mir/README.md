@@ -2,6 +2,24 @@
 
 Mir is an independent Gradle build. Its JVM test support module uses the Maven coordinates `bes.max.mir:mir-test-support:0.1.0-SNAPSHOT`. Mir owns its settings, convention build and version catalog.
 
+## Developer guide
+
+Start with a [pickable pin](GUIDE.md#quick-start) or open the [executable cookbook](COOKBOOK.md). The recipes cover an [offline map](COOKBOOK.md#offline-map), a [live navigator](COOKBOOK.md#live-navigation) and an [image inspector](COOKBOOK.md#image-inspection).
+
+| Task | Guide |
+| --- | --- |
+| Choose an owner and place objects | [Architecture](GUIDE.md#architecture), [coordinates](GUIDE.md#coordinates), [camera](GUIDE.md#camera) |
+| Compose the scene | [Raster](GUIDE.md#raster), [layers](GUIDE.md#layers), [markers](GUIDE.md#markers), [clustering](GUIDE.md#clustering) |
+| Handle input and presentation | [Gestures](GUIDE.md#gestures), [animation](GUIDE.md#animation), [Compose](GUIDE.md#compose) |
+| Diagnose issues | [Performance](GUIDE.md#performance), [troubleshooting](GUIDE.md#troubleshooting) |
+| Integrate and upgrade | [Standalone samples](GUIDE.md#standalone-samples), [API stability](GUIDE.md#api-stability), [local publication](#local-publication) |
+
+### API reference
+
+From the repository root, run `./gradlew -p mir -Pmir.dokka=true -Pmir.mobile=true -Pmir.renderer=true -I scripts/check_mir_dokka.gradle :verifyMirDokka` with JDK 21, CMake and Ninja on the PATH on macOS. Open `mir/build/dokka/html/index.html`. Omit the mobile and renderer properties for the portable reference. Ordinary builds do not load Dokka.
+
+Run `python3 -B scripts/check_mir_kdoc.py` with the matching Kotlin/Native distribution to check production API coverage. Native contracts live in [the public headers](native/include/mir). Domain folders hold canonical headers and forwarding headers preserve earlier include paths.
+
 ## Standalone host check
 
 Use Gradle 9.3.1 on `PATH` and set `JAVA_HOME` to a JDK 21 installation. Run the standalone smoke check from the Mir directory.
@@ -279,6 +297,8 @@ Use `MirClusterIndex` with the native library on Android, iOS or a JNI-enabled J
 `ClusterExpansionPolicy` chooses camera focus, spider positions or a list. `ClusterLodPolicy` supports hysteresis and manual overrides. `ClusterTransition` interpolates display poses with a caller-provided clock. Pass `animateExits = false` to `retarget` when only current markers should be drawn. Keep source coordinates and IDs unchanged for selection and editing.
 
 ## Standalone scene API
+
+Prefer [ordered layer nodes](GUIDE.md#layers) in new code. The flat replacement API remains available for existing consumers.
 
 Use `mir-core` for the display model. A single owner calls `MirScene.replace` with layers in paint order. Layer IDs are unique, object IDs are unique across layers and the prefix `@mir:group:` is reserved. The scene copies lists and image maps. Share immutable straight-alpha RGBA8 `SceneImage` instances. A rejected update leaves the last scene intact.
 

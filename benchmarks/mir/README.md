@@ -72,4 +72,25 @@ At a steady 10,000 quads, the Android bridge still sends 400,000 bytes per submi
 
 ### Stage 6.4 migration check
 
-Local signed arm64 APKs used the same ABI. The archived Stage 6.3 Lab APK was 15,977,669 bytes. The first Mir-only Lab candidate was 15,874,259 bytes and the standard candidate without Lab media was 12,260,270 bytes. These figures describe APKs before final review fixes. The standard candidate opened the existing 248.7 MB offline map on Honor ROD2-W09. No matched post-migration frame or memory sample has been accepted yet.
+Local signed arm64 APKs used the same ABI. The archived Stage 6.3 Lab APK was 15,977,669 bytes. The first Mir-only Lab candidate was 15,874,259 bytes and the standard candidate without Lab media was 12,260,270 bytes. These figures describe APKs before final review fixes. The standard candidate opened the existing 248.7 MB offline map on Honor ROD2-W09. The reviewed Lab APK was 15,877,099 bytes. On Honor ROD2-W09 the same two-pointer zoom trace with 1,000 objects, Hybrid and clustering yielded 65 and 59 frames. Median intervals were 16.63 ms both ways. P95 was 16.63 ms in and 33.26 ms out, matching the earlier rounded values. With photo 2 of 4 open, process PSS was 332,390 KiB versus 319,304 KiB before migration. RSS was 504,116 versus 492,320 KiB. The new session also exercised split view. One sample per build cannot attribute memory growth to a particular change or establish sustained performance.
+
+### Stage 6.5 verification
+
+Both native moves passed 42 tests with `ctest --test-dir /private/tmp/s64/host --no-tests=error --output-on-failure` in the local fixture and JNI build. The host library exports matched the 41 C and JNI names from the earlier host build. This comparison excludes Android-only symbols.
+
+From the repository root, the focused checks below passed with JDK 21, the Android SDK CMake and Ninja on PATH and the local JVM Skia dependency setup. The temporary Gradle init scripts belong to this workstation. The final JVM run covered 94 core and 15 Compose tests. The iOS tasks below compile simulator code and link standalone consumers without launching an iOS device.
+
+```sh
+./gradlew -I /private/tmp/s64/fresh.gradle --no-configuration-cache --offline --console=plain --max-workers=3 --continue -p mir -Pmir.mobile=true -Pmir.samples=true -I /private/tmp/s64/skiko.gradle :mir-compose:jvmTest --no-daemon :mir-core:jvmTest :mir-compose:compileKotlinIosSimulatorArm64 :mir-compose:compileAndroidMain
+./gradlew --no-daemon -p mir --console=plain --no-configuration-cache --max-workers=2 -Pmir.dokka=true -Pmir.mobile=true -Pmir.renderer=true -I "$PWD/scripts/check_mir_dokka.gradle" :verifyMirDokka
+GRADLE="$PWD/gradlew" sh mir/verification/publication-smoke.sh portable
+GRADLE=/private/tmp/s64/gradle-publication sh mir/verification/publication-smoke.sh mobile
+python3 -B scripts/check_mir_kdoc.py
+python3 -B -m unittest discover -s scripts -p 'test_check_mir_kdoc.py'
+python3 -B -m unittest discover -s scripts -p 'test_mir_native_docs.py'
+python3 -B -m unittest discover -s scripts -p 'test_check_docs.py'
+python3 -B scripts/check_docs.py
+python3 -B scripts/license_headers.py
+```
+
+The mobile wrapper starts Gradle with `--no-daemon --max-workers=3`. Reusing an existing daemon had failed to locate CMake. The documentation checks also validated 113 guide links and eight Kotlin snippets against three executable cookbook files during development.

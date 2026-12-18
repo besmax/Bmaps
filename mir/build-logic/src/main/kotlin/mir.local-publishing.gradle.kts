@@ -18,13 +18,13 @@ val publicationRepository = providers.gradleProperty("mir.publicationRepository"
 val withGraphics = mirRendererEnabled || providers.gradleProperty("mir.samples").orNull == "true"
 tasks.withType<org.gradle.api.publish.maven.tasks.AbstractPublishToMaven>().configureEach {
     doFirst {
-        require(!withGraphics) { "Publish from standalone Mir with mir.samples and mir.renderer disabled." }
+        require(!withGraphics) { "Publish Mir libraries with mir.samples disabled and mir.renderer disabled from standalone Mir." }
     }
 }
 
 publishing {
     if (publicationRepository.isPresent) {
-        require(!withGraphics) { "Publish from standalone Mir with mir.samples and mir.renderer disabled." }
+        require(!withGraphics) { "Publish Mir libraries with mir.samples disabled and mir.renderer disabled from standalone Mir." }
         repositories {
             maven {
                 name = "MirLocal"

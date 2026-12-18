@@ -84,6 +84,19 @@ The lab compares marker presentation policies. Native uses GPU artwork, Compose 
 
 Check the final packages with `python3 -B scripts/check_mir_lab_assets.py --expect lab <apk> <app>` and the standard build with `--expect normal`. Run `python3 -B scripts/check_mir_lab_archive.py <archive> --build <number>` on macOS before distribution export. Check the actual distribution signature and TestFlight status separately. Omit `-Pmir.lab=true` to build without the lab.
 
+### From Mir Lab to standalone Mir
+
+| Explore in Mir Lab | Reproduce in a small standalone scene |
+| --- | --- |
+| [Camera controls](../feature/viewer/src/mirLab/kotlin/bes/max/bmaps/feature/viewer/lab/MirLabCamera.kt) and an off-center pinch | [Replay a combined gesture](../mir/COOKBOOK.md#gesture-replay) |
+| [Track cursor and timed movement](../feature/viewer/src/mirLab/kotlin/bes/max/bmaps/feature/viewer/lab/MirLabScene.kt) | [Keep the cursor independent](../mir/COOKBOOK.md#live-navigation) and [animate its route](../mir/COOKBOOK.md#animated-route-and-cursor) |
+| [Cluster expansion and detail changes](../feature/viewer/src/mirLab/kotlin/bes/max/bmaps/feature/viewer/lab/MirLabDetail.kt) | [Choose a clustering strategy](../mir/GUIDE.md#clustering) |
+| [Photo cards, glyphs and callouts](../feature/viewer/src/mirLab/kotlin/bes/max/bmaps/feature/viewer/lab/MirLabArtwork.kt) | [Scope custom content to one layer](../mir/COOKBOOK.md#compose-selection) |
+| [Benchmark measurements](../feature/viewer/src/mirLab/kotlin/bes/max/bmaps/feature/viewer/lab/MirLabBenchmark.kt) | [Compare like-for-like frames](../mir/GUIDE.md#performance) |
+
+Mir Lab uses the Bmaps map adapter. The cookbook isolates each behavior in the Mir scene API with no application dependency.
+
+
 ## Ownership and failure handling
 
 `RasterTileSession` owns opened sources and active read jobs. Partial initialization closes already-opened sources. Disposal cancels and joins reads before closing each source, continuing after a close failure. Suspending cancellation propagates. The renderer clears the camera and cancels outstanding commands when a session retires.

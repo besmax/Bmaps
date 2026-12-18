@@ -1,0 +1,184 @@
+# Mir developer guide
+
+Build a map, a live navigator or an image inspector on the same two-dimensional plane. Start with a [working scene](#quick-start), choose a [cookbook recipe](COOKBOOK.md), or jump to [API stability](#api-stability).
+
+## Quick start
+
+From the Mir directory, use JDK 21 and Gradle 9.3.1. The first example runs on the JVM with no mobile SDK, GPU, tile service or Bmaps code.
+
+```sh
+gradle :mir-core:jvmTest --tests 'bes.max.mir.cookbook.SceneCookbookTest.firstPin'
+```
+
+Open [SceneCookbookTest.kt](mir-core/src/commonTest/kotlin/bes/max/mir/cookbook/SceneCookbookTest.kt). The example uses `bes.max.mir.*` and assertions from `kotlin.test`. One fully opaque blue texel supplies the artwork. Mir displays it as a 24-pixel square.
+
+```kotlin
+val image = SceneImage(1, 1, byteArrayOf(0, 90, -1, -1))
+val pin = SceneMarker("gate", ScenePoint(4.0, 2.0), image, 24.0)
+val scene = MirScene()
+scene.replaceLayers(listOf(MarkerLayer("entrances", listOf(pin))))
+val view = SceneViewport(Camera(0.0, 0.0, 2.0, 0.0), 400, 200)
+val frame = scene.frame(view)
+assertEquals("gate", frame.pick(ScenePoint(208.0, 104.0)))
+assertNull(frame.pick(ScenePoint(10.0, 10.0)))
+```
+
+The screen center is (200, 100). At two pixels per world unit the pin is eight pixels right and four pixels down. To show it on screen, pass the same layers and viewport to [MirMap](#compose). For an independent Gradle project, follow [local publication](README.md#local-publication) and the [consumer build](verification/publication-consumer/build.gradle.kts). Check the [version catalog](gradle/libs.versions.toml) for the matching artifact version.
+
+## Architecture
+
+| Responsibility | Owner | Lifetime |
+| --- | --- | --- |
+| Source objects, selected ID, camera and user choices | Application | Keep across frames and surface replacement |
+| Ordered layers and per-ID level of detail | [MirScene](mir-core/src/commonMain/kotlin/bes/max/mir/MirScene.kt) | One writer per scene |
+| Projected draw order and hit testing | [SceneFrame](mir-core/src/commonMain/kotlin/bes/max/mir/SceneFrame.kt) | Hold the displayed snapshot until its replacement is presented |
+| Declarative UI | [mir-compose](mir-compose/src/commonMain/kotlin/bes/max/mir/compose/MirSceneCanvas.kt) | Composition and keyed marker content |
+| Native surface, camera batches and byte sources | [MirSession](mir-core/src/commonMain/kotlin/bes/max/mir/MirSession.kt) | Creating thread and its confined dispatcher |
+
+The Kotlin scene can run entirely in memory. Rendering a scene through Compose does not open a native session. For an application that also owns a native surface, keep one authoritative camera and pass its values to each presenter. A camera request and a displayed frame can differ during a transition. See [frame confirmation](GRAPHICS.md#frame-identity-and-confirmation).
+
+For a native session, attach a measured surface, submit valid batches and recover the current state from `snapshot()` if the event stream falls behind. Detach when the surface disappears. Close the session when the owner ends. A replacement surface may reuse the logical scene. Release separate indexes, animation tracks and application-owned readers at their own lifetime boundaries. See [Kotlin session ownership](README.md#kotlin-session-api) and [native session lifetime](README.md#native-session-lifetime).
+
+## Coordinates
+
+Choose one plane for all objects in a scene. Positive x points right and positive y points down. A photograph can use source pixels. A map can use projected tile units. Convert geographic inputs through a single projection before constructing scene points. Keep stored latitude and longitude separately for export.
+
+| Value | Units and origin |
+| --- | --- |
+| Camera center, marker position, path vertices and image bounds | World units on the chosen plane |
+| Viewport width and height | Positive physical pixels |
+| `project`, `unproject`, `pick` | Absolute viewport pixels from the top left on the screen side |
+| Pinch and rotation anchors | Pixel offsets from the viewport center |
+| Marker size and stroke width | Viewport pixels before any host fitting |
+
+[SceneViewport](mir-core/src/commonMain/kotlin/bes/max/mir/SceneViewport.kt) applies a uniform scale and clockwise rotation about the camera center. Use `unproject` once for a map edit. Pass the original pixel to `pick`. For very large tile coordinates see the [split-plane and projection rules](README.md#raster-cartography).
+
+## Camera
+
+A [Camera](mir-core/src/commonMain/kotlin/bes/max/mir/Camera.kt) contains a center, positive pixels per unit and clockwise degrees. `SceneViewport.apply` returns the next viewport. Keep that return value between events. `Set` replaces the pose. `Pan` moves content by screen pixels. `Pinch` takes a positive multiplier. `Rotate` takes a delta in degrees.
+
+To fit an unrotated image, put the camera at the bounds midpoint and use the smaller of viewport width divided by world width and viewport height divided by world height. At a quarter turn, swap the world extents for that calculation. For a rotated view query, unproject all four viewport corners and bound the results. The enclosing rectangle can include objects outside the visible quadrilateral.
+
+For live follow, let a deliberate gesture stop recentering. Continue updating the cursor while the user inspects the route. An explicit return action can set the camera center to the last reliable fix and preserve scale and rotation. See [live navigation](COOKBOOK.md#live-navigation).
+
+## Raster
+
+Use `ImageLayer` for one decoded image anchored to a world rectangle. Use `RasterLayer` for a collection of decoded `SceneTile` values. Place adjacent tiles on the same grid and use the actual partial extent of an edge tile. An image or raster background can draw underneath selectable geometry without claiming taps.
+
+`SceneImage` copies straight-alpha RGBA8 bytes. The buffer length is width × height × 4. In a Kotlin byte array, `-1` encodes 255. Reuse an image instance for unchanged pixels. Premultiplying the bytes before constructing it can darken translucent edges.
+
+For an offline pyramid, select a source level and coverage, request the needed tiles, decode them and publish the ready set. Keep a revision with each request so late completions cannot replace newer content. A [MirByteSource](mir-core/src/commonMain/kotlin/bes/max/mir/MirByteSource.kt) supplies bytes to a native session. It must cooperate with cancellation, dispatch blocking reads away from the owner and avoid closing its own session inside a read. Connecting that source to a scene tile collection requires a loader in the host. See [visible tile planning](README.md#visible-tile-planning), [tile requests](README.md#tile-requests) and [replacement transitions](README.md#raster-replacement-transitions).
+
+## Layers
+
+Submit the complete root list in paint order with `replaceLayers`. A group occupies one position in its parent. Within it, children retain their order. A hidden ancestor hides its subtree. Opacity multiplies through the group, layer and object. Three factors of 0.5 give an effective opacity of 0.125.
+
+| Node | Payload | Typical use |
+| --- | --- | --- |
+| `LayerGroup` | Ordered child nodes | Toggle all annotations together |
+| `RasterLayer` | Tiles with world bounds | Offline base map |
+| `ImageLayer` | One image and its bounds | Floor plan or photograph |
+| `PolygonLayer` | Closed paths | Filled areas |
+| `PathLayer` | Paths | Routes and recorded segments |
+| `MarkerLayer` | Markers | Places, photos and live positions |
+
+Use stable, nonblank layer IDs throughout the tree and globally unique object IDs. Reserve `@mir:group:` for generated clusters. Reordering changes who paints last and wins an overlapping hit. Removal means omitting a node from the next root list. Clear a removed selection and release its timeline track. Keep separate paths across recording gaps. Use explicit closed paths for polygons.
+
+For infrequent changes, construct new lists and submit them together. For incremental marker edits, keep a `MarkerLayerState` per layer and put related changes in one transaction. Observe `revisions` and read the committed state once per update. `snapshot()` returns a `SceneLayer` for the existing `replace` entry point. The typed tree uses `MarkerLayer`. Choose a single owner and one submission path per update. See [batched edits](COOKBOOK.md#batched-marker-edits).
+
+## Gestures
+
+Convert pointer coordinates into viewport pixels first. When a host centers and uniformly fits a viewport, subtract its letterbox offset and divide by the fit scale. Convert dp to pixels at the UI boundary.
+
+For a simultaneous pinch, turn and drag, use the same pointers to compute both centroids. Anchor the scale and turn at the previous centroid and finish with the centroid displacement. The [gesture replay](mir-core/src/commonTest/kotlin/bes/max/mir/cookbook/GestureCookbookTest.kt) starts with a rotated camera.
+
+```kotlin
+val x = before.x - view.width * 0.5
+val y = before.y - view.height * 0.5
+return view.apply(CameraCommand.Pinch(x, y, zoom))
+    .apply(CameraCommand.Rotate(x, y, turn))
+    .apply(CameraCommand.Pan(after.x - before.x, after.y - before.y))
+```
+
+A new touch should interrupt any host-driven flight or fling. Keep one gesture owner for a touch sequence. For native motion see [camera motion](README.md#raster-pipeline).
+
+## Markers
+
+A marker has a world point, an image and a screen size. The longer image side sets the size in pixels. The center stays fixed as the image scales or rotates. Rotation is screen-relative. For a map-relative direction, combine its heading with the camera turn once. A screen-upright label can retain zero rotation.
+
+Pick against the displayed frame. A transparent image texel lets a lower object receive the hit. A photo can supply the same marker image field as an icon. Keep photo membership and page selection in the application and swap the visible artwork when the page changes. For a stack, see the [photo stack sample](mir-sample/src/commonMain/kotlin/bes/max/mir/sample/PhotoStack.kt) and [image residency](README.md#marker-image-residency).
+
+## Clustering
+
+For a small scene, set a common `clusterGroup` on nearby markers in the same layer. The scene uses world-aligned cells with a screen-sized interval. Two neighbors can straddle a cell boundary. The first marker supplies group artwork. Read `MarkerItem.members` for the real IDs. Keep a moving cursor independent with a null group. Passing a real `selectedId` to `frame` separates that item from the group.
+
+Use [ClusterLodPolicy](mir-core/src/commonMain/kotlin/bes/max/mir/ClusterLodPolicy.kt) to switch between dot, icon and detail images. The scene uses log base two of pixels per unit. Tune thresholds to your world units. Hysteresis reduces flicker near a boundary. A manual detail override wins over automatic selection.
+
+For a large catalog, query [MirClusterIndex](mir-core/src/commonMain/kotlin/bes/max/mir/MirClusterIndex.kt) on a native-enabled target. Resolve members before replacing the catalog or making another query. Keep a mapping between native numeric IDs and scene IDs. Run expensive work away from the UI, close the index at teardown and project only the chosen results. [Expansion](mir-core/src/commonMain/kotlin/bes/max/mir/ClusterExpansion.kt) can zoom, fan out markers or show a list. Preserve original coordinates when spreading display positions. See [planar clustering](README.md#planar-clustering).
+
+## Animation
+
+Use one [SceneTimeline](mir-core/src/commonMain/kotlin/bes/max/mir/SceneTimeline.kt) and one monotonic nanosecond clock. Animate a stable object ID, build a fresh base frame and sample it once for presentation and picking. At the deadline present the final sample before allowing the frame loop to sleep.
+
+- Marker translation is relative to the base point in world units. Rotation takes the shortest turn. Scale and opacity multiply base values. A pulse grows and returns, while a spring can overshoot the scale target.
+- Reveal follows the projected path length. Initialize reveal to zero with a zero-duration command before animating it to one. A partially revealed polygon is an open stroke.
+- For a crossfade put the destination image in the base marker and pass the previous image to `animate`. See [interruption and image limits](README.md#scene-motion).
+- Retarget at the current clock time to continue from the displayed pose. `cancel` freezes it. `remove` clears the track and exposes the base pose. To keep the endpoint after removal, commit the endpoint to the base scene first.
+- Set `reducedMotion = true` to apply the destination immediately. Schedule another tick only while `running(now)` returns true or other work is pending.
+
+## Compose
+
+Enable `-Pmir.compose=true` to include the [Compose module](mir-compose/build.gradle.kts) in a standalone JVM build. Add `-Pmir.mobile=true` for Android and iOS targets. See the [Compose recipes](mir-compose/src/commonTest/kotlin/bes/max/mir/compose/cookbook/ComposeCookbookTest.kt).
+
+Use `MirMap` when the screen owns the viewport, ordered layers and selection. Pass the selected ID back after a pick and clear it on an empty tap. Hoist state that must survive screen recreation. Keep image instances and layers stable across unrelated recompositions.
+
+Use [MirSceneCanvas](mir-compose/src/commonMain/kotlin/bes/max/mir/compose/MirSceneCanvas.kt) when the screen already has a frame, including a sample from the timeline. Scope custom content by `MarkerItem.layerId` and object ID. Leave other objects in their original draw order. The canvas applies marker size, rotation and opacity. Align the custom visual with the bitmap hit mask. Give a badge or callout a single interaction owner, and retain the same object ID when handing selection between presenters. See [interaction handoff](README.md#interaction-handoff).
+
+In this Compose host, `MarkerMode.Native` selects batched Canvas artwork. It does not open a Vulkan or Metal surface. Bmaps owns its mobile surface adapter and platform-specific marker admission. A state revision currently copies the layer into an immutable presentation list. Apply transactions to bounded visible sets when frequent changes make that cost significant.
+
+## Performance
+
+1. Measure the same camera trace, dataset and visible object count before and after a change. Record how many objects reached the frame and how many were omitted.
+2. Bound the candidate set before calling `frame`. The scene projects submitted objects. A small marker transaction can still lead to expensive full-scene projection.
+3. Reuse decoded images and measure resident bytes separately from upload bytes. Budget both images during a crossfade. Avoid copying RGBA buffers on every tick.
+4. Track dropped frames, frame intervals, CPU and GPU memory, and idle submissions. Compare picks and pixels at the same camera revision. A host test cannot measure surface presentation.
+
+Use the [replay and capture formats](README.md#renderer-replay-and-frame-capture), [frozen budgets](README.md#m05-frozen-budgets) and [dense replay](GRAPHICS.md#native-dense-replay) for reproducible measurements.
+
+## Troubleshooting
+
+| Symptom | First check |
+| --- | --- |
+| Marker drifts under a pinch | Subtract half the viewport from the absolute anchor. Verify the [gesture invariant](COOKBOOK.md#gesture-replay). |
+| Taps miss after rotation | Pick in viewport pixels from the frame actually shown. Undo host fitting only once. |
+| A route covers its pin | Move the marker layer after the path and check ancestor visibility. |
+| A cursor disappears into a group | Leave its group null. Check whether a second clustering pass includes it. |
+| Image colors look dark around edges | Check RGBA order and supply straight alpha to `SceneImage`. |
+| Animation jumps backward | Check the clock origin, track removal and whether the endpoint was committed. |
+| The UI keeps requesting frames | Sample the endpoint and inspect pending work after `running` becomes false. |
+| The view stays blank after reattachment | Check positive surface dimensions, session owner, current generation and [recovery](GRAPHICS.md#recovery). |
+| JVM cannot load the cluster library | Use a JNI-enabled test host or run the pure scene recipes without the index. |
+| Gradle cannot find `:mir-compose` | Check the project root and [conditional module settings](settings.gradle.kts). |
+
+## Standalone samples
+
+| Goal | Start here |
+| --- | --- |
+| Run deterministic scenes without an app | [Cookbook](COOKBOOK.md) |
+| Use published artifacts from a separate build | [JVM smoke consumer](verification/publication-consumer/src/jvmMain/kotlin/smoke/JvmSmoke.kt) and [publication checks](README.md#local-publication) |
+| Attach and drive a surface | [Interactive session](mir-sample/src/commonMain/kotlin/bes/max/mir/sample/InteractiveSession.kt), [Android](MOBILE.md#interactive-android-sample) and [iOS](MOBILE.md#interactive-ios-sample) |
+| Explore custom artwork and selection | [Marker Lab](GRAPHICS.md#marker-lab) and [handoff host](mir-sample/src/commonMain/kotlin/bes/max/mir/sample/MarkerHandoffHost.kt) |
+| Check the native core without a GPU | [Headless tests](README.md#headless-native-tests) and [C ABI](README.md#c-abi) |
+
+## API stability
+
+Pin the Mir revision and artifact version together. The catalog currently identifies a snapshot. A snapshot version alone cannot identify the exact source that produced it.
+
+| Surface | Compatibility policy |
+| --- | --- |
+| Versioned C boundary | Use the [C ABI version](README.md#c-abi) and the public include paths. Check the version before creating a session. Keep matching headers and binaries together. |
+| Published Kotlin libraries | Use public declarations from the chosen release and matching KDoc. Recompile consumer tests when upgrading snapshots. Publication alone gives no cross-version binary compatibility guarantee. |
+| Ordered scene layers, motion and Compose integration | Treat these as experimental during this rollout. Keep adapter code in one place and replay selection, ordering and camera tests on upgrade. |
+| Renderer internals, sample hosts and verification tools | Treat these as implementation examples. Avoid depending on private headers, generated shader names, JNI entry points or fixture internals from application code. |
+
+Before adopting a new revision, compare the public declarations and defaults, run the cookbook and verify the [independent consumer](README.md#local-publication) for each target you ship. The portable and mobile publication checks cover different dependency and linkage paths.
