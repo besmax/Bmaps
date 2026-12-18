@@ -27,6 +27,10 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.constrainHeight
 import androidx.compose.ui.unit.constrainWidth
 import bes.max.mir.*
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
 import kotlin.math.roundToInt
 
 /**
@@ -44,6 +48,18 @@ fun MirSceneCanvas(
     isCustomMarker: (MarkerItem) -> Boolean = { true },
     markerContent: (@Composable (MarkerItem) -> Unit)? = null,
 ) {
+    val slots = MarkerSlots(isCustomMarker = isCustomMarker, markerContent = markerContent)
+    SceneCanvas(frame, modifier, onPick, sceneRuns(frame.items, null) { slots }, background)
+}
+
+@Composable
+internal fun SceneCanvas(
+    frame: SceneFrame,
+    modifier: Modifier,
+    onPick: ((String?) -> Unit)?,
+    runs: List<SceneRun>,
+    background: @Composable () -> Unit = {},
+) {
     val currentFrame by rememberUpdatedState(frame)
     val currentPick by rememberUpdatedState(onPick)
     val taps = if (onPick == null) Modifier else Modifier.pointerInput(Unit) {
@@ -52,11 +68,10 @@ fun MirSceneCanvas(
         }
     }
     val items = frame.items
-    val runs = sceneRuns(items) { markerContent != null && isCustomMarker(it) }
     val images = rememberSceneBitmaps(items, runs)
     Box(modifier.clipToBounds().fitScene(frame.viewport).clipToBounds().then(taps)) {
         Box(Modifier.matchParentSize(), propagateMinConstraints = true) { background() }
-        for (run in runs) {
+        KeyedRuns(runs) { run ->
             when (run) {
                 is CanvasRun -> Canvas(Modifier.matchParentSize()) {
                     for (i in run.start until run.end) {
@@ -69,28 +84,55 @@ fun MirSceneCanvas(
                         }
                     }
                 }
-                is CustomMarker -> key(run.item.id) {
-                    Box(Modifier.matchParentSize().placeMarker(run.item), propagateMinConstraints = true) {
-                        markerContent?.invoke(run.item)
-                    }
+                is CustomMarker -> Box(Modifier.matchParentSize().placeMarker(run.item), propagateMinConstraints = true) {
+                    run.content(run.item)
+                }
+                is MarkerCallout -> Box(Modifier.matchParentSize().placeCallout(run.item)) {
+                    run.content(run.item)
                 }
             }
         }
     }
 }
 
+@Composable
+internal inline fun KeyedRuns(runs: List<SceneRun>, content: @Composable (SceneRun) -> Unit) {
+    for (run in runs) {
+        val marker = (run as? MarkerRun)?.item
+        key(marker?.layerId, marker?.id ?: run, run is MarkerCallout) {
+            content(run)
+        }
+    }
+}
+
 internal sealed interface SceneRun
 internal data class CanvasRun(val start: Int, val end: Int) : SceneRun
-internal data class CustomMarker(val item: MarkerItem) : SceneRun
+internal sealed interface MarkerRun : SceneRun {
+    val item: MarkerItem
+    val content: MarkerContent
+}
+internal class CustomMarker(override val item: MarkerItem, override val content: MarkerContent) : MarkerRun
+internal class MarkerCallout(override val item: MarkerItem, override val content: MarkerContent) : MarkerRun
 
-internal fun sceneRuns(items: List<SceneItem>, custom: (MarkerItem) -> Boolean): List<SceneRun> = buildList {
+internal fun sceneRuns(
+    items: List<SceneItem>,
+    selectedId: String?,
+    slots: (String) -> MarkerSlots,
+): List<SceneRun> = buildList {
     var start = 0
     items.forEachIndexed { index, item ->
-        if (item is MarkerItem && custom(item)) {
-            if (start < index) add(CanvasRun(start, index))
-            add(CustomMarker(item))
-            start = index + 1
-        }
+        if (item !is MarkerItem || item.opacity <= 0.0 || item.sizePx <= 0.0) return@forEachIndexed
+        val style = slots(item.layerId)
+        val selected = item.id == selectedId
+        val replacement = style.replacement(item, selected)
+        val callout = if (selected) style.callout else null
+        if (replacement == null && callout == null) return@forEachIndexed
+        // A callout alone leaves its anchor in the preceding canvas run.
+        val end = if (replacement == null) index + 1 else index
+        if (start < end) add(CanvasRun(start, end))
+        if (replacement != null) add(CustomMarker(item, replacement))
+        if (callout != null) add(MarkerCallout(item, callout))
+        start = index + 1
     }
     if (start < items.size) add(CanvasRun(start, items.size))
 }
@@ -132,26 +174,45 @@ private fun Modifier.placeMarker(item: MarkerItem) = layout { measurable, constr
     }
 }
 
-@Composable
-private fun rememberSceneBitmaps(items: List<SceneItem>, runs: List<SceneRun>): Map<SceneImage, ImageBitmap> {
-    val images = mutableMapOf<SceneImage, ImageBitmap>()
+private fun Modifier.placeCallout(item: MarkerItem) = layout { measurable, constraints ->
+    val child = measurable.measure(constraints.copy(minWidth = 0, minHeight = 0))
+    val size = markerSize(item.sizePx, item.image)
+    val angle = (item.rotation % 360.0) * PI / 180.0
+    val halfHeight = (size.width * abs(sin(angle)) + size.height * abs(cos(angle))) * .5
+    layout(constraints.maxWidth, constraints.maxHeight) {
+        child.placeWithLayer(0, 0) {
+            translationX = item.center.x.toFloat() - child.width * .5f
+            translationY = (item.center.y - halfHeight - child.height).toFloat()
+            alpha = item.opacity.toFloat()
+        }
+    }
+}
+
+internal fun sceneImages(items: List<SceneItem>, runs: List<SceneRun>): Set<SceneImage> = buildSet {
     for (run in runs) {
         if (run !is CanvasRun) continue
         for (index in run.start until run.end) {
-            val tile = items[index] as? ImageItem
-            if (tile != null && tile.opacity > 0) images.prepare(tile.image)
-            val item = items[index] as? MarkerItem ?: continue
-            if (item.opacity <= 0.0 || item.sizePx <= 0.0) continue
-            if (item.imageMix > 0) images.prepare(item.image)
-            if (item.imageMix < 1) item.previousImage?.let { images.prepare(it) }
+            val item = items[index]
+            if (item.opacity <= 0.0) continue
+            when (item) {
+                is ImageItem -> if (item.widthPx > 0 && item.heightPx > 0) add(item.image)
+                is MarkerItem -> if (item.sizePx > 0.0) {
+                    if (item.imageMix > 0) add(item.image)
+                    if (item.imageMix < 1) item.previousImage?.let { add(it) }
+                }
+                is PathItem -> Unit
+            }
         }
     }
-    return images
 }
 
 @Composable
-private fun MutableMap<SceneImage, ImageBitmap>.prepare(image: SceneImage) {
-    if (image !in this) this[image] = key(image) { remember(image) { image.toSceneBitmap() } }
+private fun rememberSceneBitmaps(items: List<SceneItem>, runs: List<SceneRun>): Map<SceneImage, ImageBitmap> {
+    val images = mutableMapOf<SceneImage, ImageBitmap>()
+    for (image in sceneImages(items, runs)) {
+        images[image] = key(image) { remember(image) { image.toSceneBitmap() } }
+    }
+    return images
 }
 
 internal expect fun SceneImage.toSceneBitmap(): ImageBitmap

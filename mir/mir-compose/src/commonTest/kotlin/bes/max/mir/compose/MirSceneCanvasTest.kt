@@ -17,18 +17,19 @@ import bes.max.mir.*
 import kotlin.test.*
 
 class MirSceneCanvasTest {
+    private val content: @Composable (MarkerItem) -> Unit = {}
     private val image = SceneImage(2, 1, byteArrayOf(-1, 0, 0, -128, 0, -1, 0, 0))
     private val viewport = SceneViewport(Camera(0.0, 0.0, 1.0, 0.0), 800, 600)
 
     @Test
     fun mapKeepsCustomMarkerBetweenCanvasRunsAndPicksTheTopItem() {
         val frame = mapFrame(image, viewport)
-        val runs = sceneRuns(frame.items) { it.id == "pin" }
+        val runs = sceneRuns(frame.items, null) { MarkerSlots(isCustomMarker = { it.id == "pin" }, markerContent = content) }
         assertEquals(3, runs.size)
         assertEquals(CanvasRun(0, 1), runs.first())
         assertEquals("pin", assertIs<CustomMarker>(runs[1]).item.id)
         assertEquals(CanvasRun(2, 3), runs.last())
-        assertEquals(listOf(CanvasRun(0, 3)), sceneRuns(frame.items) { false })
+        assertEquals(listOf(CanvasRun(0, 3)), sceneRuns(frame.items, null) { MarkerSlots() })
         assertEquals("trail", frame.pick(ScenePoint(400.0, 300.0)))
         assertEquals("pin", frame.pick(ScenePoint(392.0, 305.0)))
         assertNull(frame.pick(ScenePoint(0.0, 0.0)))
@@ -43,7 +44,28 @@ class MirSceneCanvasTest {
         assertEquals(16f, markerSize(item.sizePx, item.image).height)
         assertEquals("inspection", frame.pick(ScenePoint(400.0, 292.0)))
         assertNull(frame.pick(ScenePoint(400.0, 308.0)))
-        assertEquals(listOf(CustomMarker(item)), sceneRuns(frame.items) { true })
+        val slots = MarkerSlots(mode = MarkerMode.Compose, markerContent = content)
+        assertEquals(item, assertIs<CustomMarker>(sceneRuns(frame.items, null) { slots }.single()).item)
+        assertTrue(sceneImages(frame.items, sceneRuns(frame.items, null) { slots }).isEmpty())
+    }
+
+    @Test
+    fun crossfadeOnlyPreparesVisibleBitmapOwners() {
+        val previous = SceneImage(1, 1, byteArrayOf(0, 0, 0, -1))
+        val anchor = assertIs<MarkerItem>(imageFrame(image).items.single())
+        val blended = anchor.copy(previousImage = previous, imageMix = .5)
+        val native = MarkerSlots()
+        fun prepared(item: MarkerItem): Set<SceneImage> {
+            val items = listOf(item)
+            return sceneImages(items, sceneRuns(items, null) { native })
+        }
+        assertEquals(setOf(previous, image), prepared(blended))
+        assertEquals(setOf(previous), prepared(blended.copy(imageMix = 0.0)))
+        assertEquals(setOf(image), prepared(blended.copy(imageMix = 1.0)))
+        assertTrue(prepared(blended.copy(opacity = 0.0)).isEmpty())
+        val hidden = listOf(blended.copy(sizePx = 0.0))
+        val custom = MarkerSlots(mode = MarkerMode.Compose, callout = content, markerContent = content)
+        assertEquals(listOf(CanvasRun(0, 1)), sceneRuns(hidden, anchor.id) { custom })
     }
 
     @Test
