@@ -15,6 +15,18 @@ import kotlin.test.assertIs
 
 class VectorMeshTest {
     private val raw = byteArrayOf(26,19,120,2,10,1,114,40,16,18,10,24,2,34,6,9,0,16,10,32,0)
+    @Test fun densePathsPreserveBufferedTileCoordinatesAndKind() {
+        val paths = requireNotNull(decodeVectorPaths(raw, listOf("water", "r")))
+        val samples = mutableListOf<Float>()
+        paths.forEachPath { layer, polygon, start, count ->
+            assertEquals(1, layer)
+            assertEquals(false, polygon)
+            repeat(count) { samples.add(paths.x(start + it)); samples.add(paths.y(start + it)) }
+        }
+        assertEquals(listOf(0f, .5f, 1f, .5f), samples)
+        assertEquals(null, decodeVectorPaths(raw.copyOf(raw.size - 1), listOf("r")))
+    }
+
     private val rules = listOf(VectorPaint("水", 0), VectorPaint("r", 0x80445566.toInt(), 4.0))
 
     @Test

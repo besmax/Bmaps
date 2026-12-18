@@ -36,6 +36,15 @@ int mir_vector_mesh(const uint8_t* bytes, size_t size, const int8_t* layers, siz
 int mir_vector_mesh_names(const uint8_t* bytes, size_t size, const int8_t* layers, size_t length,
                           const double* widths, size_t count, double pixels, float* output, size_t capacity,
                           uint8_t* names, size_t names_capacity);
+/** Decode raw or gzip MVT (2 MiB maximum each) to normalized line and polygon paths.
+ * Supply 1..64 distinct NUL-terminated layer names (16384 bytes total) and a
+ * required name buffer as for mir_vector_mesh_names. Output is grouped in requested
+ * layer order. Each path stores layer index, kind (2 line or 3 polygon), point
+ * count and normalized xy pairs. Preserve polygon winding and clip to [0,1].
+ * Returns floats used (capacity 1..1048576 floats) or a negative MIR_VECTOR error.
+ * Ignore output on error. Use disjoint buffers valid for the duration of this call. */
+int mir_vector_paths(const uint8_t* bytes, size_t size, const int8_t* layers, size_t length,
+                     float* output, size_t capacity, uint8_t* names, size_t names_capacity);
 #ifdef __cplusplus
 }
 #endif

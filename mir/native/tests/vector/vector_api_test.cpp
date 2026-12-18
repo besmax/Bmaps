@@ -16,6 +16,15 @@ int main() {
     const int8_t layers[]{119,97,116,101,114,0,114,0};
     const double widths[]{-1,4};
     std::array<float, 90> out{};
+    std::array<uint8_t, 16897> labels{};
+    auto paths = [&](size_t n, size_t capacity) {
+        return mir_vector_paths(bytes, n, layers, sizeof layers, out.data(), capacity, labels.data(), labels.size());
+    };
+    assert(paths(sizeof bytes, out.size()) == 7);
+    assert(out[0] == 1 && out[1] == 2 && out[2] == 2);
+    assert(out[3] == 0 && out[4] == .5f && out[5] == 1 && out[6] == .5f);
+    assert(paths(sizeof bytes, 6) == MIR_VECTOR_LIMIT);
+    assert(paths(sizeof bytes - 1, out.size()) == MIR_VECTOR_INVALID);
     auto read = [&](size_t n, size_t capacity) {
         return mir_vector_mesh(bytes, n, layers, sizeof layers, widths, 2, 256, out.data(), capacity);
     };

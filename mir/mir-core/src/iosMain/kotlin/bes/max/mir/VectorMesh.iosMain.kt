@@ -11,6 +11,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 package bes.max.mir
 
 import bes.max.mir.cinterop.mir_vector_mesh_names
+import bes.max.mir.cinterop.mir_vector_paths
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.usePinned
@@ -28,6 +29,21 @@ internal actual fun nativeMesh(bytes: ByteArray, names: ByteArray, widths: Doubl
                             buffer.addressOf(0).reinterpret(), labels.size.toULong(),
                         )
                     }
+                }
+            }
+        }
+    }
+
+internal actual fun nativePaths(bytes: ByteArray, names: ByteArray, output: FloatArray, labels: ByteArray) =
+    bytes.usePinned { input ->
+        names.usePinned { layers ->
+            output.usePinned { paths ->
+                labels.usePinned { buffer ->
+                    mir_vector_paths(
+                        if (bytes.isEmpty()) null else input.addressOf(0).reinterpret(), bytes.size.toULong(),
+                        layers.addressOf(0), names.size.toULong(), paths.addressOf(0), output.size.toULong(),
+                        buffer.addressOf(0).reinterpret(), labels.size.toULong(),
+                    )
                 }
             }
         }

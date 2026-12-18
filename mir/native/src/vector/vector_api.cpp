@@ -8,6 +8,25 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 #include <mir/vector/vector.h>
 #include "offline_scene.hpp"
+#include "offline_tile.hpp"
+
+#include <algorithm>
+#include <map>
+
+static void writeNames(uint8_t* labels, const std::vector<mir::mvt::PointName>& names) {
+    if (labels) {
+        *labels++ = static_cast<uint8_t>(names.size());
+        for (const auto& name : names) {
+            for (unsigned i = 0; i < 4; ++i) {
+                labels[i] = uint8_t(name.x >> (i * 8));
+                labels[i + 4] = uint8_t(name.y >> (i * 8));
+            }
+            labels[8] = static_cast<uint8_t>(name.text.size());
+            std::copy(name.text.begin(), name.text.end(), labels + 9);
+            labels += 264;
+        }
+    }
+}
 
 extern "C" int mir_vector_mesh(const uint8_t* bytes, size_t size, const int8_t* layers, size_t length,
                                const double* widths, size_t count, double pixels, float* output, size_t capacity) {
@@ -58,19 +77,63 @@ extern "C" int mir_vector_mesh_names(const uint8_t* bytes, size_t size, const in
             }
         }
     }
-    if (labels) {
-        *labels++ = static_cast<uint8_t>(scene.names.size());
-        for (const auto& name : scene.names) {
-            for (unsigned i = 0; i < 4; ++i) {
-                labels[i] = uint8_t(name.x >> (i * 8));
-                labels[i + 4] = uint8_t(name.y >> (i * 8));
+    writeNames(labels, scene.names);
+    return static_cast<int>(total);
+} catch (...) {
+    return MIR_VECTOR_LIMIT;
+}
+
+extern "C" int mir_vector_paths(const uint8_t* bytes, size_t size, const int8_t* layers, size_t length,
+                                float* output, size_t capacity, uint8_t* labels, size_t labelBytes) try {
+    using namespace mir;
+    using namespace mir::mvt;
+    if (size > 2097152 || length > 16384 || capacity > 1048576) return MIR_VECTOR_LIMIT;
+    if ((!bytes && size) || !layers || !length || !output || !capacity || !labels || labelBytes < 16897)
+        return MIR_VECTOR_INVALID;
+    TileDecodeLimits limits;
+    limits.maxEncodedBytes = 2097152;
+    limits.maxDecodePeakBytes = 28u << 20;
+    limits.maxDecodedBytes = 20u << 20;
+    const auto tile = decodeOffline({bytes, size}, limits);
+    if (tile.status != TileStatus::ok)
+        return tile.status == TileStatus::tooLarge ? MIR_VECTOR_LIMIT : MIR_VECTOR_INVALID;
+    std::map<std::string_view, const Layer*> sources;
+    for (const auto& layer : tile.layers) sources.emplace(layer.name, &layer);
+    std::vector<PointName> names;
+    std::string_view keys(reinterpret_cast<const char*>(layers), length);
+    size_t used = 0;
+    for (size_t rule = 0; !keys.empty(); ++rule) {
+        const auto end = keys.find('\0');
+        if (rule >= 64 || !end || end == keys.npos) return MIR_VECTOR_INVALID;
+        auto found = sources.find(keys.substr(0, end));
+        keys.remove_prefix(end + 1);
+        if (found == sources.end()) continue;
+        if (!found->second) return MIR_VECTOR_INVALID;
+        const auto& layer = *found->second;
+        found->second = nullptr;
+        appendNames(layer, names);
+        const double scale = 1.0 / layer.extent;
+        for (const auto& feature : layer.features) {
+            if (feature.kind == Kind::point) continue;
+            for (size_t i = 0; i < feature.starts.size(); ++i) {
+                const auto start = feature.starts[i];
+                const auto stop = i + 1 < feature.starts.size() ? feature.starts[i+1] : feature.points.size();
+                if (3 + 2 * (stop - start) > capacity - used) return MIR_VECTOR_LIMIT;
+                output[used++] = static_cast<float>(rule);
+                output[used++] = static_cast<float>(feature.kind);
+                output[used++] = static_cast<float>(stop - start);
+                for (auto j = start; j < stop; ++j) {
+                    const auto point = feature.points[j];
+                    const double x = point.x * scale, y = point.y * scale;
+                    if (x < -8 || x > 9 || y < -8 || y > 9) return MIR_VECTOR_LIMIT;
+                    output[used++] = static_cast<float>(x);
+                    output[used++] = static_cast<float>(y);
+                }
             }
-            labels[8] = static_cast<uint8_t>(name.text.size());
-            std::copy(name.text.begin(), name.text.end(), labels + 9);
-            labels += 264;
         }
     }
-    return static_cast<int>(total);
+    writeNames(labels, names);
+    return static_cast<int>(used);
 } catch (...) {
     return MIR_VECTOR_LIMIT;
 }

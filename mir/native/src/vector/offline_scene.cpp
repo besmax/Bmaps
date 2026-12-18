@@ -29,6 +29,8 @@ Result readLocal(const std::filesystem::path& path, TileDecodeLimits limits) {
     return decodeOffline(bytes, limits);
 }
 
+}
+
 void appendNames(const Layer& layer, std::vector<PointName>& names) {
     for (const auto& feature : layer.features) {
         if (names.size() == 64) break;
@@ -49,6 +51,7 @@ void appendNames(const Layer& layer, std::vector<PointName>& names) {
     }
 }
 
+namespace {
 template<class Read>
 OfflineScene buildScene(Read read, std::span<const StyleRule> rules,
                              double zoom, double pixelsPerTile, OfflineLimits limits) {

@@ -99,7 +99,7 @@ fun decodeVectorTile(
     }
 }
 
-private fun ByteArray.unpackNames(): List<VectorName> {
+internal fun ByteArray.unpackNames(): List<VectorName> {
     fun unit(offset: Int): Double {
         var value = 0L
         for (i in 0..3) value = value or ((this[offset + i].toLong() and 255) shl (i * 8))

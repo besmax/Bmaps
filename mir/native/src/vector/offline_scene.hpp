@@ -31,6 +31,8 @@ struct PointName {
     std::string text;
 };
 
+void appendNames(const Layer& layer, std::vector<PointName>& names);
+
 struct OfflineScene {
     TileStatus status{};
     std::vector<PaintedMesh> batches;
