@@ -214,4 +214,3 @@ internal class MirLabCamera(
 private fun centerMargin(span: Double): Double = minOf(span / 2.0, 1.0 - span / 2.0).coerceAtLeast(0.0)
 
 private fun MapViewport.isValid(): Boolean = center.isValid && scale.isFinite() && scale > 0.0
-
