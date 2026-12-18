@@ -8,6 +8,20 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package smoke
 
+import androidx.compose.runtime.Composable
+import bes.max.mir.SceneViewport
+import bes.max.mir.compose.MirMap
 import bes.max.mir.createMirSession
+import bes.max.mir.graphics.MirBgfxAndroidNative
 
+/** Opens a session through the transitive core dependency. */
 fun openMir() = createMirSession()
+
+/** Compiles against the Android renderer packaged with the release AAR. */
+fun resize(owner: Long) = MirBgfxAndroidNative.resize(owner, 320, 240)
+
+/** Verifies the published Android map composable. */
+@Composable
+fun PublishedMap(viewport: SceneViewport) {
+    MirMap(viewport) {}
+}

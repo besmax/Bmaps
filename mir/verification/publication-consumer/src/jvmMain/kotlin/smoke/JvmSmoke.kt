@@ -9,11 +9,14 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 package smoke
 
 import bes.max.mir.CameraCommand
+import bes.max.mir.compose.MarkerMode
 import bes.max.mir.fixtures.RasterFixtureExporter
 import java.nio.file.Files
 import javax.imageio.ImageIO
 
+/** Exercises the published Compose model, camera and JVM fixtures offline. */
 fun main() {
+    check(MarkerMode.valueOf("Hybrid") == MarkerMode.Hybrid)
     check(CameraCommand.Pan(2.0, -3.0).dyPixels == -3.0)
 
     val output = Files.createTempDirectory("mir-fixtures").toFile()

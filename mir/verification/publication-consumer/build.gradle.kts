@@ -10,11 +10,17 @@ import org.gradle.api.artifacts.component.ModuleComponentIdentifier
 
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
+    alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.android.application) apply false
 }
 
-val mobile = providers.gradleProperty("mir.mobile").orNull == "true"
-val mirVersion = libs.versions.mir.get()
+val mobile = providers.gradleProperty("mir.mobile").orNull != "false"
+val baseVersion = libs.versions.mir.get()
+val mirVersion = when {
+    mobile -> baseVersion
+    baseVersion.endsWith("-SNAPSHOT") -> baseVersion.removeSuffix("-SNAPSHOT") + "-portable-SNAPSHOT"
+    else -> "$baseVersion-portable"
+}
 
 kotlin {
     jvmToolchain(21)
@@ -32,7 +38,7 @@ kotlin {
     }
     sourceSets {
         commonMain.dependencies {
-            implementation("bes.max.mir:mir-core:$mirVersion")
+            implementation("bes.max.mir:mir-compose:$mirVersion")
         }
         jvmMain.dependencies {
             implementation("bes.max.mir:mir-test-support:$mirVersion")
@@ -57,7 +63,8 @@ tasks.register<JavaExec>("verifyJvmPublication") {
         val modules = runtime.incoming.resolutionResult.allComponents
             .mapNotNull { it.id as? ModuleComponentIdentifier }
             .filter { it.group == "bes.max.mir" }
-        check(modules.map { it.module }.toSet() == setOf("mir-core", "mir-core-jvm", "mir-test-support")) { modules }
+        val expected = setOf("mir-compose", "mir-compose-jvm", "mir-core", "mir-core-jvm", "mir-test-support")
+        check(modules.map { it.module }.toSet() == expected) { modules }
         check(modules.all { it.version == mirVersion }) { modules }
     }
 }

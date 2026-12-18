@@ -52,13 +52,6 @@ extensions.configure<KotlinMultiplatformExtension> {
                 val definition = if (rendererEnabled) "mir-renderer.def" else "mir.def"
                 definitionFile.set(layout.projectDirectory.file("src/nativeInterop/cinterop/$definition"))
                 includeDirs(mirRoot.dir("native/include"))
-                if (rendererEnabled) {
-                    linkerOpts(
-                        "-framework", "OpenGLES", "-framework", "Metal", "-framework", "UIKit",
-                        "-framework", "CoreGraphics", "-framework", "QuartzCore", "-framework", "IOKit",
-                        "-framework", "CoreFoundation", "-framework", "Foundation",
-                    )
-                }
                 extraOpts("-libraryPath", archiveDirectory.get().asFile.absolutePath)
                 libraries.forEach { extraOpts("-staticLibrary", "lib$it.a") }
             }

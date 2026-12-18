@@ -11,10 +11,14 @@ import org.gradle.api.artifacts.result.ResolvedDependencyResult
 import org.gradle.api.artifacts.result.UnresolvedDependencyResult
 import org.gradle.api.attributes.Usage
 
-val mirCoordinates = "bes.max.mir:mir-test-support:0.1.0-SNAPSHOT"
-
 gradle.rootProject {
     if (gradle.parent != null) return@rootProject
+
+    val mirCoordinates = if (providers.gradleProperty("mir.mobile").orNull == "false") {
+        "bes.max.mir:mir-test-support:0.1.0-portable-SNAPSHOT"
+    } else {
+        "bes.max.mir:mir-test-support:0.1.0-SNAPSHOT"
+    }
 
     tasks.register("mirStandaloneSmoke") {
         doLast {

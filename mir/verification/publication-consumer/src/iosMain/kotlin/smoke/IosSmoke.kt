@@ -8,9 +8,13 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package smoke
 
+import bes.max.mir.MirIosBgfxRaster
 import bes.max.mir.MirResult
 import bes.max.mir.createMirSession
+import platform.QuartzCore.CAMetalLayer
 
+/** Links the Metal bridge without starting a renderer or submitting a frame. */
 fun main() {
+    check(MirIosBgfxRaster(CAMetalLayer()).stop())
     check(createMirSession() is MirResult.Ok)
 }

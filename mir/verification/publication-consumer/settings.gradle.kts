@@ -27,18 +27,18 @@ dependencyResolutionManagement {
             forRepository {
                 maven {
                     name = "MirLocal"
-                    url = uri(providers.gradleProperty("mir.publicationRepository").get())
+                    val directory = File(providers.gradleProperty("mir.publicationRepository").get())
+                    require(directory.isAbsolute) { "Expected an absolute local repository directory" }
+                    url = directory.toURI()
                 }
             }
             filter { includeGroup("bes.max.mir") }
         }
-        if (providers.gradleProperty("mir.mobile").orNull == "true") {
-            google {
-                mavenContent {
-                    includeGroupAndSubgroups("androidx")
-                    includeGroupAndSubgroups("com.android")
-                    includeGroupAndSubgroups("com.google")
-                }
+        google {
+            mavenContent {
+                includeGroupAndSubgroups("androidx")
+                includeGroupAndSubgroups("com.android")
+                includeGroupAndSubgroups("com.google")
             }
         }
         mavenCentral()
@@ -46,6 +46,6 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "mir-publication-consumer"
-if (providers.gradleProperty("mir.mobile").orNull == "true") {
+if (providers.gradleProperty("mir.mobile").orNull != "false") {
     include(":android")
 }

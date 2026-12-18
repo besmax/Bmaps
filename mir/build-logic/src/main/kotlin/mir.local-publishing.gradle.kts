@@ -6,29 +6,63 @@ License: https://polyformproject.org/licenses/noncommercial/1.0.0
 Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 */
 
+import org.gradle.api.publish.maven.tasks.AbstractPublishToMaven
+import org.gradle.api.publish.maven.tasks.PublishToMavenRepository
+
 plugins {
     `maven-publish`
 }
 
 val catalog = extensions.getByType<VersionCatalogsExtension>().named("libs")
 group = "bes.max.mir"
-version = catalog.findVersion("mir").get().requiredVersion
+val baseVersion = catalog.findVersion("mir").get().requiredVersion
+version = when {
+    mirMobileEnabled -> baseVersion
+    baseVersion.endsWith("-SNAPSHOT") -> baseVersion.removeSuffix("-SNAPSHOT") + "-portable-SNAPSHOT"
+    else -> "$baseVersion-portable"
+}
 
-val publicationRepository = providers.gradleProperty("mir.publicationRepository")
-val withGraphics = mirRendererEnabled || providers.gradleProperty("mir.samples").orNull == "true"
-tasks.withType<org.gradle.api.publish.maven.tasks.AbstractPublishToMaven>().configureEach {
-    doFirst {
-        require(!withGraphics) { "Publish Mir libraries with mir.samples disabled and mir.renderer disabled from standalone Mir." }
+val repositoryDirectory = providers.gradleProperty("mir.publicationRepository").orNull?.let { path ->
+    require(File(path).isAbsolute) { "mir.publicationRepository must be an absolute local directory" }
+    require(gradle.parent == null && rootProject.findProject(":mir-compose") != null &&
+        mirRendererEnabled == mirMobileEnabled && providers.gradleProperty("mir.samples").orNull != "true" &&
+        providers.gradleProperty("mir.direct").orNull != "true" && providers.gradleProperty("mir.driver").orNull != "direct"
+    ) {
+        "Mir publication requires standalone Mir with Compose, matching mobile and renderer flags, and no samples or Direct."
+    }
+    File(path).canonicalFile
+}
+
+tasks.withType<AbstractPublishToMaven>().configureEach {
+    onlyIf { task ->
+        val destination = (task as? PublishToMavenRepository)?.repository
+        require(repositoryDirectory != null && destination?.name == "MirLocal" &&
+            destination.url.scheme == "file" && File(destination.url).canonicalFile == repositoryDirectory
+        ) { "Publish only to the explicit local mir.publicationRepository directory." }
+        true
+    }
+}
+
+if (mirRendererEnabled) {
+    val notices = rootProject.file("sample-assets/third-party/bgfx")
+    val module = project.name
+    tasks.withType<Zip>().configureEach {
+        val location = when {
+            module == "mir-android-native" && name == "bundleReleaseAar" -> "assets"
+            module == "mir-core" && name.contains("cinterop", ignoreCase = true) && name.endsWith("Klib") ->
+                "default/resources"
+            else -> return@configureEach
+        }
+        from(notices) { into("$location/mir/third-party/bgfx") }
     }
 }
 
 publishing {
-    if (publicationRepository.isPresent) {
-        require(!withGraphics) { "Publish Mir libraries with mir.samples disabled and mir.renderer disabled from standalone Mir." }
+    if (repositoryDirectory != null) {
         repositories {
             maven {
                 name = "MirLocal"
-                url = uri(rootProject.file(publicationRepository.get()))
+                url = repositoryDirectory.toURI()
             }
         }
     }

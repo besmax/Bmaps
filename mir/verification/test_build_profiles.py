@@ -49,8 +49,28 @@ class BuildProfiles(unittest.TestCase):
             script.write_text(CHECK)
             (scratch / 'settings.gradle').write_text(
                 "rootProject.name = 'consumer'\nincludeBuild(System.getenv('MIR_SOURCE')) { name = 'atlas' }\n")
+            (scratch / 'build.gradle').write_text("""
+tasks.register('verifyMirSubstitution') {
+    dependsOn gradle.includedBuild('atlas').task(':verifyMirProfile')
+    doLast {
+        def runtime = configurations.detachedConfiguration(
+            dependencies.create("bes.max.mir:mir-compose:${providers.gradleProperty('consumerVersion').get()}")
+        )
+        runtime.attributes {
+            attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage, Usage.JAVA_RUNTIME))
+            attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category, Category.LIBRARY))
+            attribute(Attribute.of('org.jetbrains.kotlin.platform.type', String), 'jvm')
+        }
+        def resolved = runtime.incoming.resolutionResult.root.dependencies
+        assert resolved.size() == 1
+        def dependency = resolved.first()
+        assert dependency.selected.id.build.buildPath == ':atlas'
+        assert dependency.selected.id.projectPath == ':mir-compose'
+    }
+}
+""")
             gradle = os.environ.get('GRADLE', 'gradle')
-            task = ':atlas:verifyMirProfile' if included else ':verifyMirProfile'
+            task = ':verifyMirSubstitution' if included else ':verifyMirProfile'
             result = subprocess.run([gradle, '--offline', '--no-configuration-cache', '--max-workers=2',
                                      '-I', str(script), '-p', str(scratch if included else MIR), *flags, task],
                                     env=dict(os.environ, MIR_SOURCE=str(MIR)), text=True,
@@ -62,7 +82,7 @@ class BuildProfiles(unittest.TestCase):
                 self.assertIn(error, result.stdout[-2400:])
 
     def test_renamed_composite(self):
-        self.verify(included=True)
+        self.verify('-PconsumerVersion=0.1.0-SNAPSHOT', included=True)
 
     def test_standalone(self):
         self.verify()
@@ -76,3 +96,18 @@ class BuildProfiles(unittest.TestCase):
     def test_reject_inconsistent_requests(self):
         self.verify('-Pmir.mobile=false', '-Pmir.renderer=true', error='mir.renderer requires mir.mobile')
         self.verify('-Pmir.mobile=maybe', error='mir.mobile must be true or false')
+
+
+class AppleRendererLinkage(unittest.TestCase):
+    def test_mobile_consumer_inherits_frameworks_from_interop_definition(self):
+        bindings = MIR / 'mir-core/src/nativeInterop/cinterop'
+        def options(name):
+            lines = (bindings / name).read_text().splitlines()
+            return next(line.split('=', 1)[1].split() for line in lines if line.startswith('linkerOpts'))
+
+        self.assertNotIn('-framework', options('mir.def'))
+        flags = options('mir-renderer.def')
+        frameworks = {flags[i + 1] for i, flag in enumerate(flags) if flag == '-framework'}
+        self.assertTrue({'OpenGLES', 'Metal', 'UIKit', 'QuartzCore', 'CoreGraphics',
+                         'Foundation', 'CoreFoundation'} <= frameworks)
+        self.assertTrue({'-lc++', '-lz'} <= set(flags))
