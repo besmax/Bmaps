@@ -87,16 +87,17 @@ internal fun vectorNameDraws(
         if (draws.size == 12 || measured == 32) break
         val center = camera.screenPosition(name.point)
         if (!view.contains(center) || boxes.any { it.contains(center) }) continue
+        val line = name.dx != 0.0 || name.dy != 0.0
+        if (line && name.text in roads) continue
         measured++
         val image = texture(name.text) ?: continue
-        val line = name.dx != 0.0 || name.dy != 0.0
         val xy = if (line) {
-            if (name.text in roads) continue
             val end = camera.screenPosition(MapPoint(name.point.x + name.dx, name.point.y + name.dy))
             val axis = end - center
             val length = axis.getDistance()
             if (!length.isFinite() || length < image.width + 8f) continue
-            val direction = axis / (if (axis.x < 0f) -length else length)
+            val reverse = if (kotlin.math.abs(axis.x) < length * 0.001f) axis.y > 0 else axis.x < 0
+            val direction = axis / (if (reverse) -length else length)
             val u = direction * (image.width / 2f)
             val v = androidx.compose.ui.geometry.Offset(-direction.y, direction.x) * (image.height / 2f)
             val corners = listOf(center-u-v, center+u-v, center+u+v, center-u+v)

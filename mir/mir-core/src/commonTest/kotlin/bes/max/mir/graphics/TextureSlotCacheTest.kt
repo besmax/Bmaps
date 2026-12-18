@@ -30,7 +30,7 @@ class TextureSlotCacheTest {
             true
         })
         assertEquals(1, uploads.size)
-        assertFalse(cache.render(frame.copy(draws = listOf(quad(page).copy(uv = floatArrayOf(Float.NaN)))), ::upload) { true })
+        assertFalse(cache.render(frame.copy(draws = listOf(quad(page).copy(uv = uv.copyOf().apply { this[0] = Float.NaN }))), ::upload) { true })
         assertEquals(9, buffer.pack(GraphicsFrame(16, 16, listOf(quad(page)))).size)
     }
 

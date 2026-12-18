@@ -37,6 +37,17 @@ class MirGeometryTest {
         assertEquals(14, nameSizeSp(14.0))
     }
 
+    @Test fun reversedVerticalRoadKeepsBaselineAndRepeatsDoNotStarveOtherLabels() {
+        val road = MapVectorName("Road", MapPoint(.5,.5), 1f, 0.0, .3)
+        val texture = MirPixels(10, 4, ByteArray(160))
+        val up = vectorNameDraws(listOf(road), camera) { texture }.single()
+        val down = vectorNameDraws(listOf(road.copy(dy = -.3)), camera) { texture }.single()
+        assertContentEquals(up.xy, down.xy)
+        val other = road.copy(text = "Other", point = MapPoint(.7, .5))
+        val repeats = List(40) { road.copy(point = MapPoint(.3,.5)) }
+        assertEquals(2, vectorNameDraws(listOf(road) + repeats + other, camera) { texture }.size)
+    }
+
     @Test fun roadLabelsRotateStayReadableAndSuppressNeighborDuplicates() {
         val road = MapVectorName("Road", MapPoint(.5,.5), 1f, -.3, 0.0)
         val texture = MirPixels(20, 10, ByteArray(800))
