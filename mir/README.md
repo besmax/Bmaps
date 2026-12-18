@@ -249,6 +249,8 @@ The [Compose label shaper](mir-compose/src/commonMain/kotlin/bes/max/mir/compose
 
 [Label placement](native/src/vector/label_layout.hpp) takes fresh screen rectangles for the whole viewport. Higher priority wins. At equal priority, previous labels and their previous source placement win ties before stable identity. World copies are independent. Reset the layout on scene replacement. Candidate and collision work limits leave previous state untouched on failure. See the [camera replay](native/tests/vector/label_layout_test.cpp).
 
+[Vector fragments](native/src/vector/vector_fragments.hpp) use the raster fallback planner’s disjoint coverage. Clip geometry to each fragment in source pixels and use its half-open level-52 bounds to select point anchors. Project shared corners with the same camera level and transform. The [fragment replay](native/tests/vector/vector_fragments_test.cpp) checks mixed-level area and edge equality through rotation and zoom.
+
 ## Raster cartography
 
 [TileMatrix](native/include/mir/cartography/cartography.hpp) describes one source level. Image inputs use pixels from the top left. Web Mercator uses longitude and latitude in degrees at levels 0 through 52. Forward projection clamps valid polar latitudes. Geographic lookup rejects positions beyond the Mercator cutoff. In a bounded world the eastern and southern endpoints select the last tile. Horizontal wrapping maps the eastern seam to the first column. Plane queries use half-open extents. Check coverage after wrapping and use the actual dimensions of partial image tiles.

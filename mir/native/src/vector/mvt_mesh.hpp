@@ -22,7 +22,8 @@ struct Draw {
 /// One ordered batch in tile-local physical pixels. Clip buffered geometry
 /// after stroke expansion. The caller supplies unique frame-local picking IDs.
 std::optional<PolygonMesh> tessellate(std::span<const Draw> order, std::uint32_t extent,
-                                     double pixelsPerTile, std::size_t edgeBudget = 1u << 20);
+                                     double pixelsPerTile, std::size_t edgeBudget = 1u << 20,
+                                     std::optional<SymbolBox> clip = {});
 
 struct MeshLimits {
     std::size_t points, edgeTests, triangles;
@@ -30,5 +31,6 @@ struct MeshLimits {
 
 /// Split at feature boundaries, carrying work limits across all batches.
 std::optional<std::vector<PolygonMesh>> tessellateBatches(std::span<const Draw> order, std::uint32_t extent,
-                                                          double pixelsPerTile, MeshLimits limits);
+                                                          double pixelsPerTile, MeshLimits limits,
+                                     std::optional<SymbolBox> clip = {});
 }

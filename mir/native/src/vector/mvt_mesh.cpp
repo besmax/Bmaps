@@ -11,8 +11,12 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 namespace mir::mvt {
 
 std::optional<PolygonMesh> tessellate(std::span<const Draw> order, std::uint32_t extent,
-                                     double pixelsPerTile, std::size_t edgeBudget) {
+                                     double pixelsPerTile, std::size_t edgeBudget,
+                                     std::optional<SymbolBox> clip) {
     if (!extent || !(pixelsPerTile > 0) || !std::isfinite(pixelsPerTile)) return {};
+    const auto box = clip.value_or(SymbolBox{0, 0, pixelsPerTile, pixelsPerTile});
+    if (!box.valid() || box.left < 0 || box.top < 0 || box.right > pixelsPerTile || box.bottom > pixelsPerTile)
+        return {};
     std::size_t remaining = PolygonMesh::maxPoints;
     if (order.size() > remaining / 2) return {};
     std::vector<Polygon> polygons;
@@ -39,11 +43,12 @@ std::optional<PolygonMesh> tessellate(std::span<const Draw> order, std::uint32_t
         }
         polygons.push_back(std::move(shape));
     }
-    return PolygonMesh::make(polygons, {0, 0, pixelsPerTile, pixelsPerTile}, edgeBudget);
+    return PolygonMesh::make(polygons, box, edgeBudget);
 }
 
 std::optional<std::vector<PolygonMesh>> tessellateBatches(std::span<const Draw> order, std::uint32_t extent,
-                                                          double pixelsPerTile, MeshLimits limits) {
+                                                          double pixelsPerTile, MeshLimits limits,
+                                     std::optional<SymbolBox> clip) {
     if (!extent || !(pixelsPerTile > 0) || !std::isfinite(pixelsPerTile)) return {};
     std::set<SymbolId> ids;
     std::vector<PolygonMesh> result;
@@ -60,7 +65,7 @@ std::optional<std::vector<PolygonMesh>> tessellateBatches(std::span<const Draw> 
             ++count;
         }
         if (!count) return {};
-        auto batch = tessellate(order.first(count), extent, pixelsPerTile, limits.edgeTests);
+        auto batch = tessellate(order.first(count), extent, pixelsPerTile, limits.edgeTests, clip);
         if (!batch || batch->triangles().size() > limits.triangles) return {};
         limits.edgeTests = batch->remainingEdges();
         limits.triangles -= batch->triangles().size();
