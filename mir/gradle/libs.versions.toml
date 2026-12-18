@@ -4,6 +4,7 @@ activity = "1.13.0"
 mir = "0.1.0-SNAPSHOT"
 junit = "4.13.2"
 
+dokka = "2.3.0"
 kotlin = "2.4.10"
 coroutines = "1.11.0"
 
@@ -27,5 +28,6 @@ compose-foundation = { module = "org.jetbrains.compose.foundation:foundation", v
 activity-compose = { module = "androidx.activity:activity-compose", version.ref = "activity" }
 
 [plugins]
+dokka = { id = "org.jetbrains.dokka", version.ref = "dokka" }
 kotlin-multiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }
 android-application = { id = "com.android.application", version.ref = "agp" }

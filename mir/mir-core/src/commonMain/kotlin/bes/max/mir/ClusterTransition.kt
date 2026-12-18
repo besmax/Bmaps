@@ -8,6 +8,12 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.mir
 
+/**
+ * Displayed pose of a member or group during a transition.
+ * @property point Center in absolute screen pixels.
+ * @property scale Nonnegative size multiplier. Zero collapses the target.
+ * @property opacity Fractional opacity from zero (invisible) to one.
+ */
 data class ClusterPose(val point: ClusterPoint, val scale: Double = 1.0, val opacity: Double = 1.0) {
     init {
         require(scale.isFinite() && scale >= 0.0)
@@ -18,7 +24,9 @@ data class ClusterPose(val point: ClusterPoint, val scale: Double = 1.0, val opa
 /**
  * Single-owner, caller-clocked animation for the displayed subset of a catalog.
  * Use stable keys for objects and groups, or (object, detail) pairs for artwork changes.
- * Keep real coordinates and callbacks in the caller's model. Departing keys are visual only.
+ * Keep real coordinates and callbacks in the caller’s model. Departing keys are visual only.
+ * @param K Stable identity reused between target frames.
+ * @param durationMillis Nonnegative transition length in milliseconds. Zero applies destinations immediately.
  */
 class ClusterTransition<K : Any>(private val durationMillis: Long = 240L) {
     init { require(durationMillis >= 0) }
@@ -31,10 +39,11 @@ class ClusterTransition<K : Any>(private val durationMillis: Long = 240L) {
     val isRunning: Boolean get() = motions.isNotEmpty()
 
     /**
-     * New keys appear immediately unless [origins] supplies their collapsed parent center.
-     * Set [animateExits] to false to discard removed keys immediately while retaining split motion.
-     * By default, removed keys shrink into [exits] or fade in place. Reappearing keys reverse from the
-     * sampled pose. Unchanged destinations retain their deadlines across other updates.
+     * Sets the displayed destinations in [targets] at [nowMillis] on the caller’s clock. New keys
+     * appear immediately unless [origins] supplies their collapsed parent centers. Removed keys
+     * shrink into [exits] or fade in place. Set [animateExits] to false to drop them immediately.
+     * Reappearing keys reverse from their sampled poses. Unchanged destinations retain their deadlines.
+     * [reducedMotion] applies all targets immediately and drops departing keys.
      */
     fun retarget(
         targets: Map<K, ClusterPose>,
@@ -77,7 +86,10 @@ class ClusterTransition<K : Any>(private val durationMillis: Long = 240L) {
         motions = next
     }
 
-    /** Monotonic snapshots. Late input timestamps inherit the last displayed time. */
+    /**
+     * Returns displayed poses at [nowMillis], including departing keys until their animation ends.
+     * An earlier timestamp returns the last displayed frame without rewinding the clock.
+     */
     fun sample(nowMillis: Long): Map<K, ClusterPose> {
         if (nowMillis <= time) return frame
         time = nowMillis

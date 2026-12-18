@@ -43,24 +43,53 @@ import platform.Foundation.NSThread
 import platform.QuartzCore.CAMetalLayer
 import platform.posix.memset
 
+/**
+ * One textured quad for submission to the active Metal surface.
+ * @property slot Resident texture slot in 0..63.
+ * @property xy Eight finite physical-pixel coordinates, in top-left, top-right, bottom-right,
+ * bottom-left order. The viewport origin is at the top left. The array is borrowed for submission.
+ * @property opacity Source opacity multiplier from zero to one.
+ */
 data class MirIosRasterQuad(val slot: Int, val xy: FloatArray, val opacity: Float)
 
 /** Geometry is borrowed only while the matching slot array is submitted on the main thread. */
 interface MirIosRasterGeometry {
+    /** Number of quads. Must equal the length of the separately submitted slot array. */
     val size: Int
+    /** Returns the eight physical-pixel corner coordinates of quad [index], in [MirIosRasterQuad.xy] order. */
     fun xy(index: Int): FloatArray
+    /** Returns the opacity multiplier in 0..1 for quad [index] in draw order. */
     fun opacity(index: Int): Float
 }
 
-/** Main-thread bridge for one primary Metal layer, retained until native stop succeeds. */
+/**
+ * Main-thread bridge for one primary Metal layer.
+ * @param layer Host-managed Metal surface. Keep it valid until native stop succeeds.
+ */
 class MirIosBgfxRaster(private val layer: CAMetalLayer) {
-    enum class Start { Started, Busy, Failed }
+    /** Outcome of attempting to acquire and initialize the native renderer. */
+    enum class Start {
+        /** The bridge owns the renderer and can accept uploads and frames. */
+        Started,
+
+        /** A renderer already holds the process lease. Retry after it stops. */
+        Busy,
+
+        /** Initialization or validation failed. This bridge did not acquire an active surface. */
+        Failed,
+    }
 
     private var owner = 0uL
     private var generation = 0uL
     private var width = 0
     private var height = 0
 
+    /**
+     * On the main thread, acquires the native renderer for a [width] by [height] surface in physical
+     * pixels. Dimensions must be in 1..65535. [fatalPath] is a private absolute path to a missing or
+     * empty file for native fatal evidence. [token] is 1..128 printable, non-space ASCII bytes
+     * written on a reported fatal error. Consume previous evidence before starting.
+     */
     fun start(width: Int, height: Int, fatalPath: String, token: String): Start = memScoped {
         if (owner != 0uL) return Start.Busy
         if (!NSThread.isMainThread || !validSize(width, height)) return Start.Failed
@@ -81,6 +110,10 @@ class MirIosBgfxRaster(private val layer: CAMetalLayer) {
         Start.Started
     }
 
+    /**
+     * Updates the active surface to [width] by [height] physical pixels on the main thread.
+     * Both dimensions must be in 1..65535. Returns false if validation or the native resize fails.
+     */
     fun resize(width: Int, height: Int): Boolean = memScoped {
         if (owner == 0uL || !NSThread.isMainThread || !validSize(width, height)) return false
         if (width == this@MirIosBgfxRaster.width && height == this@MirIosBgfxRaster.height) return true
@@ -90,6 +123,11 @@ class MirIosBgfxRaster(private val layer: CAMetalLayer) {
         true
     }
 
+    /**
+     * Copies tightly packed premultiplied RGBA8 from [rgba] into [slot] on the main thread.
+     * [width] and [height] are positive texel dimensions. Slots are in 0..63. The native budget
+     * is 8 MiB of uploads between frames. Returns false if the active surface rejects the upload.
+     */
     fun upload(slot: Int, width: Int, height: Int, rgba: ByteArray): Boolean {
         if (owner == 0uL || !NSThread.isMainThread || slot < 0 || !validSize(width, height) ||
             rgba.size.toLong() != width.toLong() * height * 4) return false
@@ -102,9 +140,19 @@ class MirIosBgfxRaster(private val layer: CAMetalLayer) {
     private var storage = IntArray(0)
     private var initialized = 0
 
+    /**
+     * Composites [draws] in list order on the main thread. An empty list clears the surface.
+     * Bit i in [atlasSlots] marks slot i as an even-sized 2×2 tile atlas. Zero uses ordinary textures.
+     * Returns false on invalid geometry, missing resources or native frame rejection.
+     */
     fun submit(draws: List<MirIosRasterQuad>, atlasSlots: Long = 0L): Boolean =
         submit(draws.size, atlasSlots, { draws[it].slot }, { draws[it].xy }, { draws[it].opacity })
 
+    /**
+     * Submits the parallel [slots] and [geometry] in index order on the main thread. The arrays
+     * and geometry are borrowed only during this call. [atlasSlots] uses one bit per atlas slot.
+     * Returns false for mismatched counts, invalid geometry or native frame rejection.
+     */
     fun submit(slots: IntArray, geometry: MirIosRasterGeometry, atlasSlots: Long): Boolean {
         if (slots.size != geometry.size) return false
         return submit(slots.size, atlasSlots, { slots[it] }, { geometry.xy(it) }, { geometry.opacity(it) })
@@ -159,6 +207,10 @@ class MirIosBgfxRaster(private val layer: CAMetalLayer) {
         mir_bgfx_raster_atlas_frame(owner, plan.ptr, quads, count.toULong(), atlasSlots.toULong()) == 0
     }
 
+    /**
+     * Releases the active renderer and clears generation-specific state on success. Call on the
+     * main thread. An already stopped bridge returns true. A failed native stop can be retried.
+     */
     fun stop(): Boolean {
         if (owner == 0uL) return true
         if (!NSThread.isMainThread || mir_bgfx_stop(owner) != 0) return false

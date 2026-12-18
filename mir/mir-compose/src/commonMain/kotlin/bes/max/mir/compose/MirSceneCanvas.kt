@@ -34,10 +34,16 @@ import kotlin.math.sin
 import kotlin.math.roundToInt
 
 /**
- * Draws a frame in viewport pixels, centered and uniformly fitted to the available space.
- * The background receives the same viewport bounds. A custom marker replaces the bitmap
- * at its original depth, with its size, rotation and opacity applied by the parent.
- * Picking follows the frame's image masks, including for custom content. Empty taps yield null.
+ * Draws [frame] centered and uniformly fitted to the available space. The custom content and
+ * picking use the same projected geometry as the bitmap renderer.
+ *
+ * @param modifier Modifier applied to the viewport container.
+ * @param onPick Optional tap callback receiving the topmost item ID, or null on empty space.
+ * Picking uses the frame’s image masks even when a custom composable draws a marker.
+ * @param background Content laid out behind all drawables with the frame’s viewport bounds.
+ * @param isCustomMarker Selects which markers use [markerContent] when it is supplied. Defaults to all markers.
+ * @param markerContent Optional replacement for a marker bitmap at its original depth. The
+ * parent applies the marker’s size, rotation and opacity.
  */
 @Composable
 fun MirSceneCanvas(

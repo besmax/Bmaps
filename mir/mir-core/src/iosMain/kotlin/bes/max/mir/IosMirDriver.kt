@@ -15,7 +15,10 @@ import cnames.structs.mir_session
 import kotlinx.cinterop.*
 import platform.Foundation.NSThread
 
-/** The calling thread owns the returned session, including teardown. */
+/**
+ * Creates a native session owned by the calling thread. Handle [MirResult.Err] if the driver
+ * cannot initialize. Confine operations to this thread and release the session with [MirSession.close].
+ */
 fun createMirSession(): MirResult<MirSession> = when (val driver = IosMirDriver.create()) {
     is MirResult.Ok -> try {
         MirResult.Ok(MirSession(driver.value))

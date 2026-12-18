@@ -8,9 +8,27 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.mir
 
+/**
+ * One anchor in the native planar cluster catalog.
+ *
+ * @property id Stable identifier, unique across the catalog.
+ * @property x Finite horizontal coordinate in caller-defined plane units.
+ * @property y Finite vertical coordinate in the same plane.
+ * @property group Only clusterable points with the same group may be combined. Defaults to zero.
+ * @property clusterable False keeps the point separate at every scale.
+ */
 data class MirClusterPoint(val id: Long, val x: Double, val y: Double, val group: Long = 0, val clusterable: Boolean = true)
 
-/** [id] identifies a real member, and ([x], [y]) is the node's centroid in plane units. */
+/**
+ * A visible singleton or cluster from one spatial query.
+ *
+ * @property key Lookup key for [MirClusterIndex.members] in the current query result.
+ * @property id Identifier of an actual member of the node.
+ * @property x Mean horizontal member coordinate in plane units.
+ * @property y Mean vertical member coordinate in plane units.
+ * @property count Total membership, including members outside the window. One indicates a singleton.
+ * @property radiusPx Upper bound on member distance from the centroid, in physical pixels.
+ */
 data class MirClusterNode(val key: Long, val id: Long, val x: Double, val y: Double, val count: Int, val radiusPx: Double)
 
 /** A native planar cluster catalog. Calls on one index are serialized, including [close]. */
@@ -19,13 +37,26 @@ class MirClusterIndex {
     private var closed = false
     private var latest: QueryResult? = null
 
-    /** Replaces the complete catalog. IDs must be unique and coordinates must be finite. */
+    /**
+     * Atomically replaces the catalog with [points] and retires the previous query on success.
+     * IDs must be unique and coordinates finite. An invalid replacement throws [IllegalArgumentException]
+     * and preserves the previous catalog. A closed index throws [IllegalStateException].
+     */
     fun replace(points: List<MirClusterPoint>): Unit = backend.locked {
         checkOpen()
         require(backend.replace(points)) { "Mir rejected the cluster catalog replacement" }
         discardLatest()
     }
 
+    /**
+     * Returns nodes with centroids in the inclusive plane rectangle from ([left], [top]) to
+     * ([right], [bottom]). [unitsPerPixelX] and [unitsPerPixelY] convert physical pixels to plane
+     * distances on each axis. A group’s projected bounding-box diagonal must fit [diameterPx].
+     * [selectedId], when present, stays separate. Success replaces the snapshot used by [members].
+     *
+     * @throws IllegalArgumentException for unordered or nonfinite bounds, or nonpositive or nonfinite scales or diameter.
+     * @throws IllegalStateException if the index has been closed.
+     */
     fun query(
         left: Double,
         top: Double,
@@ -59,7 +90,11 @@ class MirClusterIndex {
         snapshot.nodes
     }
 
-    /** Returns sorted member IDs from the latest successful query, until the next query or replacement. */
+    /**
+     * Returns a new array of sorted member IDs for [key] from the latest successful query.
+     * A missing key or a replacement since that query yields an empty array. A closed index throws
+     * [IllegalStateException].
+     */
     fun members(key: Long): LongArray = backend.locked {
         checkOpen()
         val result = latest ?: return@locked LongArray(0)
@@ -67,6 +102,10 @@ class MirClusterIndex {
         result.snapshot.members(index)
     }
 
+    /**
+     * Releases native index and query storage. Repeated close calls are safe. Subsequent queries,
+     * replacements and member lookups on this index fail with [IllegalStateException].
+     */
     fun close(): Unit = backend.locked {
         if (!closed) {
             closed = true

@@ -8,7 +8,10 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.mir
 
-/** Create and operate the session on the calling thread. */
+/**
+ * Creates a native session owned by the calling thread. Handle [MirResult.Err] if the driver
+ * cannot initialize. Confine operations to this thread and release the session with [MirSession.close].
+ */
 fun createMirSession(): MirResult<MirSession> = when (val driver = AndroidMirDriver.create()) {
     is MirResult.Ok -> try {
         MirResult.Ok(MirSession(driver.value))

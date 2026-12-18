@@ -23,7 +23,10 @@ pluginManagement {
     }
 }
 
-val composeEnabled = listOf("mir.compose", "mir.samples").any { providers.gradleProperty(it).orNull == "true" }
+val referenceEnabled = gradle.buildPath == ":" && providers.gradleProperty("mir.dokka").orNull == "true"
+if (referenceEnabled) rootProject.buildFileName = "dokka.gradle.kts"
+
+val composeEnabled = referenceEnabled || listOf("mir.compose", "mir.samples").any { providers.gradleProperty(it).orNull == "true" }
 // The included build has path :mir. A standalone invocation always has path :.
 val mobileEnabled = gradle.buildPath == ":mir" || providers.gradleProperty("mir.mobile").orNull == "true"
 

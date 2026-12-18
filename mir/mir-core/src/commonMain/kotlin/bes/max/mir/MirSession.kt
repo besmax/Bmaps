@@ -18,9 +18,16 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.withContext
 
+/** Lifecycle or camera change published through [MirSession.events]. */
 sealed interface MirEvent {
+    /** The driver accepted a new surface attachment. */
     data object SurfaceAttached : MirEvent
+    /** The driver successfully detached the current surface. */
     data object SurfaceDetached : MirEvent
+    /**
+     * A camera command batch completed.
+     * @property snapshot Pose and revision committed by the batch.
+     */
     data class CameraChanged(val snapshot: CameraSnapshot) : MirEvent
 }
 
@@ -42,6 +49,10 @@ class MirSession internal constructor(private val driver: MirDriver, eventCapaci
     /** Single-consumer stream. Overflow discards the oldest event. Close ends collection after drain. */
     val events: Flow<MirEvent> = queue.receiveAsFlow()
 
+    /**
+     * Attaches [token] on the owner thread with positive [width] and [height] in physical pixels.
+     * Emits [MirEvent.SurfaceAttached] on success. Detach the current surface before attaching another.
+     */
     fun attach(token: SurfaceToken, width: Int, height: Int): MirResult<Unit> {
         unavailable()?.let { return it }
         if (width <= 0 || height <= 0) return MirResult.Err(MirError.InvalidArgument)
@@ -54,6 +65,10 @@ class MirSession internal constructor(private val driver: MirDriver, eventCapaci
         }
     }
 
+    /**
+     * Detaches the current surface and emits [MirEvent.SurfaceDetached] on success.
+     * Returns [MirError.Detached] if the session has no attachment.
+     */
     fun detach(): MirResult<Unit> {
         unavailable()?.let { return it }
         if (!attached) return MirResult.Err(MirError.Detached)
@@ -65,6 +80,11 @@ class MirSession internal constructor(private val driver: MirDriver, eventCapaci
         }
     }
 
+    /**
+     * Applies nonempty [commands] in order as one transaction, tagged with the caller’s nonnegative
+     * [timestampNanos]. Success publishes the resulting [CameraSnapshot]. A rejected batch leaves
+     * the previous camera revision intact.
+     */
     fun submit(commands: List<CameraCommand>, timestampNanos: Long): MirResult<CameraSnapshot> {
         unavailable()?.let { return it }
         if (commands.isEmpty() || timestampNanos < 0 || commands.any { !it.isValid() }) {
@@ -75,9 +95,14 @@ class MirSession internal constructor(private val driver: MirDriver, eventCapaci
         }
     }
 
+    /** Reads the current camera revision on the owner thread without issuing a command or event. */
     fun snapshot(): MirResult<CameraSnapshot> = unavailable() ?: driver.snapshot()
 
-    /** Pass null to remove a layer. On success the previous source has finished all reads. */
+    /**
+     * Registers [source] under the nonblank [id]. Pass null to remove it. On success, the previous
+     * source has finished all reads. Teardown drains cancelled reads even if the caller is cancelled.
+     * A conflicting retirement can return [MirError.Busy].
+     */
     suspend fun setLayer(id: LayerId, source: MirByteSource?): MirResult<Unit> {
         unavailable()?.let { return it }
         if (retiredReads.isNotEmpty()) return MirResult.Err(MirError.Busy)
@@ -103,6 +128,11 @@ class MirSession internal constructor(private val driver: MirDriver, eventCapaci
         return result
     }
 
+    /**
+     * Closes the session on its owner thread. Cancels and joins outstanding source reads before
+     * releasing the driver and closing [events]. Teardown completes even if the coroutine is
+     * cancelled. Repeated calls on the owner thread share the completed teardown.
+     */
     suspend fun close(): MirResult<Unit> {
         if (!driver.isOwnerThread()) return MirResult.Err(MirError.WrongThread)
         withContext(NonCancellable) {

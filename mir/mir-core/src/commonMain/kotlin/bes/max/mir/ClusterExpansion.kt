@@ -13,17 +13,42 @@ import kotlin.math.cos
 import kotlin.math.hypot
 import kotlin.math.sin
 
-/** Absolute screen pixels with the origin at the top left. */
+/**
+ * Absolute position relative to the top-left corner of the viewport.
+ * @property x Finite horizontal coordinate in physical pixels, increasing to the right.
+ * @property y Finite vertical coordinate in physical pixels, increasing downward.
+ */
 data class ClusterPoint(val x: Double, val y: Double) {
     init { require(x.isFinite() && y.isFinite()) }
 }
 
-enum class ClusterExpansionMode { AUTO, ZOOM, SPIDER, LIST }
+/** Selects the actions that the expansion policy may propose. */
+enum class ClusterExpansionMode {
+    /** Try a zoom that separates members, then a spider layout, then the member list. */
+    AUTO,
 
+    /** Try a splitting zoom and fall back to the member list. */
+    ZOOM,
+
+    /** Try individual screen targets and fall back to the member list. */
+    SPIDER,
+
+    /** Open the member list directly. */
+    LIST,
+}
+
+/** Action proposed when interacting with a group. The caller applies it to its camera or UI. */
 sealed interface ClusterExpansion {
+    /**
+     * Zoom around the cluster to separate its members.
+     * @property scale Absolute target camera scale, in the same units as the scale passed to the policy.
+     */
     data class Zoom(val scale: Double) : ClusterExpansion
 
-    /** Indices refer to the caller's stable member order. Keep the original map positions separately. */
+    /**
+     * Temporary hit targets for individual members. Keep original map positions separately.
+     * @property positions Target centers in absolute screen pixels, in the caller’s stable member order.
+     */
     @ConsistentCopyVisibility
     data class Spider internal constructor(val positions: List<ClusterPoint>) : ClusterExpansion {
         /** Nearest center within the inclusive hit radius. The first member wins exact ties. */
@@ -47,8 +72,14 @@ sealed interface ClusterExpansion {
 }
 
 /**
- * AUTO prefers a splitting zoom, then a spider, then a list. Forced modes fall back to the list.
- * For circular targets use at least their diameter for spacing and their radius for edge padding.
+ * Plans a splitting zoom, separated hit targets, or a member list for a group.
+ *
+ * @param mode Permitted actions and fallback order.
+ * @param maxSpiderItems Maximum number of spider targets, from 0 to 64.
+ * @param minSpacingPx Minimum center spacing in physical pixels. Use at least the hit-target diameter.
+ * @param edgePaddingPx Minimum target-center distance from the viewport boundary, in pixels.
+ * @param minZoomFactor Minimum proposed zoom multiplier before capping at the camera limit. Must exceed one.
+ * @param splitThresholdPx Inclusive diameter used by the grouping predicate, in physical pixels.
  */
 class ClusterExpansionPolicy(
     private val mode: ClusterExpansionMode = ClusterExpansionMode.AUTO,
@@ -67,8 +98,10 @@ class ClusterExpansionPolicy(
     }
 
     /**
-     * [radiusPx] is the current projected extent used by the grouping predicate. For a hierarchy
-     * grouped by bounding-box diagonal, supply that diagonal and its inclusive cutoff.
+     * Plans an action for [count] members around [center] in a [widthPx] by [heightPx] viewport.
+     * [radiusPx] is the current projected extent used by the grouping predicate. For a bounding-box
+     * diagonal predicate, pass the diagonal here. [scale] and [maxScale] are absolute camera scales.
+     * Invalid dimensions or scales, a single member, or an infeasible layout yield [ClusterExpansion.ListMembers].
      */
     fun plan(
         center: ClusterPoint, count: Int, radiusPx: Double, scale: Double, maxScale: Double,

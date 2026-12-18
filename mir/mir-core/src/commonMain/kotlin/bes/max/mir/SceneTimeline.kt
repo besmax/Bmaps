@@ -10,7 +10,16 @@ package bes.max.mir
 
 import kotlin.math.*
 
-/** Translation in world units. Rotation in clockwise degrees. Other channels are relative to the base frame. */
+/**
+ * Channels relative to an unanimated scene item. The default pose displays the base frame.
+ * @property x Horizontal marker translation in world units.
+ * @property y Vertical marker translation in world units.
+ * @property rotation Additional clockwise marker rotation in degrees.
+ * @property scale Nonnegative marker size multiplier.
+ * @property opacity Marker or path opacity multiplier from zero to one.
+ * @property reveal Visible fraction of projected path length, from zero to one.
+ * @property imageMix Destination bitmap contribution during a marker crossfade, from zero to one.
+ */
 data class ScenePose(
     val x: Double = 0.0, val y: Double = 0.0, val rotation: Double = 0.0,
     val scale: Double = 1.0, val opacity: Double = 1.0,
@@ -57,7 +66,10 @@ private data class Motion(
     }
 }
 
-/** Caller-driven monotonic nanoseconds. Always sample an unanimated frame. */
+/**
+ * Caller-driven animation in monotonic nanoseconds. Pass nondecreasing times across all IDs
+ * and always sample an unanimated frame. Decreasing timestamps throw [IllegalArgumentException].
+ */
 class SceneTimeline {
     private val tracks = mutableMapOf<String, Motion>()
     private var last = Long.MIN_VALUE
@@ -67,6 +79,13 @@ class SceneTimeline {
         last = now
     }
 
+    /**
+     * Retargets [id] from its pose at [now] toward [target] over [duration] nanoseconds.
+     * [pulse] adds a nonnegative peak scale multiplier above the interpolated scale, and [spring]
+     * enables scale overshoot. [reducedMotion] or zero duration applies the destination immediately.
+     * For image replacement, pass the outgoing [previousImage]. A partial target mix needs an
+     * outgoing bitmap, supplied now or retained from the current track.
+     */
     fun animate(
         id: String, target: ScenePose, now: Long, duration: Long, pulse: Double = 0.0,
         spring: Boolean = false, reducedMotion: Boolean = false, previousImage: SceneImage? = null,
@@ -89,6 +108,7 @@ class SceneTimeline {
         tracks[id] = Motion(from, target, now, if (instant) 0 else duration, pulse, spring, source, interrupted)
     }
 
+    /** Freezes [id] at its pose at [now] nanoseconds until retargeted or removed. Unknown IDs are ignored. */
     fun cancel(id: String, now: Long) {
         advance(now)
         val old = tracks[id] ?: return
@@ -97,13 +117,19 @@ class SceneTimeline {
             previous = old.previous.takeIf { frozen.imageMix < 1 })
     }
 
+    /** Discards animation state for [id]. Subsequent frames use the unanimated item. */
     fun remove(id: String) { tracks.remove(id) }
 
+    /** Returns whether any track still needs another sample at [now], in nanoseconds. */
     fun running(now: Long): Boolean {
         advance(now)
         return tracks.values.any { it.active(now) }
     }
 
+    /**
+     * Applies the tracked poses to unanimated [base] at [now] nanoseconds. Returns [base] itself
+     * when there are no tracks. The returned snapshot also supplies the geometry for picking.
+     */
     fun sample(base: SceneFrame, now: Long): SceneFrame {
         advance(now)
         if (tracks.isEmpty()) return base

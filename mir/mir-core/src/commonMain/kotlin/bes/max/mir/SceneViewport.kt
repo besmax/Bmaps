@@ -12,11 +12,21 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
+/**
+ * Finite planar coordinate. The operation receiving it determines its coordinate space.
+ * @property x Horizontal component, in world units or physical pixels.
+ * @property y Vertical component, in the same units as [x].
+ */
 data class ScenePoint(val x: Double, val y: Double) {
     init { require(x.isFinite() && y.isFinite()) }
 }
 
-/** World units are caller-defined. Screen coordinates are absolute physical pixels, top left first. */
+/**
+ * Projection between the caller’s world plane and an absolute top-left pixel coordinate system.
+ * @property camera Finite center and rotation, with a positive finite scale in pixels per world unit.
+ * @property width Positive drawing width in physical pixels.
+ * @property height Positive drawing height in physical pixels.
+ */
 data class SceneViewport(val camera: Camera, val width: Int, val height: Int) {
     init { require(width > 0 && height > 0 && CameraCommand.Set(camera).isValid()) }
 
@@ -24,12 +34,14 @@ data class SceneViewport(val camera: Camera, val width: Int, val height: Int) {
     private val c = cos(angle)
     private val s = sin(angle)
 
+    /** Maps [point] from world units to absolute physical pixels, including camera rotation. */
     fun project(point: ScenePoint): ScenePoint {
         val x = (point.x - camera.centerX) * camera.pixelsPerUnit
         val y = (point.y - camera.centerY) * camera.pixelsPerUnit
         return ScenePoint(width * .5 + c*x - s*y, height * .5 + s*x + c*y)
     }
 
+    /** Maps an absolute viewport [pixel] back to the world plane. Accepts points outside the viewport. */
     fun unproject(pixel: ScenePoint): ScenePoint = offset(pixel.x - width * .5, pixel.y - height * .5)
 
     private fun offset(x: Double, y: Double) = ScenePoint(
@@ -37,7 +49,10 @@ data class SceneViewport(val camera: Camera, val width: Int, val height: Int) {
         camera.centerY + (y*c - x*s) / camera.pixelsPerUnit,
     )
 
-    /** Command anchors follow CameraCommand and are relative to the center. */
+    /**
+     * Returns a viewport with [command] applied. Pinch and rotation anchors are physical-pixel offsets
+     * from the viewport center. Nonfinite commands or a nonpositive resulting scale are rejected.
+     */
     fun apply(command: CameraCommand): SceneViewport {
         require(command.isValid())
         return when (command) {

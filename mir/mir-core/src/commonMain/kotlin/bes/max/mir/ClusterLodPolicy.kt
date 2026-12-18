@@ -8,9 +8,24 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.mir
 
-enum class ClusterLod { DOT, ICON, DETAIL }
+/** Artwork levels in order of increasing detail. */
+enum class ClusterLod {
+    /** Compact point representation for distant or dense views. */
+    DOT,
 
-/** Use the same continuous zoom units for thresholds, hysteresis and samples. */
+    /** Intermediate symbol representation. */
+    ICON,
+
+    /** Full artwork for close views or emphasized objects. */
+    DETAIL,
+}
+
+/**
+ * Chooses marker detail in continuous zoom units.
+ * @param iconZoom Threshold for entering icon detail with no previous state.
+ * @param detailZoom Threshold for full detail. Must exceed [iconZoom].
+ * @param hysteresis Nonnegative offset on either side of each threshold when a previous level exists.
+ */
 class ClusterLodPolicy(
     private val iconZoom: Double = 3.0,
     private val detailZoom: Double = 6.0,
@@ -22,8 +37,9 @@ class ClusterLodPolicy(
     }
 
     /**
-     * An explicit override wins. In automatic mode, selected and expanded objects show full detail.
-     * Keep [previous] per stable ID and pass null to make a fresh decision after changing policies.
+     * Chooses an artwork level at finite [zoom]. [override] takes precedence. Otherwise a [selected]
+     * or [expanded] object receives full detail. Keep [previous] per stable ID to apply hysteresis,
+     * or pass null for a fresh threshold decision after changing policies.
      */
     fun resolve(
         zoom: Double,

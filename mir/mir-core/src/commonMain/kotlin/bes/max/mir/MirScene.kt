@@ -11,11 +11,26 @@ package bes.max.mir
 import kotlin.math.floor
 import kotlin.math.log2
 
+/** World-space content registered in a [SceneLayer] and projected by [MirScene.frame]. */
 sealed interface SceneObject {
+    /** Stable nonblank identifier, unique across all objects in the scene. */
     val id: String
+    /** Fractional object opacity multiplied by the opacity of its containing layer. */
     val opacity: Double
 }
 
+/**
+ * Image anchored by its center at a world-space point.
+ * @property id Stable scene-wide object ID.
+ * @property point Anchor in world units.
+ * @property image Base artwork, also used when the chosen detail has no override.
+ * @property sizePx Positive length of the image’s longest side in physical pixels.
+ * @property rotation Clockwise image rotation in degrees in the projected frame.
+ * @property opacity Object opacity from zero to one, before layer opacity.
+ * @property clusterGroup Optional key for grouping nearby markers within this layer. Null keeps the marker separate.
+ * @property detail Optional explicit artwork level passed to [ClusterLodPolicy.resolve].
+ * @property images Per-level artwork overrides, indexed by the resolved level.
+ */
 data class SceneMarker(
     override val id: String,
     val point: ScenePoint,
@@ -30,6 +45,15 @@ data class SceneMarker(
     init { require(rotation.isFinite() && sizePx.isFinite() && sizePx > 0) }
 }
 
+/**
+ * An ordered polyline or filled polygon in the world plane.
+ * @property id Stable scene-wide object ID.
+ * @property points World-space vertices. Open paths require two or more, closed paths three or more.
+ * @property colorArgb Packed ARGB color for the outline and, for a closed path, the fill.
+ * @property widthPx Positive finite stroke width in physical pixels.
+ * @property closed Connects the last point to the first and enables even-odd filling.
+ * @property opacity Object opacity from zero to one, before layer opacity.
+ */
 data class ScenePath(
     override val id: String,
     val points: List<ScenePoint>,
@@ -41,6 +65,13 @@ data class ScenePath(
     init { require(widthPx.isFinite() && widthPx > 0 && points.size >= if (closed) 3 else 2) }
 }
 
+/**
+ * Ordered scene content sharing visibility and opacity.
+ * @property id Stable nonblank layer ID, unique within the scene.
+ * @property objects Objects in back-to-front drawing order.
+ * @property visible False omits the layer from the frame and picking.
+ * @property opacity Layer-wide multiplier from zero to one.
+ */
 data class SceneLayer(
     val id: String,
     val objects: List<SceneObject>,
@@ -48,7 +79,11 @@ data class SceneLayer(
     val opacity: Double = 1.0,
 )
 
-/** Single-owner display scene. Replace atomically, then render immutable snapshots in layer order. */
+/**
+ * Single-owner display scene. Replace atomically, then render snapshots in layer order.
+ * @param clusterCellPx Positive finite grid-cell width in physical pixels at the current scale.
+ * @param lod Policy for resolving a marker’s artwork level across successive frames.
+ */
 class MirScene(
     private val clusterCellPx: Double = 56.0,
     private val lod: ClusterLodPolicy = ClusterLodPolicy(),
@@ -58,6 +93,11 @@ class MirScene(
     private var layers = emptyList<PaintLayer>()
     private var details = emptyMap<String, ClusterLod>()
 
+    /**
+     * Replaces all layers with snapshots of [next] and its object collections. Layer IDs must be
+     * unique and object IDs unique scene-wide. The prefix `@mir:group:` is reserved for generated IDs.
+     * Blank or duplicate IDs and opacities outside 0..1 throw [IllegalArgumentException] before publication.
+     */
     fun replace(next: List<SceneLayer>) {
         val snapshot = LayerSnapshot()
         next.forEach(snapshot::append)
@@ -83,6 +123,11 @@ class MirScene(
 
     private data class Cell(val group: String, val x: Double, val y: Double)
 
+    /**
+     * Projects layers back to front through [viewport] and updates per-marker detail history.
+     * [selectedId] stays outside groups. Other markers sharing a layer, group key and grid cell
+     * produce a single item at their mean screen position, with sorted member IDs.
+     */
     fun frame(viewport: SceneViewport, selectedId: String? = null): SceneFrame {
         val zoom = log2(viewport.camera.pixelsPerUnit)
         val cellsPerUnit = viewport.camera.pixelsPerUnit / clusterCellPx

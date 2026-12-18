@@ -8,6 +8,10 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.mir
 
+/**
+ * Identifies the platform surface for [MirSession.attach]. The session retains the attachment
+ * until successful detach or close. The host manages the underlying surface lifetime.
+ */
 interface SurfaceToken
 
 /**
