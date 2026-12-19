@@ -4,6 +4,7 @@
 # License: https://polyformproject.org/licenses/noncommercial/1.0.0
 # Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
+import csv
 import hashlib
 import json
 from pathlib import Path
@@ -12,7 +13,7 @@ import sys
 import tempfile
 import unittest
 
-from mir_vector_replay import summarize
+from mir_vector_replay import summarize, timing
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -151,6 +152,42 @@ class VectorReplayTest(unittest.TestCase):
                 pooled = actual["pooled"]
                 self.assertEqual(counts, (pooled["presentation_count"], pooled["interval_count"],
                                           pooled["max_interval_ns"], pooled["intervals_over_25ms"]))
+
+    def test_phone_capture_matrix_and_per_gesture_intervals(self):
+        root = ROOT / "benchmarks/mir/vector/20261219"
+        poses = {}
+        for name, scenes, count in (("runs", ["small", "dense", "sparse", "edge"], 4),
+                                    ("bursts", ["dense"], 5)):
+            evidence = json.loads((root / (name + ".json")).read_text())
+            expected = {f"{scene}-{economy}-{gpu}-{trial}-{cache}" for scene in scenes
+                        for economy in (0, 1) for gpu in (0, 1) for trial in (1, 2, 3)
+                        for cache in ("cold", "warm")}
+            self.assertEqual(expected, set(evidence))
+            with (root / (name + ".csv")).open() as source:
+                rows = list(csv.DictReader(source))
+            self.assertCountEqual(expected, [row["key"] for row in rows])
+            for row in rows:
+                key = row["key"]
+                scene = key.split("-")[0]
+                pose = row["x"], row["y"], row["scale"]
+                self.assertEqual(poses.setdefault(scene, pose), pose)
+                self.assertEqual(16666666, int(row["periodNs"]))
+                self.assertEqual(count, len(evidence[key]))
+                previous = presentations = duration = 0
+                intervals = []
+                for start, end, first, gaps in evidence[key]:
+                    self.assertTrue(previous < start < end)
+                    previous = end
+                    duration += end - start
+                    if first is None:
+                        self.assertEqual([], gaps)
+                        continue
+                    self.assertTrue(all(gap > 0 for gap in gaps))
+                    self.assertTrue(start <= first <= first + sum(gaps) <= end)
+                    presentations += 1 + len(gaps)
+                    intervals.extend(gaps)
+                for field, value in timing(duration, presentations, intervals).items():
+                    self.assertEqual(str(value), row[field], (key, field))
 
     def test_offline_snapshot_matches_all_scene_addresses(self):
         root = ROOT / "benchmarks/mir/vector"

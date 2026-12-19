@@ -249,3 +249,35 @@ Run `python3 -B -m unittest discover -s scripts -p 'test_mir_vector_replay.py'` 
 On 2026-12-19 the [small](vector/20261219/small.txt), [dense and edge](vector/20261219/dense.txt) and [sparse](vector/20261219/sparse.txt) manifests captured the scene snapshot above. Each row gives z, x, y, uncompressed PBF size and SHA-256 in numeric XYZ order. Fetch with HTTP decompression and verify each row. All 248 distinct payloads matched the Android APK and iOS simulator app byte for byte. The temporary hosts loaded local assets directly. These runs exclude package I/O, network delivery and decompression. No map data is distributed here.
 
 The [iOS comparison](vector/20261219/ios.json) used iPhone 17 Pro simulator, iOS 26.0, bgfx Metal and an instrumented Debug host at `043f42ec`. Launch each scene and quality separately with CPU then Indexed. Capture at four seconds. The hashes cover full PNGs. ImageMagick AE counts changed pixels in the 1206 × 2210 crop at (0,210). MAE and RMSE are normalized. The last logged draw counts are fallback then indexed. Dense Economy matched with six fallback and zero indexed draws. Small Economy also ended on fallback only but its captures differed. Seven of eight pairs differed, with the largest MAE of 0.0216 on Small High. These independent captures cannot isolate rasterization from timing, labels or overlays and do not establish pixel parity.
+
+### CPH2645 controlled replay
+
+[Pinch trials](vector/20261219/runs.csv) and [gesture timestamps](vector/20261219/runs.json) cover 96 captures on 2026-12-19. Use the offline fixture above with the automatic vector detail source, inspection enabled, Day, portrait 1080 × 2376 and Android bgfx. Both paths used the same temporary arm64 Release at `043f42ec`, SHA-256 `11e961e758d08d535a46d35f54221a96c535b9b5b5a902721a7502725b1b243a`. The app loaded the PBF assets without Internet permission. For this phone move the pinch-v1 center to (540,1188). The original tablet protocol remains separate. Limit the display to 60 Hz and verify the actual layer period during capture. Restore the original mode afterwards.
+
+For each repetition 1–3 traverse small, dense, sparse and edge in order. Within each scene run High then Economy. Start with CPU if the sum of repetition, zero-based scene index and Economy flag is odd, otherwise start with Indexed. Start a fresh process for each pair of cold and warm captures. Wait for a nonempty settled plan and 650 ms. Take the [initial comparison](vector/20261219/android.json) in repetition one before the first pinch, cropping 1080 × 2112 at (0,132) for the same metrics as iOS. Restore the camera, play an unmeasured sequence and restore it again, waiting 650 ms after each reset. Verify the logged viewport at the start of both captures. A transient focus loss before input caused a restart. OS caches were uncontrolled. Battery samples were 31.1–32.6 °C.
+
+#### Reading the trials
+
+Keys give scene, Economy flag, Indexed flag, repetition and cache state. The CSV records initial normalized center and fitted scale multiplier. Cold open time runs from the harness open log to the last settled plan logged before input. Poll the SurfaceView every ~350 ms plus shell overhead. Remove only leading snapshots entirely before the first DOWN. Keep hashes of the complete events and pacing text. Require overlapping snapshots without resets and verify all gesture timestamps against the untrimmed dumps. The JSON arrays give start, end, first actual presentation and successive intervals in ns for each gesture. Count only within-gesture intervals, including stalls. Use nearest-rank percentiles. Divide ticks at 100 Hz by elapsed seconds for CPU percent of one core. This includes instrumentation startup, pauses and polling. PSS is one end sample in KiB. Submission logging ran every frame. Samples in gesture windows count indexed and fallback draws and report peak logical resident and per-sample upload bytes. They do not measure total traffic, GPU time or energy.
+
+| Median across 24 captures | Presentations/s | p95 ms | Submission p95 ms | CPU % | PSS MiB | Intervals >25 ms / total |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| High CPU | 57.34 | 16.647 | 6.00 | 50.5 | 164.1 | 72 / 11156 |
+| High Indexed | 57.16 | 16.648 | 7.77 | 45.7 | 184.3 | 92 / 11131 |
+| Economy CPU | 57.27 | 16.646 | 6.29 | 43.6 | 112.1 | 65 / 11176 |
+| Economy Indexed | 56.98 | 16.647 | 7.32 | 45.5 | 116.8 | 82 / 11112 |
+
+No run reached 59 presentations/s. Eleven exceeded 33.4 ms at least once, with a worst interval of 49.94 ms. Indexed fallback accounted for 44,115 of 155,768 observed draws in High and 22,959 of 57,049 in Economy. All eight image pairs differed. Small High had the largest normalized MAE (0.0305). Two Economy pairs differed even with only fallback draws in the last sample.
+
+#### Interrupted motion on CPH2645
+
+[Swipe trials](vector/20261219/bursts.csv), [gesture timestamps](vector/20261219/bursts.json) and [settled poses](vector/20261219/swipe-poses.json) repeat the same cold and warm procedure with [phone flicks](#phone-flicks) on dense only. Treat dense as scene index zero here. A USB interruption required repeating one process. Each pose entry gives the last nonempty settled publication time relative to UP in ns, x, y and scale before the next gesture or the end of observation. Null means no such publication. The camera can continue moving during a settled plan. Inertia produced different final centers (x 0.857–0.888), so these are stress samples. The last plan settled 51–75 ms before final release during the stationary hold in all 24 captures. This does not measure final presentation or fade completion.
+
+| Six captures per cell | Median presentations/s | Intervals >25 ms / total | Worst ms |
+| --- | ---: | ---: | ---: |
+| High CPU | 50.45 | 18 / 237 | 49.94 |
+| High Indexed | 48.64 | 17 / 227 | 49.93 |
+| Economy CPU | 52.97 | 13 / 247 | 33.30 |
+| Economy Indexed | 49.23 | 18 / 234 | 66.59 |
+
+The five short windows include input onset and a hold. Avoid comparing the rates directly with long pinches or extrapolating to typical user behavior.
