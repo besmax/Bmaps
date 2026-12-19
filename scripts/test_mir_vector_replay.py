@@ -153,11 +153,11 @@ class VectorReplayTest(unittest.TestCase):
                 self.assertEqual(counts, (pooled["presentation_count"], pooled["interval_count"],
                                           pooled["max_interval_ns"], pooled["intervals_over_25ms"]))
 
-    def test_phone_capture_matrix_and_per_gesture_intervals(self):
+    def test_capture_matrices_and_per_gesture_intervals(self):
         root = ROOT / "benchmarks/mir/vector/20261219"
         poses = {}
-        for name, scenes, count in (("runs", ["small", "dense", "sparse", "edge"], 4),
-                                    ("bursts", ["dense"], 5)):
+        full = ["small", "dense", "sparse", "edge"]
+        for name, scenes, count in (("runs", full, 4), ("bursts", ["dense"], 5), ("honor", full, 4)):
             evidence = json.loads((root / (name + ".json")).read_text())
             expected = {f"{scene}-{economy}-{gpu}-{trial}-{cache}" for scene in scenes
                         for economy in (0, 1) for gpu in (0, 1) for trial in (1, 2, 3)
@@ -170,7 +170,7 @@ class VectorReplayTest(unittest.TestCase):
                 key = row["key"]
                 scene = key.split("-")[0]
                 pose = row["x"], row["y"], row["scale"]
-                self.assertEqual(poses.setdefault(scene, pose), pose)
+                self.assertEqual(poses.setdefault((name == "honor", scene), pose), pose)
                 self.assertEqual(16666666, int(row["periodNs"]))
                 self.assertEqual(count, len(evidence[key]))
                 previous = presentations = duration = 0

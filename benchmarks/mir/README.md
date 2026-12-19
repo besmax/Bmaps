@@ -133,11 +133,11 @@ python3 -B -m unittest discover -s scripts -p 'test_mir_vector*.py'
 python3 -B -m unittest discover -s feature/viewer/src/mirLabTest/python -p 'test_vector_lab_controls.py'
 ```
 
-All eight sanitizer checks, five bgfx Noop cases and 17 Python checks passed. The mobile device and simulator steps below remain open.
+All eight sanitizer checks, five bgfx Noop cases and 17 Python checks passed. See the [device results](#honor-rollout-comparison) and [simulator comparison](#offline-fixture-and-simulator-comparison).
 
 ### Historical Stage 7.1 evidence
 
-Honor ROD2-W09 ran the isolated, debug-signed arm64 release on source revision `cf8bb3392e69273be8e9f9468d385ac2718c1cac`, before the offline edge fix `6c86443740708b06245d1268f93715f0e39a3101`. The saved OpenFreeMap area covered source levels 9–14. High detail ran first. The exact package contents, initial camera, cache state and APK digest were unavailable. The historical area cannot be identified with any of the four future scenes. These samples are ineligible for matched Stage 7.2 comparisons.
+Honor ROD2-W09 ran the isolated, debug-signed arm64 release on source revision `cf8bb3392e69273be8e9f9468d385ac2718c1cac`, before the offline edge fix `6c86443740708b06245d1268f93715f0e39a3101`. The saved OpenFreeMap area covered source levels 9–14. High detail ran first. The exact package contents, initial camera, cache state and APK digest were unavailable. The historical area cannot be identified with any of the four fixed scenes. These samples are ineligible for matched Stage 7.2 comparisons.
 
 | Mode | Presentations per gesture | Total seconds | Presentations/s | p50 (ms) | p95 (ms) | p99 (ms) | Max (ms) | Intervals > 25 ms |
 | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -214,7 +214,7 @@ Final screenshot RGB comparisons used 1080 × 1100 at (0,638), excluding the mov
 
 The four definitions specify the OpenFreeMap snapshot observed in the local December 2026 TileJSON, inclusive XYZ tile rectangles for every source level, expected tile counts and an initial north-up camera. The WGS84 selection rectangle uses the centers of the outermost z14 tiles, so rounding the selection to tile coverage yields the specified envelope. The z14 camera center uses fractional XYZ tile coordinates, and its scale is the physical screen width in pixels of one z14 tile. Convert it through the active pyramid's origin and fit scale when setting the viewer camera. The same saved package serves both the dense and edge scenes. The latter starts half a tile inside the northwest corner, leaving the other side of the saved boundary in view during the pinch. Small exercises a two by two neighborhood footprint, dense exercises Rome roads/buildings/labels, and sparse exercises Iceland's rural highlands.
 
-Acquire and retain the listed original PBF payloads in the saved package before collecting device measurements. The snapshot URL may expire. The [captured inputs](#offline-fixture-and-simulator-comparison) use extracted payloads. Verify every expected address exists, record the exact package or sorted tile-address/payload SHA-256 manifest and reuse it across both render paths and all quality settings. A different source revision requires a new recorded scene input. The 1920 × 3000 measurements remain pending.
+Acquire and retain the listed original PBF payloads in the saved package before collecting device measurements. The snapshot URL may expire. The [captured inputs](#offline-fixture-and-simulator-comparison) use extracted payloads. Verify every expected address exists, record the exact package or sorted tile-address/payload SHA-256 manifest and reuse it across both render paths and all quality settings. A different source revision requires a new recorded scene input. See the [Honor comparison](#honor-rollout-comparison) for the original surface size.
 
 Use the same isolated release configuration, device, map surface size and position, refresh mode, automatic display level selection and Day palette. Select High detail (24-tile budget) or Economy (six-tile budget) before each capture. Disable networking after obtaining the package. Reset the camera to its specified pose, record the actual viewport and verify it is equal for both render paths. For cold runs reopen the same saved scene with empty renderer caches and record the time to settle. For warm runs perform one complete unmeasured gesture sequence, restore the starting pose, then capture. Collect three separate measured trials for each path, mode, cache state and scene, alternating path order. Preserve starting camera, package and APK fingerprints, source revision, surface geometry, backend, and runtime measurements for every trial. Use a Stage 7.1 reference containing the edge fix and a matched GPU candidate. Repeat if the layer changes, trajectory differs or capture completeness is uncertain.
 
@@ -265,7 +265,7 @@ Keys give scene, Economy flag, Indexed flag, repetition and cache state. The CSV
 | High CPU | 57.34 | 16.647 | 6.00 | 50.5 | 164.1 | 72 / 11156 |
 | High Indexed | 57.16 | 16.648 | 7.77 | 45.7 | 184.3 | 92 / 11131 |
 | Economy CPU | 57.27 | 16.646 | 6.29 | 43.6 | 112.1 | 65 / 11176 |
-| Economy Indexed | 56.98 | 16.647 | 7.32 | 45.5 | 116.8 | 82 / 11112 |
+| Economy Indexed | 56.98 | 16.647 | 7.31 | 45.5 | 116.8 | 82 / 11112 |
 
 No run reached 59 presentations/s. Eleven exceeded 33.4 ms at least once, with a worst interval of 49.94 ms. Indexed fallback accounted for 44,115 of 155,768 observed draws in High and 22,959 of 57,049 in Economy. All eight image pairs differed. Small High had the largest normalized MAE (0.0305). Two Economy pairs differed even with only fallback draws in the last sample.
 
@@ -281,3 +281,41 @@ No run reached 59 presentations/s. Eleven exceeded 33.4 ms at least once, with a
 | Economy Indexed | 49.23 | 18 / 234 | 66.59 |
 
 The five short windows include input onset and a hold. Avoid comparing the rates directly with long pinches or extrapolating to typical user behavior.
+
+### Honor rollout comparison
+
+[Honor ROD2-W09 trials](vector/20261219/honor.csv), [gesture timestamps](vector/20261219/honor.json) and [initial image metrics and draw statistics](vector/20261219/honor-images.json) use the [same capture procedure](#cph2645-controlled-replay) with the original 1920 × 3000 surface, 60 Hz layer and unmodified pinch-v1. The isolated arm64 Release at `b9fa93da` used bgfx, the same offline assets and both paths in one APK (SHA-256 `64d7765d3d1a004dbcc996f74135e4a5c06903a6a5e6ba86463d75361509743f`). Battery samples ranged from 27.0 to 28.0 °C. A USB interruption required repeating the final Edge Economy Indexed process. The tables include only complete captures. The 384 last settled pinch poses matched the expected center to six decimal places and the 1.95× and 1× scale ratios to four. Phone scale ratios deviated by up to 0.04% at that precision. Intermediate gesture delivery can vary. Compare paths within each device. The two builds differ in native scratch allocation and overview handling.
+
+| Median across 24 captures | Presentations/s | p95 ms | Submission p95 ms | CPU % | PSS MiB | Intervals >25 ms / total |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| High CPU | 57.24 | 16.631 | 10.18 | 37.9 | 336.4 | 164 / 11074 |
+| High Indexed | 52.21 | 33.262 | 14.66 | 34.5 | 361.3 | 1654 / 9430 |
+| Economy CPU | 57.46 | 16.631 | 9.65 | 34.2 | 302.8 | 117 / 11145 |
+| Economy Indexed | 57.17 | 16.631 | 11.86 | 34.6 | 308.3 | 318 / 10935 |
+
+| Median presentations/s, six captures per cell | High CPU | High Indexed | Economy CPU | Economy Indexed |
+| --- | ---: | ---: | ---: | ---: |
+| Small | 56.68 | 34.31 | 57.14 | 57.22 |
+| Dense | 56.83 | 54.27 | 57.50 | 57.21 |
+| Sparse | 57.64 | 55.36 | 57.54 | 57.28 |
+| Edge | 57.30 | 51.80 | 57.53 | 53.99 |
+
+All captures fell below 59 presentations/s. Twenty-nine exceeded 33.4 ms at least once. Worst intervals reached 49.89 ms for CPU and 66.53 ms for Indexed. Observed fallback counts were 29,456 of 124,077 draws in High and 30,921 of 55,456 in Economy. Small High Indexed ranged from 33.29 to 34.54 presentations/s. Seven of eight initial image pairs differed within 1920 × 2700 at (0,150). Dense Economy had matching pixels and six fallback draws with no indexed draws in the last sample.
+
+For a separate Dense High recovery check, start each path, wait four seconds, press Home for two seconds and return with the same singleTop intent and pose. Verify unchanged process and session, a new SurfaceView layer and the same path. After four seconds each crop matched its own pre-background pixels exactly. Indexed reported four indexed and eleven fallback draws before and after. An earlier launcher intent opened the default scene in a new activity and was excluded. This check covers surface replacement. Forced device loss, severe memory pressure and sustained pacing remain unverified on hardware.
+
+### Verification for the retain decision
+
+Use JDK 21, the Android SDK and the iOS simulator toolchain. These focused checks passed during the overview and rollout work. Set `jni` to an isolated build directory. The Lab tests exercise the paired guard added after the independent captures. Rebuild the ordinary arm64 profile after temporary instrumentation is removed.
+
+```sh
+clang++ -std=c++20 -Wall -Wextra -Werror -O3 -Imir/native/include mir/native/tests/vector/contours_test.cpp mir/native/src/vector/contours.cpp -o "$TMPDIR/contours" && "$TMPDIR/contours"
+cmake -S mir -B "$jni" -G Ninja -DMIR_HOST_JNI=ON -DBUILD_TESTING=OFF
+cmake --build "$jni" --target mir_core -j4
+./gradlew -p mir --offline --console=plain --max-workers=4 -Pmir.jniHostDir="$jni" -Pmir.mobile=true :mir-core:jvmTest --tests '*VectorMeshTest' --tests '*TileStream*' :mir-core:iosSimulatorArm64Test --tests '*VectorMeshTest' --tests '*TileStream*'
+./gradlew --offline --console=plain --max-workers=3 -Pmir.lab=true :core:map-engine:testAndroidHostTest --tests '*VectorLabStateTest' :feature:viewer:testAndroidHostTest --tests '*VectorLabDisplayTest'
+python3 -B -m unittest discover -s feature/viewer/src/mirLabTest/python -p 'test_vector_lab_controls.py'
+./gradlew --offline --console=plain --max-workers=4 -Pandroid.injected.build.abi=arm64-v8a -Pmir.lab=false :androidApp:assembleRelease
+./gradlew --offline --console=plain --max-workers=4 -Pmir.lab=false :core:map-engine:testAndroidHostTest --tests '*MirTileFramesTest' --tests '*MirLayerParityTest' :core:map-engine:iosSimulatorArm64Test --tests '*OfflineVectorFrameTest' --continue --tests '*MirIosGraphicsTest'
+python3 -B -m unittest discover -s scripts -p 'test_mir_vector*.py'
+```
