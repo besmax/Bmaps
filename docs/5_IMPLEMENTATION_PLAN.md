@@ -175,6 +175,8 @@ This short replay supports keeping High detail as the default. The difference in
 
 The [opening scale experiment](../benchmarks/mir/README.md#cph2645-opening-scale-experiment) on CPH2645 reduced median time to sampled coverage from 6,282 ms at fit to 502 ms at 12.52× by showing a smaller area. The probe changed only the initial scale and added measurement hooks. The ordinary viewer still fits the map. BM-13 remains open.
 
+**Tile arrival checks.** An instrumented CPH2645 release showed intermediate surface colors during [tile fade-in](9_MAP_ENGINE.md#raster-api-and-engine-limits) at fit and at 12.52×. Two requests for other starting scales opened at fit and were excluded from scale comparisons. The original APK was restored and matched its SHA-256. Subsequent host checks covered backdrop retention, preview promotion and reprojected camera flags after review. The final fixes still need device and iOS visual acceptance. These checks are separate from the pre-animation scale trials.
+
 The [exploratory Android measurements](../benchmarks/mir/README.md#cph2645-offline-sample) used a release Lab build before the control layout fix. Each run restarted the process for each mode, checked the same center after five zoom steps and repeated two opposing swipes and a zoom in/out three times per mode. Each run lasted about 11 seconds. SurfaceFlinger intervals exclude gaps above 200 ms (5–8 per run), which may include stalls. CPU is process time relative to one core. PSS is one end sample. Submission timings and draw counts come from sampled diagnostics.
 
 | Detail and path | Presentations | Interval p95 ms | Submission p95 ms | CPU | PSS MiB | Indexed / fallback draws |

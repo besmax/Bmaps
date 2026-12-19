@@ -97,6 +97,14 @@ internal class MirTileTransition(private val clock: TimeSource = TimeSource.Mono
     private var zoomCenter: MapPoint? = null
     private var panStarted: TimeMark? = null
 
+    fun grid(update: MirTileFrame, snapshot: MapCameraSnapshot): MirTileFrame {
+        val selected = frame(update, snapshot)
+        // The blend retains only texture grids. Inspection data belongs to the displayed frame.
+        return if (selected === update.frame) update.copy(names = emptyList(), inspected = emptyList())
+        else MirTileFrame(update.camera.copy(viewport = snapshot.viewport, visibleWindow = snapshot.visibleWindow),
+            selected, update.pending)
+    }
+
     fun frame(update: MirTileFrame, snapshot: MapCameraSnapshot): MirGraphicsFrame {
         val current = update.at(snapshot)
         val previous = displayed
@@ -318,7 +326,8 @@ class RasterMapRenderer {
             if (active()) eventChannel.trySend(RasterRendererEvent(scene.generation, event))
         }
         fun camera(value: MapViewport) = mirCamera(session, scene.generation, config, bounds, value)
-        val blend = MirZoomBlend()
+        val layers = scene.layers.drawableLayers()
+        val blend = MirZoomBlend(fadeTiles = layers.size == 1)
         fun move(value: MapViewport, notify: Boolean = true) {
             if (!active()) return
             val next = camera(value)
@@ -337,7 +346,6 @@ class RasterMapRenderer {
         }
         var tiles: RasterTileSession? = null
         try {
-            val layers = scene.layers.drawableLayers()
             val sourceSession = RasterTileSession.open(config.pyramid, layers, ::emit)
             tiles = sourceSession
             move(retainedViewport.centerInside(config.pyramid.content))
@@ -396,11 +404,7 @@ class RasterMapRenderer {
                 fun publish(update: MirTileFrame) {
                     if (!active()) return
                     val snapshot = camera(viewport.value)
-                    val selected = transition.frame(update, snapshot)
-                    // The blend retains only texture grids. Inspection data belongs to the displayed frame.
-                    val grid = if (selected === update.frame) update.copy(names = emptyList(), inspected = emptyList())
-                        else MirTileFrame(snapshot.copy(vectorNight = update.camera.vectorNight), selected, update.pending)
-                    blend.update(grid)
+                    blend.update(transition.grid(update, snapshot), update.camera)
                     present(snapshot)
                     if (blend.animating && fading?.isActive != true) fading = launch {
                         var last = nextFrameNanos()

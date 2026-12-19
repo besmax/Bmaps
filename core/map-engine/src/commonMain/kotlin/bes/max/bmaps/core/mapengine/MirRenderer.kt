@@ -73,16 +73,20 @@ internal fun MirGraphicsFrame.reproject(previous: MapWindow, next: MapWindow): M
 }
 
 /** One settled grid and one incoming grid, always projected from their original cameras. */
-internal class MirZoomBlend {
+internal class MirZoomBlend(private val fadeTiles: Boolean = true) {
+    private val arrivals = mutableMapOf<MirPixels, Long>()
+    private var pendingCamera: MapCameraSnapshot? = null
     private var overview: MirTileFrame? = null
     private var stable: MirTileFrame? = null
     private var incoming: MirTileFrame? = null
     private var outgoing: MirTileFrame? = null
     private var elapsed = 0L
-    val animating get() = outgoing != null && incoming?.pending == false
+    private val replacing get() = outgoing != null && incoming?.pending == false
+    val animating get() = replacing || arrivals.isNotEmpty()
 
-    fun update(next: MirTileFrame) {
+    fun update(next: MirTileFrame, source: MapCameraSnapshot = next.camera) {
         val old = stable
+        val previousFrame = incoming
         incoming = next
         if (!next.opaque() || old == null || !old.opaque()) {
             outgoing = null
@@ -99,6 +103,8 @@ internal class MirZoomBlend {
             // A reversed pinch returned to the grid we were holding.
             outgoing = null
         }
+        updateArrivals(previousFrame, next, pendingCamera == source)
+        pendingCamera = source.takeIf { next.pending }
         if (!next.pending) {
             stable = next.takeIf { it.frame.draws.isNotEmpty() }
             val wide = overview
@@ -116,9 +122,37 @@ internal class MirZoomBlend {
         }
     }
 
+    private fun updateArrivals(previous: MirTileFrame?, next: MirTileFrame, samePlan: Boolean) {
+        if (!fadeTiles || outgoing != null || next.camera.vectorInspection ||
+            next.camera.vectorPath != MapVectorPath.Cpu || !next.opaque() ||
+            next.frame.draws.any { it.xy[4] == it.xy[6] && it.xy[5] == it.xy[7] }) {
+            arrivals.clear()
+            return
+        }
+        if (arrivals.isNotEmpty()) {
+            for (draw in next.frame.draws) {
+                val preview = draw.image.preview ?: continue
+                arrivals[preview]?.let { arrivals[draw.image] = it }
+            }
+            arrivals.keys.retainAll(next.frame.draws.mapTo(mutableSetOf()) { it.image })
+        }
+        if (!samePlan || previous == null) return
+        val visible = previous.frame.draws.mapTo(mutableSetOf()) { it.image }
+        for (draw in next.frame.draws) {
+            if (draw.image !in visible && draw.image.preview !in visible) arrivals[draw.image] = 0L
+        }
+    }
+
     fun advance(nanos: Long) {
-        if (!animating) return
-        elapsed += nanos.coerceAtLeast(0)
+        val delta = nanos.coerceIn(0L, DURATION)
+        val iterator = arrivals.entries.iterator()
+        while (iterator.hasNext()) {
+            val entry = iterator.next()
+            val age = entry.value + delta
+            if (age >= DURATION) iterator.remove() else entry.setValue(age)
+        }
+        if (!replacing) return
+        elapsed += delta
         if (elapsed >= DURATION) outgoing = null
     }
 
@@ -130,11 +164,11 @@ internal class MirZoomBlend {
 
     private fun composite(camera: MapCameraSnapshot): MirGraphicsFrame? {
         val next = incoming ?: return null
-        val projected = next.at(camera)
+        val projected = next.at(camera).withArrivals()
         val wide = overview
         val widening = camera.viewport.scale < next.camera.viewport.scale
         val detailScale = stable?.camera?.viewport?.scale ?: next.camera.viewport.scale
-        val current = if (wide != null && next.opaque() && (next.pending || widening) &&
+        val current = if (wide != null && next.opaque() && (next.pending || widening || arrivals.isNotEmpty()) &&
             wide.camera.viewport.scale < detailScale) {
             projected.copy(backdrop = wide.at(camera).draws, rasterEnd = projected.draws.size)
         } else projected
@@ -142,6 +176,15 @@ internal class MirZoomBlend {
         val fraction = elapsed.toFloat() / DURATION
         val alpha = 1f - fraction * fraction * (3f - 2f * fraction)
         return current.copy(rasterEnd = current.draws.size, outgoing = old.at(camera).draws.map { it.copy(opacity = alpha) })
+    }
+
+    private fun MirGraphicsFrame.withArrivals(): MirGraphicsFrame {
+        if (arrivals.isEmpty()) return this
+        return copy(draws = draws.map { draw ->
+            val age = arrivals[draw.image] ?: return@map draw
+            val t = age.toFloat() / DURATION
+            draw.copy(opacity = INITIAL_OPACITY + (1f - INITIAL_OPACITY) * t * t * (3f - 2f * t))
+        })
     }
 
     private fun MapWindow.containsCenter(center: MapPoint) = center.x in left..right && center.y in top..bottom
@@ -166,6 +209,7 @@ internal class MirZoomBlend {
 
     private companion object {
         const val MAX_OVERVIEW_MAGNIFICATION = 32.0
+        const val INITIAL_OPACITY = .12f
         const val DURATION = 120_000_000L
     }
 }
