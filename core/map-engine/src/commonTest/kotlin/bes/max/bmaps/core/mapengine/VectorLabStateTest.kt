@@ -46,6 +46,21 @@ class VectorLabStateTest {
         assertEquals(MapVectorStats(), lab.stats.value)
     }
 
+    @Test fun pairedComparisonKeepsIndexedGeometryUntilBothPanesClose() {
+        val renderer = RasterMapRenderer()
+        if (!renderer.supportsPairedMaps) return
+        renderer.compareMaps(true)
+        for (path in listOf(MapVectorPath.Cpu, MapVectorPath.Split)) {
+            renderer.setVectorPath(path)
+            assertEquals(MapVectorPath.Indexed, renderer.vectorPath.value)
+        }
+        renderer.compareMaps(false)
+        assertEquals(MapVectorPath.Cpu, renderer.vectorPath.value)
+        renderer.setVectorInspection(true)
+        renderer.setVectorPath(MapVectorPath.Split)
+        assertEquals(MapVectorPath.Split, renderer.vectorPath.value)
+    }
+
     @Test fun closingThePreviousInspectorKeepsComparisonActive() {
         val renderer = RasterMapRenderer()
         if (!renderer.supportsPairedMaps) return

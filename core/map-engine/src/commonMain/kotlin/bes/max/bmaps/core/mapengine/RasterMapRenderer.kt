@@ -183,7 +183,9 @@ class RasterMapRenderer {
         }
         lab.inspection(enabled)
     }
-    fun setVectorPath(path: MapVectorPath) { lab.path.value = path }
+    fun setVectorPath(path: MapVectorPath) {
+        if (!lab.paired.value) lab.path.value = path
+    }
     fun clearVectorFeature() = lab.dismiss()
     fun setVectorCategoryVisible(id: String, visible: Boolean) {
         lab.hidden.update { if (visible) it - id else it + id }
