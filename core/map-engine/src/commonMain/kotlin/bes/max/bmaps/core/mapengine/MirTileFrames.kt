@@ -259,7 +259,15 @@ internal class MirTileFrames(
             }
             missing.retainAll(wanted)
             failures.keys.retainAll(wanted)
-            for (address in wanted) {
+            // Only reorder dispatch. Keep the original layer and draw order for composition.
+            val priority = if (placements.firstOrNull()?.address?.stride == 1) wanted else {
+                placements.sortedBy {
+                    val dx = it.xy[0] + it.xy[4] - snapshot.layout.width
+                    val dy = it.xy[1] + it.xy[5] - snapshot.layout.height
+                    dx * dx + dy * dy
+                }.map { it.address }
+            }
+            for (address in priority) {
                 val cached = cache.remove(address)
                 if (cached != null) cache[address] = cached
                 if (cached?.retry?.isEmpty() == true) continue
@@ -274,8 +282,8 @@ internal class MirTileFrames(
                         val job = coroutineContext.job
                         delay(wait)
                         val result = try {
-                            withContext(Dispatchers.Default) {
-                                reads.withPermit {
+                            reads.withPermit {
+                                withContext(Dispatchers.Default) {
                                     if (address.stride > 1) overview(address, snapshot.pyramid.tileSize, cached)
                                     else read(address, snapshot.pyramid.tileSize)
                                 }
@@ -344,8 +352,8 @@ internal class MirTileFrames(
         }
     }
 
-    private suspend fun read(address: Address, size: Int, flatten: Boolean = false): TileImage {
-        val bytes = when (val result = session.readBytes(address.layer, address.row, address.column, address.level, address.night, address.indexed, address.inspect)) {
+    private suspend fun read(address: Address, size: Int, flatten: Boolean = false, overviewStep: Int = 1): TileImage {
+        val bytes = when (val result = session.readBytes(address.layer, address.row, address.column, address.level, address.night, address.indexed, address.inspect, overviewStep)) {
             is RasterTileBytes.Dense -> return TileImage.Available(result.image, vector = true, names = result.names, inspection = result.inspection)
             is RasterTileBytes.Vector -> {
                 val mesh = result.mesh
@@ -386,13 +394,20 @@ internal class MirTileFrames(
         for (row in 0 until page.rows) for (column in 0 until page.columns) {
             val tile = Address(page.layer, 0, page.row + row, page.column + column, night = page.night)
             if (previous != null && tile !in previous.retry) continue
-            when (val result = read(tile, size, flatten = true)) {
+            when (val result = read(tile, size, flatten = true, overviewStep = step)) {
                 TileImage.Failed -> retry.add(tile)
                 TileImage.Missing -> continue
                 is TileImage.Available -> {
                     present = true
                     val input = result.image.rgba
                     currentCoroutineContext().ensureActive()
+                    if (result.image.width == edge && result.image.height == edge) {
+                        for (y in 0 until edge) {
+                            val target = ((row * edge + y) * width + column * edge) * 4
+                            input.copyInto(pixels, target, y * edge * 4, (y + 1) * edge * 4)
+                        }
+                        continue
+                    }
                     for (y in 0 until edge) for (x in 0 until edge) {
                         val target = ((row * edge + y) * width + column * edge + x) * 4
                         val origin = (y * size + x) * step * 4

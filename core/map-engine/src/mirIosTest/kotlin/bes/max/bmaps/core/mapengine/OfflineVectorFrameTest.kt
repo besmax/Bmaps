@@ -18,6 +18,16 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class OfflineVectorFrameTest {
+    @Test fun overviewOmitsUnconsumedPreviewsAndNames() {
+        val road = byteArrayOf(26,22,120,2,10,4,114,111,97,100,40,16,18,10,24,2,34,6,9,0,16,10,32,0)
+        val small = requireNotNull(denseVectorImage(road, overviewStep = 16))
+        assertEquals(32, small.image.width)
+        assertEquals(32 * 32 * 4, small.image.rgba.size)
+        assertEquals(null, small.image.preview)
+        assertTrue(small.names.isEmpty())
+        assertEquals(null, small.image.indexed)
+    }
+
     @Test fun denseOverdrawKeepsTheTopPaintInOverviews() {
         fun layer(name: String, count: Int): ByteArray {
             val polygon = byteArrayOf(18, 15, 24, 3, 34, 11, 9, 0, 0, 26, 32, 0, 0, 32, 31, 0, 15)

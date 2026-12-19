@@ -47,7 +47,8 @@ internal class RasterTileSession private constructor(
     suspend fun bytes(layer: String, row: Long, column: Long, level: Int): ByteArray? =
         (readBytes(layer, row, column, level) as? RasterTileBytes.Available)?.bytes
 
-    suspend fun readBytes(layer: String, row: Long, column: Long, level: Int, night: Boolean = false, indexed: Boolean = false, inspect: Boolean = false): RasterTileBytes = coroutineScope {
+    suspend fun readBytes(layer: String, row: Long, column: Long, level: Int, night: Boolean = false, indexed: Boolean = false, inspect: Boolean = false,
+                          overviewStep: Int = 1): RasterTileBytes = coroutineScope {
         val key = pyramid.sourceKey(level, row, column)
             ?: return@coroutineScope RasterTileBytes.Failed(TileReadFailure.INVALID_REQUEST)
         val job = currentCoroutineContext().job
@@ -70,7 +71,8 @@ internal class RasterTileSession private constructor(
                     result.bytes.size > (if (result.dense) DENSE_TILE_BYTES else OfflineVectorStyle.MAX_BYTES) -> RasterTileBytes.Failed(TileReadFailure.RESPONSE_TOO_LARGE)
                     pyramid.tileSize != 512 -> RasterTileBytes.Failed(TileReadFailure.UNSUPPORTED_CONTENT)
                     result.dense -> withContext(denseWorkers) {
-                        denseVectorImage(result.bytes.toByteArray(), result.detail, denseStyle(key.level, night), indexed = indexed, inspect = inspect) { ensureActive() }
+                        denseVectorImage(result.bytes.toByteArray(), result.detail, denseStyle(key.level, night), indexed = indexed, inspect = inspect,
+                            overviewStep = overviewStep) { ensureActive() }
                             ?: RasterTileBytes.Failed(TileReadFailure.CORRUPT_DATA)
                     }
                     else -> withContext(Dispatchers.Default) {

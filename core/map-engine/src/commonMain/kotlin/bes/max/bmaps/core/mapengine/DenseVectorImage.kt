@@ -36,12 +36,21 @@ internal fun denseVectorImage(
     indexed: Boolean = false,
     inspect: Boolean = false,
     retained: VectorFeatures? = null,
+    overviewStep: Int = 1,
     checkActive: () -> Unit = {},
 ): RasterTileBytes.Dense? {
     val source = retained ?: if (inspect) decodeVectorFeatures(bytes, inspectionLayers, style.lineNames) else null
     val contours = source?.paths ?: decodeVectorPaths(bytes, denseVectorLayers, lineNames = style.lineNames) ?: return null
     checkActive()
-    val pixels = if (native) {
+    if (native && overviewStep > 1) {
+        val reduced = contours.renderOverview(style.palette, overviewStep, detail.factor, detail.x, detail.y)
+        checkActive()
+        if (reduced != null) {
+            val edge = SIDE / overviewStep
+            return RasterTileBytes.Dense(MirPixels(edge, edge, reduced), emptyList())
+        }
+    }
+    val pixels = if (native && overviewStep == 1) {
         contours.renderRgba(style.palette, detail.factor, detail.x, detail.y)
     } else null
     checkActive()

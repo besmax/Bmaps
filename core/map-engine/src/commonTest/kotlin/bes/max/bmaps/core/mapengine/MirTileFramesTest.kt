@@ -112,6 +112,19 @@ class MirTileFramesTest {
     }
 
     @Test
+    fun overviewStartsNearCameraButPreservesDrawOrder() = runTest {
+        val pyramid = TilePyramid(ZoomRange(13, 13), 4771, 2366, 33, 34, 512)
+        val image = MirPixels(512, 512, ByteArray(512 * 512 * 4))
+        withFrames(pyramid, listOf(layer("offline")), decode = { image }) { frames, events ->
+            val draws = frames.load(camera(pyramid, IntSize(1056, 1088))).draws
+            val key = events.filterIsInstance<MapEvent.TileLoaded>().first().key
+            assertTrue(key.column - 4771 in 8L..23L && key.row - 2366 in 8L..23L)
+            assertEquals(0f, draws.first().xy[0])
+            assertEquals(0f, draws.first().xy[1])
+        }
+    }
+
+    @Test
     fun largeOfflineMapFitsAtOpeningAndAfterZoomOut() = runTest {
         val pyramid = TilePyramid(ZoomRange(13, 17), 4771, 2366, 33, 34, 512)
         val image = MirPixels(512, 512, ByteArray(512 * 512 * 4) { -1 })
