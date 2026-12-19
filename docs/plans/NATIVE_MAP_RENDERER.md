@@ -470,6 +470,8 @@ Each numbered step starts with regression tests and ends in a separate local com
 
 #### BM-13 architecture audit
 
+See the [streaming tile API proposal](MIR_TILE_STREAMING.md) for the Kotlin contract, examples, lifetime and TS1–TS6 delivery tests.
+
 Source review at `878c4ede`. This proposal covers three independent boundaries. The [opening trials](../../benchmarks/mir/README.md#cph2645-opening-scale-experiment) changed visible area. They leave the cost of the same view at fit unresolved. Keep the CPU reference and the existing 7.2.12 rollout gate.
 
 | Boundary | Current evidence | Proposed ownership |
