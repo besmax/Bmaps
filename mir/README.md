@@ -416,3 +416,15 @@ The native [fragment planner](native/include/mir/tiles/plan.h) clips against act
 deduplicates coverage and tests rotated view visibility under a work ceiling. The Kotlin
 adapter ranks declared levels by log density and retains a 0.15 octave hysteresis advantage.
 See the [implementation sequence](../docs/plans/MIR_TILE_STREAMING.md#delivery-and-exit-tests).
+
+Open one `openTileStream(owner, limits, requestFrame)` per view on a confined dispatcher.
+Replace immutable layer registrations, compose their placement order, then update with a
+positive surface generation. Post ticks from the callback. Borrow with acquire and always
+finish that exact frame synchronously. Finish before suspending the surface, then increase
+the generation on reattachment. Close drains workers. Only the host disposes readers.
+Readers switch dispatcher for blocking IO. Painters run on Default. Both must honor their
+allocation bounds and propagate cancellation. Only a read returning Missing denotes absence.
+Use retryFailed for other failures. Replacing a reader discards its cache. A paint revision
+change preserves encoded data. Candidate descriptions stay in the bounded plan, with no
+separate waiting coroutine queue. Run the JNI contract examples in
+[TileStreamLifetimeTest](mir-core/src/nativeClusterTest/kotlin/bes/max/mir/tiles/TileStreamLifetimeTest.kt).
