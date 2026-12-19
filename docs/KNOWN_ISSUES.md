@@ -9,7 +9,6 @@ Use the identifiers below in reports and fixes. A report describes an observed s
 | [BM-01](#bm-01) | Completed activity disappears | Owner report, potential data loss |
 | [BM-03](#bm-03) | Local finalization waits for connectivity | Scheduler code risk |
 | [BM-04](#bm-04) | Cyrillic search misses case variants | SQL risk and local SQLite example |
-| [BM-13](#bm-13) | Slow first overview on large offline vector maps | Observed on CPH2645 |
 
 ## BM-01
 
@@ -27,12 +26,6 @@ The [iOS simulator run](https://github.com/besmax/Bmaps/actions/runs/49148408491
 
 **Case-insensitive Cyrillic search can miss results.** [PackageDatabase](../core/database/src/commonMain/kotlin/bes/max/bmaps/core/database/PackageDatabase.kt) and [ActivityCatalog](../core/database/src/commonMain/kotlin/bes/max/bmaps/core/database/ActivityCatalog.kt) use `instr(lower(name), lower(:name))`. In local Python SQLite this expression returned zero for `Карелия` and `карелия`, and one for `Map` and `map`. The app uses bundled SQLite. The expected behavior is consistent matching across case variants, including paginated maps, activities and routes.
 
-
-## BM-13
-
-The [Android opening check](5_IMPLEMENTATION_PLAN.md#vector-rendering-and-acceptance) now reaches full coverage without gestures. Building the first overview still takes several seconds. Open a large saved map at minimum zoom with automatic levels and a 33 × 34 base grid of 512 px tiles. Observe the first visible tile, coverage at the center and completion across the entire footprint. Repeat after zooming in and back out, reopening and changing the palette.
-
-The [scale experiment](../benchmarks/mir/README.md#cph2645-opening-scale-experiment) bypassed overview generation at a closer starting camera. Zooming out still requires the overview. Profile source reads, vector decoding, rasterization, downsampling and upload separately before choosing an optimization. Compare cold and warm runs with the same package and camera. Preserve [overview budgets](9_MAP_ENGINE.md#raster-api-and-engine-limits), edge clipping, cancellation and responsiveness to early gestures. The cost breakdown is unknown.
 
 ## CI fixes
 
@@ -71,6 +64,10 @@ The [PR checks](https://github.com/besmax/Bmaps/pull/4/checks) report execution 
 **Raster map navigation.** [RasterMapChecks](../androidApp/src/sharedTest/kotlin/bes/max/bmaps/RasterMapChecks.kt) selects the Back icon by its accessibility description and checks the intermediate constructor destination before returning to the library.
 
 ## Resolved issues
+
+### BM-13
+
+**Closed 2026-12-19 for the measured startup regression.** The 5,477-tile package on CPH2645 originally took about seven seconds to fill at fit. The [fixed-camera comparison](../benchmarks/mir/README.md#cph2645-overview-at-fit) confirmed earlier center coverage and a 41% reduction in median time to all sampled points. Mir filters the full-resolution vector raster before crossing the native boundary. Bmaps requests smaller central pages first and retains the [overview limits](9_MAP_ENGINE.md#raster-api-and-engine-limits). The full footprint still takes about 3.7 seconds on a cold open. Other devices, sources and first-use disk cache states may differ.
 
 ### BM-05
 

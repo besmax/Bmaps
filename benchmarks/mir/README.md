@@ -197,6 +197,19 @@ Multiply the minimum fitted scale before the first tile request. For request 0, 
 
 Times are medians from library ACTION_UP to PixelCopy callback on the map SurfaceView. Sample 24 × 48 points, waiting 17 ms between callbacks and requests for the first 1.2 s, then 48 ms. Count points whose red/green pair differs from background (15, 20) within the final non-background mask. Center requires 14 of the middle 16 points. The CSV also records plan time and the first settled frame publication (readyMs). Sampling, overlays and scheduling affect the estimate. Small gaps can escape detection and a preview can count as coverage. Physical scanout, final sharpness and per-stage costs remain unknown. The temporary probe was removed. These trials compare different visible areas and cannot establish a rendering speedup at fixed zoom.
 
+### CPH2645 overview at fit
+
+[Six process-cold trials](vector/cph2645-overview-20261219.csv) used the same saved package, Day CPU High, 1080 × 2376 and PixelCopy method above, with tile fade enabled. The actual scale was 1.00923 times minimum in every trial. The window was [0.005954, −0.546461, 0.981793, 1.537242]. All 528 masked points covered the same footprint. Battery temperature was 29.6–29.9 °C. OS caches were uncontrolled. The package stayed on the phone and lacks a digest. Trial order was candidate d, reference d, reference e, candidate e, candidate f, reference f.
+
+| Median ms | Plan | First 1% | Center | 90% | Settled plan | All points |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Reference | 91 | 1128 | 4627 | 5972 | 6203 | 6240 |
+| Candidate | 111 | 890 | 1213 | 3475 | 3670 | 3707 |
+
+The instrumented reference at `d18736e1` restored the old ordering and full-size filtering while retaining the new permit acquisition order (APK SHA-256 `b7f53ba6e44286fb7e6b7582d4618d3e2fbcf273b6da59b62e31615dd3b9d9a9`). The instrumented candidate used `043f42ec` (`88887c352fc3f026c37a9cd20cc66f3a0606585622f3d25530ea2321e3cf03f8`). Both read 1,122 tiles, reduced 512 px to 32 px and uploaded 4,604,936 bytes including overlays. Moving from 25 to 36 pages raised upload calls from 28 to 39. Worker microseconds overlap. Reference paint and filter medians were 9.96 and 4.44 worker seconds. Candidate paint includes filtering and took 6.53 worker seconds. Candidate overview generation skipped unused previews. Decode includes any decompression. Upload measures host calls. Queue and GPU times were unavailable.
+
+Final screenshot RGB comparisons used 1080 × 1100 at (0,638), excluding the moving location halo (crop x 540–630, y 280–375 inclusive). In each pair 627 of 3,537,792 channels differed by more than 8, maximum 37, mean absolute difference 0.016 on a 0–255 scale. Page boundaries can differ. A separate candidate check measured plan-to-publication at 1 ms after zooming in and back, 3,638 ms for Night, 0 ms returning to Day and 3,539 ms after leaving and reopening. These timings exclude display latency.
+
 ### Workloads for matched release runs
 
 The four definitions specify the OpenFreeMap snapshot observed in the local December 2026 TileJSON, inclusive XYZ tile rectangles for every source level, expected tile counts and an initial north-up camera. The WGS84 selection rectangle uses the centers of the outermost z14 tiles, so rounding the selection to tile coverage yields the specified envelope. The z14 camera center uses fractional XYZ tile coordinates, and its scale is the physical screen width in pixels of one z14 tile. Convert it through the active pyramid's origin and fit scale when setting the viewer camera. The same saved package serves both the dense and edge scenes. The latter starts half a tile inside the northwest corner, leaving the other side of the saved boundary in view during the pinch. Small exercises a two by two neighborhood footprint, dense exercises Rome roads/buildings/labels, and sparse exercises Iceland's rural highlands.
