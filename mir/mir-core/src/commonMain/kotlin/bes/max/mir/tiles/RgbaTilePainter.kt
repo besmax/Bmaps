@@ -22,7 +22,7 @@ private object RgbaPainter : TilePainter {
     override suspend fun paint(target: TileTarget, bytes: ByteArray): MirResult<TextureImage> = with(target) {
         if (sourceWidth !in 1..65535 || sourceHeight !in 1..65535 ||
             outputWidth !in 1..sourceWidth || outputHeight !in 1..sourceHeight ||
-            bytes.size.toLong() != sourceWidth.toLong() * sourceHeight * 4
+            size > Int.MAX_VALUE || bytes.size.toLong() != sourceWidth.toLong() * sourceHeight * 4
         ) return MirResult.Err(MirError.InvalidArgument)
         if (outputWidth == sourceWidth && outputHeight == sourceHeight) {
             return MirResult.Ok(TextureImage(outputWidth, outputHeight, bytes))
@@ -37,17 +37,26 @@ private object RgbaPainter : TilePainter {
             for (x in 0 until outputWidth) {
                 val left = x * dx
                 val right = min(sourceWidth.toDouble(), (x + 1) * dx)
-                for (channel in 0..3) {
-                    var sum = 0.0
-                    for (row in top.toInt() until ceil(bottom).toInt()) {
-                        val h = min(row + 1.0, bottom) - max(row.toDouble(), top)
-                        for (column in left.toInt() until ceil(right).toInt()) {
-                            val w = min(column + 1.0, right) - max(column.toDouble(), left)
-                            sum += (bytes[(row * sourceWidth + column) * 4 + channel].toInt() and 255) * h * w
-                        }
+                var red = 0.0
+                var green = 0.0
+                var blue = 0.0
+                var alpha = 0.0
+                for (row in top.toInt() until ceil(bottom).toInt()) {
+                    val h = min(row + 1.0, bottom) - max(row.toDouble(), top)
+                    for (column in left.toInt() until ceil(right).toInt()) {
+                        val weight = (min(column + 1.0, right) - max(column.toDouble(), left)) * h
+                        val i = (row * sourceWidth + column) * 4
+                        red += (bytes[i].toInt() and 255) * weight
+                        green += (bytes[i+1].toInt() and 255) * weight
+                        blue += (bytes[i+2].toInt() and 255) * weight
+                        alpha += (bytes[i+3].toInt() and 255) * weight
                     }
-                    result[(y * outputWidth + x) * 4 + channel] = (sum / (dx * dy)).roundToInt().toByte()
                 }
+                val offset = (y * outputWidth + x) * 4
+                result[offset] = (red / (dx * dy)).roundToInt().toByte()
+                result[offset+1] = (green / (dx * dy)).roundToInt().toByte()
+                result[offset+2] = (blue / (dx * dy)).roundToInt().toByte()
+                result[offset+3] = (alpha / (dx * dy)).roundToInt().toByte()
             }
         }
         MirResult.Ok(TextureImage(outputWidth, outputHeight, result))

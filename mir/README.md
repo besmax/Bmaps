@@ -449,3 +449,12 @@ custom painter for encoded PNG or JPEG with host-enforced decode limits. The bui
 vector source evaluates a supplied MVT schema and style at the level ID, paints a 512 px
 reference tile, then filters it. Its 128 MiB scratch reservation is a conservative policy
 estimate, not measured peak memory. This path does not replace Bmaps label or picking logic.
+
+Page assembly runs on workers within the painter and scratch ceilings. A page is reused
+while its registration, members, target sizes and coverage match. Partial edges with a
+different sample pitch use a separate UV transform. Fallback uses compatible submitted
+regions within remaining frame headroom. The [regression tests](mir-core/src/nativeClusterTest/kotlin/bes/max/mir/tiles/TileStreamReviewTest.kt)
+also drain all 1,122 addresses through a single waiting slot. The C ABI currently covers
+visibility and clipping. Kotlin owns level ranking, admission, scheduling and fallback.
+The owner must supply a confined dispatcher. Standard Default and Unconfined are rejected,
+but custom dispatcher confinement is a caller precondition.

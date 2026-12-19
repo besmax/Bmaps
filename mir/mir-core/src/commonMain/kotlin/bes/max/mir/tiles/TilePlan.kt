@@ -58,8 +58,13 @@ internal fun TileLayer.visible(
         input[start + 2] = box.right
         input[start + 3] = box.bottom
     }
-    val output = DoubleArray(work[0] * 6)
-    val count = tilePlan(input, output, work)
+    val maximum = work[0] * 6
+    var output = DoubleArray(minOf(maximum, 6 * 256))
+    var count = tilePlan(input, output, work)
+    while (count == -2 && work[0] > 0 && output.size < maximum) {
+        output = DoubleArray(minOf(maximum, output.size * 4))
+        count = tilePlan(input, output, work)
+    }
     if (count < 0) return null
     val regions = mutableMapOf<TileAddress, MutableList<SceneBounds>>()
     repeat(count) {

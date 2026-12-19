@@ -12,39 +12,55 @@ import bes.max.mir.*
 import bes.max.mir.graphics.TextureImage
 import kotlin.math.*
 
+internal data class Fragment(val box: SceneBounds, val clip: SceneBounds)
+
 internal class Page(val cells: List<Cell>, val level: TileLevel, val sample: Int) {
     val layer = cells.first().layer
+    val key by lazy { cells.toSet() }
     val bounds = SceneBounds(
         cells.minOf { it.bounds.left }, cells.minOf { it.bounds.top },
         cells.maxOf { it.bounds.right }, cells.maxOf { it.bounds.bottom },
     )
     private val firstX = cells.minOf { it.target.address.column }
     private val firstY = cells.minOf { it.target.address.row }
-    private fun x(cell: Cell) = ((cell.target.address.column - firstX) * level.tileWidth / sample).toInt()
-    private fun y(cell: Cell) = ((cell.target.address.row - firstY) * level.tileHeight / sample).toInt()
+    private val strideX = (level.tileWidth + sample - 1) / sample
+    private val strideY = (level.tileHeight + sample - 1) / sample
+    private fun x(cell: Cell) = ((cell.target.address.column - firstX) * strideX).toInt()
+    private fun y(cell: Cell) = ((cell.target.address.row - firstY) * strideY).toInt()
     val width = cells.maxOf { x(it) + it.target.outputWidth }
     val height = cells.maxOf { y(it) + it.target.outputHeight }
     val size = width.toLong() * height * 4
-    val clips = merge(cells.flatMap { it.clips })
-    private var ready: TextureImage? = null
-    private var members = 0
+    // A partial edge can have a different world pitch after rounding its texel count.
+    // Split only at pitch changes and give each region its own affine UV transform.
+    val fragments by lazy {
+        cells.groupBy {
+            val t = it.target
+            t.sourceWidth.toDouble() / t.outputWidth to t.sourceHeight.toDouble() / t.outputHeight
+        }.flatMap { (pitch, group) ->
+            val cell = group.first()
+            val dx = pitch.first * level.unitsPerPixel
+            val dy = pitch.second * level.unitsPerPixel
+            val l = cell.bounds.left - x(cell) * dx
+            val t = cell.bounds.top - y(cell) * dy
+            val box = if (group.size == cells.size) bounds else SceneBounds(l, t, l + width * dx, t + height * dy)
+            merge(group.flatMap { it.clips }).map { Fragment(box, it) }
+        }
+    }
+    var ready: TextureImage? = null
+    var members = 0
 
-    fun image(work: TileWork): TextureImage? {
-        if (cells.size == 1) return work.images[cells.first().output]
-        if (members == cells.size) return ready
-        val count = cells.count { it.output in work.images }
-        if (count == members || cells.any { it.output !in work.images && it.input !in work.errors }) return ready
+    fun image(work: TileWork) = if (cells.size == 1) work.images[cells.first().output] else ready
+
+    fun assemble(parts: List<Pair<Cell, TextureImage>>): TextureImage {
         val pixels = ByteArray(size.toInt())
-        for (cell in cells) {
-            val part = work.images[cell.output] ?: continue
+        for ((cell, part) in parts) {
             val stride = part.width * 4
             repeat(part.height) { row ->
                 val offset = ((y(cell) + row) * width + x(cell)) * 4
                 part.rgba.copyInto(pixels, offset, row * stride, (row + 1) * stride)
             }
         }
-        members = count
-        return TextureImage(width, height, pixels).also { ready = it }
+        return TextureImage(width, height, pixels)
     }
 }
 
@@ -67,7 +83,7 @@ private fun merge(rects: List<SceneBounds>): List<SceneBounds> {
 }
 
 private fun pages(cells: List<Cell>, level: TileLevel, sample: Int): List<Page> {
-    val span = if (level.tileWidth % sample != 0 || level.tileHeight % sample != 0) 1 else min(32, if (sample >= 16) sample / 2 else sample)
+    val span = min(32, if (sample >= 16) sample / 2 else sample)
     val scaled = cells.map { cell ->
         val target = cell.target
         cell.copy(target = target.copy(
@@ -99,9 +115,9 @@ internal fun admit(
         val all = selected.values.flatten()
         val size = all.sumOf { it.size }
         val extra = all.filter { it.cells.size > 1 }.sumOf { it.size }
-        if (all.size <= limits.maxImages && all.sumOf { it.clips.size } <= limits.maxDraws &&
+        if (all.size <= limits.maxImages && all.sumOf { it.fragments.size } <= limits.maxDraws &&
             size <= cap && extra <= limits.maxDecodedBytes - size &&
-            all.all { it.size <= Int.MAX_VALUE && it.width <= 65535 && it.height <= 65535 }
+            all.all { it.size <= Int.MAX_VALUE && (it.cells.size == 1 || it.size <= limits.maxWorkingBytes) && it.width <= 65535 && it.height <= 65535 }
         ) {
             val sorted = all.sortedBy { page ->
                 val box = page.cells.first().bounds

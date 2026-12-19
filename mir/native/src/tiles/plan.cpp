@@ -41,6 +41,7 @@ extern "C" int mir_tile_plan_v1(const double* p, int n, double* out, int cap, in
     }
     if (p[4] <= 0 || p[9] <= 0 || p[10] <= 0) return -1;
     const double w = p[2]*p[4], h = p[3]*p[4], x = p[5], y = p[6];
+    if (!std::isfinite(w) || !std::isfinite(h) || w <= 0 || h <= 0) return -1;
     const Rect grid{x,y,x+p[0]*p[4],y+p[1]*p[4]};
     if (!grid.valid() || !std::isfinite(grid.r) || !std::isfinite(grid.b)) return -1;
     const double c = std::cos(p[11]), s = std::sin(p[11]);

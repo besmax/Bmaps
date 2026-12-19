@@ -101,9 +101,14 @@ internal class OwnerStream(
         }
         if (retired.isNotEmpty() || reset.isNotEmpty()) presentation.reset()
         this.layers = next
-        if (retired.isNotEmpty() || reset.isNotEmpty()) retire(retired + reset, reset)
-        if (closing != null) return MirResult.Err(MirError.Closed)
-        refresh()
+        withContext(NonCancellable) {
+            if (retired.isNotEmpty() || reset.isNotEmpty()) {
+                retire(retired + reset, reset)
+                plan = plan.copy(pages = plan.pages.filter { it.layer !in retired && it.layer !in reset })
+            }
+            if (closing == null && lifetime.isActive) refresh()
+        }
+        if (closing != null || !lifetime.isActive) return MirResult.Err(MirError.Closed)
         return MirResult.Ok(Unit)
     }
 
@@ -132,8 +137,10 @@ internal class OwnerStream(
         val viewport = view ?: return
         if (lost) return
         val prev = plan.cells.associate { it.layer to it.target.address.level }
-        plan = admit(layers, order, viewport, limits, prev)
-        work.reconcile(plan, layers, presentation.prepare(plan, order))
+        val existing = plan.pages.associateBy { it.key }
+        val next = admit(layers, order, viewport, limits, prev)
+        plan = next.copy(pages = next.pages.map { existing[it.key] ?: it })
+        work.reconcile(plan, layers, presentation.prepare(plan, work))
         wake()
     }
 
@@ -148,7 +155,7 @@ internal class OwnerStream(
     override fun acquire(nowNanos: Long): MirResult<TileFrame> {
         conflict()?.let { return it }
         val viewport = view?.takeUnless { lost } ?: return MirResult.Err(MirError.Detached)
-        if (nowNanos < time) return MirResult.Err(MirError.InvalidArgument)
+        if (nowNanos < 0 || nowNanos < time) return MirResult.Err(MirError.InvalidArgument)
         time = nowNanos
         dirty = false
         val scene = presentation.draw(viewport, plan, order, work, time)

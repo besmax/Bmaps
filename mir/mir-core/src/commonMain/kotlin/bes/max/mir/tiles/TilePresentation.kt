@@ -12,7 +12,7 @@ import bes.max.mir.*
 import bes.max.mir.graphics.*
 
 internal class Presentation(val graphics: GraphicsFrame, val animating: Boolean)
-private class Piece(val image: TextureImage, val bounds: SceneBounds, val clip: SceneBounds)
+private class Piece(val layer: LayerId, val image: TextureImage, val bounds: SceneBounds, val clip: SceneBounds)
 
 internal class TilePresentation(private val limits: TileLimits) {
     private var starts = mutableMapOf<TextureImage, Long>()
@@ -27,23 +27,28 @@ internal class TilePresentation(private val limits: TileLimits) {
         backdrop = emptyList()
     }
 
-    fun prepare(plan: Plan, order: List<TilePlacement>): Long {
-        if (order.singleOrNull { it.opacity > 0 }?.opacity != 1f || plan.cells.isEmpty()) {
-            reset()
-            return 0
-        }
-        val images = submitted.map { it.image }.distinct()
-        val extra = images.sumOf { it.rgba.size.toLong() }
+    fun prepare(plan: Plan, work: TileWork): Long {
+        val exact = plan.pages.mapNotNull { it.image(work) }.toSet()
+        starts.keys.retainAll(exact)
         val visible = plan.pages.sumOf { it.size }
         val assembly = plan.pages.filter { it.cells.size > 1 }.sumOf { it.size }
-        if (extra > limits.maxDecodedBytes - visible - assembly ||
-            extra > minOf(limits.maxVisibleBytes, limits.maxUploadBytes) - visible ||
-            images.size + plan.pages.size > limits.maxImages
-        ) {
-            reset()
-            return 0
+        val cap = minOf(limits.maxDecodedBytes - assembly, limits.maxUploadBytes, limits.maxVisibleBytes) - visible
+        val accepted = mutableSetOf<TextureImage>()
+        var extra = 0L
+        backdrop = submitted.filter {
+            val image = it.image
+            when {
+                image in exact -> false
+                image in accepted -> true
+                image.rgba.size > cap - extra || plan.pages.size + accepted.size >= limits.maxImages -> false
+                else -> {
+                    extra += image.rgba.size
+                    accepted += image
+                    true
+                }
+            }
         }
-        backdrop = submitted
+        submitted = submitted.filter { it.image in exact || it.image in accepted }
         return extra
     }
 
@@ -60,7 +65,7 @@ internal class TilePresentation(private val limits: TileLimits) {
         view: SceneViewport, plan: Plan, order: List<TilePlacement>, work: TileWork, time: Long,
     ): Presentation {
         val draws = mutableListOf<TexturedQuad>()
-        val behind = mutableListOf<TexturedQuad>()
+        var spare = limits.maxDraws - plan.pages.sumOf { it.fragments.size }
         val pieces = mutableListOf<Piece>()
         val next = mutableMapOf<TextureImage, Long>()
         val single = order.singleOrNull { it.opacity > 0 }?.opacity == 1f
@@ -75,24 +80,26 @@ internal class TilePresentation(private val limits: TileLimits) {
                 .12f + .88f * ((time - start) / 120000000f).coerceAtMost(1f)
             } else p.opacity
             if (fade && alpha < 1f) animating = true
-            for (clip in page.clips) {
-                if (image != null) {
-                    draws += quad(view, image, page.bounds, clip, alpha)
-                    if (fade) pieces += Piece(image, page.bounds, clip)
-                }
-                if ((image == null || fade && alpha < 1f) && page.cells.none { it.input in work.errors }) {
+            for ((box, clip) in page.fragments) {
+                val waiting = image == null && page.cells.none { it.input in work.errors }
+                if (waiting || fade && alpha < 1f) {
                     for (old in backdrop) {
-                        if (old.image === image || behind.size >= limits.maxDraws) continue
+                        if (spare == 0) break
+                        if (old.layer != page.layer || old.image === image) continue
                         val part = clip.intersection(old.clip) ?: continue
-                        behind += quad(view, old.image, old.bounds, part, 1f)
+                        draws += quad(view, old.image, old.bounds, part, p.opacity)
+                        spare--
                     }
+                }
+                if (image != null) {
+                    draws += quad(view, image, box, clip, alpha)
+                    pieces += Piece(page.layer, image, box, clip)
                 }
             }
         }
         starts = next
-        if (!work.pending && !animating && !work.limited && work.errors.isEmpty() && pieces.size == draws.size)
+        if (!work.pending && !animating && !work.limited && work.errors.isEmpty())
             candidate = pieces
-        if (draws.size + behind.size <= limits.maxDraws) draws.addAll(0, behind)
         return Presentation(GraphicsFrame(view.width, view.height, draws, rasterEnd = draws.size), animating)
     }
 }

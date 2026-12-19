@@ -11,6 +11,7 @@ package bes.max.mir.tiles
 import bes.max.mir.*
 import bes.max.mir.graphics.GraphicsFrame
 import kotlinx.coroutines.*
+import kotlin.coroutines.ContinuationInterceptor
 
 /** Synchronous presentation outcome. */
 enum class TileSubmission {
@@ -75,6 +76,8 @@ fun openTileStream(
     requestFrame: (surfaceGeneration: Long) -> Unit,
 ): MirResult<TileStream> = with(limits) {
     when {
+        owner.coroutineContext[ContinuationInterceptor] in listOf(null, Dispatchers.Default, Dispatchers.Unconfined) ->
+            MirResult.Err(MirError.InvalidArgument)
         !owner.isActive -> MirResult.Err(MirError.Closed)
         maxReads <= 0 || maxPainters <= 0 || maxQueued <= 0 || maxPlanWork !in 1..1_000_000 ||
             maxDraws !in 1..10000 || maxImages !in 1..64 || maxUploadBytes <= 0 ||

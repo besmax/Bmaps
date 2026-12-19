@@ -27,6 +27,13 @@ internal class TileWork(
     private val limits: TileLimits,
     private val changed: () -> Unit,
 ) {
+    private val thread = tileThread()
+    private val packing = mutableMapOf<Page, Job>()
+    private var pages = emptySet<Page>()
+    private var byInput = emptyMap<Input, Page>()
+    private val dirtyPages = mutableSetOf<Page>()
+    private val waiting = ArrayDeque<Cell>()
+    private var remaining = emptyList<Cell>().iterator()
     private val active = mutableMapOf<Input, Attempt>()
     private val bytes = linkedMapOf<Input, ByteArray>()
     val images = linkedMapOf<Output, TextureImage>()
@@ -41,36 +48,51 @@ internal class TileWork(
     private var blocked = false
     private var paused = true
     private var pumping = false
-    val limited get() = blocked
-    val pending get() = active.isNotEmpty() || (!blocked && wanted.values.any { it.output !in images && it.input !in errors })
+    val limited get() = blocked && active.isEmpty() && packing.isEmpty()
+    val pending get() = active.isNotEmpty() || packing.isNotEmpty()
 
     fun reconcile(plan: Plan, registrations: List<TileLayer>, retained: Long) {
         assembly = retained + plan.pages.filter { it.cells.size > 1 }.sumOf { it.size }
         layers = registrations.associateBy { it.id }
         wanted = plan.cells.associateBy { it.input }
         pinned = plan.cells.mapTo(mutableSetOf()) { it.output }
+        pages = plan.pages.toSet()
+        packing.filterKeys { it !in pages }.values.toList().forEach { it.cancel() }
+        byInput = buildMap { for (page in pages) for (cell in page.cells) put(cell.input, page) }
+        dirtyPages.clear()
+        dirtyPages.addAll(pages.filter { it.cells.size > 1 && it.members != it.cells.size })
+        waiting.clear()
+        remaining = plan.cells.iterator()
         errors.keys.retainAll(wanted.keys)
         active.values.toList().forEach {
             val current = wanted[it.cell.input]
             if (current == null || it.paint && current.target != it.cell.target) it.job.cancel()
         }
+        blocked = false
         paused = false
         pump()
     }
 
     suspend fun drain(ids: Set<LayerId>? = null, clearBytes: Set<LayerId> = emptySet()) {
         paused = true
-        val jobs = active.filterKeys { ids == null || it.id in ids }.values.map { it.job }
+        val jobs = active.filter { (input, a) ->
+            ids == null || input.id in clearBytes || a.paint && input.id in ids
+        }.values.map { it.job } + packing.filterKeys { ids == null || it.layer in ids }.values
         jobs.forEach { it.cancel() }
         jobs.joinAll()
         if (ids != null) {
             images.keys.filter { it.input.id in ids }.forEach { decoded -= images.remove(it)!!.rgba.size }
             bytes.keys.filter { it.id in clearBytes }.forEach { encoded -= bytes.remove(it)!!.size }
-            errors.keys.removeAll { it.id in ids }
+            errors.entries.removeAll { it.key.id in clearBytes || it.key.id in ids && it.value != MirError.Missing }
         }
     }
 
     fun clear() {
+        pages = emptySet()
+        byInput = emptyMap()
+        dirtyPages.clear()
+        waiting.clear()
+        remaining = emptyList<Cell>().iterator()
         bytes.clear()
         images.clear()
         errors.clear()
@@ -104,47 +126,106 @@ internal class TileWork(
         return Attempt(cell, paint, temp, amount)
     }
 
-    private fun pump() {
-        if (paused || pumping || !scope.isActive) return
-        pumping = true
-        try {
-            blocked = false
-            for (cell in wanted.values) {
-                val key = cell.input
-                if (key in active || key in errors || cell.output in images) continue
-                val layer = layers.getValue(cell.layer)
-                val data = bytes[key]
-                val paint = data != null
-                val ceiling = if (paint) limits.maxPainters else limits.maxReads
-                if (active.values.count { it.paint == paint } >= ceiling) continue
-                val attempt = reserve(cell, paint, layer.cost)
-                if (attempt == null) {
-                    blocked = true
-                    continue
-                }
-                active[key] = attempt
-                attempt.job = scope.launch(start = CoroutineStart.UNDISPATCHED) {
-                    try {
-                        yield()
-                        if (data == null) read(layer, key) else paint(layer, cell, data)
-                    } catch (cancelled: CancellationException) {
-                        if (isActive) errors[key] = MirError.SourceFailure
-                        throw cancelled
-                    } catch (_: Exception) {
-                        if (isActive) errors[key] = MirError.SourceFailure
-                    } finally {
-                        scratch -= attempt.scratch
-                        if (paint) decoded -= attempt.reservation else encoded -= attempt.reservation
-                        active.remove(key)
-                        if (!paused && scope.isActive) {
-                            pump()
-                            changed()
-                        }
+    private fun pack() {
+        for (page in dirtyPages.toList()) {
+            if (packing.size + active.values.count { it.paint } >= limits.maxPainters) return
+            if (page in packing || page.size > limits.maxWorkingBytes - scratch) continue
+            dirtyPages.remove(page)
+            if (page.cells.any { it.output !in images && it.input !in errors }) continue
+            val parts = page.cells.mapNotNull { cell -> images[cell.output]?.let { cell to it } }
+            if (parts.size == page.members) continue
+            scratch += page.size
+            packing[page] = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                try {
+                    yield()
+                    val image = withContext(Dispatchers.Default) { page.assemble(parts) }
+                    ensureActive()
+                    page.ready = image
+                    page.members = parts.size
+                } finally {
+                    packing.remove(page)
+                    scratch -= page.size
+                    if (!paused && scope.isActive) {
+                        pump()
+                        changed()
                     }
                 }
             }
+        }
+    }
+
+    private fun pump() {
+        check(tileThread() == thread) { "TileStream requires a confined owner dispatcher" }
+        if (paused || pumping || !scope.isActive) return
+        pumping = true
+        try {
+            pack()
+            var paints = active.values.count { it.paint }
+            var reads = active.size - paints
+            while (true) {
+                while (remaining.hasNext() && waiting.size < limits.maxQueued) {
+                    val cell = remaining.next()
+                    if (cell.input !in errors && cell.output !in images) waiting.addLast(cell)
+                }
+                val paintIndex = if (paints + packing.size < limits.maxPainters) waiting.indexOfFirst {
+                    it.input !in active && it.input in bytes
+                } else -1
+                val index = if (paintIndex >= 0) paintIndex else waiting.indexOfFirst { cell ->
+                    cell.input !in active && if (cell.input in bytes) paints + packing.size < limits.maxPainters
+                    else reads < limits.maxReads
+                }
+                if (index < 0) break
+                val cell = waiting.removeAt(index)
+                val key = cell.input
+                if (key in errors || cell.output in images) continue
+                val layer = layers.getValue(cell.layer)
+                val data = bytes[key]
+                val attempt = reserve(cell, data != null, layer.cost)
+                if (attempt == null) {
+                    if (active.isNotEmpty() || packing.isNotEmpty()) {
+                        waiting.addFirst(cell)
+                        break
+                    }
+                    blocked = true
+                    continue
+                }
+                if (data == null) {
+                    // Keep the address in the bounded window until its paint has a reservation.
+                    waiting.addFirst(cell)
+                    reads++
+                } else paints++
+                dispatch(attempt, layer, data)
+            }
         } finally {
             pumping = false
+        }
+    }
+
+    private fun dispatch(attempt: Attempt, layer: TileLayer, data: ByteArray?) {
+        val cell = attempt.cell
+        val key = cell.input
+        active[key] = attempt
+        attempt.job = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                yield()
+                check(tileThread() == thread)
+                if (data == null) read(layer, key) else paint(layer, cell, data)
+            } catch (cancelled: CancellationException) {
+                if (isActive) errors[key] = MirError.SourceFailure
+                throw cancelled
+            } catch (_: Exception) {
+                if (isActive) errors[key] = MirError.SourceFailure
+            } finally {
+                scratch -= attempt.scratch
+                if (attempt.paint) decoded -= attempt.reservation else encoded -= attempt.reservation
+                active.remove(key)
+                if (!paused && scope.isActive) {
+                    val page = byInput[key]
+                    if (page != null && page.cells.size > 1) dirtyPages += page
+                    pump()
+                    if (key in errors || attempt.paint && page?.cells?.size == 1 || !pending) changed()
+                }
+            }
         }
     }
 
