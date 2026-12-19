@@ -466,6 +466,8 @@ Each numbered step starts with regression tests and ends in a separate local com
 | 7.2.11 | Integrate Bmaps and Mir Lab | Support online and saved maps, multiple palettes, categories and feature details. Add synchronized split views, path switching and available CPU, GPU, memory and pacing diagnostics in Lab. | GPT-6.2 Astra High |
 | 7.2.12 | Verify both paths and document rollout | Repeat matched trials in both quality modes. Compare images and budgets, document API examples, recovery and known limits, then request owner acceptance. | GPT-6.3 Astra High |
 
+**7.2.12 follow-up.** See [current evidence and pending acceptance](../5_IMPLEMENTATION_PLAN.md#vector-rendering-and-acceptance). Prioritize measuring [large offline overview latency](../KNOWN_ISSUES.md#bm-13) before repeating the device comparison. Use the existing 7.2.12 checkpoint for the rollout decision.
+
 ### Stage 8. Extend map graphics
 
 Expose effects through reusable layers with bounded resource use.
@@ -660,3 +662,4 @@ Record a defect here only when its resolution affects later design choices or pr
 - 7.2.1. Missing SurfaceFlinger history could look like a slow frame. Require both presentations in one snapshot and exclude runs with gaps or resets from comparisons.
 - 7.2.4. Nested rings with matching direction became holes under even-odd filling. Use nonzero winding for indexed vector tile fills to match the CPU contours and preserve even-odd defaults elsewhere.
 - 7.2.12. Dense geometry exceeded packing limits. Share road joins and triangulate bounded winding strips. The [host probe](../../benchmarks/mir/README.md#indexed-tile-preparation) still falls back on four of five whole tiles. Keep the CPU reference available and indexed rendering opt-in pending mobile comparison.
+- 7.2.12. A large minimum-level grid could exhaust the overview budget before any tile read. Separate page grouping from downsampling and include both in the cache key. Keep the existing frame limits.
