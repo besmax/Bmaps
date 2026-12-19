@@ -32,7 +32,7 @@ The [iOS simulator run](https://github.com/besmax/Bmaps/actions/runs/49148408491
 
 The [Android opening check](5_IMPLEMENTATION_PLAN.md#vector-rendering-and-acceptance) now reaches full coverage without gestures. Building the first overview still takes several seconds. Open a large saved map at minimum zoom with automatic levels and a 33 × 34 base grid of 512 px tiles. Observe the first visible tile, coverage at the center and completion across the entire footprint. Repeat after zooming in and back out, reopening and changing the palette.
 
-Profile source reads, vector decoding, rasterization, downsampling and upload separately before choosing an optimization. Compare cold and warm runs with the same package and camera. Preserve [overview budgets](9_MAP_ENGINE.md#raster-api-and-engine-limits), edge clipping, cancellation and responsiveness to early gestures. The cost breakdown is unknown.
+The [scale experiment](../benchmarks/mir/README.md#cph2645-opening-scale-experiment) bypassed overview generation at a closer starting camera. Zooming out still requires the overview. Profile source reads, vector decoding, rasterization, downsampling and upload separately before choosing an optimization. Compare cold and warm runs with the same package and camera. Preserve [overview budgets](9_MAP_ENGINE.md#raster-api-and-engine-limits), edge clipping, cancellation and responsiveness to early gestures. The cost breakdown is unknown.
 
 ## CI fixes
 

@@ -180,6 +180,23 @@ The [local measurements](vector/cph2645-20261219.json) support the [December 19 
 
 The landscape sequence used five zoom-in taps, a settling delay and three cycles of opposing 800 ms swipes followed by zoom-in and zoom-out taps. The four runs used Indexed High, CPU High, CPU Economy and Indexed Economy in order. Separate process starts restored the same center, but inertia, disk caches and temperature were uncontrolled. Polling after each action did not preserve overlapping snapshots or precise gesture windows. The package digest and GPU timings are unavailable. Keep these exploratory results outside the matched replay matrix.
 
+### CPH2645 opening scale experiment
+
+The [18 opening trials](vector/cph2645-opening-20261219.csv) on 2026-12-19 used the existing [81.2 MB package](../../docs/5_IMPLEMENTATION_PLAN.md#vector-rendering-and-acceptance) and a temporary instrumented arm64 release at `753208fe` before tile fade-in. APK SHA-256 was `f43ced3727bb7c7d0e8bfbb3b7802ca501d1b53aaf142759255401287a64ce94`. Use the same geographic center, portrait 1080 × 2376, automatic levels, High detail, Day and CPU. Restart the process, wait for the library and tap the card. Do not clear storage. OS caches remain uncontrolled. Battery temperature samples ranged from 29.8 to 30.3 °C.
+
+Multiply the minimum fitted scale before the first tile request. For request 0, bisect the allowed scale interval 32 times with the actual planner, keeping the lowest upper bound whose first placement has stride one. The probe selected 12.52089× on this layout. Trial order was 1/0/4/16/2/8, 8/2/16/4/0/1 and 4/1/8/0/2/16. Planned tiles include entire aligned pages. At 4× eight full pages still require 512 source tiles.
+
+| Scale | Planned tiles | First 1% ms | Center ms | 90% ms | All sampled points ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1× | 1122 | 1265 | 4814 | 6063 | 6282 |
+| 2× | 816 | 1254 | 3590 | 4681 | 4878 |
+| 4× | 512 | 1947 | 3529 | 3547 | 3547 |
+| 8× | 96 | 905 | 929 | 1232 | 1349 |
+| Auto | 21 | 330 | 420 | 476 | 502 |
+| 16× | 18 | 358 | 403 | 439 | 471 |
+
+Times are medians from library ACTION_UP to PixelCopy callback on the map SurfaceView. Sample 24 × 48 points, waiting 17 ms between callbacks and requests for the first 1.2 s, then 48 ms. Count points whose red/green pair differs from background (15, 20) within the final non-background mask. Center requires 14 of the middle 16 points. The CSV also records plan time and the first settled frame publication (readyMs). Sampling, overlays and scheduling affect the estimate. Small gaps can escape detection and a preview can count as coverage. Physical scanout, final sharpness and per-stage costs remain unknown. The temporary probe was removed. These trials compare different visible areas and cannot establish a rendering speedup at fixed zoom.
+
 ### Workloads for matched release runs
 
 The four definitions specify the OpenFreeMap snapshot observed in the local December 2026 TileJSON, inclusive XYZ tile rectangles for every source level, expected tile counts and an initial north-up camera. The WGS84 selection rectangle uses the centers of the outermost z14 tiles, so rounding the selection to tile coverage yields the specified envelope. The z14 camera center uses fractional XYZ tile coordinates, and its scale is the physical screen width in pixels of one z14 tile. Convert it through the active pyramid's origin and fit scale when setting the viewer camera. The same saved package serves both the dense and edge scenes. The latter starts half a tile inside the northwest corner, leaving the other side of the saved boundary in view during the pinch. Small exercises a two by two neighborhood footprint, dense exercises Rome roads/buildings/labels, and sparse exercises Iceland's rural highlands.
