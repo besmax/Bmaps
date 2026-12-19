@@ -165,3 +165,31 @@ extern "C" int mir_vector_render(const float* paths, size_t length, const int32_
     }
     return 1;
 } catch (...) { return 0; }
+
+extern "C" int mir_vector_overview(const float* paths, size_t length, const int32_t* rules, size_t words,
+                                   int scale, int x, int y, int step, uint8_t* output, size_t capacity) try {
+    if (!output || step < 2 || step > 64 || (step & (step-1))) return 0;
+    const int edge = side / step;
+    if (capacity != size_t(edge*edge*4)) return 0;
+    std::vector<uint8_t> pixels(side*side*4);
+    if (!mir_vector_render(paths, length, rules, words, scale, x, y, pixels.data(), pixels.size())) return 0;
+    const unsigned area = step*step;
+    for (int row = 0; row < side; row += step) {
+        for (int col = 0; col < side; col += step) {
+            unsigned r = area/2, g = area/2, b = area/2;
+            for (int dy = 0; dy < step; ++dy) {
+                const auto* src = pixels.data() + ((row+dy)*side+col)*4;
+                for (int dx = 0; dx < step; ++dx, src += 4) {
+                    r += src[0];
+                    g += src[1];
+                    b += src[2];
+                }
+            }
+            *output++ = r/area;
+            *output++ = g/area;
+            *output++ = b/area;
+            *output++ = 255;
+        }
+    }
+    return 1;
+} catch (...) { return 0; }

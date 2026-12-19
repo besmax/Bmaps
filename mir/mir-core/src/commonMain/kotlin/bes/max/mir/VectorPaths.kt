@@ -8,7 +8,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.mir
 
-internal expect fun nativeRender(paths: FloatArray, length: Int, rules: IntArray, scale: Int, x: Int, y: Int, rgba: ByteArray): Boolean
+internal expect fun nativeRender(paths: FloatArray, length: Int, rules: IntArray, scale: Int, x: Int, y: Int, step: Int, rgba: ByteArray): Boolean
 
 internal expect fun nativePaths(bytes: ByteArray, names: ByteArray, output: FloatArray, labels: ByteArray): Int
 
@@ -36,7 +36,20 @@ class VectorPaths internal constructor(
      */
     fun renderRgba(paints: List<VectorPaint>, background: Int, scale: Int = 1, x: Int = 0, y: Int = 0): ByteArray? {
         val rules = encodeRules(paints, background, scale, x, y) ?: return null
-        return ByteArray(512 * 512 * 4).takeIf { nativeRender(values, length, rules, scale, x, y, it) }
+        return ByteArray(512 * 512 * 4).takeIf { nativeRender(values, length, rules, scale, x, y, 1, it) }
+    }
+
+    /**
+     * Render the same opaque child as [renderRgba] and return a filtered RGBA8 square
+     * of side 512 / [step]. The native worker averages complete blocks before transfer.
+     * Returns null on paint failure or for steps other than powers of two from 2 to 64.
+     */
+    fun renderOverview(style: VectorStyle, step: Int, scale: Int = 1, x: Int = 0, y: Int = 0): ByteArray? {
+        if (step !in 2..64 || step.countOneBits() != 1) return null
+        val rules = encodeRules(style.paints, style.background, scale, x, y) ?: return null
+        return ByteArray(512 * 512 * 4 / (step * step)).takeIf {
+            nativeRender(values, length, rules, scale, x, y, step, it)
+        }
     }
 
     /** Prepare an optional indexed representation on a worker for the same child as [renderRgba].

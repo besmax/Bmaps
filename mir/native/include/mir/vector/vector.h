@@ -73,6 +73,12 @@ int mir_vector_features(const uint8_t* bytes, size_t size, const int8_t* layers,
  * Discard partial output on failure. */
 int mir_vector_render(const float* paths, size_t length, const int32_t* rules, size_t words,
                       int scale, int x, int y, uint8_t* output, size_t capacity);
+/** Paint the same opaque child as mir_vector_render and box-filter every step by step
+ * block with half-up channel rounding. Step must be a power of two in 2..64.
+ * Supply exactly (512/step)^2 * 4 bytes of disjoint caller-owned RGBA8 output.
+ * Buffers are borrowed for this call. Returns 1 on success, 0 on failure. */
+int mir_vector_overview(const float* paths, size_t length, const int32_t* rules, size_t words,
+                        int scale, int x, int y, int step, uint8_t* output, size_t capacity);
 /** Prepare indexed triangles on a worker using the compact paths, rules and
  * child coordinates of mir_vector_render. rule_count counts int32_t words.
  * The opaque background precedes the paints in rule order. Widths use the

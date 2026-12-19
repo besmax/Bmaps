@@ -31,6 +31,19 @@ int main() {
     assert(pixel(0,0)==0xff0000 && pixel(511,511)==0xff0000);
     assert(pixel(128,128)==0xff && pixel(127,128)==0xff0000);
     assert(pixel(0,256)==0xff00 && pixel(257,254)==0xff00 && pixel(260,254)==0xff);
+    for (int step : {2,4,8,16,32,64}) {
+        int side = 512 / step;
+        std::vector<uint8_t> small(side*side*4);
+        assert(mir_vector_overview(paths.data(), paths.size(), rules, 9, 1, 0, 0, step, small.data(), small.size()));
+        for (int y=0; y<side; ++y) for (int x=0; x<side; ++x) for (int c=0; c<4; ++c) {
+            unsigned sum = 0;
+            for (int j=0; j<step; ++j) for (int i=0; i<step; ++i)
+                sum += image[((y*step+j)*512 + x*step+i)*4+c];
+            assert(small[(y*side+x)*4+c] == (sum + step*step/2)/(step*step));
+        }
+        assert(!mir_vector_overview(paths.data(), paths.size(), rules, 9, 1, 0, 0, step, small.data(), small.size()-1));
+    }
+    assert(!mir_vector_overview(paths.data(), paths.size(), rules, 9, 1, 0, 0, 0, image.data(), image.size()));
     assert(render(2,1) && pixel(10,300)==0xff && pixel(300,300)==0xff0000);
     assert(!render(2,2));
     paths.pop_back();

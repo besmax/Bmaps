@@ -29,6 +29,18 @@ class VectorMeshTest {
     }
 
     private val raw = byteArrayOf(26,19,120,2,10,1,114,40,16,18,10,24,2,34,6,9,0,16,10,32,0)
+    @Test fun overviewKeepsFractionalStrokeCoverageAndRejectsBadSizes() {
+        val paths = requireNotNull(decodeVectorPaths(raw, listOf("r")))
+        val style = VectorStyle(-1, listOf(VectorPaint("r", 0xff000000.toInt(), 1.0)))
+        val image = requireNotNull(paths.renderOverview(style, 16))
+        assertEquals(32 * 32 * 4, image.size)
+        assertEquals(247, image[15 * 32 * 4].toInt() and 255)
+        assertEquals(247, image[16 * 32 * 4].toInt() and 255)
+        assertEquals(null, paths.renderOverview(style, 3))
+        assertEquals(null, paths.renderOverview(style, 0))
+        assertEquals(null, paths.renderOverview(style, 16, 2, 2, 0))
+    }
+
     @Test fun indexedCandidateUsesSamePaintOrderAndRejectsInvalidChildren() {
         val paths = requireNotNull(decodeVectorPaths(raw, listOf("r")))
         val style = VectorStyle(-1, listOf(VectorPaint("r", 0xff223344.toInt(), 6.0)))

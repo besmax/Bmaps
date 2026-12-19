@@ -18,8 +18,8 @@ internal actual fun nativeFeatures(
     bytes: ByteArray, names: ByteArray, output: FloatArray, labels: ByteArray, sidecar: ByteArray,
 ) = MirJni.vectorFeatures(bytes, names, output, labels, sidecar)
 
-internal actual fun nativeRender(paths: FloatArray, length: Int, rules: IntArray, scale: Int, x: Int, y: Int, rgba: ByteArray) =
-    MirJni.vectorRender(paths, length, rules, scale, x, y, rgba)
+internal actual fun nativeRender(paths: FloatArray, length: Int, rules: IntArray, scale: Int, x: Int, y: Int, step: Int, rgba: ByteArray) =
+    MirJni.vectorRender(paths, length, rules, scale, x, y, step, rgba)
 
 internal actual fun nativeIndexed(paths: FloatArray, length: Int, rules: IntArray, scale: Int, x: Int, y: Int, rgba: ByteArray) =
     MirJni.vectorIndexed(paths, length, rules, scale, x, y, rgba)

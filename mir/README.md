@@ -237,6 +237,13 @@ See [graphics dependencies and checks](GRAPHICS.md) for the pinned bgfx sources 
 
 ## Vector tile decoding
 
+Use `paths.renderOverview(style, step = 16)` for a 32 × 32 opaque child.
+The worker uses the same 512 px rasterization, then averages complete blocks before
+crossing the native boundary. Power-of-two reductions from 2 through 64 preserve the
+reference stroke widths and rounding. Budget the native full-size buffer as scratch.
+See [VectorMeshTest](mir-core/src/nativeClusterTest/kotlin/bes/max/mir/VectorMeshTest.kt)
+and the [C contract](native/include/mir/vector/vector.h).
+
 For paired rendering on Android bgfx, pass one pane's draw list and the full surface dimensions to `MirBgfxAndroidNative.pairedFrame`. The [native example](native/tests/graphics/bgfx/bgfx_raster_test.cpp) calls `mir_bgfx_raster_pair` with a full-surface clip. The first pane uses textures. The second uses available indexed geometry and falls back per draw. Both panes share one frame submission. Halve the longer axis with integer division (height for squares) and place the second pane against the far edge.
 
 The internal [GeometryTile](native/src/vector/geometry_tile.hpp) owns immutable MVT layers, properties and paths. A layer index and feature ordinal identify a feature within that tile, even when source IDs repeat or are missing. Borrowed views expire with the owner. Its charge includes the owner and decoded storage. The C path bridge creates one owner per call. Native consumers can extract contours in different layer orders from a retained tile. The internal [geometry cache](native/src/vector/geometry_cache.hpp) separates source revision and geometry variant from the device generation. A render owner supplies monotonically increasing submission and completion fences, drains the old device before reset and charges staging and GPU payloads separately. Trimming hides live entries immediately and frees them after completion. The mobile viewer still uses the per-call bridge.
