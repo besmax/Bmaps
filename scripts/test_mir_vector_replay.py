@@ -152,6 +152,27 @@ class VectorReplayTest(unittest.TestCase):
                 self.assertEqual(counts, (pooled["presentation_count"], pooled["interval_count"],
                                           pooled["max_interval_ns"], pooled["intervals_over_25ms"]))
 
+    def test_offline_snapshot_matches_all_scene_addresses(self):
+        root = ROOT / "benchmarks/mir/vector"
+        scenes = json.loads((root / "scenes.json").read_text())["scenes"]
+        payloads = {}
+        for scene in scenes:
+            name = "dense" if scene["id"] == "edge" else scene["id"]
+            manifest = root / "20261219" / (name + ".txt")
+            expected = [(level["z"], x, y) for level in scene["xyz_tiles"]
+                        for x in range(level["min_x"], level["max_x"] + 1)
+                        for y in range(level["min_y"], level["max_y"] + 1)]
+            actual = []
+            for line in manifest.read_text().splitlines():
+                z, x, y, size, digest = line.split()
+                address = int(z), int(x), int(y)
+                actual.append(address)
+                self.assertGreater(int(size), 0)
+                self.assertRegex(digest, r"^[0-9a-f]{64}$")
+                self.assertEqual(payloads.setdefault(address, (size, digest)), (size, digest))
+            self.assertEqual(expected, actual)
+        self.assertEqual(248, len(payloads))
+
     def test_scene_rectangles_and_pinch_source_are_frozen(self):
         fixture = json.loads((ROOT / "benchmarks/mir/vector/scenes.json").read_text())
         gesture = fixture["gesture"]

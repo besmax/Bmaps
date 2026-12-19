@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "status": "defined_pending_capture",
+  "status": "captured_offline_payloads",
   "source": {
     "provider": "OpenFreeMap",
     "snapshot": "20261214_190122_pt",

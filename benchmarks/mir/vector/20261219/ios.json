@@ -1,0 +1,90 @@
+{
+  "dense-eco": {
+    "cpu": "9babf0ad01de2de29f94e74602396af32acaea89289066a1f7117d603a2bd4d8",
+    "indexed": "9babf0ad01de2de29f94e74602396af32acaea89289066a1f7117d603a2bd4d8",
+    "AE": 0.0,
+    "MAE": 0.0,
+    "RMSE": 0.0,
+    "lastFallbackIndexed": [
+      6,
+      0
+    ]
+  },
+  "dense-high": {
+    "cpu": "a2ea14866565330acb5b2430cbe556b88aa858ac9d7a1fb03b76c46956d947be",
+    "indexed": "f52732ebeb4d8b3d69a6a4dab0810a3029074f55161c8f07be84a35a771ec193",
+    "AE": 369151.0,
+    "MAE": 0.00942017,
+    "RMSE": 0.0554229,
+    "lastFallbackIndexed": [
+      11,
+      4
+    ]
+  },
+  "edge-eco": {
+    "cpu": "6d2e4cbaa3b1073e1bcea62cf897ec7eba87a6e8ce652f676372937ad8acd189",
+    "indexed": "48079668768ca886a6b51b57bc7dd51e824e21eae67d1abfe22be68fffd4970c",
+    "AE": 174660.0,
+    "MAE": 0.00224706,
+    "RMSE": 0.0144364,
+    "lastFallbackIndexed": [
+      1,
+      1
+    ]
+  },
+  "edge-high": {
+    "cpu": "154fd36b7396e86854e84a47c513b667548b897ba7af9f5cca2eec529adf7612",
+    "indexed": "658821967f51c8e8e06f9a229aeb93b2c0750918e2ad9c5366151730f0b3997d",
+    "AE": 205976.0,
+    "MAE": 0.00232263,
+    "RMSE": 0.0141524,
+    "lastFallbackIndexed": [
+      1,
+      7
+    ]
+  },
+  "small-eco": {
+    "cpu": "ba6fd5f1d8b2720ef3aa91b17e05fe75572791315be4340e7f771e9d491893d1",
+    "indexed": "909b46f96edde63b91c623686b1e1ba0b4c17664d743b4e5887f03214ede0a36",
+    "AE": 56796.0,
+    "MAE": 0.00482997,
+    "RMSE": 0.0490084,
+    "lastFallbackIndexed": [
+      4,
+      0
+    ]
+  },
+  "small-high": {
+    "cpu": "6314462dc6d8aeef06d63a87e676ddc4cfb3cbc4dee10c1bb4252a3b724656dc",
+    "indexed": "75804d3e03649ef74becc3e3347f37dd0c7ee02ed4484c35f9dc4ada074b9a79",
+    "AE": 881216.0,
+    "MAE": 0.0215827,
+    "RMSE": 0.0851157,
+    "lastFallbackIndexed": [
+      2,
+      14
+    ]
+  },
+  "sparse-eco": {
+    "cpu": "536361cdd7c6640673b42d93aa87b2bea2a0c521d8be9341c0aeea1f9a12f0f5",
+    "indexed": "f49d726b6dfde3421f6bd4a47004d6004efb84ffc2936823d402fd2c04070e70",
+    "AE": 8461.0,
+    "MAE": 0.000147445,
+    "RMSE": 0.00408139,
+    "lastFallbackIndexed": [
+      4,
+      2
+    ]
+  },
+  "sparse-high": {
+    "cpu": "4fc83b87c8a56e57cf2f2b9fdd1e631ea369f160baace89a0ee732c41dc15af5",
+    "indexed": "3674cee9d53f4738259e911d712158f9400b737a3d13b5d8b0605b11bfae0570",
+    "AE": 6723.0,
+    "MAE": 0.000116684,
+    "RMSE": 0.00362645,
+    "lastFallbackIndexed": [
+      3,
+      12
+    ]
+  }
+}
