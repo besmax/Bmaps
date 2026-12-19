@@ -436,3 +436,9 @@ levels still permit reduction. Packed pages reserve space in addition to the mem
 They appear after all demanded members settle. Missing members stay transparent and failed
 ones can be retried independently. The [image tests](mir-core/src/nativeClusterTest/kotlin/bes/max/mir/tiles/TileStreamImageTest.kt)
 exercise a 33 by 34 tile overview, a thin stroke and partial page recovery.
+
+One fully opaque layer fades arriving opaque images from 12% over 120 ms. Submitted
+transitions request another tick. Dropped submissions do not advance the display loop.
+Compatible settled opaque content can remain behind incoming cells within the frame
+and decoded budgets. Transparent or stacked layers switch without fading. A lost
+context requires suspension before reuse. See [frame tests](mir-core/src/nativeClusterTest/kotlin/bes/max/mir/tiles/TileStreamPresentationTest.kt).

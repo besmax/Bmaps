@@ -29,6 +29,7 @@ internal class OwnerStream(
     private val limits: TileLimits,
     private val request: (Long) -> Unit,
 ) : TileStream {
+    private val presentation = TilePresentation(limits)
     private val thread = tileThread()
     private val lifetime = SupervisorJob(owner.coroutineContext[Job])
     private val work = TileWork(CoroutineScope(owner.coroutineContext + lifetime), limits, ::wake)
@@ -94,6 +95,7 @@ internal class OwnerStream(
             val old = previous[layer.id]
             TilePlacement(layer.id, old?.opacity ?: 1f, old?.forcedLevel?.takeIf { id -> layer.levels.any { it.id == id } })
         }
+        if (retired.isNotEmpty() || reset.isNotEmpty()) presentation.reset()
         this.layers = next
         if (retired.isNotEmpty() || reset.isNotEmpty()) retire(retired + reset, reset)
         if (closing != null) return MirResult.Err(MirError.Closed)
@@ -130,7 +132,7 @@ internal class OwnerStream(
         if (lost) return
         val prev = plan.cells.associate { it.layer to it.target.address.level }
         plan = admit(layers, order, viewport, limits, prev)
-        work.reconcile(plan, layers)
+        work.reconcile(plan, layers, presentation.prepare(plan, order))
         wake()
     }
 
@@ -148,16 +150,11 @@ internal class OwnerStream(
         if (nowNanos < time) return MirResult.Err(MirError.InvalidArgument)
         time = nowNanos
         dirty = false
-        val draws = mutableListOf<TexturedQuad>()
-        for (p in order) for (page in plan.pages) {
-            if (page.layer != p.id) continue
-            val image = page.image(work) ?: continue
-            for (clip in page.clips) draws += quad(viewport, image, page.bounds, clip, p.opacity)
-        }
+        val scene = presentation.draw(viewport, plan, order, work, time)
         val missing = work.errors.values.count { it == MirError.Missing }
         val frame = Frame(++sequence, generation, viewport,
-            GraphicsFrame(viewport.width, viewport.height, draws, rasterEnd = draws.size),
-            work.pending, missing, work.errors.size - missing, plan.limited || work.limited)
+            scene.graphics,
+            work.pending, missing, work.errors.size - missing, plan.limited || work.limited, scene.animating)
         borrow = frame
         return MirResult.Ok(frame)
     }
@@ -166,6 +163,8 @@ internal class OwnerStream(
         if (tileThread() != thread) return MirResult.Err(MirError.WrongThread)
         if (frame !== borrow) return MirResult.Err(MirError.InvalidArgument)
         borrow = null
+        presentation.finish(result)
+        if (result == TileSubmission.Submitted && frame.animating) dirty = true
         if (result == TileSubmission.ContextLost) {
             lost = true
             dirty = false
@@ -176,6 +175,7 @@ internal class OwnerStream(
     override suspend fun suspendSurface(surfaceGeneration: Long): MirResult<Unit> {
         conflict()?.let { return it }
         if (view == null || generation != surfaceGeneration) return MirResult.Err(MirError.StaleSource)
+        presentation.reset()
         view = null
         lost = false
         dirty = false
@@ -196,6 +196,7 @@ internal class OwnerStream(
         withContext(NonCancellable) {
             drain?.await()
             lifetime.cancelAndJoin()
+            presentation.reset()
             work.clear()
             layers = emptyList()
             order = emptyList()
@@ -205,19 +206,4 @@ internal class OwnerStream(
         }
         return MirResult.Ok(Unit)
     }
-}
-
-private fun quad(view: SceneViewport, image: TextureImage, box: SceneBounds, clip: SceneBounds, alpha: Float): TexturedQuad {
-    val xy = FloatArray(8)
-    val uv = FloatArray(8)
-    for (i in 0..3) {
-        val x = if (i == 1 || i == 2) clip.right else clip.left
-        val y = if (i >= 2) clip.bottom else clip.top
-        val point = view.project(ScenePoint(x, y))
-        xy[2*i] = point.x.toFloat()
-        xy[2*i+1] = point.y.toFloat()
-        uv[2*i] = ((x-box.left)/(box.right-box.left)).toFloat().coerceIn(0f,1f)
-        uv[2*i+1] = ((y-box.top)/(box.bottom-box.top)).toFloat().coerceIn(0f,1f)
-    }
-    return TexturedQuad(image, xy, alpha, uv)
 }

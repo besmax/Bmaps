@@ -44,8 +44,8 @@ internal class TileWork(
     val limited get() = blocked
     val pending get() = active.isNotEmpty() || (!blocked && wanted.values.any { it.output !in images && it.input !in errors })
 
-    fun reconcile(plan: Plan, registrations: List<TileLayer>) {
-        assembly = plan.pages.filter { it.cells.size > 1 }.sumOf { it.size }
+    fun reconcile(plan: Plan, registrations: List<TileLayer>, retained: Long) {
+        assembly = retained + plan.pages.filter { it.cells.size > 1 }.sumOf { it.size }
         layers = registrations.associateBy { it.id }
         wanted = plan.cells.associateBy { it.input }
         pinned = plan.cells.mapTo(mutableSetOf()) { it.output }

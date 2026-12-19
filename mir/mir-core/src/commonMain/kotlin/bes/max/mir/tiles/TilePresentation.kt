@@ -1,0 +1,121 @@
+/*
+SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+Required Notice: Copyright (c) 2026 Maksim Bespalov.
+Required Notice: Bmaps — https://github.com/besmax/Bmaps
+License: https://polyformproject.org/licenses/noncommercial/1.0.0
+Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
+*/
+
+package bes.max.mir.tiles
+
+import bes.max.mir.*
+import bes.max.mir.graphics.*
+
+internal class Presentation(val graphics: GraphicsFrame, val animating: Boolean)
+private class Piece(val image: TextureImage, val bounds: SceneBounds, val clip: SceneBounds)
+
+internal class TilePresentation(private val limits: TileLimits) {
+    private var starts = mutableMapOf<TextureImage, Long>()
+    private var submitted = emptyList<Piece>()
+    private var candidate = emptyList<Piece>()
+    private var backdrop = emptyList<Piece>()
+
+    fun reset() {
+        starts.clear()
+        submitted = emptyList()
+        candidate = emptyList()
+        backdrop = emptyList()
+    }
+
+    fun prepare(plan: Plan, order: List<TilePlacement>): Long {
+        if (order.singleOrNull { it.opacity > 0 }?.opacity != 1f || plan.cells.isEmpty()) {
+            reset()
+            return 0
+        }
+        val images = submitted.map { it.image }.distinct()
+        val extra = images.sumOf { it.rgba.size.toLong() }
+        val visible = plan.pages.sumOf { it.size }
+        val assembly = plan.pages.filter { it.cells.size > 1 }.sumOf { it.size }
+        if (extra > limits.maxDecodedBytes - visible - assembly ||
+            extra > minOf(limits.maxVisibleBytes, limits.maxUploadBytes) - visible ||
+            images.size + plan.pages.size > limits.maxImages
+        ) {
+            reset()
+            return 0
+        }
+        backdrop = submitted
+        return extra
+    }
+
+    fun finish(result: TileSubmission) {
+        if (result == TileSubmission.ContextLost) reset()
+        if (result == TileSubmission.Submitted && candidate.isNotEmpty()) {
+            submitted = candidate
+            backdrop = emptyList()
+        }
+        candidate = emptyList()
+    }
+
+    fun draw(
+        view: SceneViewport, plan: Plan, order: List<TilePlacement>, work: TileWork, time: Long,
+    ): Presentation {
+        val draws = mutableListOf<TexturedQuad>()
+        val behind = mutableListOf<TexturedQuad>()
+        val pieces = mutableListOf<Piece>()
+        val next = mutableMapOf<TextureImage, Long>()
+        val single = order.singleOrNull { it.opacity > 0 }?.opacity == 1f
+        var animating = false
+        for (p in order) for (page in plan.pages) {
+            if (page.layer != p.id) continue
+            val image = page.image(work)
+            val fade = single && image?.opaque == true
+            val alpha = if (fade) {
+                val start = starts[image] ?: time
+                next[image] = start
+                .12f + .88f * ((time - start) / 120000000f).coerceAtMost(1f)
+            } else p.opacity
+            if (fade && alpha < 1f) animating = true
+            for (clip in page.clips) {
+                if (image != null) {
+                    draws += quad(view, image, page.bounds, clip, alpha)
+                    if (fade) pieces += Piece(image, page.bounds, clip)
+                }
+                if ((image == null || fade && alpha < 1f) && page.cells.none { it.input in work.errors }) {
+                    for (old in backdrop) {
+                        if (old.image === image || behind.size >= limits.maxDraws) continue
+                        val part = clip.intersection(old.clip) ?: continue
+                        behind += quad(view, old.image, old.bounds, part, 1f)
+                    }
+                }
+            }
+        }
+        starts = next
+        if (!work.pending && !animating && !work.limited && work.errors.isEmpty() && pieces.size == draws.size)
+            candidate = pieces
+        if (draws.size + behind.size <= limits.maxDraws) draws.addAll(0, behind)
+        return Presentation(GraphicsFrame(view.width, view.height, draws, rasterEnd = draws.size), animating)
+    }
+}
+
+private fun SceneBounds.intersection(other: SceneBounds): SceneBounds? {
+    val l = maxOf(left, other.left)
+    val t = maxOf(top, other.top)
+    val r = minOf(right, other.right)
+    val b = minOf(bottom, other.bottom)
+    return if (l < r && t < b) SceneBounds(l, t, r, b) else null
+}
+
+private fun quad(view: SceneViewport, image: TextureImage, box: SceneBounds, clip: SceneBounds, alpha: Float): TexturedQuad {
+    val xy = FloatArray(8)
+    val uv = FloatArray(8)
+    for (i in 0..3) {
+        val x = if (i == 1 || i == 2) clip.right else clip.left
+        val y = if (i >= 2) clip.bottom else clip.top
+        val point = view.project(ScenePoint(x, y))
+        xy[2*i] = point.x.toFloat()
+        xy[2*i+1] = point.y.toFloat()
+        uv[2*i] = ((x-box.left)/(box.right-box.left)).toFloat().coerceIn(0f,1f)
+        uv[2*i+1] = ((y-box.top)/(box.bottom-box.top)).toFloat().coerceIn(0f,1f)
+    }
+    return TexturedQuad(image, xy, alpha, uv)
+}
