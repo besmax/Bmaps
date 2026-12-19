@@ -15,6 +15,12 @@ def source(module, filename):
 
 
 class VectorLabIntegrationTest(unittest.TestCase):
+    def test_saved_controls_wrap_inside_the_side_buttons(self):
+        saved = source("feature/viewer/src/commonMain", "ViewerScreen.kt")
+        controls = saved.split("activeLayers.supportsVectorDetail()", 1)[1].split("ViewerMapControls(", 1)[0]
+        self.assertIn("FlowRow(", controls)
+        self.assertIn("horizontal = 72.dp", controls)
+
     def test_online_and_saved_screens_mount_the_same_diagnostic_controls(self):
         app = source("shared/src/commonMain", "App.kt")
         online = source("feature/constructor/src/commonMain", "FullScreenMap.kt")

@@ -413,7 +413,10 @@ fun ViewerScreen(
             if (offline && state.selectedLevel == null && activeLayers.supportsVectorDetail()) {
                 val economy by renderer.vectorEconomy.collectAsStateWithLifecycle()
                 val night by renderer.vectorNight.collectAsStateWithLifecycle()
-                Row(Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(
+                    Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(horizontal = 72.dp).padding(top = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                ) {
                     FilterChip(
                         selected = economy,
                         onClick = { renderer.setVectorEconomy(!economy) },
