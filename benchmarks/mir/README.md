@@ -226,3 +226,7 @@ python3 -B scripts/mir_vector_replay.py --events "$run/events.txt" --pacing "$ru
 For matched results, preserve the per-gesture evidence alongside frame/image parity, texture uploads, resource costs and recovery measurements as they become available. Evaluate 60 Hz targets of 59–60 presentations/s, p95 ≤ 16.7 ms and max ≤ 33.4 ms using measured gesture windows. The 120 Hz configuration remains exploratory. Physical iOS presentation and visual simulator parity require their own owner runs.
 
 Run `python3 -B -m unittest discover -s scripts -p 'test_mir_vector_replay.py'` for the focused host checks.
+
+### Phone flicks
+
+[phone-flicks-v1](vector/flicks.json) supplements the fixed zoom replay with five single-finger swipes at 1080 × 2376. It is a synthetic stress test. Use the same injection clock and pointer properties as pinch-v1. Send DOWN at the first point and one MOVE at each subsequent absolute offset in milliseconds from DOWN. Release at the last coordinates immediately after the final MOVE. Sleep for the specified pause after each UP. Record actual DOWN-to-UP windows separately from pauses. The short gaps interrupt motion and the final stationary segment limits release velocity. Include a post-release observation for the last swipe. Preserve unfinished or missing observations. Avoid interpreting latency to a settled tile plan as time to final pixels.

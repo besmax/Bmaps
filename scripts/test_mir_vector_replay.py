@@ -29,6 +29,27 @@ def dump(*timestamps, period=16666666):
 
 
 class VectorReplayTest(unittest.TestCase):
+    def test_phone_flicks_vary_speed_reverse_and_allow_recovery(self):
+        fixture = json.loads((ROOT / "benchmarks/mir/vector/flicks.json").read_text())
+        self.assertEqual([1080, 2376], fixture["surface_px"])
+        flicks = fixture["flicks"]
+        directions = set()
+        for flick in flicks:
+            points = flick["points_ms_x_y"]
+            self.assertEqual(0, points[0][0])
+            self.assertTrue(80 <= points[-1][0] <= 350)
+            speeds = []
+            for (t, x, y), (u, a, b) in zip(points, points[1:]):
+                self.assertTrue(t < u)
+                self.assertTrue(0 < x < 1080 and 0 < y < 2376)
+                self.assertTrue(0 < a < 1080 and 0 < b < 2376)
+                speeds.append(((a - x)**2 + (b - y)**2)**0.5 / (u - t))
+            self.assertGreater(max(speeds), min(speeds) * 2)
+            directions.add(points[-1][1] > points[0][1])
+        self.assertEqual({False, True}, directions)
+        self.assertLess(min(f["pause_ms"] for f in flicks), 150)
+        self.assertGreaterEqual(flicks[-1]["pause_ms"], 1500)
+
     def test_overlapping_dumps_use_actual_presentations_and_pool_only_within_gestures(self):
         pacing = dump(1, 0, 10000000, 20000000, 30000000, 9223372036854775807)
         pacing += "\n" + dump(30000000, 100000000, 500000000, 730000000)
