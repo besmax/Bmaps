@@ -92,7 +92,7 @@ private class LabelLine(private val points: List<Offset>) {
     fun at(distance: Float): Offset {
         if (distance <= 0f) return points.first()
         if (distance >= length) return points.last()
-        val index = distances.binarySearch(distance)
+        val index = distances.asList().binarySearch(distance)
         if (index >= 0) return points[index]
         val i = -index-1
         val fraction = (distance-distances[i-1]) / (distances[i]-distances[i-1])

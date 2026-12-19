@@ -70,12 +70,16 @@ internal class OwnerStream(
         }
     }
 
-    override suspend fun replace(layers: List<TileLayer>): MirResult<Unit> {
+    override suspend fun replace(layers: List<TileLayer>) = transaction(layers, null)
+
+    internal suspend fun transaction(layers: List<TileLayer>, placements: List<TilePlacement>?): MirResult<Unit> {
         conflict()?.let { return it }
         currentCoroutineContext().ensureActive()
         val next = layers.map { it.copy(levels = it.levels.toList(), coverage = it.coverage.toList()) }
+        if (next == this.layers && placements == order) return MirResult.Ok(Unit)
         val byId = next.associateBy { it.id }
         if (byId.size != next.size || next.any { !it.valid() }) return MirResult.Err(MirError.InvalidArgument)
+        if (placements != null && !validOrder(placements, byId)) return MirResult.Err(MirError.InvalidArgument)
         val reset = mutableSetOf<LayerId>()
         val retired = mutableSetOf<LayerId>()
         for (old in this.layers) {
@@ -91,7 +95,7 @@ internal class OwnerStream(
             }
         }
         val previous = order.associateBy { it.id }
-        order = next.map { layer ->
+        order = placements?.toList() ?: next.map { layer ->
             val old = previous[layer.id]
             TilePlacement(layer.id, old?.opacity ?: 1f, old?.forcedLevel?.takeIf { id -> layer.levels.any { it.id == id } })
         }
@@ -106,10 +110,7 @@ internal class OwnerStream(
     override fun compose(order: List<TilePlacement>): MirResult<Unit> {
         conflict()?.let { return it }
         val ids = layers.associateBy { it.id }
-        if (order.size != ids.size || order.map { it.id }.toSet() != ids.keys ||
-            order.any { p -> p.opacity !in 0f..1f ||
-                p.forcedLevel != null && ids.getValue(p.id).levels.none { it.id == p.forcedLevel } }
-        ) return MirResult.Err(MirError.InvalidArgument)
+        if (!validOrder(order, ids)) return MirResult.Err(MirError.InvalidArgument)
         this.order = order.toList()
         refresh()
         return MirResult.Ok(Unit)
@@ -207,3 +208,9 @@ internal class OwnerStream(
         return MirResult.Ok(Unit)
     }
 }
+
+
+private fun validOrder(order: List<TilePlacement>, ids: Map<LayerId, TileLayer>) =
+    order.size == ids.size && order.map { it.id }.toSet() == ids.keys &&
+        order.all { p -> p.opacity in 0f..1f &&
+            (p.forcedLevel == null || ids.getValue(p.id).levels.any { it.id == p.forcedLevel }) }

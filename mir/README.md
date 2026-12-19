@@ -442,3 +442,10 @@ transitions request another tick. Dropped submissions do not advance the display
 Compatible settled opaque content can remain behind incoming cells within the frame
 and decoded budgets. Transparent or stacked layers switch without fading. A lost
 context requires suspension before reuse. See [frame tests](mir-core/src/nativeClusterTest/kotlin/bes/max/mir/tiles/TileStreamPresentationTest.kt).
+
+[Managed and Compose examples](COOKBOOK.md#stream-a-raster-and-a-styled-vector-layer)
+use the same stream. The built-in raster source accepts raw premultiplied RGBA8. Pass a
+custom painter for encoded PNG or JPEG with host-enforced decode limits. The built-in
+vector source evaluates a supplied MVT schema and style at the level ID, paints a 512 px
+reference tile, then filters it. Its 128 MiB scratch reservation is a conservative policy
+estimate, not measured peak memory. This path does not replace Bmaps label or picking logic.

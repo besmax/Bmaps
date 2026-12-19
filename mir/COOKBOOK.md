@@ -124,3 +124,36 @@ The common test checks scoping and frame picks. The composables are compile exam
 - For native rendering and handoff, open the [standalone samples](GUIDE.md#standalone-samples).
 - Before shipping a consumer, review [API stability](GUIDE.md#api-stability) and [publication checks](README.md#local-publication).
 - For unexpected results, compare the [troubleshooting checks](GUIDE.md#troubleshooting) with the assertions above.
+
+## Stream a raster and a styled vector layer
+
+Run [TileStreamConsumerTest](mir-core/src/nativeClusterTest/kotlin/bes/max/mir/tiles/TileStreamConsumerTest.kt)
+with the [host JNI build](MOBILE.md) and `--tests '*TileStream*'`. It uses generated RGBA8 and
+a synthetic MVT layer named paths. Keep a single renderer on a confined dispatcher.
+
+```kotlin
+renderer.layers {
+    tileLayer("scan", raster)
+    tileLayer("overlay", vector, opacity = .5f)
+}
+renderer.update(viewport, generation)
+while (renderer.awaitFrame() == generation) {
+    renderer.draw(nextDisplayTimeNanos(), present)
+}
+```
+
+The host supplies the display clock and synchronous presenter. Handle errors and cancel the
+loop before suspending the surface. Request another tick if staging can advance. In Compose,
+mount the following beside the native surface instead of running the loop yourself.
+
+```kotlin
+MirView(renderer, viewport, generation, present) {
+    tileLayer("scan", raster)
+    tileLayer("overlay", vector, opacity = .5f)
+}
+```
+
+The limits overload owns its renderer. The renderer overload only suspends the generation
+on disposal. The streaming MirMap overload uses normalized XYZ coordinates. For a level z,
+use 2^z columns and set units per pixel to 1 / (tile width × 2^z).
+Neither wrapper creates a window or retains borrowed frames.
