@@ -1,6 +1,6 @@
 # Mir streaming tiles
 
-Design proposal against `29d40b93`. These declarations are sketches for discussion. No streaming API ships with this change. See the [boundary audit](NATIVE_MAP_RENDERER.md#bm-13-architecture-audit) and [current host responsibilities](../../mir/GUIDE.md#raster).
+Design proposal against `29d40b93`. These declarations are sketches for discussion. See the [Mir API status](../../mir/README.md#streaming-tiles) for implemented contracts. See the [boundary audit](NATIVE_MAP_RENDERER.md#bm-13-architecture-audit) and [current host responsibilities](../../mir/GUIDE.md#raster).
 
 ## Decision
 

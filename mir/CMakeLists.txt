@@ -45,6 +45,7 @@ endif()
 
 target_sources(mir_core PRIVATE
     native/src/raster/tile_plan.cpp
+    native/src/tiles/plan.cpp
     native/src/core/mir.cpp
     native/src/camera/plane.cpp
     native/src/cartography/cartography.cpp

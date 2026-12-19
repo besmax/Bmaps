@@ -457,3 +457,23 @@ JNIEXPORT jint MIR_JNI(vectorMeshNames)(
 }
 
 } // extern "C"
+
+#include <mir/tiles/plan.h>
+
+extern "C" JNIEXPORT jint MIR_JNI(tilePlan)(JNIEnv* env, jobject, jdoubleArray input,
+                                            jdoubleArray output, jintArray budget) {
+    if (!input || !output || !budget || env->GetArrayLength(budget) != 1) return -1;
+    jint work;
+    env->GetIntArrayRegion(budget, 0, 1, &work);
+    auto in = env->GetDoubleArrayElements(input, nullptr);
+    if (!in) return -2;
+    auto out = env->GetDoubleArrayElements(output, nullptr);
+    int status = -2;
+    if (out) {
+        status = mir_tile_plan_v1(in, env->GetArrayLength(input), out, env->GetArrayLength(output), &work);
+        env->ReleaseDoubleArrayElements(output, out, status < 0 ? JNI_ABORT : 0);
+    }
+    env->ReleaseDoubleArrayElements(input, in, JNI_ABORT);
+    env->SetIntArrayRegion(budget, 0, 1, &work);
+    return status;
+}

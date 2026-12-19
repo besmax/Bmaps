@@ -405,3 +405,14 @@ The default profile includes `mir-compose` on JVM, Android and iOS. `MirSceneCan
 Use one monotonic nanosecond clock per scene. In Kotlin, call `SceneTimeline.animate` for a stable ID and `sample` on a fresh base frame. Marker poses translate in world units, rotate by the shortest turn, scale, pulse and fade. A path uses opacity and arc-length reveal. A partial polygon draws as an open stroke. For a crossfade, set the new bitmap on the base marker, supply the outgoing bitmap as `previousImage` and animate to `imageMix = 1.0`. Reversing the blend preserves both image weights when the new base frame is sampled. Switching to a third bitmap restarts from the dominant image. Only two images draw in any one frame. Retargeting samples the current channels. Cancel freezes them and remove releases the track. Request frames only while `running` returns true. Reduced motion commits the target immediately.
 
 C++ callers can use `SceneMotion`, `SymbolLayer::transition` and the track reveal helper. A native blend retains at most four concurrent artwork revisions and rejects a fifth until the current transition finishes. Its source-over approximation is exact on overlapping opaque pixels. Transparent regions may differ from the isolated additive blend in Compose. These APIs do not select a graphics backend.
+
+## Streaming tiles
+
+The experimental `bes.max.mir.tiles` API uses local world coordinates and absolute Long addresses.
+Declare increasing level IDs with decreasing world units per pixel. Coverage is a union of
+half-open world rectangles. Empty coverage requests nothing. For example,
+`TileLevel(9, 1000, 777, 256, 128, 1.0)` ends with a 232 by 9 tile at `TileAddress(9, 3, 6)`.
+The native [fragment planner](native/include/mir/tiles/plan.h) clips against actual edges,
+deduplicates coverage and tests rotated view visibility under a work ceiling. The Kotlin
+adapter ranks declared levels by log density and retains a 0.15 octave hysteresis advantage.
+See the [implementation sequence](../docs/plans/MIR_TILE_STREAMING.md#delivery-and-exit-tests).

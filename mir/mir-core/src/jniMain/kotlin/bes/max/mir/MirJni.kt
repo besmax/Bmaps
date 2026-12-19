@@ -11,6 +11,7 @@ package bes.max.mir
 internal object MirJni {
     init { System.loadLibrary("mir") }
 
+    external fun tilePlan(input: DoubleArray, output: DoubleArray, budget: IntArray): Int
     external fun create(): Long
     external fun destroy(handle: Long): Int
     external fun attach(handle: Long, token: SurfaceToken, width: Int, height: Int): Int
