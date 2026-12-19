@@ -10,7 +10,7 @@ Providers own registration, URL construction, bounded tile HTTP and credential p
 - `core:map-engine` owns `TileSource`, the KMP `TileStreamProvider`, and `TileSourceStreamProvider`. No renderer types enter provider APIs.
 - `shared` assembles/exposes these services through the Metro graph. The constructor injects `ProviderRepository` and `OnlineSourceOpener`; its separate credentials dialog injects `ProviderCredentials`.
 
-The registry is fixed for the graph lifetime. Add a `ProviderRegistration` to its composition to register another provider and its styles. A registration accepts a custom `UrlTileBuilderFactory`; the default uses declarative endpoint templates. No core switch on provider IDs is needed. Duplicate provider/style IDs and invalid request capabilities are rejected during registration.
+The registry is fixed for the graph lifetime. Add a `ProviderRegistration` to its composition to register another provider and its styles. A registration accepts a custom `UrlTileBuilderFactory`; the default uses declarative endpoint templates. The registry accepts new IDs without editing the map engine. Registration alone does not enable every workflow. [Online availability](#online-constructor-and-provider-availability) checks specific styles, and the [version 1 vector profile](6_CONTRACTS_AND_PACKAGE_FORMAT.md#raster-content) restricts downloaded vector sources. The [architecture audit](plans/NATIVE_MAP_RENDERER.md#bm-13-architecture-audit) proposes separating those checks from generic rendering. Duplicate provider/style IDs and invalid request capabilities are rejected during registration.
 
 ## URL builders and configuration
 
