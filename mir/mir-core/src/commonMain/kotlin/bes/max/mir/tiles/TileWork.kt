@@ -36,6 +36,7 @@ internal class TileWork(
     private var pinned = emptySet<Output>()
     private var encoded = 0L
     private var decoded = 0L
+    private var assembly = 0L
     private var scratch = 0L
     private var blocked = false
     private var paused = true
@@ -44,6 +45,7 @@ internal class TileWork(
     val pending get() = active.isNotEmpty() || (!blocked && wanted.values.any { it.output !in images && it.input !in errors })
 
     fun reconcile(plan: Plan, registrations: List<TileLayer>) {
+        assembly = plan.pages.filter { it.cells.size > 1 }.sumOf { it.size }
         layers = registrations.associateBy { it.id }
         wanted = plan.cells.associateBy { it.input }
         pinned = plan.cells.mapTo(mutableSetOf()) { it.output }
@@ -83,7 +85,7 @@ internal class TileWork(
         val amount = if (paint) cell.target.size else cost.maxReadBytes
         if (paint) {
             if (amount > Int.MAX_VALUE || amount > limits.maxDecodedBytes) return null
-            while (amount > limits.maxDecodedBytes - decoded) {
+            while (amount > limits.maxDecodedBytes - assembly - decoded) {
                 val key = images.keys.firstOrNull { it !in pinned } ?: return null
                 decoded -= images.remove(key)!!.rgba.size
             }

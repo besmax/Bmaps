@@ -21,7 +21,7 @@ internal data class Cell(
     val clips: List<SceneBounds>,
 )
 
-internal data class Plan(val cells: List<Cell>, val limited: Boolean)
+internal data class Plan(val cells: List<Cell>, val limited: Boolean, val pages: List<Page> = emptyList())
 
 private fun validAxis(size: Long, step: Int, first: Long, origin: Double, scale: Double): Boolean {
     if (size !in 1..(1L shl 52) || step !in 1..65535 || first > Long.MAX_VALUE - (size - 1) / step) return false
@@ -38,7 +38,7 @@ internal fun TileLayer.valid() = id.value.isNotBlank() && sourceId.isNotBlank() 
             validAxis(it.heightPx, it.tileHeight, it.firstRow, it.origin.y, it.unitsPerPixel)
     }
 
-private fun TileLayer.visible(
+internal fun TileLayer.visible(
     level: TileLevel, view: SceneViewport, work: IntArray,
 ): List<Cell>? = with(level) {
     if (coverage.isEmpty()) return emptyList()
@@ -82,9 +82,8 @@ private fun TileLayer.visible(
 
 internal fun planTiles(
     layers: List<TileLayer>, order: List<TilePlacement>, view: SceneViewport, limits: TileLimits,
-    previous: Map<LayerId, Int> = emptyMap(),
+    previous: Map<LayerId, Int> = emptyMap(), work: IntArray = intArrayOf(limits.maxPlanWork),
 ): Plan {
-    val work = intArrayOf(limits.maxPlanWork)
     val byId = layers.associateBy { it.id }
     val cells = mutableListOf<Cell>()
     val camera = view.camera

@@ -428,3 +428,11 @@ Use retryFailed for other failures. Replacing a reader discards its cache. A pai
 change preserves encoded data. Candidate descriptions stay in the bounded plan, with no
 separate waiting coroutine queue. Run the JNI contract examples in
 [TileStreamLifetimeTest](mir-core/src/nativeClusterTest/kotlin/bes/max/mir/tiles/TileStreamLifetimeTest.kt).
+
+Use `rgbaTilePainter()` for packed premultiplied RGBA8. Smaller targets integrate pixel area
+over the same footprint. Custom painters receive actual edge sizes. Admission tries coarser
+declared levels before reducing the selected tiles and grouping aligned neighbors. Forced
+levels still permit reduction. Packed pages reserve space in addition to the member images.
+They appear after all demanded members settle. Missing members stay transparent and failed
+ones can be retried independently. The [image tests](mir-core/src/nativeClusterTest/kotlin/bes/max/mir/tiles/TileStreamImageTest.kt)
+exercise a 33 by 34 tile overview, a thin stroke and partial page recovery.

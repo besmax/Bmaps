@@ -129,11 +129,7 @@ internal class OwnerStream(
         val viewport = view ?: return
         if (lost) return
         val prev = plan.cells.associate { it.layer to it.target.address.level }
-        val candidate = planTiles(layers, order, viewport, limits, prev)
-        val count = candidate.cells.size
-        plan = if (count > limits.maxImages || candidate.cells.sumOf { it.clips.size } > limits.maxDraws ||
-            candidate.cells.sumOf { it.target.size } > minOf(limits.maxVisibleBytes, limits.maxUploadBytes, limits.maxDecodedBytes)
-        ) Plan(emptyList(), true) else candidate
+        plan = admit(layers, order, viewport, limits, prev)
         work.reconcile(plan, layers)
         wake()
     }
@@ -153,10 +149,10 @@ internal class OwnerStream(
         time = nowNanos
         dirty = false
         val draws = mutableListOf<TexturedQuad>()
-        for (p in order) for (cell in plan.cells) {
-            if (cell.layer != p.id) continue
-            val image = work.images[cell.output] ?: continue
-            for (clip in cell.clips) draws += quad(viewport, image, cell.bounds, clip, p.opacity)
+        for (p in order) for (page in plan.pages) {
+            if (page.layer != p.id) continue
+            val image = page.image(work) ?: continue
+            for (clip in page.clips) draws += quad(viewport, image, page.bounds, clip, p.opacity)
         }
         val missing = work.errors.values.count { it == MirError.Missing }
         val frame = Frame(++sequence, generation, viewport,
