@@ -73,13 +73,13 @@ internal actual fun nativeFeatures(
 }
 
 internal actual fun nativeRender(paths: FloatArray, length: Int, rules: IntArray, scale: Int, x: Int, y: Int, step: Int, rgba: ByteArray) =
-    paths.usePinned { input ->
+    step >= 1 && paths.usePinned { input ->
         rules.usePinned { paints ->
             rgba.usePinned { output ->
                 if (step > 1) bes.max.mir.cinterop.mir_vector_overview(
-                input.addressOf(0), length.toULong(), paints.addressOf(0), rules.size.toULong(),
-                scale, x, y, step, output.addressOf(0).reinterpret(), rgba.size.toULong(),
-            ) != 0 else bes.max.mir.cinterop.mir_vector_render(
+                    input.addressOf(0), length.toULong(), paints.addressOf(0), rules.size.toULong(),
+                    scale, x, y, step, output.addressOf(0).reinterpret(), rgba.size.toULong(),
+                ) != 0 else bes.max.mir.cinterop.mir_vector_render(
                     input.addressOf(0), length.toULong(), paints.addressOf(0), rules.size.toULong(),
                     scale, x, y, output.addressOf(0).reinterpret(), rgba.size.toULong(),
                 ) != 0

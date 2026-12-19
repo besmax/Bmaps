@@ -36,8 +36,18 @@ class VectorMeshTest {
         assertEquals(32 * 32 * 4, image.size)
         assertEquals(247, image[15 * 32 * 4].toInt() and 255)
         assertEquals(247, image[16 * 32 * 4].toInt() and 255)
-        assertEquals(null, paths.renderOverview(style, 3))
-        assertEquals(null, paths.renderOverview(style, 0))
+        for (step in listOf(2, 4, 8, 16, 32, 64)) {
+            val result = requireNotNull(paths.renderOverview(style, step))
+            val side = 512 / step
+            assertEquals(side * side * 4, result.size)
+            val expected = (128 + (step - 1) * 255 + step / 2) / step
+            assertEquals(expected, result[(side / 2) * side * 4].toInt() and 255)
+        }
+        for (step in listOf(-1, 0, 1, 3, 128)) {
+            assertEquals(null, paths.renderOverview(style, step))
+        }
+        assertEquals(false, nativeRender(floatArrayOf(0f), 0, intArrayOf(0, 0, 0),
+            1, 0, 0, 0, ByteArray(512 * 512 * 4)))
         assertEquals(null, paths.renderOverview(style, 16, 2, 2, 0))
     }
 

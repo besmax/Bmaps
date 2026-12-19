@@ -43,13 +43,43 @@ int main() {
         }
         assert(!mir_vector_overview(paths.data(), paths.size(), rules, 9, 1, 0, 0, step, small.data(), small.size()-1));
     }
-    assert(!mir_vector_overview(paths.data(), paths.size(), rules, 9, 1, 0, 0, 0, image.data(), image.size()));
+    for (int step : {-2,0,1,3,128})
+        assert(!mir_vector_overview(paths.data(), paths.size(), rules, 9, 1, 0, 0, step, image.data(), image.size()));
+    std::vector<uint8_t> child(32*32*4);
+    auto overview = [&](int x, int y, uint8_t* output, size_t size) {
+        return mir_vector_overview(paths.data(), paths.size(), rules, 9, 2, x, y, 16, output, size);
+    };
+    assert(!overview(0,0,nullptr,child.size()));
+    assert(!overview(0,0,child.data(),child.size()+1));
+    assert(!overview(2,0,child.data(),child.size()));
+    assert(!overview(0,-1,child.data(),child.size()));
+    assert(overview(1,0,child.data(),child.size()));
+    assert(child[(18*32)*4+2] == 255 && child[(18*32+18)*4] == 255);
     assert(render(2,1) && pixel(10,300)==0xff && pixel(300,300)==0xff0000);
     // Disjoint strokes at opposite corners touch only the first and last pixel rows.
     const std::vector<float> lines{2,2, 0,0, .125,0, 2,2, .875,1, 1,1};
     assert(mir_vector_render(lines.data(), lines.size(), rules, 9, 1, 0, 0, image.data(), image.size()));
     assert(pixel(0,0)==0xff00 && pixel(511,511)==0xff00);
     assert(pixel(511,0)==0xff && pixel(0,511)==0xff && pixel(256,256)==0xff);
+    // Subpixel boundaries, including a partial final pixel at the right edge.
+    auto stripe = [&](int start, int end, int repeats) {
+        float a = start / 2048.f, b = end / 2048.f;
+        std::vector<float> bars;
+        for (int i=0; i<repeats; ++i)
+            bars.insert(bars.end(), {-1,4, a,0, b,0, b,.5f, a,.5f});
+        assert(mir_vector_render(bars.data(), bars.size(), rules, 6, 1, 0, 0, image.data(), image.size()));
+        for (int x=0; x<512; ++x) {
+            int n = 0;
+            for (int i=x*4; i<x*4+4; ++i) n += start <= i && i < end;
+            assert(pixel(x,255) == (((255*n+2)/4)<<16 | (255*(4-n)+2)/4));
+            assert(pixel(x,256) == 0xff);
+        }
+    };
+    stripe(1,3,1);
+    stripe(2,5,1);
+    stripe(1,11,1);
+    stripe(2045,2048,1);
+    stripe(1,2048,32);
     assert(!render(2,2));
     paths.pop_back();
     assert(!render(1,0));

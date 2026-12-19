@@ -357,8 +357,8 @@ JNIEXPORT jint MIR_JNI(vectorIndexed)(
     return JNI_FALSE;
 }
 
-JNIEXPORT jboolean MIR_JNI(vectorRender)(
-    JNIEnv* env, jobject, jfloatArray paths, jint length, jintArray rules, jint scale, jint x, jint y, jint step, jbyteArray output
+static jboolean renderVectorPixels(
+    JNIEnv* env, jfloatArray paths, jint length, jintArray rules, jint scale, jint x, jint y, jint step, jbyteArray output
 ) try {
     if (step < 1 || step > 64 || (step & (step-1))) return JNI_FALSE;
     const int size = 512*512*4/(step*step);
@@ -380,6 +380,19 @@ JNIEXPORT jboolean MIR_JNI(vectorRender)(
     return ok ? JNI_TRUE : JNI_FALSE;
 } catch (...) {
     return JNI_FALSE;
+}
+
+JNIEXPORT jboolean MIR_JNI(vectorRender)(
+    JNIEnv* env, jobject, jfloatArray paths, jint length, jintArray rules, jint scale, jint x, jint y, jbyteArray output
+) {
+    return renderVectorPixels(env, paths, length, rules, scale, x, y, 1, output);
+}
+
+JNIEXPORT jboolean MIR_JNI(vectorOverview)(
+    JNIEnv* env, jobject, jfloatArray paths, jint length, jintArray rules, jint scale, jint x, jint y, jint step, jbyteArray output
+) {
+    if (step < 2) return JNI_FALSE;
+    return renderVectorPixels(env, paths, length, rules, scale, x, y, step, output);
 }
 
 static jint readVectorPaths(

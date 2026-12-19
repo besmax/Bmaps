@@ -10,6 +10,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 #include <algorithm>
 #include <bit>
 #include <cmath>
+#include <memory>
 #include <vector>
 
 namespace {
@@ -25,7 +26,7 @@ int boundary(double value) {
 
 class Scan {
     std::vector<std::vector<Crossing>> rows{grid};
-    std::vector<uint16_t> mask = std::vector<uint16_t>(side * side);
+    uint16_t mask[side]{};
     int remaining = 2000000;
     int spans = 32000000;
 
@@ -88,9 +89,9 @@ public:
             }
             for (int x = left; x < right; ++x) {
                 const int i = y*side+x;
-                if (!mask[i]) continue;
-                int n = std::popcount(mask[i]);
-                mask[i] = 0;
+                if (!mask[x]) continue;
+                int n = std::popcount(mask[x]);
+                mask[x] = 0;
                 for (int c = 0; c < 3; ++c) {
                     auto& dest = output[i*4+c];
                     int src = (color >> (16-8*c)) & 255;
@@ -114,7 +115,7 @@ private:
             left = std::min(left, start/4);
             right = std::max(right, (x+3)/4);
             int shift = i%4*4;
-            auto dest = mask.data() + i/4*side;
+            auto dest = mask;
             const int stop = std::min(x, (start|3)+1);
             dest[start/4] |= ((1u << (stop-start))-1) << (shift+start%4);
             const uint16_t full = 15u << shift;
@@ -183,14 +184,15 @@ extern "C" int mir_vector_overview(const float* paths, size_t length, const int3
     if (!output || step < 2 || step > 64 || (step & (step-1))) return 0;
     const int edge = side / step;
     if (capacity != size_t(edge*edge*4)) return 0;
-    std::vector<uint8_t> pixels(side*side*4);
-    if (!mir_vector_render(paths, length, rules, words, scale, x, y, pixels.data(), pixels.size())) return 0;
+    constexpr size_t bytes = side*side*4;
+    auto pixels = std::make_unique_for_overwrite<uint8_t[]>(bytes);
+    if (!mir_vector_render(paths, length, rules, words, scale, x, y, pixels.get(), bytes)) return 0;
     const unsigned area = step*step;
     for (int row = 0; row < side; row += step) {
         for (int col = 0; col < side; col += step) {
             unsigned r = area/2, g = area/2, b = area/2;
             for (int dy = 0; dy < step; ++dy) {
-                const auto* src = pixels.data() + ((row+dy)*side+col)*4;
+                const auto* src = pixels.get() + ((row+dy)*side+col)*4;
                 for (int dx = 0; dx < step; ++dx, src += 4) {
                     r += src[0];
                     g += src[1];

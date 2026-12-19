@@ -240,7 +240,7 @@ See [graphics dependencies and checks](GRAPHICS.md) for the pinned bgfx sources 
 Use `paths.renderOverview(style, step = 16)` for a 32 × 32 opaque child.
 The worker uses the same 512 px rasterization, then averages complete blocks before
 crossing the native boundary. Power-of-two reductions from 2 through 64 preserve the
-reference stroke widths and rounding. The rasterizer combines four sample rows at a time and blends only the horizontal interval touched by each paint. Budget the native full-size buffer as scratch.
+reference stroke widths and rounding. The rasterizer combines four sample rows at a time and blends only the horizontal interval touched by each paint. Budget 1 MiB for the temporary RGBA buffer per concurrent overview worker plus the scan edges and a 1 KiB coverage row. The overview JNI entry point is separate from the original full-size renderer.
 See [VectorMeshTest](mir-core/src/nativeClusterTest/kotlin/bes/max/mir/VectorMeshTest.kt)
 and the [C contract](native/include/mir/vector/vector.h).
 
