@@ -157,3 +157,20 @@ The limits overload owns its renderer. The renderer overload only suspends the g
 on disposal. The streaming MirMap overload uses normalized XYZ coordinates. For a level z,
 use 2^z columns and set units per pixel to 1 / (tile width × 2^z).
 Neither wrapper creates a window or retains borrowed frames.
+
+### Verify density selection and overview delivery
+
+[TileStreamSelectionTest](mir-core/src/nativeClusterTest/kotlin/bes/max/mir/tiles/TileStreamSelectionTest.kt)
+combines 256 and 512 px matrices with unrelated level IDs, probes the hysteresis band,
+and checks a shared boundary beyond 2^55. The overview case follows the offline viewer's
+1056 × 1088 fit, 10× zoom and return. It uses synthetic opaque pixels. It checks projected
+area and texture ceilings, without measuring end-to-end rendering or display quality.
+
+From the checkout parent of the Mir build with JDK 21, CMake and Ninja on PATH:
+
+```sh
+cmake -S mir -B mir/build/jni -G Ninja -DMIR_HOST_JNI=ON -DBUILD_TESTING=OFF
+cmake --build mir/build/jni --target mir_core
+./gradlew -p mir --offline --console=plain --max-workers=4 -Pmir.jniHostDir="$PWD/mir/build/jni" :mir-core:jvmTest --tests '*TileStream*' :mir-compose:jvmTest --tests '*TileStream*'
+./gradlew -p mir --offline --console=plain --max-workers=4 -Pmir.mobile=true :mir-core:iosSimulatorArm64Test --tests '*TileStream*' :mir-compose:iosSimulatorArm64Test --tests '*TileStream*' :mir-compose:compileAndroidMain --continue
+```

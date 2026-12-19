@@ -180,8 +180,15 @@ low-level, managed and Compose entry points. Gemini Neon High reviewed the initi
 implementation. Follow-up tests cover page identity, odd edge sampling, pressure and
 missing addresses. A synthetic 33 × 34 overview exercised 1,122 reads and 25 pages.
 The ordinary Bmaps viewer still uses its existing adapter. No live package migration,
-phone startup improvement or GPU rollout is claimed. Matched camera replay, codec and
-layer parity, labels, picking and release measurements remain open.
+phone startup improvement or GPU rollout is claimed. The [synthetic camera replay](../mir/COOKBOOK.md#verify-density-selection-and-overview-delivery)
+covers the existing fit, zoom and return scenario. The focused run passed 19 tests on
+JVM and 19 on the iOS simulator. Portable and mobile temporary repository consumers passed.
+The existing Bmaps adapter passed 30 Android host tests with the command below. Matched
+real content, codec and layer parity, labels, picking and release measurements remain open.
+
+```sh
+./gradlew --offline --console=plain --max-workers=2 -Pmir.lab=false :core:map-engine:testAndroidHostTest --tests '*MirTileFramesTest' --tests '*MirLayerParityTest'
+```
 
 **Tile arrival checks.** An instrumented CPH2645 release showed intermediate surface colors during [tile fade-in](9_MAP_ENGINE.md#raster-api-and-engine-limits) at fit and at 12.52×. Two requests for other starting scales opened at fit and were excluded from scale comparisons. The original APK was restored and matched its SHA-256. Subsequent host checks covered backdrop retention, preview promotion and reprojected camera flags after review. The final fixes still need device and iOS visual acceptance. These checks are separate from the pre-animation scale trials.
 
