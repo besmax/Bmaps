@@ -16,6 +16,35 @@ Keep [RasterLayer](../../mir/mir-core/src/commonMain/kotlin/bes/max/mir/LayerNod
 | Mir cartography and codecs | Map geographic coordinates to the plane, translate addresses, decode supported formats and evaluate supplied styles. |
 | Surface presenter | Own the graphics context, combine overlays, stage once, submit and report the outcome. Keep physical presentation evidence separate. |
 
+## Public API levels
+
+The agreed direction is one rendering pipeline with three entry points. Names for the upper levels remain provisional. A higher level owns its lower-level instance or borrows an existing one under an explicit lifetime contract. Never create a second camera authority, cache, demand queue or frame loop for the same view.
+
+| Entry point | Who owns the state | Intended use |
+| --- | --- | --- |
+| Declarative Compose | A remembered state owns the renderer unless the host supplies one. Dispose only owned resources. | A general plane view and a map convenience wrapper. Evolve [MirMap](../../mir/GUIDE.md#compose) compatibly. A Kotlin DSL declares stable layer IDs and order. Recomposition diffs those IDs and preserves readers. |
+| Managed renderer | The application owns the logical renderer across surface changes. | Default Bmaps integration. Apply atomic layer transactions, camera commands and quality profiles. Observe events and selected state without recomposing the whole screen on every frame. |
+| Streaming and graphics | The presenter controls frame acquisition, submission and retirement. | Custom surfaces and diagnostics. Use the [stream contract](#kotlin-contract) and the existing graphics API. Never acquire concurrently with a managed presenter. |
+
+Keep plane rendering available without Compose, DI, HTTP or SQLite. Optional source adapters may supply network or file access. A map wrapper supplies projection and addressing. A source factory binds an immutable grid, content profile, reader, painter and costs. Built-in raster and vector factories select compatible codecs. A custom factory accepts explicit implementations. Profile names and memory defaults need measurements before publication.
+
+## Raster and vector selection
+
+Use the same layer operations for both kinds. Select content by the source descriptor. The low-level reader returns bytes because its layer already binds the decoder. Validate each payload against the allowed formats and dimensions. A mixed PNG/JPEG raster source may choose a decoder per payload. Reject undeclared formats and malformed data without probing unrelated decoders or changing the source kind.
+
+| Decision | Raster | Vector |
+| --- | --- | --- |
+| Source level | Compare actual texel density with display density. Prefer native detail when it fits. | Choose available source geometry using the profile. A finer display target may reuse geometry within declared limits. |
+| Smaller target | Decode or filter the same footprint, preserving alpha, borders and the actual edge size. | Paint the same footprint at the requested size with scale-aware strokes and a validated quality fallback. |
+| Beyond the finest level | Magnify the last available pixels. Never request fictitious children or claim new detail. | A cartography extension can rasterize a crop of a real parent. It must specify that crop and key it separately. |
+| Picking | Return the plane position for a tap. Pixel sampling or external feature data needs a separate capability. | Feature queries need a confirmed presentation and retained feature identity. A baked texture alone provides neither. |
+
+For automatic selection, compute `r = viewport.camera.pixelsPerUnit * level.unitsPerPixel` per layer. Rank by ascending `abs(log2(r))` with a finer tie break. For example, a 512 px tile displayed across 256 physical pixels has the same density mismatch as a 256 px tile displayed across 128 pixels. The encoded file size and level number do not determine resolution. Keep the current level within a hysteresis band. Traverse only declared levels. A forced source level restricts the layer to that ID, rejects unknown IDs and disables child refinement. Permit downsampling the forced level within the same footprint.
+
+Admit the visible layers together under shared limits, reserving coverage before spending spare bytes on detail. Retain independent level choices for layers in the same world plane. Different grids require explicit mappings. Coarsen only where needed and preserve compatible resident coverage. Report `limited` if no supported combination fits. This is a proposed capability. Bmaps still validates [aligned package layers](../14_RASTER_LAYER_COMPOSITION.md#constructor-and-alignment) and [plans them together](../../core/map-engine/src/commonMain/kotlin/bes/max/bmaps/core/mapengine/MirTileFrames.kt). Keep that policy available during migration.
+
+Before switching Bmaps, test 256 and 512 px sources covering the same world area, different level IDs, a missing intermediate level, forced selection, zoom oscillation, mixed PNG/JPEG, transparent overlays and a raster base under vector content. Check exact requested addresses, UVs and layer order at a shared boundary. Verify that changing a vector palette preserves raster image identity and does not reread unaffected tiles. The first implementation covers texture-backed layers. Indexed rendering, labels and picking retain their existing paths until separately proven.
+
 ## Kotlin contract
 
 Proposed package `bes.max.mir.tiles` in `mir-core`. The sketches omit KDoc and factory bodies. Reuse [MirResult](../../mir/mir-core/src/commonMain/kotlin/bes/max/mir/MirResult.kt), `LayerId`, `ScenePoint`, `SceneBounds`, `SceneViewport` and the existing graphics types.
@@ -65,7 +94,11 @@ data class TileLayer(
     val cost: TileCost,
 )
 
-data class TilePlacement(val id: LayerId, val opacity: Float = 1f)
+data class TilePlacement(
+    val id: LayerId,
+    val opacity: Float = 1f,
+    val forcedLevel: Int? = null,
+)
 ```
 
 **Grid.** Levels are ordered coarse to fine by strictly decreasing positive finite world units per source pixel. IDs are unique in 0..63 and increasing, with gaps allowed. The ID is an address component. Scale comes from geometry. Use axis-aligned grids with square source pixels, rectangular tiles and a downward y-axis. The first tile begins at the level origin. For column `c`, compute `x = (c - firstColumn) * tileWidth`, then use `min(tileWidth, widthPx - x)` for the actual width. Apply the same rule to rows. Validate all products, offsets, positive dimensions and last addresses with checked arithmetic before scheduling.
@@ -120,7 +153,7 @@ interface TileStream {
 
 Proposed factory `openTileStream(owner: CoroutineScope, limits: TileLimits, requestFrame: (surfaceGeneration: Long) -> Unit): MirResult<TileStream>`. Require the creating thread and a confined dispatcher. Use a supervised child of the host scope. One owner serializes all public operations. Use [MirSession](../../mir/README.md#kotlin-session-api) conventions for wrong thread, invalid arguments, busy and closed results. A stream accepts immutable viewport snapshots and never issues camera commands, takes a native window or registers the same reader a second time via `MirSession.setLayer`.
 
-1. **Register.** Open detached. Validate positive limits and snapshot back-to-front layers in `replace`. Reject duplicate or blank IDs, invalid coverage, invalid levels and inconsistent revisions atomically. An empty list removes all layers. Preserve opacity for retained IDs. New layers start opaque. Synchronous `compose` accepts exactly one placement per current ID in back-to-front order with finite opacity in 0..1. It never replaces readers or painters. Crossing zero changes visible demand.
+1. **Register.** Open detached. Validate positive limits and snapshot back-to-front layers in `replace`. Reject duplicate or blank IDs, invalid coverage, invalid levels and inconsistent revisions atomically. An empty list removes all layers. Preserve opacity for retained IDs. New layers start opaque. Synchronous `compose` accepts exactly one placement per current ID in back-to-front order with finite opacity in 0..1. It never replaces readers or painters. Crossing zero or changing a forced level changes visible demand. A null forced level restores automatic selection. Reject invalid placements as a batch.
 2. **Attach and update.** Pass a positive host generation on the first valid `update`. Reuse it for camera motion. Suspend before changing generation. Every surface replacement, even at identical size, needs a greater generation. Reject old tokens. Preserve still-visible work and reproject ready placements immediately.
 3. **Wake.** Mir invokes the nonthrowing `requestFrame` callback on the owner once per dirty interval. The callback posts a display tick tagged with the current generation and must not reenter the stream. Discard delayed ticks for an old generation before acquiring. Acquire clears the pending wakeup. Completions during a borrow retain a dirty bit through finish. While attached, schedule the next tick for an active fade or changed content. Waiting for IO alone never polls the display clock.
 4. **Borrow.** Call `acquire` with nonnegative monotonic nanoseconds and submit synchronously on the owner. Hold at most one frame. Always finish that exact object once in `finally`. Reject foreign, retired or duplicate frames without disturbing a live borrow. Check stream, generation and sequence. A borrow ends at finish. Presenter resources retained across frames need their own budget. Never retain a borrowed frame for picking.
