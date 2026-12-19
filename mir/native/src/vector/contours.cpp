@@ -80,52 +80,64 @@ public:
     }
 
     bool paint(uint8_t* output, unsigned color) {
-        for (int i = 0; i < grid; ++i) {
-            auto& row = rows[i];
-            if (row.empty()) continue;
-            int start = 0, winding = 0;
-            auto cross = [&](int x, int delta) {
-                if (!winding) start = x;
-                winding += delta;
-                if (winding || start == x) return true;
-                if ((spans -= x-start) < 0) return false;
-                int shift = i%4*4;
-                auto dest = mask.data() + i/4*side;
-                int j = start;
-                while (j < x) {
-                    int stop = std::min(x, (j|3)+1);
-                    dest[j/4] |= ((1u << (stop-j))-1) << (shift+j%4);
-                    j = stop;
-                }
-                return true;
-            };
-            if (row.size() < 64) {
-                std::sort(row.begin(), row.end(), [](int a, int b) { return std::abs(a) < std::abs(b); });
-                for (int e : row) if (!cross(std::abs(e)-1, e < 0 ? -1 : 1)) return false;
-            } else {
-                int changes[grid+1]{};
-                int low = grid, high = 0;
-                for (int e : row) {
-                    int x = std::abs(e)-1;
-                    changes[x] += e < 0 ? -1 : 1;
-                    low = std::min(low, x);
-                    high = std::max(high, x);
-                }
-                for (int x = low; x <= high; ++x)
-                    if (changes[x] && !cross(x, changes[x])) return false;
+        // Four subrows contribute to one output row. Blend only the touched interval.
+        for (int y = 0; y < side; ++y) {
+            int left = side, right = 0;
+            for (int i = y*samples; i < (y+1)*samples; ++i) {
+                if (!accumulate(i, left, right)) return false;
             }
-            row.clear();
-        }
-        for (int i = 0; i < side*side; ++i) {
-            if (!mask[i]) continue;
-            int n = std::popcount(mask[i]);
-            mask[i] = 0;
-            for (int c = 0; c < 3; ++c) {
-                auto& dest = output[i*4+c];
-                int src = (color >> (16-8*c)) & 255;
-                dest = (src*n + dest*(16-n) + 8)/16;
+            for (int x = left; x < right; ++x) {
+                const int i = y*side+x;
+                if (!mask[i]) continue;
+                int n = std::popcount(mask[i]);
+                mask[i] = 0;
+                for (int c = 0; c < 3; ++c) {
+                    auto& dest = output[i*4+c];
+                    int src = (color >> (16-8*c)) & 255;
+                    dest = (src*n + dest*(16-n) + 8)/16;
+                }
             }
         }
+        return true;
+    }
+
+private:
+    bool accumulate(int i, int& left, int& right) {
+        auto& row = rows[i];
+        if (row.empty()) return true;
+        int start = 0, winding = 0;
+        auto cross = [&](int x, int delta) {
+            if (!winding) start = x;
+            winding += delta;
+            if (winding || start == x) return true;
+            if ((spans -= x-start) < 0) return false;
+            left = std::min(left, start/4);
+            right = std::max(right, (x+3)/4);
+            int shift = i%4*4;
+            auto dest = mask.data() + i/4*side;
+            const int stop = std::min(x, (start|3)+1);
+            dest[start/4] |= ((1u << (stop-start))-1) << (shift+start%4);
+            const uint16_t full = 15u << shift;
+            for (int p = stop/4; p < x/4; ++p) dest[p] |= full;
+            if (stop < x && x%4) dest[x/4] |= ((1u << (x%4))-1) << shift;
+            return true;
+        };
+        if (row.size() < 64) {
+            std::sort(row.begin(), row.end(), [](int a, int b) { return std::abs(a) < std::abs(b); });
+            for (int e : row) if (!cross(std::abs(e)-1, e < 0 ? -1 : 1)) return false;
+        } else {
+            int changes[grid+1]{};
+            int low = grid, high = 0;
+            for (int e : row) {
+                int x = std::abs(e)-1;
+                changes[x] += e < 0 ? -1 : 1;
+                low = std::min(low, x);
+                high = std::max(high, x);
+            }
+            for (int x = low; x <= high; ++x)
+                if (changes[x] && !cross(x, changes[x])) return false;
+        }
+        row.clear();
         return true;
     }
 };

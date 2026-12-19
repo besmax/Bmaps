@@ -45,6 +45,11 @@ int main() {
     }
     assert(!mir_vector_overview(paths.data(), paths.size(), rules, 9, 1, 0, 0, 0, image.data(), image.size()));
     assert(render(2,1) && pixel(10,300)==0xff && pixel(300,300)==0xff0000);
+    // Disjoint strokes at opposite corners touch only the first and last pixel rows.
+    const std::vector<float> lines{2,2, 0,0, .125,0, 2,2, .875,1, 1,1};
+    assert(mir_vector_render(lines.data(), lines.size(), rules, 9, 1, 0, 0, image.data(), image.size()));
+    assert(pixel(0,0)==0xff00 && pixel(511,511)==0xff00);
+    assert(pixel(511,0)==0xff && pixel(0,511)==0xff && pixel(256,256)==0xff);
     assert(!render(2,2));
     paths.pop_back();
     assert(!render(1,0));
