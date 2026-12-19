@@ -376,7 +376,7 @@ internal class MirTileFrames(
     }
 
     private suspend fun overview(page: Address, size: Int, previous: TileImage.Available?): TileImage {
-        val step = page.stride
+        val step = page.sampleStep
         val edge = size / step
         val width = page.columns * edge
         val height = page.rows * edge
@@ -392,6 +392,7 @@ internal class MirTileFrames(
                 is TileImage.Available -> {
                     present = true
                     val input = result.image.rgba
+                    currentCoroutineContext().ensureActive()
                     for (y in 0 until edge) for (x in 0 until edge) {
                         val target = ((row * edge + y) * width + column * edge + x) * 4
                         val origin = (y * size + x) * step * 4
@@ -479,14 +480,16 @@ internal class MirTileFrames(
         val x = axis(window.left, window.right, coverage.left, coverage.right, pyramid.columns.toDouble(), camera.layout.width) ?: return emptyList()
         val y = axis(window.top, window.bottom, coverage.top, coverage.bottom, pyramid.rows.toDouble(), camera.layout.height) ?: return emptyList()
         // Align pages to the source grid so small pans reuse decoded overviews.
-        for (stride in listOf(2, 4, 8)) {
-            if (pyramid.tileSize % stride != 0) continue
+        for (step in listOf(2, 4, 8, 16, 32, 64)) {
+            if (pyramid.tileSize % step != 0) continue
+            // Keep pages small enough to publish progressively while reducing texels per tile.
+            val stride = if (step <= 8) step else step / 2
             val columns = x.first / stride..x.last / stride
             val rows = y.first / stride..y.last / stride
             val pages = (columns.last - columns.first + 1) * (rows.last - rows.first + 1)
             if (pages > FRAME_TILES / layers.size) continue
             // Edge pages allocate only their covered texels, even when a full tile per layer would exceed the budget.
-            val edge = pyramid.tileSize / stride
+            val edge = pyramid.tileSize / step
             val width = overviewPixels(columns, pyramid.columns, stride, edge)
             val height = overviewPixels(rows, pyramid.rows, stride, edge)
             if (width * height * 4 * layers.size > FRAME_BYTES) continue
@@ -500,7 +503,7 @@ internal class MirTileFrames(
                     val right = x.pixel(column, w)
                     val top = y.pixel(row, 0)
                     val bottom = y.pixel(row, h)
-                    val address = Address(layer.id, 0, row, column, stride, w, h, camera.vectorNight)
+                    val address = Address(layer.id, 0, row, column, stride, w, h, camera.vectorNight, sampleStep = step)
                     add(Placement(address, layer.opacity, floatArrayOf(left, top, right, top, right, bottom, left, bottom)))
                 }
             }
@@ -519,7 +522,7 @@ internal class MirTileFrames(
     private data class Address(
         val layer: String, val level: Int, val row: Long, val column: Long,
         val stride: Int = 1, val columns: Int = 1, val rows: Int = 1, val night: Boolean = false,
-        val indexed: Boolean = false, val inspect: Boolean = false,
+        val indexed: Boolean = false, val inspect: Boolean = false, val sampleStep: Int = 1,
     )
     private class PlannedFrame(val coarse: MirTileFrame, val addresses: List<Address>, val expected: Int, val refinementLevel: Int, val vector: Boolean)
     private class Placement(val address: Address, val opacity: Float, val xy: FloatArray)
