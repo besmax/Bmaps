@@ -73,6 +73,13 @@ For live follow, let a deliberate gesture stop recentering. Continue updating th
 
 ## Raster
 
+For asynchronous sources see [streaming tiles](README.md#streaming-tiles) and the
+[two-layer recipe](COOKBOOK.md#stream-a-raster-and-a-styled-vector-layer).
+Choose one entry point per surface. Use `MirView` for a Compose-driven clock, `MirRenderer`
+for application-managed attachment, or `TileStream` to control every borrow and submission.
+The streaming raster painter expects **premultiplied** RGBA8. The scene image API below
+uses straight alpha.
+
 Use `ImageLayer` for one decoded image anchored to a world rectangle. Use `RasterLayer` for a collection of decoded `SceneTile` values. Place adjacent tiles on the same grid and use the actual partial extent of an edge tile. An image or raster background can draw underneath selectable geometry without claiming taps.
 
 `SceneImage` copies straight-alpha RGBA8 bytes. The buffer length is width × height × 4. In a Kotlin byte array, `-1` encodes 255. Reuse an image instance for unchanged pixels. Premultiplying the bytes before constructing it can darken translucent edges.
