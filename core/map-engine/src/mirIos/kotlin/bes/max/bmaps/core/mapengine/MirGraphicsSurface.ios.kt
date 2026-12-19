@@ -46,6 +46,8 @@ internal class MirFrameGeometry(private val draws: List<MirGraphicsQuad>) : MirI
     override fun opacity(index: Int) = draws[index].opacity
 }
 
+internal actual val supportsVectorPair = false
+
 @Composable
 internal actual fun MirGraphicsSurface(
     session: Long?, frame: MirGraphicsFrame?, capture: MapPresentationCapture?, modifier: Modifier, lab: MapVectorLab, unavailable: () -> Unit,

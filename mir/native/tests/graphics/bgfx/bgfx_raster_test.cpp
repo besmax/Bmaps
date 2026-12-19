@@ -391,6 +391,23 @@ void mixedTiles() {
     assert(mir_bgfx_stop(owner) == MIR_BGFX_OK);
 }
 
+void pairedTiles() {
+    const auto owner = start();
+    auto plan = scene(owner);
+    plan.clip = {0, 0, 128, 64};
+    const auto data = indexedTile();
+    constexpr size_t bytes = 4 * sizeof(mir::reference::Vertex) + 12;
+    assert(upload(owner, owner) == MIR_BGFX_OK);
+    assert(mir_bgfx_indexed_upload(owner, owner, 31, data.data(), data.size()) == MIR_BGFX_OK);
+    assert(mir_bgfx_raster_pair(owner, &plan, &rotated, 1, 0) == MIR_BGFX_OK);
+    checkStats(owner, {1, 1, bytes, bytes});
+    assert(mir_bgfx_raster_pair(owner, &plan, &tile, 1, 0) == MIR_BGFX_OK);
+    checkStats(owner, {0, 2, bytes, 0});
+    plan.clip.width--;
+    assert(mir_bgfx_raster_pair(owner, &plan, &tile, 1, 0) == MIR_BGFX_INVALID);
+    assert(mir_bgfx_stop(owner) == MIR_BGFX_OK);
+}
+
 void splitTiles() {
     const auto owner = start();
     auto plan = scene(owner);
@@ -557,6 +574,7 @@ int main() {
     ownershipAndLoss();
     atlasSampling();
     mixedTiles();
+    pairedTiles();
     splitTiles();
     indexedFallback();
     indexedLimits();

@@ -8,6 +8,10 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.core.mapengine
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -118,6 +122,35 @@ private fun RasterMapContent(
         }
     }
     selection?.ReportStats(overlays?.markers.orEmpty(), onMarkerStats)
+    val paired by renderer.comparingMaps.collectAsStateWithLifecycle()
+    if (paired) {
+        Layout(modifier = modifier.onSizeChanged { renderer.resize(comparisonPane(it)) }, content = {
+            MirGraphicsSurface(scene?.camera?.session, overlays?.frame, capture, Modifier, renderer.lab,
+                scene?.unavailable ?: {})
+            repeat(2) {
+                val gestures = if (scene == null || overlays == null) Modifier else mirInteractionModifier(
+                    scene.camera, scene.interactions.copy(rotation = rotationEnabled == true), overlays,
+                    onOverlayClick, renderer.controller, onGestureStart, onLongPress, onPan,
+                    { renderer.state.value.mir }, {}, emptyMap(),
+                )
+                Box(gestures)
+            }
+        }) { children, constraints ->
+            val w = constraints.maxWidth
+            val h = constraints.maxHeight
+            val pane = comparisonPane(IntSize(w, h))
+            val surface = children[0].measure(Constraints.fixed(w, h))
+            val bounds = Constraints.fixed(pane.width, pane.height)
+            val first = children[1].measure(bounds)
+            val second = children[2].measure(bounds)
+            layout(w, h) {
+                surface.place(0, 0)
+                first.place(0, 0)
+                second.place(w - pane.width, h - pane.height)
+            }
+        }
+        return
+    }
     val hostModifier = modifier.then(presentationDrawEstimate(capture.takeIf { scene != null }))
         .onSizeChanged(renderer::resize)
     key(renderer, generation) {
@@ -149,6 +182,9 @@ private fun RasterMapContent(
         )
     }
 }
+
+internal fun comparisonPane(size: IntSize): IntSize = if (size.width > size.height)
+    IntSize(size.width / 2, size.height) else IntSize(size.width, size.height / 2)
 
 internal fun MirOverlayFrame.composeMarkers(): List<MapMarker> = markers.filterNot { it.gpu }
 

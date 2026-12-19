@@ -24,6 +24,8 @@ object MirBgfxAndroidNative {
     external fun upload(owner: Long, slot: Int, width: Int, height: Int, pixels: ByteArray): Int
     /** Submit ordered slots and packed quad vertices for one physical viewport. */
     external fun frame(owner: Long, width: Int, height: Int, slots: IntArray, vertices: FloatArray, atlasSlots: Long): Int
+    /** Submit pane-local quads to equal texture and indexed views along the longer axis of the full surface. */
+    external fun pairedFrame(owner: Long, width: Int, height: Int, slots: IntArray, vertices: FloatArray, atlasSlots: Long): Int
     /** Attach optional packed vector geometry after a successful texture upload. */
     external fun indexedUpload(owner: Long, slot: Int, bytes: ByteArray): Int
     /** Compare the texture on the left with indexed geometry on the right. */

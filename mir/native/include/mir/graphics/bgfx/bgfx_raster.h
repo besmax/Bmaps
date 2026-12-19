@@ -83,6 +83,14 @@ int mir_bgfx_raster_frame(uint64_t owner, const mir_bgfx_plan* plan,
 int mir_bgfx_raster_atlas_frame(uint64_t owner, const mir_bgfx_plan* plan,
                                 const mir_raster_quad* quads, size_t count, uint64_t atlas_slots);
 
+/** Submit identical local quads to two equal views with one presentation.
+ * Requires a full-window clip. Divide the longer axis (height for squares)
+ * with integer division. Top/left uses textures, bottom/right prefers indexed
+ * geometry. Fallback, validation and atlas semantics match the atlas frame.
+ * An odd spare pixel separates the views. The split setting is ignored. */
+int mir_bgfx_raster_pair(uint64_t owner, const mir_bgfx_plan* plan,
+                         const mir_raster_quad* quads, size_t count, uint64_t atlas_slots);
+
 /** Uses raster slots and frame semantics. Consecutive quads sharing a slot draw
  * together. Marker vertices use at most 4 MiB per frame. Radius must be in
  * [0, min(half_width, half_height)]. */

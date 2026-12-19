@@ -106,9 +106,8 @@ Java_bes_max_mir_graphics_MirBgfxAndroidNative_upload(
     return status;
 }
 
-extern "C" JNIEXPORT jint JNICALL
-Java_bes_max_mir_graphics_MirBgfxAndroidNative_frame(
-    JNIEnv* env, jobject, jlong owner, jint width, jint height, jintArray slots, jfloatArray vertices, jlong atlasSlots) {
+static jint submitFrame(JNIEnv* env, jlong owner, jint width, jint height, jintArray slots,
+                        jfloatArray vertices, jlong atlasSlots, bool paired) {
     if (!owns(owner) || width != active->width || height != active->height) return MIR_BGFX_STALE;
     if (const int status = active->buffer.read(env, slots, vertices)) return status;
     const auto& quads = active->buffer.quads;
@@ -117,7 +116,20 @@ Java_bes_max_mir_graphics_MirBgfxAndroidNative_frame(
     plan.camera.version = MIR_CAMERA_SNAPSHOT_VERSION;
     plan.camera.pixels_per_unit = 1.0;
     plan.clip = {0, 0, width, height};
-    return mir_bgfx_raster_atlas_frame(active->owner, &plan, quads.data(), quads.size(), static_cast<uint64_t>(atlasSlots));
+    const auto submit = paired ? mir_bgfx_raster_pair : mir_bgfx_raster_atlas_frame;
+    return submit(active->owner, &plan, quads.data(), quads.size(), static_cast<uint64_t>(atlasSlots));
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_bes_max_mir_graphics_MirBgfxAndroidNative_frame(
+    JNIEnv* env, jobject, jlong owner, jint width, jint height, jintArray slots, jfloatArray vertices, jlong atlasSlots) {
+    return submitFrame(env, owner, width, height, slots, vertices, atlasSlots, false);
+}
+
+extern "C" JNIEXPORT jint JNICALL
+Java_bes_max_mir_graphics_MirBgfxAndroidNative_pairedFrame(
+    JNIEnv* env, jobject, jlong owner, jint width, jint height, jintArray slots, jfloatArray vertices, jlong atlasSlots) {
+    return submitFrame(env, owner, width, height, slots, vertices, atlasSlots, true);
 }
 
 extern "C" JNIEXPORT jint JNICALL

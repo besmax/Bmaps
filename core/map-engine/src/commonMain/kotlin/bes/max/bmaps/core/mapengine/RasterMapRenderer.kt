@@ -148,6 +148,16 @@ internal class MirTileTransition(private val clock: TimeSource = TimeSource.Mono
 class RasterMapRenderer {
     val usesMir: Boolean get() = true
     internal val lab = MapVectorLab()
+    val supportsPairedMaps get() = supportsVectorPair
+    val comparingMaps = lab.paired.asStateFlow()
+
+    fun compareMaps(enabled: Boolean) {
+        if (enabled && !supportsPairedMaps) return
+        lab.paired.value = enabled
+        setVectorInspection(enabled)
+        lab.path.value = if (enabled) MapVectorPath.Indexed else MapVectorPath.Cpu
+    }
+
     val vectorPath = lab.path.asStateFlow()
     val vectorStats = lab.stats.asStateFlow()
     val vectorCategories = lab.categories.asStateFlow()
@@ -157,6 +167,7 @@ class RasterMapRenderer {
     private var labCapture: MapPresentationCapture? = null
 
     fun setVectorInspection(enabled: Boolean) {
+        if (!enabled && lab.paired.value) return
         if (enabled && presentationCapture.value == null) labCapture = startPresentationProfiling()
         if (!enabled) {
             labCapture?.let { stopPresentationProfiling(it) }

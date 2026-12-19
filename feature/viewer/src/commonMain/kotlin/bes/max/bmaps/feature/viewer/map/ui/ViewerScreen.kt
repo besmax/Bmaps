@@ -9,6 +9,8 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 package bes.max.bmaps.feature.viewer.map.ui
 
 import bes.max.bmaps.feature.viewer.lab.VectorLabControls
+import bes.max.bmaps.feature.viewer.lab.VectorPairButton
+import bes.max.bmaps.feature.viewer.lab.VectorPairScreen
 import bes.max.bmaps.feature.viewer.map.presentation.supportsVectorDetail
 import bes.max.bmaps.feature.viewer.annotations.presentation.AnnotationEditorViewModel
 import bes.max.bmaps.feature.viewer.annotations.presentation.MapObjectsViewModel
@@ -320,6 +322,13 @@ fun ViewerScreen(
     }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant)) {
+        val comparing by renderer.comparingMaps.collectAsStateWithLifecycle()
+        if (comparing) {
+            NavigationBackHandler(state = rememberNavigationEventState(NavigationEventInfo.None),
+                isBackEnabled = true) { renderer.compareMaps(false) }
+            VectorPairScreen(renderer, rotationEnabled == true)
+            return@BoxWithConstraints
+        }
         ViewerMapContent(model, renderer, state, annotations, annotationState, camera, calloutAnimated, autoDismiss,
             locationOverlays, { location.cancelCenter(); if (!trackScreen) track.inspect(); if (autoDismiss) objects.callout(false) },
             activityPaths = if (activityId == null) trackPaths + objectPaths.takeIf { !trackState.preparing && trackState.metrics == null && objectRoutesVisible }.orEmpty() else reviewPaths,
@@ -417,6 +426,7 @@ fun ViewerScreen(
                         label = { Text(stringResource(Res.string.viewer_vector_night)) },
                         colors = FilterChipDefaults.filterChipColors(containerColor = MaterialTheme.colorScheme.surface),
                     )
+                    VectorPairButton(renderer)
                     key(state.manifest?.id) { VectorLabControls(renderer) }
                 }
             }

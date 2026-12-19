@@ -9,6 +9,8 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 package bes.max.bmaps.feature.viewer.lab
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import bes.max.bmaps.core.mapengine.RasterMap
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -148,4 +150,39 @@ private fun VectorLabMetrics(renderer: RasterMapRenderer) {
 private fun labMillis(nanos: Long?, unavailable: String): String {
     if (nanos == null) return unavailable
     return stringResource(Res.string.lab_diag_decimal, nanos / 1_000_000, nanos / 100_000 % 10)
+}
+
+@Composable
+internal fun VectorPairButton(renderer: RasterMapRenderer) {
+    if (renderer.supportsPairedMaps) {
+        FilledTonalButton(onClick = { renderer.compareMaps(true) }) { Text("A / B") }
+    }
+}
+
+@Composable
+internal fun VectorPairScreen(renderer: RasterMapRenderer, rotation: Boolean) {
+    DisposableEffect(renderer) {
+        onDispose { renderer.compareMaps(false) }
+    }
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val landscape = maxWidth > maxHeight
+        RasterMap(renderer, Modifier.fillMaxSize(), rotationEnabled = rotation)
+        val divider = if (landscape) Modifier.fillMaxHeight().width(2.dp) else Modifier.fillMaxWidth().height(2.dp)
+        Box(divider.align(Alignment.Center).background(MaterialTheme.colorScheme.outline))
+        PaneLabel("A", Modifier.align(Alignment.TopStart).safeDrawingPadding())
+        PaneLabel("B", Modifier.align(if (landscape) Alignment.TopCenter else Alignment.CenterStart)
+            .safeDrawingPadding().offset(x = if (landscape) 20.dp else 0.dp, y = if (landscape) 0.dp else 20.dp))
+        FilledTonalButton(onClick = { renderer.compareMaps(false) },
+            modifier = Modifier.align(Alignment.TopEnd).safeDrawingPadding().padding(12.dp)) {
+            Text(stringResource(Res.string.lab_done))
+        }
+    }
+}
+
+@Composable
+private fun PaneLabel(text: String, modifier: Modifier) {
+    Surface(modifier.padding(12.dp), shape = MaterialTheme.shapes.medium,
+        color = MaterialTheme.colorScheme.surface.copy(alpha = .9f)) {
+        Text(text, Modifier.padding(horizontal = 14.dp, vertical = 8.dp), style = MaterialTheme.typography.titleMedium)
+    }
 }

@@ -25,6 +25,7 @@ data class MapVectorStats(
 )
 
 internal class MapVectorLab {
+    val paired = MutableStateFlow(false)
     val active = MutableStateFlow(false)
     val path = MutableStateFlow(MapVectorPath.Cpu)
     val hidden = MutableStateFlow(emptySet<String>())

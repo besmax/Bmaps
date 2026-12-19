@@ -46,6 +46,26 @@ class VectorLabStateTest {
         assertEquals(MapVectorStats(), lab.stats.value)
     }
 
+    @Test fun closingThePreviousInspectorKeepsComparisonActive() {
+        val renderer = RasterMapRenderer()
+        if (!renderer.supportsPairedMaps) return
+        renderer.setVectorInspection(true)
+        renderer.compareMaps(true)
+        renderer.setVectorInspection(false)
+        assertTrue(renderer.lab.active.value)
+        assertEquals(MapVectorPath.Indexed, renderer.vectorPath.value)
+        renderer.compareMaps(false)
+        assertEquals(false, renderer.lab.active.value)
+        assertEquals(MapVectorPath.Cpu, renderer.vectorPath.value)
+    }
+
+    @Test fun identicalPanesSplitTheLongerAxisAndLeaveOddPixelsInTheDivider() {
+        fun pane(w: Int, h: Int) = comparisonPane(androidx.compose.ui.unit.IntSize(w,h))
+        assertEquals(androidx.compose.ui.unit.IntSize(1920,1500), pane(1920,3000))
+        assertEquals(androidx.compose.ui.unit.IntSize(1500,1920), pane(3001,1920))
+        assertEquals(androidx.compose.ui.unit.IntSize(401,200), pane(401,401))
+    }
+
     @Test fun comparisonDefaultsToCpuAndDoesNotLeakAcrossViewers() {
         val viewer = RasterMapRenderer()
         val lab = RasterMapRenderer()

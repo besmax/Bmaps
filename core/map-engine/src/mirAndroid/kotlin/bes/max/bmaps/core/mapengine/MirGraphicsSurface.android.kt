@@ -23,6 +23,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 
+internal actual val supportsVectorPair = mirAndroidDriver != bes.max.mir.recovery.RendererImplementation.Direct
+
 @Composable
 internal actual fun MirGraphicsSurface(
     session: Long?, frame: MirGraphicsFrame?, capture: MapPresentationCapture?, modifier: Modifier, lab: MapVectorLab, unavailable: () -> Unit,
@@ -46,6 +48,7 @@ private class MirRasterView(context: Context, private val unavailable: () -> Uni
     private val slots = MirSlotCache()
     private val vertexBuffer = MirVertexBuffer()
     private var delayedFrames = 0
+    private var nextSample = 0L
     private val scope = CoroutineScope(Dispatchers.Main)
     private var retry: Job? = null
     private var host: AndroidMirGraphics? = null
@@ -178,7 +181,11 @@ private class MirRasterView(context: Context, private val unavailable: () -> Uni
 
     private fun submitLatest() {
         val frame = latest ?: return
-        if (owner == 0L || frame === submitted || frame.width != widthPixels || frame.height != heightPixels) return
+        if (owner == 0L || frame === submitted) return
+        val paired = lab.paired.value
+        val full = androidx.compose.ui.unit.IntSize(widthPixels, heightPixels)
+        val expected = if (paired) comparisonPane(full) else full
+        if (frame.width != expected.width || frame.height != expected.height) return
         var result = AndroidMirStatus.OK
         val staged = slots.stage(frame)
         val timed = if (lab.active.value) kotlin.time.TimeSource.Monotonic.markNow() else null
@@ -192,9 +199,9 @@ private class MirRasterView(context: Context, private val unavailable: () -> Uni
             val trace = capture != null && Trace.isEnabled()
             if (trace) Trace.beginSection("Bmaps Mir raster submit")
             try {
-                result = MirAndroidNative.frame(
-                    owner, frame.width, frame.height, indices, vertices, slots.atlasSlots,
-                )
+                result = if (paired) bes.max.mir.graphics.MirBgfxAndroidNative.pairedFrame(
+                    owner, widthPixels, heightPixels, indices, vertices, slots.atlasSlots,
+                ) else MirAndroidNative.frame(owner, widthPixels, heightPixels, indices, vertices, slots.atlasSlots)
             } finally {
                 if (trace) Trace.endSection()
             }
@@ -207,6 +214,14 @@ private class MirRasterView(context: Context, private val unavailable: () -> Uni
             val elapsed = timed.elapsedNow().inWholeNanoseconds
             val stats = LongArray(4).takeIf { MirAndroidNative.indexedStats(owner, it) == AndroidMirStatus.OK }
             lab.submitted(staged, elapsed, stats, capture)
+            val now = System.nanoTime()
+            if (now >= nextSample && stats != null) {
+                val mode = if (paired) "Pair" else lab.path.value.name
+                val metrics = lab.stats.value
+                android.util.Log.i("MirVectorLab", "mode=$mode ns=$now submit=$elapsed indexed=${stats[0]} " +
+                    "fallback=${metrics.fallbackTiles} resident=${stats[2]} uploaded=${stats[3]}")
+                nextSample = now + 200_000_000L
+            }
         }
         delayedFrames = 0
         capture?.recordSubmission()

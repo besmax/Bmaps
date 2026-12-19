@@ -14,3 +14,9 @@ import bes.max.bmaps.core.mapengine.RasterMapRenderer
 /** Provides the vector diagnostics slot in the normal profile. */
 @Composable
 fun VectorLabControls(renderer: RasterMapRenderer) = Unit
+
+@Composable
+internal fun VectorPairButton(renderer: RasterMapRenderer) = Unit
+
+@Composable
+internal fun VectorPairScreen(renderer: RasterMapRenderer, rotation: Boolean) = Unit

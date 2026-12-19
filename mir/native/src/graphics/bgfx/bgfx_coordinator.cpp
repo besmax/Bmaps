@@ -639,7 +639,7 @@ std::optional<mir::mvt::TilePlacement> indexedPlacement(const mir_raster_quad& q
 
 template<class Quad>
 int quadFrame(uint64_t owner, const mir_bgfx_plan* plan, const Quad* quads, size_t count,
-              std::optional<uint64_t> atlas = {}) {
+              std::optional<uint64_t> atlas = {}, bool pair = false) {
     std::lock_guard lock(renderer.mutex);
     if (int status = renderer.check(owner)) return status;
     if (!plan || (count && !quads)) return MIR_BGFX_INVALID;
@@ -657,14 +657,21 @@ int quadFrame(uint64_t owner, const mir_bgfx_plan* plan, const Quad* quads, size
     }
     if (count > UINT32_MAX / 6) return MIR_BGFX_LIMIT;
     const auto atlasSlots = atlas.value_or(0);
-    const bool split = atlas && window.indexedSplit;
+    const bool split = !pair && atlas && window.indexedSplit;
+    auto pane = window;
+    if (pair) {
+        if (plan->clip.width != window.width || plan->clip.height != window.height) return MIR_BGFX_INVALID;
+        if (window.width > window.height) pane.width /= 2;
+        else pane.height /= 2;
+        if (!pane.width || !pane.height) return MIR_BGFX_INVALID;
+    }
     auto overlay = plan->clip;
     const auto left = std::max(overlay.x, window.width / 2);
     overlay.width -= left - overlay.x;
     overlay.x = left;
     auto placement = [&](const mir_raster_quad& quad) -> std::optional<mir::mvt::TilePlacement> {
         if (!atlas || ((atlasSlots >> quad.slot) & 1u) || (split && !overlaps(quad, overlay))) return {};
-        return indexedPlacement(quad, window);
+        return indexedPlacement(quad, pane);
     };
     uint32_t indexedDraws = 0, rasterDraws = 0, vertices = 0, previousSlot = UINT32_MAX;
     for (size_t i = 0; i < count; ++i) {
@@ -690,15 +697,27 @@ int quadFrame(uint64_t owner, const mir_bgfx_plan* plan, const Quad* quads, size
             previousSlot = UINT32_MAX;
         }
     }
+    if (pair) {
+        previousSlot = UINT32_MAX;
+        for (size_t i = 0; i < count; ++i) {
+            const auto slot = mir::raster::rasterQuad(quads[i]).slot;
+            if (previousSlot != slot) ++rasterDraws;
+            previousSlot = slot;
+            vertices += 6;
+        }
+    }
     if (rasterDraws + indexedDraws > bgfx::getCaps()->limits.maxDrawCalls) return MIR_BGFX_LIMIT;
     if (vertices && bgfx::getAvailTransientVertexBuffer(vertices, resources.layout) < vertices)
         return MIR_BGFX_LIMIT;
 
     bgfx::TransientVertexBuffer buffer;
     if (vertices) bgfx::allocTransientVertexBuffer(&buffer, vertices, resources.layout);
-    constexpr bgfx::ViewId view = 0;
-    configureView(view, window, plan->clip);
-    if (!vertices && !indexedDraws) bgfx::touch(view);
+    bgfx::ViewId view = 0;
+    auto configurePane = [&](uint16_t x, uint16_t y) {
+        configureView(view, window, {x, y, pane.width, pane.height});
+        bgfx::setViewRect(view, x, y, pane.width, pane.height);
+        bgfx::touch(view);
+    };
     uint32_t first = 0, written = 0;
     previousSlot = UINT32_MAX;
     const auto flush = [&] {
@@ -717,14 +736,25 @@ int quadFrame(uint64_t owner, const mir_bgfx_plan* plan, const Quad* quads, size
             if constexpr (std::is_same_v<Quad, mir_raster_quad>) {
                 if ((atlasSlots >> quad.slot) & 1u) {
                     const auto& page = slots[quad.slot];
-                    return mir::raster::vertices(quad, window.width, window.height, page.width, page.height);
+                    return mir::raster::vertices(quad, pane.width, pane.height, page.width, page.height);
                 }
             }
-            return mir::raster::vertices(mir::raster::submissionQuad(quad), window.width, window.height);
+            return mir::raster::vertices(mir::raster::submissionQuad(quad), pane.width, pane.height);
         }();
         std::memcpy(buffer.data + written * sizeof(mir::reference::Vertex), data.data(), sizeof(data));
         written += 6;
     };
+    if (pair) {
+        configurePane(0, 0);
+        for (size_t i = 0; i < count; ++i) appendRaster(quads[i]);
+        flush();
+        previousSlot = UINT32_MAX;
+        ++view;
+        configurePane(window.width - pane.width, window.height - pane.height);
+    } else {
+        configureView(view, window, plan->clip);
+        if (!vertices && !indexedDraws) bgfx::touch(view);
+    }
     uint16_t scissor = UINT16_MAX;
     for (size_t i = 0; i < count; ++i) {
         const auto& quad = quads[i];
@@ -739,7 +769,7 @@ int quadFrame(uint64_t owner, const mir_bgfx_plan* plan, const Quad* quads, size
                 scissor = bgfx::setScissor(overlay.x, overlay.y, overlay.width, overlay.height);
             else bgfx::setScissor(scissor);
         }
-        renderer.indexed.slots[raster.slot].buffer->submit(view, resources, *indexed, window.width, window.height);
+        renderer.indexed.slots[raster.slot].buffer->submit(view, resources, *indexed, pane.width, pane.height);
     }
     flush();
     record(window, *plan);
@@ -757,6 +787,11 @@ int mir_bgfx_raster_frame(uint64_t owner, const mir_bgfx_plan* plan,
 int mir_bgfx_raster_atlas_frame(uint64_t owner, const mir_bgfx_plan* plan,
                                 const mir_raster_quad* quads, size_t count, uint64_t atlasSlots) {
     return quadFrame(owner, plan, quads, count, atlasSlots);
+}
+
+int mir_bgfx_raster_pair(uint64_t owner, const mir_bgfx_plan* plan,
+                         const mir_raster_quad* quads, size_t count, uint64_t atlasSlots) {
+    return quadFrame(owner, plan, quads, count, atlasSlots, true);
 }
 
 int mir_bgfx_marker_frame(uint64_t owner, const mir_bgfx_plan* plan,
