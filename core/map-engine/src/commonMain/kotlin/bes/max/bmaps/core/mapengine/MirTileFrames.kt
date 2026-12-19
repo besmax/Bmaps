@@ -259,17 +259,17 @@ internal class MirTileFrames(
             }
             missing.retainAll(wanted)
             failures.keys.retainAll(wanted)
-            // Only reorder dispatch. Keep the original layer and draw order for composition.
+            for (address in wanted) cache.remove(address)?.let { cache[address] = it }
+            // One plan shares the same stride across layers. Only reorder dispatch.
             val priority = if (placements.firstOrNull()?.address?.stride == 1) wanted else {
                 placements.sortedBy {
                     val dx = it.xy[0] + it.xy[4] - snapshot.layout.width
                     val dy = it.xy[1] + it.xy[5] - snapshot.layout.height
                     dx * dx + dy * dy
-                }.map { it.address }
+                }.mapTo(mutableSetOf()) { it.address }
             }
             for (address in priority) {
-                val cached = cache.remove(address)
-                if (cached != null) cache[address] = cached
+                val cached = cache[address]
                 if (cached?.retry?.isEmpty() == true) continue
                 if (address !in missing && address !in requests) {
                     val failure = failures[address]
@@ -392,6 +392,7 @@ internal class MirTileFrames(
         val retry = mutableSetOf<Address>()
         var present = previous != null
         for (row in 0 until page.rows) for (column in 0 until page.columns) {
+            currentCoroutineContext().ensureActive()
             val tile = Address(page.layer, 0, page.row + row, page.column + column, night = page.night)
             if (previous != null && tile !in previous.retry) continue
             when (val result = read(tile, size, flatten = true, overviewStep = step)) {

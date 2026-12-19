@@ -39,10 +39,12 @@ internal fun denseVectorImage(
     overviewStep: Int = 1,
     checkActive: () -> Unit = {},
 ): RasterTileBytes.Dense? {
-    val source = retained ?: if (inspect) decodeVectorFeatures(bytes, inspectionLayers, style.lineNames) else null
-    val contours = source?.paths ?: decodeVectorPaths(bytes, denseVectorLayers, lineNames = style.lineNames) ?: return null
+    if (overviewStep !in 1..64 || overviewStep.countOneBits() != 1) return null
+    val overview = overviewStep > 1
+    val source = retained ?: if (inspect && !overview) decodeVectorFeatures(bytes, inspectionLayers, style.lineNames) else null
+    val contours = source?.paths ?: decodeVectorPaths(bytes, denseVectorLayers, lineNames = !overview && style.lineNames) ?: return null
     checkActive()
-    if (native && overviewStep > 1) {
+    if (native && overview) {
         val reduced = contours.renderOverview(style.palette, overviewStep, detail.factor, detail.x, detail.y)
         checkActive()
         if (reduced != null) {
@@ -50,11 +52,12 @@ internal fun denseVectorImage(
             return RasterTileBytes.Dense(MirPixels(edge, edge, reduced), emptyList())
         }
     }
-    val pixels = if (native && overviewStep == 1) {
+    val pixels = if (native && !overview) {
         contours.renderRgba(style.palette, detail.factor, detail.x, detail.y)
     } else null
     checkActive()
     val rgba = pixels ?: canvasPixels(contours, detail, style, checkActive)
+    if (overview) return RasterTileBytes.Dense(MirPixels(SIDE, SIDE, rgba), emptyList())
     val geometry = if (indexed) contours.indexed(style.palette, detail.factor, detail.x, detail.y) else null
     checkActive()
     val names = contours.namesForChild(detail.factor, detail.x, detail.y,

@@ -20,12 +20,50 @@ import kotlin.test.assertTrue
 class OfflineVectorFrameTest {
     @Test fun overviewOmitsUnconsumedPreviewsAndNames() {
         val road = byteArrayOf(26,22,120,2,10,4,114,111,97,100,40,16,18,10,24,2,34,6,9,0,16,10,32,0)
+        for (step in listOf(-1, 0, 3, 128)) assertEquals(null, denseVectorImage(road, overviewStep = step))
         val small = requireNotNull(denseVectorImage(road, overviewStep = 16))
         assertEquals(32, small.image.width)
         assertEquals(32 * 32 * 4, small.image.rgba.size)
         assertEquals(null, small.image.preview)
         assertTrue(small.names.isEmpty())
         assertEquals(null, small.image.indexed)
+    }
+
+    @Test fun canvasOverviewLeavesFilteringToPageAssemblyWithoutPreviewOrInspection() {
+        val road = byteArrayOf(26,22,120,2,10,4,114,111,97,100,40,16,18,10,24,2,34,6,9,0,16,10,32,0)
+        val result = requireNotNull(denseVectorImage(road, native = false, inspect = true, overviewStep = 16))
+        assertEquals(512, result.image.width)
+        assertTrue(result.image.preview == null)
+        assertTrue(result.inspection == null)
+    }
+
+    @Test fun overviewCopiesReducedTilesIntoTheirOwnPageQuadrants() = runBlocking {
+        fun road(row: Int) = byteArrayOf(26,22,120,2,10,4,114,111,97,100,40,16,18,10,24,2,34,6,9,0,
+            (row * 2).toByte(),10,32,0)
+        val tiles = List(4) { road(2 + 3 * it) }
+        val source = object : TileSource {
+            override suspend fun read(key: TileKey): TileReadResult {
+                val index = (key.row % 2 * 2 + key.column % 2).toInt()
+                return TileReadResult.Vector(ByteString(tiles[index]), dense = true)
+            }
+            override suspend fun close() = Unit
+        }
+        val layers = listOf(RasterLayer("dense", TileSourceFactory { source }))
+        val pyramid = TilePyramid(ZoomRange(13, 13), 100, 200, 4, 4, 512)
+        val camera = mirCamera(1, 1, RasterMapConfig(pyramid), IntSize(1024, 1024), MapViewport())
+        val session = RasterTileSession.open(pyramid, layers, {})
+        try {
+            val frames = MirTileFrames(session, layers) { error("raster decoder called") }
+            val page = frames.loadRefined(flowOf(camera)).first { !it.pending }.frame.draws.first().image
+            assertEquals(512, page.width)
+            val colors = tiles.map { requireNotNull(denseVectorImage(it, style = denseStyle(13), overviewStep = 2)).image.rgba }
+            assertTrue(!colors[0].contentEquals(colors[1]))
+            for ((index, rgba) in colors.withIndex()) for (y in 0 until 256) {
+                val offset = ((index / 2 * 256 + y) * 512 + index % 2 * 256) * 4
+                kotlin.test.assertContentEquals(rgba.copyOfRange(y * 1024, (y + 1) * 1024),
+                    page.rgba.copyOfRange(offset, offset + 1024))
+            }
+        } finally { session.close() }
     }
 
     @Test fun denseOverdrawKeepsTheTopPaintInOverviews() {
