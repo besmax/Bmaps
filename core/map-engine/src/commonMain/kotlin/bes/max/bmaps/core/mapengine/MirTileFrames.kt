@@ -498,7 +498,7 @@ internal class MirTileFrames(
         for (step in listOf(2, 4, 8, 16, 32, 64)) {
             if (pyramid.tileSize % step != 0) continue
             // Keep pages small enough to publish progressively while reducing texels per tile.
-            val stride = if (step <= 8) step else step / 2
+            val stride = overviewStride(pyramid, step)
             val columns = x.first / stride..x.last / stride
             val rows = y.first / stride..y.last / stride
             val pages = (columns.last - columns.first + 1) * (rows.last - rows.first + 1)
@@ -524,6 +524,15 @@ internal class MirTileFrames(
             }
         }
         return emptyList()
+    }
+
+    private fun overviewStride(pyramid: TilePyramid, step: Int): Int {
+        if (step <= 8) return step
+        // Size against the entire matrix so a pan cannot change the cache grid.
+        val compact = step * 3 / 8
+        val across = (pyramid.columns - 1L) / compact + 1
+        val down = (pyramid.rows - 1L) / compact + 1
+        return if (across * down <= FRAME_TILES / layers.size) compact else step / 2
     }
 
     private fun overviewPixels(pages: LongRange, tiles: Int, stride: Int, edge: Int): Long {

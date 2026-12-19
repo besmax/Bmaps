@@ -117,6 +117,9 @@ class MirTileFramesTest {
         val image = MirPixels(512, 512, ByteArray(512 * 512 * 4))
         withFrames(pyramid, listOf(layer("offline")), decode = { image }) { frames, events ->
             val draws = frames.load(camera(pyramid, IntSize(1056, 1088))).draws
+            assertTrue(draws.size <= 48)
+            assertTrue(draws.all { it.image.width <= 192 && it.image.height <= 192 })
+            assertEquals(33 * 34 * 32 * 32 * 4, draws.sumOf { it.image.rgba.size })
             val key = events.filterIsInstance<MapEvent.TileLoaded>().first().key
             assertTrue(key.column - 4771 in 8L..23L && key.row - 2366 in 8L..23L)
             assertEquals(0f, draws.first().xy[0])
