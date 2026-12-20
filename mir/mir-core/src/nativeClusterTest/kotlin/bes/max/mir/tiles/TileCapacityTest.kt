@@ -11,6 +11,20 @@ package bes.max.mir.tiles
 import kotlin.test.*
 
 class TileCapacityTest {
+    @Test fun startupUsesHostCeilingDemandAndFirstUsefulCompletion() {
+        assertFailsWith<IllegalArgumentException> { TilePreparationRamp(0) }
+        val single = TilePreparationRamp(1)
+        assertEquals(1, single.update(10, useful = true))
+        val ramp = TilePreparationRamp(3)
+        assertEquals(2, ramp.update(10))
+        assertEquals(2, ramp.update(8))
+        assertEquals(3, ramp.update(7, useful = true))
+        assertEquals(1, ramp.update(1))
+        assertEquals(3, ramp.update(4))
+        assertEquals(0, ramp.update(0))
+        assertEquals(2, ramp.update(8))
+    }
+
     @Test fun staleEpochsCannotRaiseOrLowerAdmissionAcrossIdle() {
         val policy = TileCapacity(9)
         assertNull(policy.update(8, 8, 12, CapacityEvent.FirstUseful))

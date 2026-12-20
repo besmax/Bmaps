@@ -470,6 +470,19 @@ but custom dispatcher confinement is a caller precondition.
 
 The [native capacity policy](native/include/mir/tiles/capacity.hpp) is an isolated experiment. Its host test is `mir_capacity_test`. An owner supplies demand, hard limits, first useful coverage and comparable active windows. A zero target means pause dispatch. The Kotlin budget accepts positive limits only. No stream automatically applies these decisions.
 
+For startup only, call `TilePreparationRamp` from the serialized owner with the native runtime loaded. The first useful completion allows a bounded increase. Report zero when the queue drains. In this example the host owns a pool of four and suspends dispatch on zero.
+
+```kotlin
+val startup = TilePreparationRamp(maximum = 4)
+val capacity = TileWorkBudget(reads = 4, painters = 2)
+suspend fun updateCapacity(pending: Int, useful: Boolean): Boolean {
+    val target = startup.update(pending, useful)
+    if (target == 0) return false
+    capacity.resize(reads = 4, painters = target)
+    return true
+}
+```
+
 Use one experimental `TileWorkBudget` per resource pool and one client per competing loader. Source and preparation capacity are independent. Waiters rotate between clients in FIFO order within each client. Cancellation removes a waiter or returns its granted slot after the operation exits. Pass the same budget to `openTileStream(owner, limits, budget) { generation -> postTick(generation) }` or `openMirRenderer(owner, limits, budget)`. Each stream gets a separate client. Pending calls keep their local slot and byte reservations. Page assembly and tile painting share preparation capacity. The original overloads use only local limits. The caller owns dispatchers, pending demand, memory limits and resource lifetime. Never nest operations on a budget. A permit covers the entire supplied block. Call `resize` within the original positive ceilings. Lower targets drain naturally and higher targets wake queued callers without a new viewport.
 
 ```kotlin

@@ -33,3 +33,39 @@ internal class TileCapacity(private val epoch: Long) {
 }
 
 internal expect fun tileCapacity(state: IntArray, limit: Int, demand: Int, event: Int, flags: Int): Int
+
+/**
+ * Experimental startup policy for one serialized preparation pool.
+ * The caller owns resource checks, actual scheduling and cancellation.
+ * Use one instance per load episode or report zero demand between episodes.
+ *
+ * @param maximum Positive host ceiling for simultaneous preparations.
+ */
+class TilePreparationRamp(private val maximum: Int) {
+    private val policy = TileCapacity(0)
+    private var covered = false
+    private var lastDemand = -1
+    private var target = 0
+
+    init { require(maximum > 0) }
+
+    /**
+     * Return a target for new grants, or zero to stop dispatch while idle.
+     * Decreases never imply cancellation. Requires the native Mir runtime.
+     *
+     * @param demand Nonnegative number of active and runnable preparations.
+     * @param useful Whether this event delivered a useful result for current demand.
+     */
+    fun update(demand: Int, useful: Boolean = false): Int {
+        require(demand >= 0)
+        val first = useful && !covered && demand > 0
+        val bounded = minOf(maximum, demand)
+        if (first || bounded != lastDemand) {
+            val event = if (first) CapacityEvent.FirstUseful else CapacityEvent.Demand
+            target = checkNotNull(policy.update(0, maximum, bounded, event))
+            lastDemand = bounded
+            covered = demand > 0 && (covered || first)
+        }
+        return target
+    }
+}
