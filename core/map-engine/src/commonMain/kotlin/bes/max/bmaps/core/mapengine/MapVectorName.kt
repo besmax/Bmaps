@@ -50,6 +50,26 @@ internal fun nameSizeSp(level: Double): Int = when {
 
 internal fun labelFade(elapsedMillis: Long): Float = (elapsedMillis / 96f).coerceIn(0f, 1f)
 
+/** Freeze priority during one camera pose so partial arrivals cannot choose the final labels. */
+internal class NameHistory {
+    private var camera: MapCameraSnapshot? = null
+    private var prior = emptyList<MapVectorName>()
+    private var visible = emptyList<MapVectorName>()
+
+    fun anchors(next: MapCameraSnapshot): List<MapVectorName> {
+        val old = camera ?: return emptyList()
+        if (old.session != next.session || old.generation != next.generation ||
+            old.vectorNight != next.vectorNight || old.vectorEconomy != next.vectorEconomy) return emptyList()
+        return if (old.viewport == next.viewport && old.visibleWindow == next.visibleWindow) prior else visible
+    }
+
+    fun present(next: MapCameraSnapshot, names: List<MapVectorName>) {
+        prior = anchors(next)
+        camera = next
+        visible = names
+    }
+}
+
 private data class VisibleName(val name: MapVectorName, val since: Long, val count: Int)
 
 @Composable
@@ -63,12 +83,13 @@ internal fun projectedVectorNames(
     val size = with(LocalDensity.current) { nameSizeSp(level).sp.toPx().coerceIn(12f, 64f) }
     val cache = remember(measurer, size) { NameTextures { vectorNameTexture(measurer, it, size) } }
     val atlas = remember(cache) { NameAtlas() }
+    val history = remember { NameHistory() }
     val previous = remember(camera.session, camera.generation) { mutableListOf<VisibleName>() }
     val clock = remember { TimeSource.Monotonic.markNow() }
     val (draws, visible) = remember(names, camera, cache, obstacles) {
         val placed = mutableListOf<VisibleName>()
         val now = clock.elapsedNow().inWholeMilliseconds
-        val quads = vectorNameDraws(names, camera, previous.map { it.name }, obstacles = obstacles,
+        val quads = vectorNameDraws(names, camera, history.anchors(camera), obstacles = obstacles,
             accepted = { name, count ->
                 val prior = previous.firstOrNull { name.matches(it.name, camera) }
                 placed.add(VisibleName(name, prior?.since ?: now, count))
@@ -76,6 +97,7 @@ internal fun projectedVectorNames(
         atlas.pack(quads) to placed
     }
     SideEffect {
+        history.present(camera, visible.map { it.name })
         previous.clear()
         previous.addAll(visible)
     }

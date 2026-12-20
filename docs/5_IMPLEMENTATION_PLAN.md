@@ -192,7 +192,7 @@ After the default changed, focused Android host and iOS simulator checks passed 
 
 **7.3.9.** Android host tests cover missing neighbors during same-scale pans and returning sharp textures.
 
-**7.3.10.** Android host checks cover same-name roads, rotated extensions, collision priority and screen obstacles.
+**7.3.10.** Android host and iOS simulator checks cover same-name roads, rotated extensions, collision priority, partial arrivals and screen obstacles. A [settled image comparison](../benchmarks/mir/README.md#honor-label-parity) on Honor exposed completion-order bias. After the fix, two startup runs, Feedback and fixed 2/4 produced identical crops.
 
 **7.3.11.** Mir streaming and the Bmaps adapter now use the same arrival curve and preparation budget implementation. Mir JVM stream tests and Bmaps Android host checks passed. Bmaps retains its own request queue. Full [TS6](plans/MIR_TILE_STREAMING.md) replacement still requires comparison of labels, selection, memory and latency on equivalent scenes.
 

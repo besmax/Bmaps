@@ -532,6 +532,12 @@ Against 2/4, first paint differed by −2.3 [−6.5, +30.1] ms for Adaptive and 
 
 The gaps difference against Standard was +3.1 [0.0, 3.5] percentage points for Adaptive, +3.8 [3.3, 6.9] for Feedback, +2.9 [−0.2, 3.1] for 2/4, +3.3 [0.3, 10.2] for 4/8 and +2.0 [−0.1, 6.5] for 8/8. Feedback versus Adaptive gave +2.1 [0.0, 3.9] points. The small sample and lack of an established stable fastest setting preclude promotion. Keep the approved startup default.
 
+#### Honor label parity
+
+After timing, launch the same scene twice under Adaptive, then Feedback and fixed 2/4. Wait 2.5 seconds after each launch. Compare raw RGBA from Android screencap excluding 120 px on each edge. Capture again after one second to check stability. On the timed build the two Adaptive starts differed in 264,535 of 18,547,200 bytes. The difference image showed labels. The stationary view inherited priorities from whichever partial set of tiles arrived first.
+
+After freezing label priority for a camera pose, all four 2760 × 1680 crops matched byte for byte and remained unchanged on the second capture. The crop SHA-256 was `2f6f8ed1383f1a66556c5e1a84344e283f0e9a2d46fc8af2e7ac8dcc6821c7c9`. Discard a portrait capture and repeat fixed 2/4 in landscape. The test restored free rotation. This checks settled pixels for one view. Timing and the sustained run precede this label change.
+
 #### Focused motion checks
 
 Use JDK 21, `MIR_JNI_DIR` pointing to the host Mir JNI library directory and a booted iOS simulator. The Lab Android host run includes gesture, frame, layer and label checks. The normal profile also checks iOS graphics.
