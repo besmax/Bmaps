@@ -10,6 +10,7 @@ package bes.max.bmaps.feature.viewer.map.presentation
 
 import bes.max.bmaps.core.mapengine.*
 import bes.max.bmaps.domain.mapbuilder.model.PackageLayer
+import bes.max.bmaps.domain.mapbuilder.model.isDownloadedVector
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.pow
@@ -21,14 +22,22 @@ internal class OfflineCoverage(
     val regions: List<BoundingBox>,
     val tileWidth: Int,
     val tileHeight: Int,
+    val detail: Boolean = false,
 ) {
+    fun displayLevels(): Set<Int> = if (detail) {
+        levels.toSet() + (levels.last() + 1..levels.last() + VectorDetailSource.EXTRA_LEVELS)
+    } else levels.toSet()
+
     fun tileWindow(level: Int, region: Int = 0): OfflineTileWindow? {
         if (level !in levels) return null
         return regions.getOrNull(region)?.tileWindow(level)
     }
 }
 
-internal fun offlineCoverage(layer: PackageLayer): OfflineCoverage? {
+internal fun List<PackageLayer>.supportsVectorDetail(): Boolean =
+    singleOrNull { it.visible && it.opacity > 0 }?.isDownloadedVector == true
+
+internal fun offlineCoverage(layer: PackageLayer, detail: Boolean = layer.isDownloadedVector): OfflineCoverage? {
     if (layer.coordinateSystem != CoordinateSystemId.WebMercator || layer.tileWidth <= 0 || layer.tileHeight <= 0) {
         return null
     }
@@ -36,7 +45,7 @@ internal fun offlineCoverage(layer: PackageLayer): OfflineCoverage? {
     if (range.isEmpty() || range.first < 0 || range.last > 52 || layer.zoomLevels.any { it !in range }) return null
     val regions = WebMercator.splitBounds(layer.bounds) ?: return null
     val levels = if (layer.zoomLevels.isEmpty()) range.toList() else layer.zoomLevels.sorted()
-    return OfflineCoverage(levels, regions, layer.tileWidth, layer.tileHeight)
+    return OfflineCoverage(levels, regions, layer.tileWidth, layer.tileHeight, detail)
 }
 
 internal fun offlineAutomaticPyramid(layer: PackageLayer, region: Int = 0): TilePyramid? =
@@ -45,7 +54,15 @@ internal fun offlineAutomaticPyramid(layer: PackageLayer, region: Int = 0): Tile
 internal fun OfflineCoverage.mirPyramid(level: Int? = null, region: Int = 0): TilePyramid? {
     if (tileWidth != tileHeight) return null
     val base = level ?: levels.firstOrNull() ?: return null
-    return tileWindow(base, region)?.pyramid(ZoomRange(base, level ?: levels.last()), tileWidth)
+    val pyramid = tileWindow(base, region)?.pyramid(ZoomRange(base, level ?: displayLevels().max()), tileWidth) ?: return null
+    if (!detail || level != null || base == levels.last()) return pyramid
+    val fine = tileWindow(levels.last(), region) ?: return null
+    val factor = 1L shl (levels.last() - base)
+    fun x(column: Long) = (column - pyramid.originColumn * factor).toDouble() / (pyramid.columns * factor)
+    fun y(row: Long) = (row - pyramid.originRow * factor).toDouble() / (pyramid.rows * factor)
+    return pyramid.copy(contentBounds = MapWindow(
+        x(fine.columns.first), y(fine.rows.first), x(fine.columns.last + 1), y(fine.rows.last + 1),
+    ))
 }
 
 internal fun offlinePyramid(layer: PackageLayer, level: Int, region: Int = 0): TilePyramid? =
@@ -112,7 +129,8 @@ internal fun alignedLayers(layers: List<PackageLayer>): Boolean {
     val root = layers.firstOrNull() ?: return false
     fun PackageLayer.levels() = zoomLevels.ifEmpty { (zoomRange.min..zoomRange.max).toSet() }
     return layers.all {
-        it.content.kind == TileContentKind.RASTER && it.content.rasterFormats.isNotEmpty() &&
+        ((it.content.kind == TileContentKind.RASTER && it.content.rasterFormats.isNotEmpty() && it.content.vectorStyle == null) ||
+            (it.content.isBasicVector && it.tileWidth == 512)) &&
             it.bounds == root.bounds && it.coordinateSystem == CoordinateSystemId.WebMercator &&
             it.tileWidth > 0 && it.tileWidth == root.tileWidth && it.tileHeight == root.tileWidth &&
             it.zoomRange == root.zoomRange && it.levels() == root.levels() &&

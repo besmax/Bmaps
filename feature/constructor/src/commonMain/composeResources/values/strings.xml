@@ -20,6 +20,11 @@
     <string name="cancel">Cancel</string>
     <string name="cancel_selection">Cancel selection</string>
     <string name="constructor_subtitle">Choose a place. Take it offline.</string>
+    <string name="vector_download_area_hint">OpenFreeMap allows up to 3,000 tiles and 50 MB per download. Vector tile sizes vary. Select a smaller area or fewer levels if needed.</string>
+    <string name="vector_download_area_limit">Select a smaller area or fewer levels to stay within 3,000 OpenFreeMap tiles.</string>
+    <string name="vector_economy">Economy</string>
+    <string name="vector_detail">High detail</string>
+    <string name="vector_preview_instructions">Explore this vector map online. Area downloads are unavailable for this source.</string>
     <string name="choose_source_instructions">Choose a source, then open the map to select your area.</string>
     <string name="choose_area">Choose area</string>
     <string name="choose_map_source">Choose map source</string>
@@ -125,4 +130,5 @@
     <string name="location_retry">Retry location</string>
     <string name="location_center_failed">Could not center the map on your location.</string>
     <string name="download_estimating">Calculating size…</string>
+    <string name="vector_night">Night</string>
 </resources>

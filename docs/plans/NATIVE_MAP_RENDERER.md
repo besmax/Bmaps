@@ -408,7 +408,7 @@ Keep camera mathematics reusable in Mir. Bmaps owns user preferences, controls, 
 
 ### Stage 7. Render vector maps
 
-Decide the supported MapLibre style subset before style implementation. Keep vector inputs optional and reuse raster scheduling and budgets.
+Start with typed MapLibre fill and line rules, source-layer selection, zoom intervals, attribute presence and equality filters, fixed colors, opacity and linear zoom stops for line width. Report unsupported rules by layer. JSON import and full style compatibility are outside this first subset. Keep vector inputs optional and reuse raster scheduling and budgets.
 
 | ID | Commit subject | Scope | Check or exit evidence | Recommended model |
 | --- | --- | --- | --- | --- |
@@ -420,6 +420,89 @@ Decide the supported MapLibre style subset before style implementation. Keep vec
 | M78a | Preserve cross-tile continuity | Reconcile shared edges and duplicate features across levels. | Replay pan, rotation and zoom without seams or disappearing labels. | GPT-6.3 Astra High |
 | M78b | Open offline vector maps | Connect local vector tiles and packaged style resources. | Verify cold launch without network and bounded failure on missing assets. | GPT-6.2 Sol High |
 | M78c | Combine vector and raster layers | Interleave imagery, vector features and labels. | Compare ordering, opacity and picking during gestures. | GPT-6.3 Astra High |
+
+### Stage 7.1. Native vector rendering
+
+Start with a saved vector area that can replay the same camera motion without network timing. OpenFreeMap is one recorded fixture. Select the rendering path by supported content and style capabilities. Preserve the existing tile path for comparison and fallback. Keep provider and package policy in Bmaps.
+
+| ID | Commit subject | Check or exit evidence | Recommended model |
+| --- | --- | --- | --- |
+| M78l | Replay downloaded vector areas offline | Save, restore and reopen a real area with networking unavailable. | GPT-6.3 Astra High |
+| M78m | Render dense contours in Mir | Compare holes, joins, clipping and peak memory with the fallback. | GPT-6.3 Astra High |
+| M78n | Submit shaped glyph atlas pages | Verify reuse, eviction and bounded uploads on both platforms. | GPT-6.3 Astra High |
+| M78o | Place road names along paths | Replay collisions, rotation and tile transitions. | GPT-6.3 Astra High |
+| M78p | Style roads, buildings and places by zoom | Review neighborhood, city and country scales. | GPT-6.3 Astra High |
+| M78q | Expose style and visibility controls | Exercise the public API from examples and Bmaps. | GPT-6.3 Astra High |
+| M78r | Switch day and night themes in place | Preserve the source session and camera. | GPT-6.3 Astra High |
+| M78s | Compare both quality modes in release | Replay identical gestures on Honor and check iOS simulator parity before owner acceptance. | GPT-6.3 Astra High |
+
+### Stage 7.2. GPU vector maps
+
+Each numbered step starts with regression tests and ends in a separate local commit. Use Gemini Neon High for the checkpoints below. GPT-6.3 Astra High evaluates findings and decides which changes to accept. Keep the existing bgfx abstraction, Direct experiments and Stage 7.1 CPU path available. Bmaps owns providers, palettes, package policy and diagnostics UI. Mir owns reusable geometry, GPU resources, styling and interaction. Preserve the existing public layer API and document additions in English with working examples.
+
+#### 7.2.A. Validate the GPU path
+
+| Step | Commit subject | Scope and exit evidence | Recommended model |
+| --- | --- | --- | --- |
+| 7.2.1 | Freeze offline vector replays | Record Stage 7.1 provenance, camera motion, quality modes and nearest-rank timing. Include small, dense, sparse and edge scenes. Separate historical samples from matched comparisons. | GPT-6.2 Sol High |
+| 7.2.2 | Retain decoded tile geometry | Reuse the bounded MVT decoder. Keep feature identity, properties, layer extents and paths independent of styles, camera and graphics backend. Test malformed data, gzip, duplicate IDs and lifetime. | GPT-6.3 Astra High |
+| 7.2.3 | Cache resident geometry | Separate source revision, tile, geometry and device generations. Bound staging, resident bytes and uploads. Exercise cancellation, fence retirement, eviction, low memory and context recovery. | GPT-6.3 Astra High |
+| 7.2.4 | Draw GPU polygon batches | Submit reusable indexed fills through bgfx. Compare winding, holes, seams, clipping and antialiasing against 7.1 on Android and iOS. Reject unsupported tiles atomically. | GPT-6.3 Astra High |
+| 7.2.5 | Draw GPU road batches | Expand strokes at display scale. Preserve casing order, width, joins and caps through zoom, rotation and tile boundaries. Check thick and degenerate lines. | GPT-6.3 Astra High |
+| 7.2.6 | Replay continuous zoom and LOD | Add a Lab path selector and replay the same camera against both paths. Keep parents until children are ready, clip every grid to saved bounds and preserve picking. Record cold and warm runs, fallback counts and resource costs. | GPT-6.3 Astra High |
+
+**Decision after 7.2.6.** Compare matched release builds on Honor and visual correctness on the iOS simulator. Keep 7.1 as the default until visual parity, bounded recovery and a measured benefit in sharpness, CPU time or upload traffic are demonstrated without unacceptable pacing or memory regressions. Record a retain, revise or promote decision before building 7.2.B on the candidate. Keep 7.1 selectable after promotion. Missing GPU timings or energy data stay unknown. At 60 Hz investigate 59–60 presentations/s, p95 ≤ 16.7 ms and longest interval ≤ 33.4 ms as targets. Treat 120 Hz as exploratory.
+
+**7.2.A decision — retain 7.1.** Keep indexed rendering opt-in for evaluation. In an initial host probe the five saved inputs all needed CPU fallback at whole-tile and 2× child scale. The candidate also retains its CPU textures for immediate fallback. Continue improvements independently, with 7.2.B operating on the CPU path as well. Promotion requires matched mobile evidence and owner acceptance.
+
+#### 7.2.B. Styling and interaction
+
+| Step | Commit subject | Scope and exit evidence | Recommended model |
+| --- | --- | --- | --- |
+| 7.2.7 | Evaluate styles over feature properties | Add typed filters, zoom interpolation, ordered layers, visibility and animated theme changes. Recolor resident geometry without source reads or decoding. Test missing values and style invalidation. | GPT-6.3 Astra High |
+| 7.2.8 | Place shaped text across tiles | Join compatible fragments, follow curves with bend limits and keep readable multilingual runs. Check priorities, density, fades, collisions, rotation and label stability during LOD changes. | GPT-6.3 Astra High |
+| 7.2.9 | Display points of interest | Share bounded icon pages with category controls and label placement. Check missing icons, scale, overlap and recycling. | GPT-6.2 Astra High |
+| 7.2.10 | Query displayed features | Add layer-filtered point queries, selection and highlighting. Return source attributes from the presented frame. Test holes, clipped edges, overlaps, stale frames and absent IDs. | GPT-6.3 Astra High |
+| 7.2.11 | Integrate Bmaps and Mir Lab | Support online and saved maps, multiple palettes, categories and feature details. Add synchronized split views, path switching and available CPU, GPU, memory and pacing diagnostics in Lab. | GPT-6.2 Astra High |
+| 7.2.12 | Verify both paths and document rollout | Repeat matched trials in both quality modes. Compare images and budgets, document API examples, recovery and known limits, then request owner acceptance. | GPT-6.3 Astra High |
+
+**7.2.12 follow-up.** See [current evidence and rollout decision](../5_IMPLEMENTATION_PLAN.md#vector-rendering-and-acceptance). Keep the [overview measurements](../KNOWN_ISSUES.md#bm-13) separate from the device comparison. Require new matched evidence and owner approval before changing the default.
+
+#### BM-13 architecture audit
+
+See the [streaming tile API proposal](MIR_TILE_STREAMING.md) for the Kotlin contract, examples, lifetime and TS1–TS6 delivery tests.
+
+Source review at `878c4ede`. This proposal covers three independent boundaries. The [opening trials](../../benchmarks/mir/README.md#cph2645-opening-scale-experiment) changed visible area. They leave the cost of the same view at fit unresolved. Keep the CPU reference and the existing 7.2.12 rollout gate.
+
+| Boundary | Current evidence | Proposed ownership |
+| --- | --- | --- |
+| Bmaps and Mir | The [composite](../3_MODULES.md#mir-composite-build) resolves Mir artifacts independently. Mir's Kotlin [RasterLayer](../../mir/mir-core/src/commonMain/kotlin/bes/max/mir/LayerNode.kt) accepts decoded placements. Bmaps [MirTileFrames](../../core/map-engine/src/commonMain/kotlin/bes/max/bmaps/core/mapengine/MirTileFrames.kt) still selects levels, schedules reads, groups pages and caches images. [MirZoomBlend](../../core/map-engine/src/commonMain/kotlin/bes/max/bmaps/core/mapengine/MirRenderer.kt) owns arrival fades in the adapter. | Mir should expose reusable demand, progressive coverage and texture transitions to a second Kotlin consumer. Bmaps chooses the initial camera, source, style, quality budget and application lifecycle. Keep package access, events, UI and credentials in Bmaps. Split the reusable parts of the adapters by behavior. |
+| Plane and cartography | The [native planner](../../mir/native/include/mir/raster/tile_plan.hpp) takes [TileMatrix](../../mir/native/include/mir/cartography/cartography.hpp), which combines local image grids and geographic projection. The local factory already supports partial edge tiles. | Use level-local bounds, dimensions and explicit mappings between levels for planning. Keep XYZ, wrapping policy and projection in cartography. Preserve the existing factories and header paths. Require a local image example with no CRS, provider or geographic zoom assumptions. |
+| Source and content | [Provider registration](../8_PROVIDER_NETWORKING_AND_CREDENTIALS.md#ownership-and-composition) handles transport configuration. Online availability, area selection, estimates, executor checks and byte accounting still contain provider-specific decisions. [PackageLayer.isDownloadedVector](../../domain/map-builder/src/commonMain/kotlin/bes/max/bmaps/domain/mapbuilder/model/MapPackage.kt) also selects a decode profile through the provider ID. [DenseVectorImage](../../core/map-engine/src/commonMain/kotlin/bes/max/bmaps/core/mapengine/DenseVectorImage.kt) and VectorInspection assume particular layer and property names. Mir's [line](../../mir/native/src/vector/vector_api.cpp) and [point](../../mir/native/src/vector/offline_scene.cpp) name helpers read the literal `name`. | Resolve availability, request construction, offline permission, quotas and attribution per registration and style. Bind a versioned content profile to each source separately from transport. Supply paints, label keys, POI classification and inspection mappings as data. Mir evaluates supplied rules. Retain the current name key as a compatibility default. |
+
+**Existing seams to reuse.**
+
+- The [Kotlin byte source](../../mir/mir-core/src/commonMain/kotlin/bes/max/mir/MirByteSource.kt) serves opaque keys. The [scene guide](../../mir/GUIDE.md#raster) leaves loading to the host. Adapt [Bmaps tile results](../../core/map-engine/src/commonMain/kotlin/bes/max/bmaps/core/mapengine/Tiles.kt) at the boundary. Preserve missing, failed and cancelled outcomes and keep authentication, throttling and retry decisions in Bmaps.
+- [TileRequests](../../mir/README.md#tile-requests) already ranks uncovered, detail and prefetch work. Order equal priorities by distance to the viewport center before dispatch. Plan admission must also consider central demand before truncating. Complete reads on workers and validate the session stamp on the owner, including after cancellation or source replacement.
+- [Tile fallback](../../mir/native/include/mir/raster/tile_fallback.hpp) uses canonical XYZ regions and level-52 coordinates. Retain it for compatible grids. For unrelated levels accept explicit spatial transforms or decline cross-level reuse. A plane image with no parent must still render. Never infer a parent by shifting an arbitrary level index.
+- [TextureSlotCache](../../mir/mir-core/src/commonMain/kotlin/bes/max/mir/graphics/TextureSlotCache.kt) already stages preview textures and resident outgoing draws. Keep one upload decision per frame. Respect the different straight-alpha scene and premultiplied GPU image contracts, including on partial edges.
+
+**Separate transport, content and storage.** [OnlineTileSource](../../domain/providers/src/commonMain/kotlin/bes/max/bmaps/domain/providers/OnlineTileSource.kt) checks a concrete endpoint builder and marks basic vector responses as dense. [LocalOpenedPackage](../../domain/map-builder/src/commonMain/kotlin/bes/max/bmaps/domain/mapbuilder/repository/LocalOpenedPackage.kt) derives the byte limit and dense flag from the saved profile via `isDownloadedVector`. Identical MVT bytes alone do not identify their rendering contract.
+
+- Keep lazy endpoint resolution, host checks, credentials, permissions and quotas in provider registrations. Have the constructor, estimator and executor consume the resolved capabilities. Preserve explicit denial for unverified sources and enforce [provider limits](../12_DOWNLOAD_PIPELINE.md#openfreemap-offline-areas) on initial requests, resume and writes.
+- Describe format, supported dimensions, source levels, overzoom, decode bounds and field mappings separately. [VectorDetailSource](../../core/map-engine/src/commonMain/kotlin/bes/max/bmaps/core/mapengine/VectorDetailSource.kt) assumes XYZ and three extra levels. These are choices of the current adapter. A 512 px output is a constraint of the current dense renderer. Keep MVT and style evaluation outside plane scheduling. Use the same profile for native painting, Canvas fallback, inspection and labels.
+- Preserve the [version 1 contract](../6_CONTRACTS_AND_PACKAGE_FORMAT.md#raster-content), [transfer checks](../19_PACKAGE_TRANSFER.md#standalone-mbtiles-subset) and attribution. Retain the legacy source ID rule in v1 validation and resolve its meaning once for consumers. Providerless imports keep their own basic profile. Do not remove the ID, fabricate one or infer a new profile from the payload. Adding required profile semantics needs a new package version and old-reader rejection before enabling new downloaded vector variants. A saved map must resolve its profile offline without a live provider registration.
+
+**Proposed delivery and checks.** The following workstreams share fixtures. BM-13 profiling and bounded renderer experiments can proceed without a format migration. Write focused failing tests for each implementation step, then commit that step with its documentation.
+
+1. **Measure at fixed coverage.** Keep camera selection separate. Record queue, read, decompress, decode, paint, filter, upload and visible coverage on cold and warm runs. Evaluate center priority and reduced raster targets against the CPU reference. Compare thin lines, holes, seams, labels and palette transitions within the [existing budgets](../9_MAP_ENGINE.md#raster-api-and-engine-limits).
+2. **Prove plane independence.** Compile the proposed grid planner and fallback without cartography headers. Test a 1000 × 777 image with 256 × 128 tiles, partial edges, sparse levels and an explicit 3:1 mapping. Verify uncovered gaps, transparent coverage and clipping. Compare the [native pipeline](../../mir/README.md#raster-pipeline) with the adapter using recorded demand. Native planning can return a truncated prefix. Supply per-placement byte costs including previews, hysteresis, promotion headroom and the overview option before choosing a level. The 33 × 34 regression must cover the footprint, keep healthy neighbors and retry only failed reads.
+3. **Prove provider neutrality.** Use two synthetic registrations with different row origins, static and dynamic endpoints, limits and MVT schemas. Test shared bytes through memory and a local test source with the same profile. Check `name` and `title:ru`, custom POI fields, picking, denied downloads and mismatched formats. Round-trip existing downloaded and providerless v1 fixtures offline. Require v1 to reject another downloaded vector ID. Test round-trip of a new required profile only under its approved format version.
+4. **Transfer one behavior at a time.** Start with planning, then scheduling and coverage, then image preparation and transitions. Before each switch, assign demand and stale-result rejection to one scheduler. Bmaps owns transport concurrency and source close. Account for encoded parent slots, inspected geometry, decoded pages and GPU residency separately. Replace the old owner at cutover. Exercise simultaneous pan, revision change, cancellation and close with no late publication or double completion. Verify context recovery and idle shutdown.
+5. **Preserve presentation behavior.** [TileTransition](../../mir/native/include/mir/raster/tile_transition.hpp) blends aligned CPU images. It cannot replace resident quad fades directly. Carry style revision and transition eligibility across the boundary instead of app palette and diagnostic flags. Verify no repeat upload, no flash at final arrival, one application of layer opacity and unchanged inspection and indexed paths. Require a standalone Kotlin example and Bmaps parity before retiring duplicate code, with public KDoc, C/C++ contracts, ABI checks and Android/iOS evidence.
+6. **Keep persistent previews optional.** Measure generation time, storage and visual benefit first. Mir can generate and consume previews. The host chooses storage, quota, purge and background policy. Key entries by source identity and revision, profile, style, grid, address, sampling and renderer version. Never persist interrupted or failed pages. Missing or corrupt previews fall back to source data. Keep SQLite and OS schedulers out of the rendering core.
+
+**Review scope.** Gemini Neon High and Claude Opus reviewed the proposal and selected source excerpts at `878c4ede`. The checks above remain proposed. This review does not satisfy the implementation checkpoint or mobile acceptance.
 
 ### Stage 8. Extend map graphics
 
@@ -520,6 +603,15 @@ Record missing required evidence as pending and keep the gate open. Resolve revi
 | M61af–M61aj | M61aj | Review portable and graphics consumption, public APIs and the application boundary with Gemini, then Claude after fixes. | Check delivery guards, host tests, interaction ownership and integration evidence. |
 | M75–M78 | M78 | Review bounded MVT decoding, tessellation, glyph atlases and label continuity. | Require malformed fixtures, replay and device evidence. |
 | M78a–M78c | M78c | Review offline and hybrid vector maps. | Require cross-tile continuity and offline replay. |
+| M78l–M78m | M78m | Review the offline baseline, bounded geometry and fallback. | Require offline replay and resource evidence. |
+| M78n–M78o | M78o | Review glyph lifetime and label continuity. | Require collision replays across boundaries. |
+| M78p–M78s | M78s | Review style API, themes and pacing. | Require comparable device measurements and visual acceptance. |
+| 7.2.1–7.2.2 | 7.2.2 | Review replay reproducibility and geometry ownership. | Require deterministic fixtures, identity checks and memory limits. |
+| 7.2.3–7.2.4 | 7.2.4 | Audit GPU lifetime, clipping and polygon parity. | Require recovery tests and matched images. |
+| 7.2.5–7.2.6 | 7.2.6 | Review strokes, LOD and measured tradeoffs. | Record the 7.2.A decision with device evidence. |
+| 7.2.7–7.2.8 | 7.2.8 | Review style invalidation and shaped text continuity. | Require recolor and boundary replays. |
+| 7.2.9–7.2.10 | 7.2.10 | Review icon budgets and picking against displayed content. | Require overlap, attribute and stale-frame tests. |
+| 7.2.11–7.2.12 | 7.2.12 | Review integration, fallback and performance evidence. | Require matched release runs, simulator parity and owner acceptance. |
 | M78d–M78g | M78g | Review visual effects and GPU resource budgets. | Require deterministic images and fallback tests. |
 | M78h–M78k | M78k | Review perspective, terrain and depth. | Preserve 2D parity and bounded memory. |
 | M79 | M79, before M80 | Audit isolated export, API stability, CI independence, provenance and Bmaps consumption. | Require separate extraction authorization. |
@@ -598,3 +690,14 @@ Record a defect here only when its resolution affects later design choices or pr
 - M61al. A second touch during edge recovery could move the map before a hold was projected. Catch the displayed pose at touch down and settle only when the gesture ends or is retired.
 - M61am. Switching from Lab to normal could leave merged Android resources behind. Remove only generated Lab resources and verify the resulting package before handing it off.
 - PR #5. Android API 35 ranchu aborted inside Vulkan swapchain debug naming. Disable bgfx object names on Android and retain the crash buffer separately from normal test output.
+- M78c. Per-tile color textures could exhaust all 64 slots and displace markers. Share RGB texels, reserve foreground draws first and shift path hit ranges when inserting vector geometry.
+- M78b. Overlapping fills could exceed the overview work limit and leave a blank tile. Process opaque paint front to back and skip filled spans so each pixel is painted at most once.
+- M78a. Mesh triangles could inflate a partially loaded grid’s apparent coverage and retire the zoom fallback early. Count the tile base once and ignore the triangular paint commands.
+- M78c. Dense online tiles exceeded the triangle budget and low-resolution textures blurred street detail. Decode bounded contours, redraw local subdivisions and stage previews before full-resolution uploads. Keep the smaller grid selectable.
+- M78s. On Honor, whole parent tiles exposed neighboring streets while panning near an offline boundary. Use the finest saved tile envelope for camera fit, elastic movement and clipping across active, fading and overview grids.
+- 7.2.1. Missing SurfaceFlinger history could look like a slow frame. Require both presentations in one snapshot and exclude runs with gaps or resets from comparisons.
+- 7.2.4. Nested rings with matching direction became holes under even-odd filling. Use nonzero winding for indexed vector tile fills to match the CPU contours and preserve even-odd defaults elsewhere.
+- 7.2.12. Dense geometry exceeded packing limits. Share road joins and triangulate bounded winding strips. The [host probe](../../benchmarks/mir/README.md#indexed-tile-preparation) still falls back on four of five whole tiles. Keep the CPU reference available for the mobile comparison.
+- 7.2.12. A large minimum-level grid could exhaust the overview budget before any tile read. Separate page grouping from downsampling and include both in the cache key. Keep the existing frame limits.
+- BM-13. Preserve the fitted camera and vector stroke sampling. Filter in native code and prioritize smaller central pages without adding persistent preview data.
+- 7.2.12. Retain the CPU default with owner approval. Indexed regressed on Honor High and still needs raster fallback. Keep it opt-in for further experiments.

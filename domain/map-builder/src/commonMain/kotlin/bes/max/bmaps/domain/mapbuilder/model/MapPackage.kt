@@ -16,6 +16,7 @@ import bes.max.bmaps.core.mapengine.TileRowOrigin
 import bes.max.bmaps.core.mapengine.ZoomRange
 import bes.max.bmaps.domain.mapbuilder.elevation.relief.ElevationReliefStyle
 import bes.max.bmaps.domain.providers.Attribution
+import bes.max.bmaps.domain.providers.BuiltInProviders
 import bes.max.bmaps.domain.providers.ProviderStyleId
 import kotlinx.serialization.Serializable
 
@@ -84,11 +85,23 @@ data class PackageManifest(
     }
 }
 
+val PackageLayer.isDownloadedVector: Boolean
+    get() = content.isBasicVector && source == BuiltInProviders.openFreeMapId
+
 enum class ManifestCompatibility { SUPPORTED, UNSUPPORTED_VERSION, UNSUPPORTED_TILE_CONTENT }
 
 fun PackageManifest.compatibility(): ManifestCompatibility = when {
     schemaVersion != PackageManifest.CURRENT_SCHEMA_VERSION -> ManifestCompatibility.UNSUPPORTED_VERSION
-    layers.any { it.content.kind != TileContentKind.RASTER || it.content.rasterFormats.isEmpty() } ->
+    layers.any { layer ->
+        val content = layer.content
+        when (content.kind) {
+            TileContentKind.RASTER -> content.rasterFormats.isEmpty() || content.vectorStyle != null
+            TileContentKind.VECTOR -> !content.isBasicVector || layer.tileWidth != 512 ||
+                (layer.source != null && (!layer.isDownloadedVector || layer.zoomRange.max > 14 ||
+                    layers.first() != layer || layers.drop(1).any { it.elevationRelief == null } || layer.attribution.isEmpty())) ||
+                layer.tileHeight != 512 || layer.zoomRange.max > 30 || layer.elevationRelief != null
+        }
+    } ->
         ManifestCompatibility.UNSUPPORTED_TILE_CONTENT
     else -> ManifestCompatibility.SUPPORTED
 }

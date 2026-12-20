@@ -8,6 +8,10 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.viewer.map.ui
 
+import bes.max.bmaps.feature.viewer.lab.VectorLabControls
+import bes.max.bmaps.feature.viewer.lab.VectorPairButton
+import bes.max.bmaps.feature.viewer.lab.VectorPairScreen
+import bes.max.bmaps.feature.viewer.map.presentation.supportsVectorDetail
 import bes.max.bmaps.feature.viewer.annotations.presentation.AnnotationEditorViewModel
 import bes.max.bmaps.feature.viewer.annotations.presentation.MapObjectsViewModel
 import bes.max.bmaps.feature.viewer.annotations.presentation.MapObjectsEvent
@@ -318,6 +322,13 @@ fun ViewerScreen(
     }
 
     BoxWithConstraints(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surfaceVariant)) {
+        val comparing by renderer.comparingMaps.collectAsStateWithLifecycle()
+        if (comparing) {
+            NavigationBackHandler(state = rememberNavigationEventState(NavigationEventInfo.None),
+                isBackEnabled = true) { renderer.compareMaps(false) }
+            VectorPairScreen(renderer, rotationEnabled == true)
+            return@BoxWithConstraints
+        }
         ViewerMapContent(model, renderer, state, annotations, annotationState, camera, calloutAnimated, autoDismiss,
             locationOverlays, { location.cancelCenter(); if (!trackScreen) track.inspect(); if (autoDismiss) objects.callout(false) },
             activityPaths = if (activityId == null) trackPaths + objectPaths.takeIf { !trackState.preparing && trackState.metrics == null && objectRoutesVisible }.orEmpty() else reviewPaths,
@@ -398,6 +409,30 @@ fun ViewerScreen(
                 { track.closeStartPick(true) }, { track.closeStartPick(false) }, track::nextStartPick,
                 Modifier.align(Alignment.BottomCenter).safeDrawingPadding().padding(start = 16.dp, end = 80.dp, bottom = 16.dp)
                     .heightIn(max = maxHeight * 0.5f))
+            val activeLayers = if (state.layersVisible) state.layerDraft else state.manifest?.layers.orEmpty()
+            if (offline && state.selectedLevel == null && activeLayers.supportsVectorDetail()) {
+                val economy by renderer.vectorEconomy.collectAsStateWithLifecycle()
+                val night by renderer.vectorNight.collectAsStateWithLifecycle()
+                FlowRow(
+                    Modifier.align(Alignment.TopCenter).safeDrawingPadding().padding(horizontal = 72.dp).padding(top = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                ) {
+                    FilterChip(
+                        selected = economy,
+                        onClick = { renderer.setVectorEconomy(!economy) },
+                        label = { Text(stringResource(if (economy) Res.string.viewer_vector_economy else Res.string.viewer_vector_detail)) },
+                        colors = FilterChipDefaults.filterChipColors(containerColor = MaterialTheme.colorScheme.surface),
+                    )
+                    FilterChip(
+                        selected = night,
+                        onClick = { renderer.setVectorNight(!night) },
+                        label = { Text(stringResource(Res.string.viewer_vector_night)) },
+                        colors = FilterChipDefaults.filterChipColors(containerColor = MaterialTheme.colorScheme.surface),
+                    )
+                    VectorPairButton(renderer)
+                    key(state.manifest?.id) { VectorLabControls(renderer) }
+                }
+            }
             ViewerMapControls(model, state, annotations, {
                 when {
                     trackState.pickingStart -> track.closeStartPick(false)

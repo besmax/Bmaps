@@ -9,6 +9,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 #include <jni.h>
 #include <mir/markers/clusters.h>
 #include <mir/core/mir.h>
+#include <mir/vector/vector.h>
 
 #include <algorithm>
 #include <bit>
@@ -335,4 +336,161 @@ JNIEXPORT void MIR_JNI(clusterDestroy)(JNIEnv*, jobject, jlong handle) {
     mir_clusters_destroy(fromHandle<mir_clusters>(handle));
 }
 
+JNIEXPORT jint MIR_JNI(vectorIndexed)(
+    JNIEnv* env, jobject, jfloatArray paths, jint length, jintArray rules, jint scale, jint x, jint y, jbyteArray output
+) try {
+    if (!paths || !rules || !output || length < 0 || length > 1048576 ||
+        length > env->GetArrayLength(paths) || env->GetArrayLength(output) != 512*512*4) return JNI_FALSE;
+    const auto words = env->GetArrayLength(rules);
+    if (words < 3 || words > 195) return JNI_FALSE;
+    std::vector<jint> paints(words);
+    env->GetIntArrayRegion(rules, 0, words, paints.data());
+    if (env->ExceptionCheck()) return JNI_FALSE;
+    std::vector<uint8_t> pixels(512*512*4);
+    auto* data = env->GetFloatArrayElements(paths, nullptr);
+    if (!data) return JNI_FALSE;
+    int ok = mir_vector_indexed(data, length, paints.data(), words, scale, x, y, pixels.data(), pixels.size());
+    env->ReleaseFloatArrayElements(paths, data, JNI_ABORT);
+    if (ok > 0 && size_t(ok) <= pixels.size()) env->SetByteArrayRegion(output, 0, ok, reinterpret_cast<const jbyte*>(pixels.data()));
+    return ok;
+} catch (...) {
+    return JNI_FALSE;
+}
+
+static jboolean renderVectorPixels(
+    JNIEnv* env, jfloatArray paths, jint length, jintArray rules, jint scale, jint x, jint y, jint step, jbyteArray output
+) try {
+    if (step < 1 || step > 64 || (step & (step-1))) return JNI_FALSE;
+    const int size = 512*512*4/(step*step);
+    if (!paths || !rules || !output || length < 0 || length > 1048576 ||
+        length > env->GetArrayLength(paths) || env->GetArrayLength(output) != size) return JNI_FALSE;
+    const auto words = env->GetArrayLength(rules);
+    if (words < 3 || words > 195) return JNI_FALSE;
+    std::vector<jint> paints(words);
+    env->GetIntArrayRegion(rules, 0, words, paints.data());
+    if (env->ExceptionCheck()) return JNI_FALSE;
+    std::vector<uint8_t> pixels(size);
+    auto* data = env->GetFloatArrayElements(paths, nullptr);
+    if (!data) return JNI_FALSE;
+    int ok = step > 1
+        ? mir_vector_overview(data, length, paints.data(), words, scale, x, y, step, pixels.data(), pixels.size())
+        : mir_vector_render(data, length, paints.data(), words, scale, x, y, pixels.data(), pixels.size());
+    env->ReleaseFloatArrayElements(paths, data, JNI_ABORT);
+    if (ok) env->SetByteArrayRegion(output, 0, pixels.size(), reinterpret_cast<const jbyte*>(pixels.data()));
+    return ok ? JNI_TRUE : JNI_FALSE;
+} catch (...) {
+    return JNI_FALSE;
+}
+
+JNIEXPORT jboolean MIR_JNI(vectorRender)(
+    JNIEnv* env, jobject, jfloatArray paths, jint length, jintArray rules, jint scale, jint x, jint y, jbyteArray output
+) {
+    return renderVectorPixels(env, paths, length, rules, scale, x, y, 1, output);
+}
+
+JNIEXPORT jboolean MIR_JNI(vectorOverview)(
+    JNIEnv* env, jobject, jfloatArray paths, jint length, jintArray rules, jint scale, jint x, jint y, jint step, jbyteArray output
+) {
+    if (step < 2) return JNI_FALSE;
+    return renderVectorPixels(env, paths, length, rules, scale, x, y, step, output);
+}
+
+static jint readVectorPaths(
+    JNIEnv* env, jbyteArray bytes, jbyteArray names, jfloatArray output, jbyteArray labels, jbyteArray sidecar
+) try {
+    if (!bytes || !names || !output || !labels || (env->GetArrayLength(labels) != 16897 && env->GetArrayLength(labels) != 17409)) return MIR_VECTOR_INVALID;
+    const auto size = env->GetArrayLength(bytes);
+    const auto length = env->GetArrayLength(names);
+    const auto capacity = env->GetArrayLength(output);
+    const auto sidecarSize = sidecar ? env->GetArrayLength(sidecar) : 0;
+    if (size > 2097152 || length > 16384 || capacity > 1048576 || sidecarSize > 8388608)
+        return MIR_VECTOR_LIMIT;
+    if (sidecar && sidecarSize < 4) return MIR_VECTOR_LIMIT;
+    std::vector<jbyte> input(size), layers(length), buffer(env->GetArrayLength(labels));
+    if (size) env->GetByteArrayRegion(bytes, 0, size, input.data());
+    env->GetByteArrayRegion(names, 0, length, layers.data());
+    jfloat* paths = env->GetFloatArrayElements(output, nullptr);
+    if (!paths) return MIR_VECTOR_LIMIT;
+    auto* metadata = sidecar ? env->GetByteArrayElements(sidecar, nullptr) : nullptr;
+    if (sidecar && !metadata) {
+        env->ReleaseFloatArrayElements(output, paths, JNI_ABORT);
+        return MIR_VECTOR_LIMIT;
+    }
+    const auto* source = reinterpret_cast<const uint8_t*>(input.data());
+    auto* labelData = reinterpret_cast<uint8_t*>(buffer.data());
+    const int result = metadata
+        ? mir_vector_features(source, size, layers.data(), length, paths, capacity, labelData, buffer.size(),
+                              reinterpret_cast<uint8_t*>(metadata), sidecarSize)
+        : mir_vector_paths(source, size, layers.data(), length, paths, capacity, labelData, buffer.size());
+    if (metadata) env->ReleaseByteArrayElements(sidecar, metadata, result >= 0 ? 0 : JNI_ABORT);
+    env->ReleaseFloatArrayElements(output, paths, result > 0 ? 0 : JNI_ABORT);
+    if (result >= 0) env->SetByteArrayRegion(labels, 0, buffer.size(), buffer.data());
+    return result;
+} catch (...) {
+    return MIR_VECTOR_LIMIT;
+}
+
+JNIEXPORT jint MIR_JNI(vectorPaths)(
+    JNIEnv* env, jobject, jbyteArray bytes, jbyteArray names, jfloatArray output, jbyteArray labels
+) {
+    return readVectorPaths(env, bytes, names, output, labels, nullptr);
+}
+
+JNIEXPORT jint MIR_JNI(vectorFeatures)(
+    JNIEnv* env, jobject, jbyteArray bytes, jbyteArray names, jfloatArray output, jbyteArray labels, jbyteArray sidecar
+) {
+    if (!sidecar) return MIR_VECTOR_INVALID;
+    return readVectorPaths(env, bytes, names, output, labels, sidecar);
+}
+
+JNIEXPORT jint MIR_JNI(vectorMeshNames)(
+    JNIEnv* env, jobject, jbyteArray bytes, jbyteArray names, jdoubleArray widths, jint pixels, jfloatArray output,
+    jbyteArray labels
+) try {
+    if (!labels || env->GetArrayLength(labels) != 16897) return MIR_VECTOR_INVALID;
+    std::vector<jbyte> buffer(16897);
+    if (!bytes || !names || !widths || !output) return MIR_VECTOR_INVALID;
+    const auto size = env->GetArrayLength(bytes);
+    const auto length = env->GetArrayLength(names);
+    const auto count = env->GetArrayLength(widths);
+    const auto capacity = env->GetArrayLength(output) / 9;
+    if (size > 1048576 || length > 16384 || count > 64 || capacity > 131072) return MIR_VECTOR_LIMIT;
+    if (!length || !count || !capacity || pixels < 1 || pixels > 16384) return MIR_VECTOR_INVALID;
+    std::vector<jbyte> input(size), layers(length);
+    std::vector<double> lines(count);
+    if (size) env->GetByteArrayRegion(bytes, 0, size, input.data());
+    env->GetByteArrayRegion(names, 0, length, layers.data());
+    env->GetDoubleArrayRegion(widths, 0, count, lines.data());
+    jfloat* triangles = env->GetFloatArrayElements(output, nullptr);
+    if (!triangles) return MIR_VECTOR_LIMIT;
+    const int result = mir_vector_mesh_names(reinterpret_cast<const uint8_t*>(input.data()), size, layers.data(),
+                                       length, lines.data(), count, pixels, triangles, capacity,
+                                       reinterpret_cast<uint8_t*>(buffer.data()), buffer.size());
+    env->ReleaseFloatArrayElements(output, triangles, result > 0 ? 0 : JNI_ABORT);
+    if (result >= 0) env->SetByteArrayRegion(labels, 0, 1 + 264 * buffer[0], buffer.data());
+    return result;
+} catch (...) {
+    return MIR_VECTOR_LIMIT;
+}
+
 } // extern "C"
+
+#include <mir/tiles/plan.h>
+
+extern "C" JNIEXPORT jint MIR_JNI(tilePlan)(JNIEnv* env, jobject, jdoubleArray input,
+                                            jdoubleArray output, jintArray budget) {
+    if (!input || !output || !budget || env->GetArrayLength(budget) != 1) return -1;
+    jint work;
+    env->GetIntArrayRegion(budget, 0, 1, &work);
+    auto in = env->GetDoubleArrayElements(input, nullptr);
+    if (!in) return -2;
+    auto out = env->GetDoubleArrayElements(output, nullptr);
+    int status = -2;
+    if (out) {
+        status = mir_tile_plan_v1(in, env->GetArrayLength(input), out, env->GetArrayLength(output), &work);
+        env->ReleaseDoubleArrayElements(output, out, status < 0 ? JNI_ABORT : 0);
+    }
+    env->ReleaseDoubleArrayElements(input, in, JNI_ABORT);
+    env->SetIntArrayRegion(budget, 0, 1, &work);
+    return status;
+}

@@ -81,7 +81,7 @@ fun MapSaveSettingsContent(mapOwner: ViewModelStoreOwner, onStarted: () -> Unit,
         onDismissRequest = { model.showLayerPicker(false) },
         title = { Text(stringResource(Res.string.layer_add)) },
         text = { Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState())) {
-            online.choices.forEach { choice ->
+            online.choices.filter { !it.style.content.isBasicVector }.forEach { choice ->
                 TextButton(onClick = { source?.let { model.addLayer(choice, it) } }) {
                     Text("${choice.provider.name} · ${choice.style.name}")
                 }
@@ -113,7 +113,7 @@ fun MapSaveSettingsContent(mapOwner: ViewModelStoreOwner, onStarted: () -> Unit,
                     )
                 }
                 Text(stringResource(Res.string.layers_title), style = MaterialTheme.typography.titleSmall)
-                Text(stringResource(Res.string.layers_hint), style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(if (source?.style?.content?.isBasicVector == true) Res.string.vector_download_area_hint else Res.string.layers_hint), style = MaterialTheme.typography.bodySmall)
                 source?.let { root ->
                     LayerVisibility("${root.provider.name} · ${root.style.name}", state.rootVisible, !download.busy) { visible ->
                         model.layerVisibility(null, visible)
@@ -131,7 +131,7 @@ fun MapSaveSettingsContent(mapOwner: ViewModelStoreOwner, onStarted: () -> Unit,
                         TextButton(onClick = { model.removeLayer(layer.id) }, enabled = !download.busy) { Text(stringResource(Res.string.layer_remove)) }
                     }
                 }
-                TextButton(onClick = { model.showLayerPicker(true) }, enabled = !download.busy && state.layers.size < 31) { Text(stringResource(Res.string.layer_add)) }
+                if (source?.style?.content?.isBasicVector != true) TextButton(onClick = { model.showLayerPicker(true) }, enabled = !download.busy && state.layers.size < 31) { Text(stringResource(Res.string.layer_add)) }
                 Text(stringResource(Res.string.estimated_size_mb, formatMegabytes(state.estimate?.estimatedPackageBytes) ?: stringResource(Res.string.unavailable)),
                     style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.tertiary)
                 if (state.estimating) Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,

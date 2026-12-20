@@ -29,15 +29,20 @@ internal fun MirCanvasPreview(frame: MirGraphicsFrame?) {
             val image = quad.image
             paint.shader = textures.getOrPut(image) { ImageShader(MapMarkerImage(image).toMarkerBitmap()) }
             paint.alpha = quad.opacity
-            val w = image.width.toFloat()
-            val h = image.height.toFloat()
             val mesh = Vertices(
                 VertexMode.Triangles,
                 List(4) { Offset(quad.xy[it * 2], quad.xy[it * 2 + 1]) },
-                listOf(Offset.Zero, Offset(w, 0f), Offset(w, h), Offset(0f, h)),
+                quad.previewCoordinates(),
                 List(4) { Color.White }, listOf(0, 1, 2, 0, 2, 3),
             )
             drawContext.canvas.drawVertices(mesh, BlendMode.Modulate, paint)
         }
     }
+}
+
+internal fun MirGraphicsQuad.previewCoordinates(): List<Offset> {
+    val w = image.width.toFloat()
+    val h = image.height.toFloat()
+    val region = uv ?: return listOf(Offset.Zero, Offset(w, 0f), Offset(w, h), Offset(0f, h))
+    return List(4) { i -> Offset(region[i*2] * w, region[i*2+1] * h) }
 }

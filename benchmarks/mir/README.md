@@ -94,3 +94,228 @@ python3 -B scripts/license_headers.py
 ```
 
 The mobile wrapper starts Gradle with `--no-daemon --max-workers=3`. Reusing an existing daemon had failed to locate CMake. The documentation checks also validated 113 guide links and eight Kotlin snippets against three executable cookbook files during development.
+
+## Stage 7.2.1 offline vector replay
+
+[Scene definitions](vector/scenes.json) freeze four workloads and the original gesture injector. [Historical captures](vector/historical-captures.json) preserve the two supplied Stage 7.1 inputs byte for byte as arrays of lines, including line endings. [Historical results](vector/historical-results.json) retain each gesture window, accepted timestamps, pooled timing and SHA-256 fingerprints of the original files.
+
+### Indexed tile preparation
+
+The [host probe](../../scripts/mir_vector_probe.py) compares CPU raster availability and indexed packing on the same saved PBF inputs. Use an existing host JNI library and local, unmodified tiles. The [recorded inputs and results](vector/indexed-probe.json) list SHA-256 fingerprints in argument order. The source tiles are external.
+
+```sh
+python3 -B scripts/mir_vector_probe.py /private/tmp/mir7-jni/libmir.dylib /private/tmp/ofm0.pbf /private/tmp/ofm5.pbf /private/tmp/ofm9.pbf /private/tmp/ofm12.pbf /private/tmp/ofm14.pbf
+```
+
+The fixed daytime paint order is identical at all source levels. Each input generates 1 + 4 + 16 + 64 requests across all children at scales 1, 2, 4 and 8. The probe repeats each request and checks return codes and packed lengths. The output buffer is 1 MiB per request. Counts below include each request once.
+
+| Worker revision | CPU success | Packed | Fallback | Total packed bytes |
+| --- | ---: | ---: | ---: | ---: |
+| 8d9f525f | 425 | 233 | 192 | 45,112,522 |
+| 96b25722 | 425 | 419 | 6 | 33,245,122 |
+
+Four of five whole tiles and two of twenty 2× children still need CPU fallback. The sample heavily weights small children. These totals describe geometry preparation only. They cannot establish GPU residency, rendered pixel parity, upload volume or frame pacing. Use the matched release protocol below before promoting indexed rendering.
+
+### Focused verification for Stage 7.2
+
+The following checks used existing host test directories and JDK 21. Replace the three local build directories with the corresponding JNI, sanitizer and bgfx Debug trees. The Android Gradle tasks run on the host. The last Lab run logged an incremental Kotlin compiler failure for `RasterTileFormat` during the profile switch and completed successfully. The reports contained 31 JVM cases, 21 ordinary-profile cases and 72 Lab cases. The two profiles share six cases.
+
+```sh
+cmake --build /private/tmp/mir7-jni --target mir_core -j 4
+./gradlew --offline -p mir -Pmir.jniHostDir=/private/tmp/mir7-jni :mir-core:jvmTest --rerun --tests '*VectorMeshTest' --tests '*VectorFeaturesTest' --tests '*VectorPresentationTest' --tests '*VectorNameTest' --tests '*PoiIconPagesTest' --tests '*VectorStyleTest' :mir-compose:jvmTest --tests '*CurvedVectorNameTest'
+./gradlew --offline -Pmir.lab=false :feature:viewer:testAndroidHostTest --tests '*OfflinePyramidTest' :core:map-engine:testAndroidHostTest --tests '*VectorLabStateTest'
+./gradlew --offline -Pmir.lab=true :core:map-engine:testAndroidHostTest --tests '*VectorLabStateTest' --tests '*MapVectorPoiTest' --tests '*MapVectorNameTest' --tests '*MirSessionBridgeTest' --tests '*MirGeometryTest' :feature:viewer:testAndroidHostTest --tests '*VectorLabDisplayTest' :feature:constructor:testAndroidHostTest --tests '*OnlineMapViewModelTest.vectorEconomyChangesWithoutReopeningTheSource'
+cmake --build /private/tmp/mir72-sanitize -j 4 --target mir_indexed_tile_test mir_vector_api_test mir_geometry_tile_test mir_polygon_test mir_polygon_sample_test mir_mvt_mesh_test mir_geometry_cache_test mir_contours_test
+ctest --test-dir /private/tmp/mir72-sanitize -R '^mir_(indexed_tile|vector_api|geometry_tile|polygon|polygon_sample|mvt_mesh|geometry_cache|contours)_test$' --output-on-failure
+cmake --build /private/tmp/s62/probe-Debug --target mir_bgfx_roads_test mir_bgfx_geometry_test mir_bgfx_raster_test mir_bgfx_coordinator_test mir_bgfx_revision_patch_test -j 4
+ctest --test-dir /private/tmp/s62/probe-Debug -R '^mir_bgfx_(roads|geometry|raster|coordinator|revision_patch)_test$' --output-on-failure
+python3 -B -m unittest discover -s scripts -p 'test_mir_vector*.py'
+python3 -B -m unittest discover -s feature/viewer/src/mirLabTest/python -p 'test_vector_lab_controls.py'
+```
+
+All eight sanitizer checks, five bgfx Noop cases and 17 Python checks passed. See the [device results](#honor-rollout-comparison) and [simulator comparison](#offline-fixture-and-simulator-comparison).
+
+### Historical Stage 7.1 evidence
+
+Honor ROD2-W09 ran the isolated, debug-signed arm64 release on source revision `cf8bb3392e69273be8e9f9468d385ac2718c1cac`, before the offline edge fix `6c86443740708b06245d1268f93715f0e39a3101`. The saved OpenFreeMap area covered source levels 9–14. High detail ran first. The exact package contents, initial camera, cache state and APK digest were unavailable. The historical area cannot be identified with any of the four fixed scenes. These samples are ineligible for matched Stage 7.2 comparisons.
+
+| Mode | Presentations per gesture | Total seconds | Presentations/s | p50 (ms) | p95 (ms) | p99 (ms) | Max (ms) | Intervals > 25 ms |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| High detail | 118, 117, 120, 115 | 8.168 | 57.54 | 16.631 | 16.631 | 16.632 | 66.524 | 4 |
+| Economy | 119, 117, 116, 117 | 8.121 | 57.75 | 16.631 | 16.631 | 16.632 | 33.262 | 2 |
+
+Each mode consists of 17 successive dumps of the map SurfaceView with a reported refresh period of 16,666,666 ns. The standalone summarizer uses the second column (actual presentation), discards zero and pending (`9223372036854775807`) timestamps, and sorts and deduplicates across the entire capture. Only presentations within inclusive instrumentation start/end windows count. It pools consecutive presentation intervals within each gesture, excluding rests and all cross-gesture intervals. The rate divides the count by the sum of actual gesture durations. Percentiles use nearest rank, `ceil(p × N / 100)`, and timings are stored in integer nanoseconds. The count over 25 ms uses a strict threshold. Empty interval sets have null percentiles and maximum. Count an interval only when both consecutive presentations appear together in a snapshot. Disjoint consecutive nonempty snapshots flag possible lost ring history in `snapshot_gaps`. The optional `history_resets` lists empty snapshots immediately following populated ones. Discard runs with either flag for matched comparisons. Overlaps alone cannot prove complete capture. Both historical runs had overlapping snapshots throughout. Input latency, CPU/GPU timings, memory, upload traffic, thermal and energy measurements remain unknown.
+
+Reproduce the historical report offline from the frozen raw inputs. The following extracts exact input files to a temporary directory, runs the same summarizer and checks equality against the recorded reports.
+
+```sh
+python3 -B - <<'PY'
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+
+root = Path('benchmarks/mir/vector')
+raw = json.loads((root / 'historical-captures.json').read_text())['runs']
+expected = json.loads((root / 'historical-results.json').read_text())['runs']
+with tempfile.TemporaryDirectory() as directory:
+    for mode, inputs in raw.items():
+        paths = {kind: Path(directory) / f's71-{mode}-{kind}.txt' for kind in inputs}
+        for kind, path in paths.items():
+            path.write_bytes(''.join(inputs[kind]).encode('utf-8'))
+        report = json.loads(subprocess.check_output([
+            sys.executable, '-B', 'scripts/mir_vector_replay.py',
+            '--events', str(paths['events']), '--pacing', str(paths['pacing']),
+        ]))
+        assert report == expected[mode], mode
+PY
+```
+
+The [edge fix replay](vector/edge-fixed-results.json) preserves accepted timestamps and input hashes for a repeat on 6c864437. Only the earlier historical runs include raw snapshots. Neither sample controls the starting camera and cache state.
+
+### CPH2645 offline sample
+
+The [local measurements](vector/cph2645-20261219.json) support the [December 19 offline check](../../docs/5_IMPLEMENTATION_PLAN.md#vector-rendering-and-acceptance). The file retains consecutive differences of sorted unique SurfaceFlinger presentation timestamps in nanoseconds, elapsed seconds, CPU ticks at 100 Hz, end PSS in KiB and sampled Mir counters. Each sample contains submission nanoseconds, indexed draw count, fallback draw count (null for CPU), resident bytes and uploaded bytes. Use nearest-rank percentiles. Exclude intervals over 200 ms only for the exploratory pacing summary. Count presentations as one plus the number of unfiltered intervals. Divide CPU ticks by elapsed seconds to obtain percent of one core. Upload samples cannot be summed into total traffic.
+
+The landscape sequence used five zoom-in taps, a settling delay and three cycles of opposing 800 ms swipes followed by zoom-in and zoom-out taps. The four runs used Indexed High, CPU High, CPU Economy and Indexed Economy in order. Separate process starts restored the same center, but inertia, disk caches and temperature were uncontrolled. Polling after each action did not preserve overlapping snapshots or precise gesture windows. The package digest and GPU timings are unavailable. Keep these exploratory results outside the matched replay matrix.
+
+### CPH2645 opening scale experiment
+
+The [18 opening trials](vector/cph2645-opening-20261219.csv) on 2026-12-19 used the existing [81.2 MB package](../../docs/5_IMPLEMENTATION_PLAN.md#vector-rendering-and-acceptance) and a temporary instrumented arm64 release at `753208fe` before tile fade-in. APK SHA-256 was `f43ced3727bb7c7d0e8bfbb3b7802ca501d1b53aaf142759255401287a64ce94`. Use the same geographic center, portrait 1080 × 2376, automatic levels, High detail, Day and CPU. Restart the process, wait for the library and tap the card. Do not clear storage. OS caches remain uncontrolled. Battery temperature samples ranged from 29.8 to 30.3 °C.
+
+Multiply the minimum fitted scale before the first tile request. For request 0, bisect the allowed scale interval 32 times with the actual planner, keeping the lowest upper bound whose first placement has stride one. The probe selected 12.52089× on this layout. Trial order was 1/0/4/16/2/8, 8/2/16/4/0/1 and 4/1/8/0/2/16. Planned tiles include entire aligned pages. At 4× eight full pages still require 512 source tiles.
+
+| Scale | Planned tiles | First 1% ms | Center ms | 90% ms | All sampled points ms |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 1× | 1122 | 1265 | 4814 | 6063 | 6282 |
+| 2× | 816 | 1254 | 3590 | 4681 | 4878 |
+| 4× | 512 | 1947 | 3529 | 3547 | 3547 |
+| 8× | 96 | 905 | 929 | 1232 | 1349 |
+| Auto | 21 | 330 | 420 | 476 | 502 |
+| 16× | 18 | 358 | 403 | 439 | 471 |
+
+Times are medians from library ACTION_UP to PixelCopy callback on the map SurfaceView. Sample 24 × 48 points, waiting 17 ms between callbacks and requests for the first 1.2 s, then 48 ms. Count points whose red/green pair differs from background (15, 20) within the final non-background mask. Center requires 14 of the middle 16 points. The CSV also records plan time and the first settled frame publication (readyMs). Sampling, overlays and scheduling affect the estimate. Small gaps can escape detection and a preview can count as coverage. Physical scanout, final sharpness and per-stage costs remain unknown. The temporary probe was removed. These trials compare different visible areas and cannot establish a rendering speedup at fixed zoom.
+
+### CPH2645 overview at fit
+
+[Six process-cold trials](vector/cph2645-overview-20261219.csv) used the same saved package, Day CPU High, 1080 × 2376 and PixelCopy method above, with tile fade enabled. The actual scale was 1.00923 times minimum in every trial. The window was [0.005954, −0.546461, 0.981793, 1.537242]. All 528 masked points covered the same footprint. Battery temperature was 29.6–29.9 °C. OS caches were uncontrolled. The package stayed on the phone and lacks a digest. Trial order was candidate d, reference d, reference e, candidate e, candidate f, reference f.
+
+| Median ms | Plan | First 1% | Center | 90% | Settled plan | All points |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| Reference | 91 | 1128 | 4627 | 5972 | 6203 | 6240 |
+| Candidate | 111 | 890 | 1213 | 3475 | 3670 | 3707 |
+
+The instrumented reference at `d18736e1` restored the old ordering and full-size filtering while retaining the new permit acquisition order (APK SHA-256 `b7f53ba6e44286fb7e6b7582d4618d3e2fbcf273b6da59b62e31615dd3b9d9a9`). The instrumented candidate used `043f42ec` (`88887c352fc3f026c37a9cd20cc66f3a0606585622f3d25530ea2321e3cf03f8`). Both read 1,122 tiles, reduced 512 px to 32 px and uploaded 4,604,936 bytes including overlays. Moving from 25 to 36 pages raised upload calls from 28 to 39. Worker microseconds overlap. Reference paint and filter medians were 9.96 and 4.44 worker seconds. Candidate paint includes filtering and took 6.53 worker seconds. Candidate overview generation skipped unused previews. Decode includes any decompression. Upload measures host calls. Queue and GPU times were unavailable.
+
+Final screenshot RGB comparisons used 1080 × 1100 at (0,638), excluding the moving location halo (crop x 540–630, y 280–375 inclusive). In each pair 627 of 3,537,792 channels differed by more than 8, maximum 37, mean absolute difference 0.016 on a 0–255 scale. Page boundaries can differ. A separate candidate check measured plan-to-publication at 1 ms after zooming in and back, 3,638 ms for Night, 0 ms returning to Day and 3,539 ms after leaving and reopening. These timings exclude display latency.
+
+### Workloads for matched release runs
+
+The four definitions specify the OpenFreeMap snapshot observed in the local December 2026 TileJSON, inclusive XYZ tile rectangles for every source level, expected tile counts and an initial north-up camera. The WGS84 selection rectangle uses the centers of the outermost z14 tiles, so rounding the selection to tile coverage yields the specified envelope. The z14 camera center uses fractional XYZ tile coordinates, and its scale is the physical screen width in pixels of one z14 tile. Convert it through the active pyramid's origin and fit scale when setting the viewer camera. The same saved package serves both the dense and edge scenes. The latter starts half a tile inside the northwest corner, leaving the other side of the saved boundary in view during the pinch. Small exercises a two by two neighborhood footprint, dense exercises Rome roads/buildings/labels, and sparse exercises Iceland's rural highlands.
+
+Acquire and retain the listed original PBF payloads in the saved package before collecting device measurements. The snapshot URL may expire. The [captured inputs](#offline-fixture-and-simulator-comparison) use extracted payloads. Verify every expected address exists, record the exact package or sorted tile-address/payload SHA-256 manifest and reuse it across both render paths and all quality settings. A different source revision requires a new recorded scene input. See the [Honor comparison](#honor-rollout-comparison) for the original surface size.
+
+Use the same isolated release configuration, device, map surface size and position, refresh mode, automatic display level selection and Day palette. Select High detail (24-tile budget) or Economy (six-tile budget) before each capture. Disable networking after obtaining the package. Reset the camera to its specified pose, record the actual viewport and verify it is equal for both render paths. For cold runs reopen the same saved scene with empty renderer caches and record the time to settle. For warm runs perform one complete unmeasured gesture sequence, restore the starting pose, then capture. Collect three separate measured trials for each path, mode, cache state and scene, alternating path order. Preserve starting camera, package and APK fingerprints, source revision, surface geometry, backend, and runtime measurements for every trial. Use a Stage 7.1 reference containing the edge fix and a matched GPU candidate. Repeat if the layer changes, trajectory differs or capture completeness is uncertain.
+
+The `pinch-v1` injector in the scene fixture is the exact Java source used for the historical captures. Recover `Pinch.java` and its Android instrumentation manifest by joining their respective arrays of lines from `scenes.json`. Build and install the injector through the owner's Android test setup. It injects horizontal touchscreen gestures centered at physical screen position (960, 1500), beginning with pointer 0 at the left radius and pointer 1 at the right radius. The four gestures alternate radii 200→390, 390→200, 200→390 and 390→200 px. Each emits DOWN, POINTER_DOWN(index 1), 126 linear MOVE events at 16 ms scheduled intervals, POINTER_UP(index 1) and UP. The nominal duration is 2,016 ms, followed by a 650 ms sleep, including after the final gesture. Injection uses asynchronous `UiAutomation.injectInputEvent(event, false)` with uptime milliseconds for event scheduling and `System.nanoTime()` for instrumentation windows. Keep the actual start/end results, since injection overhead changes the measured duration.
+
+Identify the current map SurfaceView with `adb shell dumpsys SurfaceFlinger --list`. Owner capture commands below collect the layer before, during and after instrumentation. Poll frequently enough for the bounded layer ring to overlap (roughly every 500 ms at 60 Hz), and confirm the clock basis and continuity of actual presentations before accepting the report. At higher refresh rates shorten the polling period or capture with FrameTimeline. This short pinch protocol does not replace sustained pacing workloads.
+
+```sh
+adb shell dumpsys SurfaceFlinger --latency-clear "$layer"
+adb shell dumpsys SurfaceFlinger --latency "$layer" > "$run/pacing.txt"
+adb shell am instrument -w test.local.bmapspinch/.Pinch > "$run/events.txt" &
+pinch_pid=$!
+while kill -0 "$pinch_pid" 2>/dev/null; do
+    adb shell dumpsys SurfaceFlinger --latency "$layer" >> "$run/pacing.txt"
+    sleep 0.5
+done
+wait "$pinch_pid"
+adb shell dumpsys SurfaceFlinger --latency "$layer" >> "$run/pacing.txt"
+python3 -B scripts/mir_vector_replay.py --events "$run/events.txt" --pacing "$run/pacing.txt" --output "$run/report.json"
+```
+
+For matched results, preserve the per-gesture evidence alongside frame/image parity, texture uploads, resource costs and recovery measurements as they become available. Evaluate 60 Hz targets of 59–60 presentations/s, p95 ≤ 16.7 ms and max ≤ 33.4 ms using measured gesture windows. The 120 Hz configuration remains exploratory. Simulator comparisons cover images only. Physical iOS presentation timing is unavailable.
+
+Run `python3 -B -m unittest discover -s scripts -p 'test_mir_vector_replay.py'` for the focused host checks.
+
+### Phone flicks
+
+[phone-flicks-v1](vector/flicks.json) supplements the fixed zoom replay with five single-finger swipes at 1080 × 2376. It is a synthetic stress test. Use the same injection clock and pointer properties as pinch-v1. Send DOWN at the first point and one MOVE at each subsequent absolute offset in milliseconds from DOWN. Release at the last coordinates immediately after the final MOVE. Sleep for the specified pause after each UP. Record actual DOWN-to-UP windows separately from pauses. The short gaps interrupt motion and the final stationary segment limits release velocity. Include a post-release observation for the last swipe. Preserve unfinished or missing observations. Avoid interpreting latency to a settled tile plan as time to final pixels.
+
+### Offline fixture and simulator comparison
+
+On 2026-12-19 the [small](vector/20261219/small.txt), [dense and edge](vector/20261219/dense.txt) and [sparse](vector/20261219/sparse.txt) manifests captured the scene snapshot above. Each row gives z, x, y, uncompressed PBF size and SHA-256 in numeric XYZ order. Fetch with HTTP decompression and verify each row. All 248 distinct payloads matched the Android APK and iOS simulator app byte for byte. The temporary hosts loaded local assets directly. These runs exclude package I/O, network delivery and decompression. No map data is distributed here.
+
+The [iOS comparison](vector/20261219/ios.json) used iPhone 17 Pro simulator, iOS 26.0, bgfx Metal and an instrumented Debug host at `043f42ec`. Launch each scene and quality separately with CPU then Indexed. Capture at four seconds. The hashes cover full PNGs. ImageMagick AE counts changed pixels in the 1206 × 2210 crop at (0,210). MAE and RMSE are normalized. The last logged draw counts are fallback then indexed. Dense Economy matched with six fallback and zero indexed draws. Small Economy also ended on fallback only but its captures differed. Seven of eight pairs differed, with the largest MAE of 0.0216 on Small High. These independent captures cannot isolate rasterization from timing, labels or overlays and do not establish pixel parity.
+
+### CPH2645 controlled replay
+
+[Pinch trials](vector/20261219/runs.csv) and [gesture timestamps](vector/20261219/runs.json) cover 96 captures on 2026-12-19. Use the offline fixture above with the automatic vector detail source, inspection enabled, Day, portrait 1080 × 2376 and Android bgfx. Both paths used the same temporary arm64 Release at `043f42ec`, SHA-256 `11e961e758d08d535a46d35f54221a96c535b9b5b5a902721a7502725b1b243a`. The app loaded the PBF assets without Internet permission. For this phone move the pinch-v1 center to (540,1188). The original tablet protocol remains separate. Limit the display to 60 Hz and verify the actual layer period during capture. Restore the original mode afterwards.
+
+For each repetition 1–3 traverse small, dense, sparse and edge in order. Within each scene run High then Economy. Start with CPU if the sum of repetition, zero-based scene index and Economy flag is odd, otherwise start with Indexed. Start a fresh process for each pair of cold and warm captures. Wait for a nonempty settled plan and 650 ms. Take the [initial comparison](vector/20261219/android.json) in repetition one before the first pinch, cropping 1080 × 2112 at (0,132) for the same metrics as iOS. Restore the camera, play an unmeasured sequence and restore it again, waiting 650 ms after each reset. Verify the logged viewport at the start of both captures. A transient focus loss before input caused a restart. OS caches were uncontrolled. Battery samples were 31.1–32.6 °C.
+
+#### Reading the trials
+
+Keys give scene, Economy flag, Indexed flag, repetition and cache state. The CSV records initial normalized center and fitted scale multiplier. Cold open time runs from the harness open log to the last settled plan logged before input. Poll the SurfaceView every ~350 ms plus shell overhead. Remove only leading snapshots entirely before the first DOWN. Keep hashes of the complete events and pacing text. Require overlapping snapshots without resets and verify all gesture timestamps against the untrimmed dumps. The JSON arrays give start, end, first actual presentation and successive intervals in ns for each gesture. Count only within-gesture intervals, including stalls. Use nearest-rank percentiles. Divide ticks at 100 Hz by elapsed seconds for CPU percent of one core. This includes instrumentation startup, pauses and polling. PSS is one end sample in KiB. Submission logging ran every frame. Samples in gesture windows count indexed and fallback draws and report peak logical resident and per-sample upload bytes. They do not measure total traffic, GPU time or energy.
+
+| Median across 24 captures | Presentations/s | p95 ms | Submission p95 ms | CPU % | PSS MiB | Intervals >25 ms / total |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| High CPU | 57.34 | 16.647 | 6.00 | 50.5 | 164.1 | 72 / 11156 |
+| High Indexed | 57.16 | 16.648 | 7.77 | 45.7 | 184.3 | 92 / 11131 |
+| Economy CPU | 57.27 | 16.646 | 6.29 | 43.6 | 112.1 | 65 / 11176 |
+| Economy Indexed | 56.98 | 16.647 | 7.31 | 45.5 | 116.8 | 82 / 11112 |
+
+No run reached 59 presentations/s. Eleven exceeded 33.4 ms at least once, with a worst interval of 49.94 ms. Indexed fallback accounted for 44,115 of 155,768 observed draws in High and 22,959 of 57,049 in Economy. All eight image pairs differed. Small High had the largest normalized MAE (0.0305). Two Economy pairs differed even with only fallback draws in the last sample.
+
+#### Interrupted motion on CPH2645
+
+[Swipe trials](vector/20261219/bursts.csv), [gesture timestamps](vector/20261219/bursts.json) and [settled poses](vector/20261219/swipe-poses.json) repeat the same cold and warm procedure with [phone flicks](#phone-flicks) on dense only. Treat dense as scene index zero here. A USB interruption required repeating one process. Each pose entry gives the last nonempty settled publication time relative to UP in ns, x, y and scale before the next gesture or the end of observation. Null means no such publication. The camera can continue moving during a settled plan. Inertia produced different final centers (x 0.857–0.888), so these are stress samples. The last plan settled 51–75 ms before final release during the stationary hold in all 24 captures. This does not measure final presentation or fade completion.
+
+| Six captures per cell | Median presentations/s | Intervals >25 ms / total | Worst ms |
+| --- | ---: | ---: | ---: |
+| High CPU | 50.45 | 18 / 237 | 49.94 |
+| High Indexed | 48.64 | 17 / 227 | 49.93 |
+| Economy CPU | 52.97 | 13 / 247 | 33.30 |
+| Economy Indexed | 49.23 | 18 / 234 | 66.59 |
+
+The five short windows include input onset and a hold. Avoid comparing the rates directly with long pinches or extrapolating to typical user behavior.
+
+### Honor rollout comparison
+
+[Honor ROD2-W09 trials](vector/20261219/honor.csv), [gesture timestamps](vector/20261219/honor.json) and [initial image metrics and draw statistics](vector/20261219/honor-images.json) use the [same capture procedure](#cph2645-controlled-replay) with the original 1920 × 3000 surface, 60 Hz layer and unmodified pinch-v1. The isolated arm64 Release at `b9fa93da` used bgfx, the same offline assets and both paths in one APK (SHA-256 `64d7765d3d1a004dbcc996f74135e4a5c06903a6a5e6ba86463d75361509743f`). Battery samples ranged from 27.0 to 28.0 °C. A USB interruption required repeating the final Edge Economy Indexed process. The tables include only complete captures. The 384 last settled pinch poses matched the expected center to six decimal places and the 1.95× and 1× scale ratios to four. Phone scale ratios deviated by up to 0.04% at that precision. Intermediate gesture delivery can vary. Compare paths within each device. The two builds differ in native scratch allocation and overview handling.
+
+| Median across 24 captures | Presentations/s | p95 ms | Submission p95 ms | CPU % | PSS MiB | Intervals >25 ms / total |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| High CPU | 57.24 | 16.631 | 10.18 | 37.9 | 336.4 | 164 / 11074 |
+| High Indexed | 52.21 | 33.262 | 14.66 | 34.5 | 361.3 | 1654 / 9430 |
+| Economy CPU | 57.46 | 16.631 | 9.65 | 34.2 | 302.8 | 117 / 11145 |
+| Economy Indexed | 57.17 | 16.631 | 11.86 | 34.6 | 308.3 | 318 / 10935 |
+
+| Median presentations/s, six captures per cell | High CPU | High Indexed | Economy CPU | Economy Indexed |
+| --- | ---: | ---: | ---: | ---: |
+| Small | 56.68 | 34.31 | 57.14 | 57.22 |
+| Dense | 56.83 | 54.27 | 57.50 | 57.21 |
+| Sparse | 57.64 | 55.36 | 57.54 | 57.28 |
+| Edge | 57.30 | 51.80 | 57.53 | 53.99 |
+
+All captures fell below 59 presentations/s. Twenty-nine exceeded 33.4 ms at least once. Worst intervals reached 49.89 ms for CPU and 66.53 ms for Indexed. Observed fallback counts were 29,456 of 124,077 draws in High and 30,921 of 55,456 in Economy. Small High Indexed ranged from 33.29 to 34.54 presentations/s. Seven of eight initial image pairs differed within 1920 × 2700 at (0,150). Dense Economy had matching pixels and six fallback draws with no indexed draws in the last sample.
+
+For a separate Dense High recovery check, start each path, wait four seconds, press Home for two seconds and return with the same singleTop intent and pose. Verify unchanged process and session, a new SurfaceView layer and the same path. After four seconds each crop matched its own pre-background pixels exactly. Indexed reported four indexed and eleven fallback draws before and after. An earlier launcher intent opened the default scene in a new activity and was excluded. This check covers surface replacement. Forced device loss, severe memory pressure and sustained pacing remain unverified on hardware.
+
+### Verification for the retain decision
+
+Use JDK 21, the Android SDK and the iOS simulator toolchain. These focused checks passed during the overview and rollout work. Set `jni` to an isolated build directory. The Lab tests exercise the paired guard added after the independent captures. Rebuild the ordinary arm64 profile after temporary instrumentation is removed.
+
+```sh
+clang++ -std=c++20 -Wall -Wextra -Werror -O3 -Imir/native/include mir/native/tests/vector/contours_test.cpp mir/native/src/vector/contours.cpp -o "$TMPDIR/contours" && "$TMPDIR/contours"
+cmake -S mir -B "$jni" -G Ninja -DMIR_HOST_JNI=ON -DBUILD_TESTING=OFF
+cmake --build "$jni" --target mir_core -j4
+./gradlew -p mir --offline --console=plain --max-workers=4 -Pmir.jniHostDir="$jni" -Pmir.mobile=true :mir-core:jvmTest --tests '*VectorMeshTest' --tests '*TileStream*' :mir-core:iosSimulatorArm64Test --tests '*VectorMeshTest' --tests '*TileStream*'
+./gradlew --offline --console=plain --max-workers=3 -Pmir.lab=true :core:map-engine:testAndroidHostTest --tests '*VectorLabStateTest' :feature:viewer:testAndroidHostTest --tests '*VectorLabDisplayTest'
+python3 -B -m unittest discover -s feature/viewer/src/mirLabTest/python -p 'test_vector_lab_controls.py'
+./gradlew --offline --console=plain --max-workers=4 -Pandroid.injected.build.abi=arm64-v8a -Pmir.lab=false :androidApp:assembleRelease
+./gradlew --offline --console=plain --max-workers=4 -Pmir.lab=false :core:map-engine:testAndroidHostTest --tests '*MirTileFramesTest' --tests '*MirLayerParityTest' :core:map-engine:iosSimulatorArm64Test --tests '*OfflineVectorFrameTest' --continue --tests '*MirIosGraphicsTest'
+python3 -B -m unittest discover -s scripts -p 'test_mir_vector*.py'
+```

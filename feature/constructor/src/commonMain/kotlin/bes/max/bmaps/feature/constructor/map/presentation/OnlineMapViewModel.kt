@@ -33,6 +33,10 @@ import kotlinx.coroutines.launch
 
 
 data class MapChoice(val provider: TileProvider, val style: TileStyle) {
+    val detailLevel get() = provider.configFor(style).levelLimits.levelMax?.takeIf {
+        style.content.isBasicVector && it in 0..49
+    }
+    val supportsAreaSelection get() = style.content.kind == TileContentKind.RASTER || id == BuiltInProviders.openFreeMapId
     val id get() = ProviderStyleId(provider.id, style.id)
     val unavailableReason: StringResource? get() = when (id.onlineMapAvailability()) {
         OnlineMapAvailability.AVAILABLE, OnlineMapAvailability.ACCOUNT_KEY_REQUIRED -> null
@@ -162,7 +166,11 @@ class OnlineMapViewModel(private val providers: ProviderRepository, private val 
             recordViewport(it.viewport, it.visibleWindow)
         }
         val token = ++generation
-        val config = rasterConfig(choice.provider.configFor(choice.style), viewport)
+        val settings = choice.provider.configFor(choice.style)
+        val display = choice.detailLevel?.takeUnless { fixture }?.let {
+            settings.copy(levelLimits = settings.levelLimits.copy(levelMax = it + VectorDetailSource.EXTRA_LEVELS))
+        } ?: settings
+        val config = rasterConfig(display, viewport)
         val reason = choice.unavailableReason ?: if (config == null) Res.string.unsupported_source_configuration else null
         if (reason != null) {
             mutableState.update {
@@ -199,7 +207,7 @@ class OnlineMapViewModel(private val providers: ProviderRepository, private val 
                 withContext(NonCancellable) { source.close() }
                 throw cancelled
             }
-            source
+            choice.detailLevel?.takeUnless { fixture }?.let { VectorDetailSource(source, it) } ?: source
         })
     }
 
@@ -278,7 +286,7 @@ internal fun rasterConfig(config: ProviderConfig, viewport: MapViewport? = null)
     val side = 1 shl root
     RasterMapConfig(
         pyramid = TilePyramid(ZoomRange(root, maximum), columns = side, rows = side, tileSize = matrix.tileWidth),
-        initialViewport = world,
+        initialViewport = config.scaleLimits.maxScale?.let { world.copy(scale = world.scale.coerceAtMost(it)) } ?: world,
         minScale = config.scaleLimits.minScale ?: 1.0,
         maxScale = config.scaleLimits.maxScale,
         availableLevels = if (root == minimum) null else (minimum..maximum).toSet(),

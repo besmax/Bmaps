@@ -39,7 +39,10 @@ fun ConstructorScreen(onOpenLibrary: () -> Unit, onCredentials: (String) -> Unit
         val margin = if (maxWidth < 600.dp) 16.dp else 24.dp
         Column(Modifier.align(Alignment.TopCenter).widthIn(max = 720.dp).fillMaxSize().verticalScroll(rememberScrollState()).padding(margin), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text(stringResource(Res.string.constructor_subtitle), style = MaterialTheme.typography.titleMedium)
-            Text(stringResource(Res.string.choose_source_instructions))
+            val instructions = if (state.selected?.supportsAreaSelection == false) {
+                Res.string.vector_preview_instructions
+            } else Res.string.choose_source_instructions
+            Text(stringResource(instructions))
             Box {
                 OutlinedButton(onClick = { model.sourceMenu(true) }) { Text(state.selected?.let { stringResource(Res.string.map_source_label, it.provider.name, it.style.name) } ?: stringResource(Res.string.choose_map_source)) }
                 DropdownMenu(state.sourceMenuExpanded, onDismissRequest = { model.sourceMenu(false) }) {

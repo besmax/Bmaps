@@ -24,6 +24,27 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.io.bytestring.ByteString
 
 class DownloadRunnerTest {
+    @Test fun openFreeMapPersistsVectorPayloadsAndRejectsBulkRequestsBeforeOpening() = runTest {
+        val provider = BuiltInProviders.openFreeMap
+        val source = ProviderStyleId(provider.id, provider.styles.single().id)
+        var calls = 0
+        suspend fun runArea(range: ZoomRange): PackageResult<Unit> {
+            val layer = BuildLayerRequest(layerId, source, provider.config, range)
+            val storage = MemoryBuildStorage(request.copy(layers = listOf(layer)))
+            return runner(storage, ProviderRegistry.builtIn(), DownloadSourceOpener {
+                calls++
+                OnlineSourceResult.Available(object : TileSource {
+                    override suspend fun read(key: TileKey) = TileReadResult.Vector(ByteString(byteArrayOf(26, 1, 0)), true)
+                    override suspend fun close() = Unit
+                })
+            }).run(jobId)
+        }
+        assertIs<PackageResult.Success<Unit>>(runArea(ZoomRange(0, 1)))
+        assertEquals(1, calls)
+        assertIs<PackageResult.Failure>(runArea(ZoomRange(0, 6)))
+        assertEquals(1, calls)
+    }
+
     @Test
     fun restoreDownloadsOnlyMissingTilesAndClosesEverySource() = runTest {
         val storage = MemoryBuildStorage()

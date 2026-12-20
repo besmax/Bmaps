@@ -23,6 +23,7 @@ import kotlin.math.sqrt
 
 private object Fixture {
     init { System.loadLibrary("mir") }
+    external fun nativeTime(): Long
     external fun state(mode: Int = 0, time: Long = -2): DoubleArray
 }
 
@@ -161,16 +162,19 @@ private fun driverPresentation() = with(Store()) {
     val owner = driver.start(Surface(), 100, 100, BackendOptions(2, false))
     check(owner > 0 && driver.frame(owner) == 0 && !presented)
     check(driver.resize(owner, 100, 100) == 0)
-    Fixture.state(time = System.nanoTime())
+    Fixture.state(time = Fixture.nativeTime())
     check(driver.frame(owner) == 0 && !presented)
-    Fixture.state(time = System.nanoTime())
+    Fixture.state(time = Fixture.nativeTime())
     check(driver.frame(owner) == 0 && presented)
     check(BackendNative.presented(owner))
+    val beforeResize = Fixture.nativeTime()
     check(driver.resize(owner, 96, 96) == 0)
     check(!BackendNative.presented(owner) && presented)
     Fixture.state()
     check(driver.frame(owner) == 0 && !BackendNative.presented(owner))
-    Fixture.state(time = System.nanoTime())
+    Fixture.state(time = beforeResize)
+    check(driver.frame(owner) == 0 && !BackendNative.presented(owner))
+    Fixture.state(time = Fixture.nativeTime())
     check(driver.frame(owner) == 0 && BackendNative.presented(owner))
     val token = checkNotNull(policy.active).token
     val snapshot = saved
@@ -226,7 +230,7 @@ private fun presentationWriteFailure() {
             val owner = driver.start(Surface(), 100, 100, BackendOptions(2, false))
             check(driver.frame(owner) == 0)
             rejectWrites = true
-            Fixture.state(mode, System.nanoTime())
+            Fixture.state(mode, Fixture.nativeTime())
             driver.frame(owner)
             driver.stop(owner)
         }

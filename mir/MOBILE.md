@@ -9,6 +9,8 @@ Mobile targets and graphics are enabled by default in standalone and composite b
 
 The Android `:mir-core` Android runtime variant depends on the `:mir-android-native` AAR. CMake builds `libmir.so` for `arm64-v8a`, `armeabi-v7a`, `x86` and `x86_64`. It links the C++ runtime statically and sets 16 KB ELF load-segment alignment for each ABI. AGP keeps its CMake staging directory under the native module. On Android, createMirSession() loads libmir.so through JNI. The native driver retains a global reference to the surface token until detach or close. Any future page-size-dependent native code must query the operating system for the runtime page size.
 
+The Android Direct binding lives in `src/mirDirectAndroid/kotlin` and joins the renderer only with `-Pmir.direct=true`. The standard Android archive must contain the bgfx binding and exclude the Direct and sample classes. The mobile [consumer check](README.md#local-publication) inspects the actual archive.
+
 On iOS, Mir builds separate arm64 archives for devices and simulators. Each target's cinterop klib embeds its archive, exposes `mir/mir.h` as `bes.max.mir.cinterop` and carries the `-lc++` linker option.
 
 The graphics variant embeds the renderer archives and carries the Apple framework flags through [its cinterop definition](mir-core/src/nativeInterop/cinterop/mir-renderer.def). The consuming application owns its umbrella framework.

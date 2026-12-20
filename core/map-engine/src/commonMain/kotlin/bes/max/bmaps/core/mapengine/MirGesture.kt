@@ -20,9 +20,16 @@ import kotlin.math.sin
 
 private val pyramidBounds = SceneBounds(0.0, 0.0, 1.0, 1.0)
 
-internal fun MapViewport.centerInside(): MapViewport {
-    if (center.isValid) return this
-    val bounded = pyramidBounds.centerInside(Camera(center.x, center.y, scale, rotation))
+internal val TilePyramid.content: MapWindow get() = contentBounds ?: fullContent
+private val fullContent = MapWindow(0.0, 0.0, 1.0, 1.0)
+
+internal operator fun MapWindow.contains(point: MapPoint) =
+    point.x in left..right && point.y in top..bottom
+
+internal fun MapViewport.centerInside(bounds: MapWindow = fullContent): MapViewport {
+    if (center in bounds) return this
+    val limits = if (bounds === fullContent) pyramidBounds else SceneBounds(bounds.left, bounds.top, bounds.right, bounds.bottom)
+    val bounded = limits.centerInside(Camera(center.x, center.y, scale, rotation))
     return copy(center = MapPoint(bounded.centerX, bounded.centerY))
 }
 
@@ -76,11 +83,12 @@ internal fun mirGestureViewport(
     val window = camera.visibleWindow
     val elastic = interactions.elasticOverscroll && interactions.pan &&
         interactions.cameraBounds == MapCameraBounds.CenterInside
-    fun center(origin: Double, units: Double, delta: Double, extent: Double): Double {
+    val bounds = camera.pyramid.content
+    fun center(origin: Double, units: Double, delta: Double, extent: Double, low: Double, high: Double): Double {
         if (ratio == 1.0 && before === after && abs(delta) < 1e-10) return origin
         if (elastic) {
             val limit = minOf(.25, minOf(width, height) * .12 * units * ratio)
-            return elasticAxis(origin, delta * units, 0.0, 1.0, limit)
+            return elasticAxis(origin, delta * units, low, high, limit)
         }
         if (interactions.cameraBounds == MapCameraBounds.CenterInside) return origin + delta * units
         val halfSpan = extent * units * ratio / 2.0
@@ -90,12 +98,12 @@ internal fun mirGestureViewport(
     // Undo each screen rotation before converting pixels to the two different window units.
     val next = MapPoint(
         center(viewport.center.x, (window.right - window.left) / width,
-            before.inverseX(x, y) - after.inverseX(dx, dy) * ratio, abs(after.c) * width + abs(after.s) * height),
+            before.inverseX(x, y) - after.inverseX(dx, dy) * ratio, abs(after.c) * width + abs(after.s) * height, bounds.left, bounds.right),
         center(viewport.center.y, (window.bottom - window.top) / height,
-            before.inverseY(x, y) - after.inverseY(dx, dy) * ratio, abs(after.s) * width + abs(after.c) * height),
+            before.inverseY(x, y) - after.inverseY(dx, dy) * ratio, abs(after.s) * width + abs(after.c) * height, bounds.top, bounds.bottom),
     )
     val result = MapViewport(next, scale, angle)
-    return if (elastic) result else result.centerInside()
+    return if (elastic) result else result.centerInside(bounds)
 }
 
 internal suspend fun mirGestureFling(
@@ -118,7 +126,7 @@ internal suspend fun mirGestureFling(
             move(it)
         }
     } finally {
-        if (!displayed.center.isValid && ownsCamera()) move(displayed.centerInside())
+        if (displayed.center !in camera.pyramid.content && ownsCamera()) move(displayed.centerInside(camera.pyramid.content))
     }
 }
 
@@ -128,27 +136,27 @@ private suspend fun animateRelease(
 ) {
     val start = camera.viewport
     var speed = velocity.takeIf { it.getDistance().isFinite() && it.getDistance() >= 50f } ?: Offset.Zero
-    if (start.center.isValid && speed == Offset.Zero) return
+    if (start.center in camera.pyramid.content && speed == Offset.Zero) return
     val hard = interactions.copy(elasticOverscroll = false)
     var frame = camera
     val begin = nextFrame()
     var last = begin
     val decay = 5.0
-    while (!frame.viewport.center.isValid || speed.getDistance() > 10f) {
+    while (frame.viewport.center !in camera.pyramid.content || speed.getDistance() > 10f) {
         val now = nextFrame()
         val seconds = (now - last) / 1e9
         if (seconds <= 0.0) continue
         last = now
         val factor = exp(-decay * seconds)
         val delta = speed * ((1.0 - factor) / decay).toFloat()
-        val next = if (frame.viewport.center.isValid) {
+        val next = if (frame.viewport.center in camera.pyramid.content) {
             mirGestureViewport(frame, hard, Offset.Zero, delta, 1f)
         } else {
             val t = ((now - begin) / 220_000_000.0).coerceIn(0.0, 1.0)
             val weight = (1 - t) * (1 - t) * (1 - t)
             frame.returningViewport(start.center, delta, weight)
         }
-        if (next == frame.viewport && next.center.isValid) return
+        if (next == frame.viewport && next.center in camera.pyramid.content) return
         move(next)
         frame = frame.withViewport(next)
         speed *= factor.toFloat()
@@ -161,17 +169,18 @@ private fun MapCameraSnapshot.returningViewport(start: MapPoint, delta: Offset, 
     val dy = delta.y.toDouble()
     val window = visibleWindow
     // Use the faster inward movement on each axis. Summing both would accelerate a reversing fling.
-    fun axis(initial: Double, current: Double, motion: Double): Double {
+    val bounds = pyramid.content
+    fun axis(initial: Double, current: Double, motion: Double, low: Double, high: Double): Double {
         val target = current + motion
         return when {
-            current < 0 -> maxOf(if (weight == 0.0) 0.0 else initial * weight, target).coerceAtMost(1.0)
-            current > 1 -> minOf(1 + (initial - 1) * weight, target).coerceAtLeast(0.0)
-            else -> target.coerceIn(0.0, 1.0)
+            current < low -> maxOf(low + (initial - low) * weight, target).coerceAtMost(high)
+            current > high -> minOf(high + (initial - high) * weight, target).coerceAtLeast(low)
+            else -> target.coerceIn(low, high)
         }
     }
     return viewport.copy(center = MapPoint(
-        axis(start.x, viewport.center.x, -axes.inverseX(dx, dy) * (window.right - window.left) / layout.width),
-        axis(start.y, viewport.center.y, -axes.inverseY(dx, dy) * (window.bottom - window.top) / layout.height),
+        axis(start.x, viewport.center.x, -axes.inverseX(dx, dy) * (window.right - window.left) / layout.width, bounds.left, bounds.right),
+        axis(start.y, viewport.center.y, -axes.inverseY(dx, dy) * (window.bottom - window.top) / layout.height, bounds.top, bounds.bottom),
     ))
 }
 

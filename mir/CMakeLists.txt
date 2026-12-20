@@ -45,6 +45,7 @@ endif()
 
 target_sources(mir_core PRIVATE
     native/src/raster/tile_plan.cpp
+    native/src/tiles/plan.cpp
     native/src/core/mir.cpp
     native/src/camera/plane.cpp
     native/src/cartography/cartography.cpp
@@ -55,6 +56,20 @@ target_sources(mir_core PRIVATE
     native/src/core/session.cpp
     native/src/raster/raster.cpp
     native/src/raster/tile_decode.cpp
+    native/src/vector/mvt.cpp
+    native/src/vector/mvt_pipeline.cpp
+    native/src/vector/mvt_mesh.cpp
+    native/src/vector/mvt_style.cpp
+    native/src/vector/glyph_atlas.cpp
+    native/src/vector/label_layout.cpp
+    native/src/vector/vector_fragments.cpp
+    native/src/vector/offline_tile.cpp
+    native/src/vector/geometry_tile.cpp
+    native/src/vector/offline_scene.cpp
+    native/src/vector/vector_api.cpp
+    native/src/vector/contours.cpp
+    native/src/vector/indexed_tile.cpp
+    native/src/vector/hybrid_frame.cpp
 )
 find_package(Threads REQUIRED)
 find_package(ZLIB REQUIRED)
@@ -162,6 +177,17 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     mir_test(core abi_thread_test)
     mir_test(camera plane_test)
     mir_test(cartography cartography_test)
+    foreach(test IN ITEMS geometry_cache geometry_tile contours indexed_tile vector_api hybrid_frame offline_tile vector_fragments label_layout glyph_atlas mvt_style mvt_mesh mvt_pipeline mvt)
+        mir_test(vector ${test}_test)
+        target_include_directories(mir_${test}_test PRIVATE native/src)
+        target_compile_options(mir_${test}_test PRIVATE -UNDEBUG)
+    endforeach()
+    add_executable(mir_offline_scene_test native/tests/vector/offline_scene_test.cpp)
+    target_link_libraries(mir_offline_scene_test PRIVATE mir_core)
+    target_include_directories(mir_offline_scene_test PRIVATE native/src)
+    target_compile_options(mir_offline_scene_test PRIVATE -UNDEBUG)
+    add_test(NAME mir_offline_scene_test COMMAND mir_offline_scene_test "${CMAKE_CURRENT_BINARY_DIR}")
+    target_link_libraries(mir_offline_tile_test PRIVATE ZLIB::ZLIB)
     mir_test(markers clusters_test)
     target_compile_options(mir_clusters_test PRIVATE -UNDEBUG)
     mir_test(markers symbols_test)
@@ -202,14 +228,16 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
         target_link_libraries(mir_test_start PRIVATE mir_graphics)
         mir_test(graphics/bgfx bgfx_exclusion_test)
         mir_test(graphics/bgfx bgfx_coordinator_test)
+        mir_test(graphics/bgfx bgfx_geometry_test)
+        mir_test(graphics/bgfx bgfx_roads_test)
         mir_test(graphics/bgfx bgfx_raster_test)
         mir_test(graphics/bgfx bgfx_revision_patch_test)
-        foreach(test IN ITEMS mir_bgfx_raster_test mir_bgfx_revision_patch_test)
+        foreach(test IN ITEMS mir_bgfx_roads_test mir_bgfx_geometry_test mir_bgfx_raster_test mir_bgfx_revision_patch_test)
             target_link_libraries(${test} PRIVATE bgfx mir_bgfx_shaders)
             target_compile_options(${test} PRIVATE -Wall -Wextra -Werror -UNDEBUG)
         endforeach()
         foreach(test IN ITEMS mir_bgfx_exclusion_test mir_bgfx_coordinator_test
-                              mir_bgfx_raster_test mir_bgfx_revision_patch_test)
+                              mir_bgfx_roads_test mir_bgfx_geometry_test mir_bgfx_raster_test mir_bgfx_revision_patch_test)
             target_compile_definitions(${test} PRIVATE mir_bgfx_start=mir_test_start)
             target_link_libraries(${test} PRIVATE mir_test_start)
         endforeach()

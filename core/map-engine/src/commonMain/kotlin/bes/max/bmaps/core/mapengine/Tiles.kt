@@ -33,7 +33,14 @@ enum class RasterTileFormat(val extension: String, val mediaType: String) {
 data class TileContentDescriptor(
     val kind: TileContentKind = TileContentKind.RASTER,
     val rasterFormats: Set<RasterTileFormat> = setOf(RasterTileFormat.PNG, RasterTileFormat.JPEG),
-)
+    val vectorStyle: String? = null,
+) {
+    val isBasicVector: Boolean get() = kind == TileContentKind.VECTOR && rasterFormats.isEmpty() && vectorStyle == BASIC_VECTOR_STYLE
+
+    companion object {
+        const val BASIC_VECTOR_STYLE = "basic-v1"
+    }
+}
 
 interface TileSource {
     suspend fun read(key: TileKey): TileReadResult
@@ -42,6 +49,7 @@ interface TileSource {
 
 sealed interface TileReadResult {
     data class Available(val bytes: ByteString, val format: RasterTileFormat) : TileReadResult
+    data class Vector(val bytes: ByteString, val dense: Boolean = false, val detail: VectorDetail = VectorDetail()) : TileReadResult
     data object Missing : TileReadResult
     data class Failed(val reason: TileReadFailure) : TileReadResult
 }

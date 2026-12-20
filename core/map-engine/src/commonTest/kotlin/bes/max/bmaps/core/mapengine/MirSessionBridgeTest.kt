@@ -25,6 +25,156 @@ class MirSessionBridgeTest {
         floatArrayOf(left, top, right, top, right, bottom, left, bottom), opacity,
     )
 
+    @Test fun arrivingTilesFadeIndependentlyAndReuseTheirUploads() {
+        val camera = mirCamera(1, 1, zoomConfig, layout, MapViewport())
+        val left = quad(0f, 0f, 128f, 256f, 1f)
+        val right = quad(128f, 0f, 256f, 256f, 1f)
+        val blend = MirZoomBlend()
+        fun show(vararg tiles: MirGraphicsQuad, pending: Boolean = true) {
+            blend.update(MirTileFrame(camera, MirGraphicsFrame(256, 256, tiles.toList()), pending))
+        }
+        val cache = MirSlotCache()
+        var uploads = 0
+        fun frame(): List<MirGraphicsQuad> {
+            val current = assertNotNull(blend.project(camera))
+            assertTrue(cache.render(current, { _, _ -> uploads++; true }, { true }))
+            return current.draws
+        }
+        show()
+        show(left)
+        assertTrue(blend.animating)
+        val start = frame().single().opacity
+        assertTrue(start > 0f && start < .5f)
+        blend.advance(60_000_000)
+        val middle = frame().single().opacity
+        assertTrue(middle > start && middle < 1f)
+        show(left, right, pending = false)
+        assertEquals(listOf(middle, start), frame().map { it.opacity })
+        blend.advance(60_000_000)
+        assertEquals(listOf(1f, middle), frame().map { it.opacity })
+        blend.advance(60_000_000)
+        assertFalse(blend.animating)
+        assertEquals(listOf(left, right), frame())
+        assertEquals(2, uploads)
+    }
+
+    @Test fun pendingTilesPreserveLayerOpacityAndCancelDepartedFades() {
+        val camera = mirCamera(1, 1, zoomConfig, layout, MapViewport())
+        val blend = MirZoomBlend()
+        val frame = MirGraphicsFrame(256, 256, emptyList())
+        val tile = quad(0f, 0f, 256f, 256f, 1f)
+        blend.update(MirTileFrame(camera, frame, true))
+        blend.update(MirTileFrame(camera, frame.copy(draws = listOf(tile)), true))
+        assertTrue(blend.animating)
+        blend.update(MirTileFrame(camera, frame, true))
+        assertFalse(blend.animating)
+        val transparent = frame.copy(draws = listOf(tile.copy(opacity = .6f)))
+        blend.update(MirTileFrame(camera, transparent, false))
+        assertFalse(blend.animating)
+        assertSame(transparent, blend.project(camera))
+    }
+
+    @Test fun lastArrivingTileKeepsItsBackdropUntilOpaque() {
+        val wide = mirCamera(1, 1, zoomConfig, layout, MapViewport())
+        val zoom = mirCamera(1, 1, zoomConfig, layout, MapViewport(scale = 2.0))
+        val overview = quad(0f, 0f, 256f, 256f, 1f)
+        val left = quad(0f, 0f, 128f, 256f, 1f)
+        val right = quad(128f, 0f, 256f, 256f, 1f)
+        val blend = MirZoomBlend()
+        blend.update(MirTileFrame(wide, MirGraphicsFrame(256, 256, listOf(overview)), false))
+        val detail = MirGraphicsFrame(256, 256, listOf(left))
+        blend.update(MirTileFrame(zoom, detail, false))
+        blend.advance(120_000_000)
+        blend.update(MirTileFrame(zoom, detail, true))
+        blend.update(MirTileFrame(zoom, detail.copy(draws = listOf(left, right)), false))
+        assertSame(overview.image, blend.project(zoom)!!.backdrop.single().image)
+        blend.advance(120_000_000)
+        assertTrue(blend.project(zoom)!!.backdrop.isEmpty())
+    }
+
+    @Test fun promotionInheritsThePreviewFade() {
+        val camera = mirCamera(1, 1, zoomConfig, layout, MapViewport())
+        val preview = quad(0f, 0f, 256f, 256f, 1f)
+        val full = preview.copy(image = MirPixels(2, 2, ByteArray(16) { -1 }, preview.image))
+        val blend = MirZoomBlend()
+        val frame = MirGraphicsFrame(256, 256, emptyList())
+        blend.update(MirTileFrame(camera, frame, true))
+        blend.update(MirTileFrame(camera, frame.copy(draws = listOf(preview)), true))
+        blend.advance(60_000_000)
+        val middle = blend.project(camera)!!.draws.single().opacity
+        blend.update(MirTileFrame(camera, frame.copy(draws = listOf(full)), false))
+        assertEquals(middle, blend.project(camera)!!.draws.single().opacity)
+        blend.advance(60_000_000)
+        assertFalse(blend.animating)
+    }
+
+    @Test fun reprojectedInspectionRetainsItsPathAndDoesNotFade() {
+        val camera = mirCamera(1, 1, zoomConfig, layout, MapViewport())
+        val source = camera.copy(vectorInspection = true, vectorPath = MapVectorPath.Indexed, vectorEconomy = true)
+        val target = mirCamera(1, 1, zoomConfig, layout, MapViewport(scale = 2.0))
+        val transition = MirTileTransition()
+        val frame = MirGraphicsFrame(256, 256, listOf(quad(0f, 0f, 256f, 256f, 1f)))
+        val grid = transition.grid(MirTileFrame(source, frame, true), target)
+        assertEquals(source.copy(viewport = target.viewport, visibleWindow = target.visibleWindow), grid.camera)
+        val blend = MirZoomBlend()
+        blend.update(grid.copy(frame = frame.copy(draws = emptyList())))
+        blend.update(grid)
+        assertFalse(blend.animating)
+    }
+
+    @Test fun differentSourcesProjectedOntoOneCameraDoNotStartAnArrival() {
+        val camera = mirCamera(1, 1, zoomConfig, layout, MapViewport())
+        val zoomed = mirCamera(1, 1, zoomConfig, layout, MapViewport(scale = 2.0))
+        val frame = MirGraphicsFrame(256, 256, emptyList())
+        val blend = MirZoomBlend()
+        blend.update(MirTileFrame(camera, frame, true), zoomed)
+        val full = frame.copy(draws = listOf(quad(0f, 0f, 256f, 256f, 1f)))
+        blend.update(MirTileFrame(camera, full, false), camera)
+        assertFalse(blend.animating)
+    }
+
+    @Test fun paletteChangesFadeEvenWhenTheGridIsUnchanged() {
+        val camera = mirCamera(1,1,zoomConfig,layout,MapViewport())
+        val dark = camera.copy(vectorNight = true)
+        val day = MirGraphicsFrame(256,256,listOf(quad(0f,0f,256f,256f,1f)))
+        val night = day.copy(draws = listOf(quad(0f,0f,256f,256f,1f)))
+        val blend = MirZoomBlend()
+        blend.update(MirTileFrame(camera,day,false))
+        blend.update(MirTileFrame(dark,night,false))
+        assertTrue(blend.animating)
+        blend.advance(60_000_000)
+        val middle = assertNotNull(blend.project(dark))
+        assertEquals(day.draws.single().image, middle.outgoing.single().image)
+        assertEquals(.5f, middle.outgoing.single().opacity)
+        assertEquals(night.draws.single().image, middle.draws.single().image)
+        blend.advance(60_000_000)
+        assertTrue(assertNotNull(blend.project(dark)).outgoing.isEmpty())
+    }
+
+    @Test fun savedBoundsClipCurrentFadingAndPendingGridsWithoutStretching() {
+        val config = zoomConfig.copy(pyramid = zoomConfig.pyramid.copy(contentBounds = MapWindow(.375,.375,.625,.625)))
+        // Exercise a parent grid outside the normal fit limit, as during a transition.
+        fun snapshot(view: MapViewport) = mirCamera(1,1,zoomConfig,layout,view).copy(pyramid = config.pyramid)
+        val wide = snapshot(MapViewport())
+        val detail = snapshot(MapViewport(scale = 2.0))
+        val full = MirGraphicsFrame(256,256,listOf(quad(0f,0f,256f,256f,1f)))
+        val fresh = full.copy(draws = listOf(quad(0f,0f,256f,256f,1f)))
+        val blend = MirZoomBlend()
+        blend.update(MirTileFrame(wide,full,false))
+        blend.update(MirTileFrame(detail,fresh,false))
+        val fading = assertNotNull(blend.project(detail))
+        val expected = floatArrayOf(64f,64f,192f,64f,192f,192f,64f,192f)
+        assertContentEquals(expected, fading.draws.single().xy)
+        assertContentEquals(expected, fading.outgoing.single().xy)
+        assertContentEquals(floatArrayOf(.375f,.375f,.625f,.375f,.625f,.625f,.375f,.625f), fading.outgoing.single().uv)
+        blend.advance(120_000_000)
+        val pan = snapshot(MapViewport(MapPoint(.625,.5),2.0))
+        blend.update(MirTileFrame(pan,fresh,true))
+        val moving = assertNotNull(blend.project(pan))
+        assertEquals(128f, moving.backdrop.single().xy[2])
+        assertEquals(128f, moving.draws.single().xy[2])
+    }
+
     @Test fun zoomReprojectsResidentPixelsAcrossDelayedReplacementAndFadesOnlyTheOutgoingRaster() {
         val initial = mirCamera(1, 1, zoomConfig, layout, MapViewport())
         val zoomed = mirCamera(1, 1, zoomConfig, layout, MapViewport(scale = 2.0))
@@ -132,6 +282,34 @@ class MirSessionBridgeTest {
         blend.update(MirTileFrame(zoomed, fresh, false))
         assertFalse(blend.animating)
         assertSame(fresh, blend.project(zoomed))
+    }
+
+    @Test fun themeChangeKeepsCompleteFrameWhileReplacementLoads() {
+        val camera = mirCamera(1, 1, zoomConfig, layout, MapViewport())
+        val dark = camera.copy(vectorNight = true)
+        val day = MirGraphicsFrame(256, 256, listOf(quad(0f, 0f, 256f, 256f, 1f)))
+        val partial = day.copy(draws = listOf(quad(0f, 0f, 128f, 128f, 1f)))
+        val transition = MirTileTransition()
+        transition.frame(MirTileFrame(camera, day, false), camera)
+        assertSame(day, transition.frame(MirTileFrame(dark, partial, true), dark))
+        assertSame(partial, transition.frame(MirTileFrame(dark, partial, false), dark))
+    }
+
+    @Test fun paintedTrianglesCannotIncreasePendingTileCoverage() {
+        val initial = mirCamera(1, 1, zoomConfig, layout, MapViewport())
+        val zoomed = mirCamera(1, 1, zoomConfig, layout, MapViewport(scale = 2.0))
+        val old = MirGraphicsFrame(256, 256, listOf(quad(0f, 0f, 256f, 256f, 1f)))
+        val base = quad(0f, 0f, 128f, 128f, 1f)
+        val triangles = (1..5).map {
+            val x = it.toFloat()
+            base.copy(xy = floatArrayOf(x, 0f, 128f, 0f, x, 128f, x, 128f))
+        }
+        val transition = MirTileTransition()
+        transition.frame(MirTileFrame(initial, old, false), initial)
+        val partial = old.copy(draws = listOf(base) + triangles)
+        val visible = transition.frame(MirTileFrame(zoomed, partial, true), zoomed)
+        assertSame(old.draws.single().image, visible.draws.single().image)
+        assertSame(partial, transition.frame(MirTileFrame(zoomed, partial, false), zoomed))
     }
 
     @Test fun zoomRetainsCompleteTranslucentCoverageUntilReplacementSettles() {

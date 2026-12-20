@@ -1,0 +1,97 @@
+/*
+SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+Required Notice: Copyright (c) 2026 Maksim Bespalov.
+Required Notice: Bmaps — https://github.com/besmax/Bmaps
+License: https://polyformproject.org/licenses/noncommercial/1.0.0
+Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
+*/
+
+package bes.max.bmaps.core.mapengine
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.LocalDensity
+import bes.max.mir.VectorFeature
+import bes.max.mir.graphics.PoiIconPages
+
+internal data class MapVectorPoi(
+    val category: String,
+    val point: MapPoint,
+    val opacity: Float,
+    val feature: VectorFeature? = null,
+)
+
+internal data class PlacedVectorPoi(val poi: MapVectorPoi, val draw: MirGraphicsQuad) {
+    fun contains(x: Float, y: Float): Boolean {
+        val xy = draw.xy
+        if (!(x >= xy[0] && x < xy[2] && y >= xy[1] && y < xy[5])) return false
+        val uv = requireNotNull(draw.uv)
+        val u = uv[0] + (uv[2] - uv[0]) * ((x - xy[0]) / (xy[2] - xy[0]))
+        val v = uv[1] + (uv[5] - uv[1]) * ((y - xy[1]) / (xy[5] - xy[1]))
+        fun texel(value: Float, start: Float, end: Float, size: Int) =
+            (value * size).toInt().coerceIn((start * size + .5f).toInt(), (end * size + .5f).toInt() - 1)
+        val col = texel(u, uv[0], uv[2], draw.image.width)
+        val row = texel(v, uv[1], uv[5], draw.image.height)
+        return draw.image.rgba[(row * draw.image.width + col) * 4 + 3] != 0.toByte()
+    }
+}
+
+@Composable
+internal fun projectedVectorPois(
+    pois: List<MapVectorPoi>,
+    camera: MapCameraSnapshot,
+    labels: List<MirGraphicsQuad>,
+    enabledCategories: Set<String>? = null,
+    scale: Float = 1f,
+): List<PlacedVectorPoi> {
+    val pages = remember { vectorPoiPages() }
+    val pixels = LocalDensity.current.density * 18f * scale
+    return remember(pois, camera, labels, enabledCategories, pixels, pages) {
+        vectorPoiDraws(pois, camera, labels, enabledCategories, pixels, pages)
+    }
+}
+
+internal fun vectorPoiDraws(
+    pois: List<MapVectorPoi>,
+    camera: MapCameraSnapshot,
+    labels: List<MirGraphicsQuad>,
+    enabledCategories: Set<String>?,
+    pixels: Float,
+    pages: PoiIconPages,
+): List<PlacedVectorPoi> {
+    if (!pixels.isFinite() || pixels <= 0f || pois.isEmpty() || enabledCategories?.isEmpty() == true) {
+        return emptyList()
+    }
+    val half = pixels.coerceIn(8f, 64f) / 2f
+    val viewport = Rect(0f, 0f, camera.layout.width.toFloat(), camera.layout.height.toFloat())
+    val occupied = labels.filter { it.opacity > 0f }.mapTo(mutableListOf()) {
+        val xy = it.xy
+        Rect(minOf(xy[0], xy[2], xy[4], xy[6]), minOf(xy[1], xy[3], xy[5], xy[7]),
+            maxOf(xy[0], xy[2], xy[4], xy[6]), maxOf(xy[1], xy[3], xy[5], xy[7]))
+    }
+    val visible = mutableListOf<PlacedVectorPoi>()
+    var eligible = 0
+    for (poi in pois) {
+        if (enabledCategories != null && poi.category !in enabledCategories) continue
+        if (!poi.opacity.isFinite() || poi.opacity <= 0f || poi.opacity > 1f) continue
+        val center = camera.screenPosition(poi.point)
+        if (!viewport.contains(center)) continue
+        if (++eligible > 2048) break
+        val bounds = Rect(center.x - half, center.y - half, center.x + half, center.y + half)
+        val padded = bounds.inflate(2f)
+        if (occupied.any(padded::overlaps)) continue
+        val xy = floatArrayOf(bounds.left, bounds.top, bounds.right, bounds.top,
+            bounds.right, bounds.bottom, bounds.left, bounds.bottom)
+        if (camera.pyramid.contentBounds != null && (0..6 step 2).any { i ->
+                camera.contentPoint(xy[i].toDouble(), xy[i + 1].toDouble()) == null
+            }) continue
+        val region = pages.region(poi.category)
+        val uv = floatArrayOf(region.left, region.top, region.right, region.top,
+            region.right, region.bottom, region.left, region.bottom)
+        visible.add(PlacedVectorPoi(poi, MirGraphicsQuad(region.image, xy, poi.opacity, uv)))
+        occupied.add(bounds)
+        if (visible.size == 64) break
+    }
+    return visible
+}

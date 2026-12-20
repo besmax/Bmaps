@@ -140,15 +140,12 @@ public:
         auto& timeline = timelines_.at(generation);
         if (serial <= timeline.submitted) return std::nullopt;
 
-        if (!bindings_.empty() && std::equal(bindings_.begin(), bindings_.end(),
-                requests.begin(), requests.end(), [](const auto& binding, const auto& request) {
-                    return binding->second.key == request.key;
-                })) {
+        if (matchesBindings(requests)) {
             MarkerImageFrame frame;
-            frame.slots.reserve(bindings_.size());
-            for (auto texture : bindings_) {
-                texture->second.lastUse = serial;
-                frame.slots.push_back(texture->first);
+            frame.slots.reserve(requests.size());
+            for (const auto& binding : bindings_) {
+                binding.texture->second.lastUse = serial;
+                frame.slots.insert(frame.slots.end(), binding.count, binding.texture->first);
             }
             timeline.submitted = serial;
             frame.reusedBindings = true;
@@ -181,19 +178,23 @@ public:
         upload(ranked, visible, serial, result);
         schedule(ranked, result);
         result.slots.reserve(requests.size());
-        const bool cacheable = requests.size() <= limits_.gpuSlots && work_.empty();
-        if (cacheable) bindings_.reserve(requests.size());
+        bool cacheable = work_.empty();
+        if (cacheable) bindings_.reserve(std::min(requests.size(), limits_.gpuSlots));
         for (const auto& request : requests) {
             auto it = visible.find(request.key);
             auto slot = it == visible.end() ? std::nullopt : it->second.slot;
             if (slot) {
                 auto texture = textures_.find(*slot);
                 texture->second.lastUse = serial;
-                if (cacheable) bindings_.push_back(texture);
-            }
+                if (cacheable) {
+                    if (!bindings_.empty() && bindings_.back().texture == texture) ++bindings_.back().count;
+                    else if (bindings_.size() < limits_.gpuSlots) bindings_.push_back({texture, 1});
+                    else cacheable = false;
+                }
+            } else cacheable = false;
             result.slots.push_back(slot);
         }
-        if (bindings_.size() != requests.size()) bindings_.clear();
+        if (!cacheable) bindings_.clear();
         return result;
     }
 
@@ -425,7 +426,24 @@ private:
     std::map<Serial, Timeline> timelines_;
     Textures textures_;
     // Current, fully resident draw list only. Clear before retiring or replacing any of its slots.
-    std::vector<Textures::iterator> bindings_;
+    struct Binding {
+        Textures::iterator texture;
+        std::size_t count;
+    };
+
+    bool matchesBindings(std::span<const MarkerImageRequest> requests) const {
+        if (bindings_.empty()) return false;
+        for (const auto& binding : bindings_) {
+            if (binding.count > requests.size()) return false;
+            for (const auto& request : requests.first(binding.count)) {
+                if (binding.texture->second.key != request.key) return false;
+            }
+            requests = requests.subspan(binding.count);
+        }
+        return requests.empty();
+    }
+
+    std::vector<Binding> bindings_;
     Queue work_;
 };
 

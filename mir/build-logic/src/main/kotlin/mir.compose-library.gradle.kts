@@ -14,6 +14,17 @@ plugins {
 }
 
 val catalog = extensions.getByType<VersionCatalogsExtension>().named("libs")
+val hostOs = providers.systemProperty("os.name").get().let {
+    when {
+        it.startsWith("Mac") -> "macos"
+        it.startsWith("Windows") -> "windows"
+        else -> "linux"
+    }
+}
+val hostArch = when (providers.systemProperty("os.arch").get()) {
+    "aarch64", "arm64" -> "arm64"
+    else -> "x64"
+}
 val mobile = mirMobileEnabled
 if (mobile) pluginManager.apply("mir.compose-android")
 
@@ -31,6 +42,9 @@ kotlin {
         commonMain.dependencies {
             api(project(":mir-core"))
             api(catalog.findLibrary("compose-foundation").get())
+        }
+        jvmTest.dependencies {
+            runtimeOnly(catalog.findLibrary("skiko-$hostOs-$hostArch").get())
         }
         commonTest.dependencies {
             implementation(catalog.findLibrary("kotlin-test").get())

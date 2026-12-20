@@ -69,7 +69,7 @@ internal class OnlineTileSource(
                 (key.level < 63 && (key.column >= (1L shl key.level) || key.row >= (1L shl key.level)))) {
                 return@coroutineScope TileReadResult.Failed(TileReadFailure.INVALID_REQUEST)
             }
-            if (content.kind != TileContentKind.RASTER) return@coroutineScope TileReadResult.Failed(TileReadFailure.UNSUPPORTED_CONTENT)
+            if (content.kind != TileContentKind.RASTER && !content.isBasicVector) return@coroutineScope TileReadResult.Failed(TileReadFailure.UNSUPPORTED_CONTENT)
             val endpointRow = when (config.tileMatrix.rowOrigin) {
                 TileRowOrigin.TOP -> key.row
                 TileRowOrigin.BOTTOM -> {
@@ -77,7 +77,10 @@ internal class OnlineTileSource(
                     if (key.level == 63) Long.MAX_VALUE - key.row else (1L shl key.level) - 1 - key.row
                 }
             }
-            val url = try { builder.build(key.level, endpointRow, key.column) }
+            val resolved = if (builder is OpenFreeMapTiles) {
+                builder.resolve(gate, transport) ?: return@coroutineScope TileReadResult.Failed(TileReadFailure.NETWORK)
+            } else builder
+            val url = try { resolved.build(key.level, endpointRow, key.column) }
             catch (_: IllegalArgumentException) { return@coroutineScope TileReadResult.Failed(TileReadFailure.INVALID_REQUEST) }
             var backoff = policy.initialBackoffMillis
             repeat(policy.maxAttempts) { attempt ->
@@ -109,24 +112,24 @@ private fun HttpResourceResult.retryable(): Boolean = when (this) {
     is HttpResourceResult.Failed -> reason == HttpFailure.NETWORK || reason == HttpFailure.TIMEOUT
 }
 
+private val vectorMediaTypes = setOf(
+    "application/vnd.mapbox-vector-tile", "application/x-protobuf", "application/protobuf",
+    "application/octet-stream", "application/gzip", "application/x-gzip",
+)
+
 private fun HttpResourceResult.toTileResult(content: TileContentDescriptor): TileReadResult = when (this) {
     is HttpResourceResult.Content -> {
-        val png = byteArrayOf(0x89.toByte(), 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)
-        val format = when {
-            bytes.size >= 8 && png.indices.all { bytes[it] == png[it] } -> RasterTileFormat.PNG
-            bytes.size >= 3 && bytes[0] == 0xff.toByte() && bytes[1] == 0xd8.toByte() && bytes[2] == 0xff.toByte() -> RasterTileFormat.JPEG
-            else -> null
-        }
-        when {
-            format == null -> TileReadResult.Failed(TileReadFailure.CORRUPT_DATA)
-            format !in content.rasterFormats -> TileReadResult.Failed(TileReadFailure.UNSUPPORTED_CONTENT)
-            mediaType != null && mediaType != "application/octet-stream" && mediaType != format.mediaType ->
-                TileReadResult.Failed(TileReadFailure.UNSUPPORTED_CONTENT)
-            else -> TileReadResult.Available(bytes, format)
-        }
+        if (content.isBasicVector) {
+            when {
+                bytes.size == 0 -> TileReadResult.Missing
+                mediaType != null && mediaType !in vectorMediaTypes ->
+                    TileReadResult.Failed(TileReadFailure.CORRUPT_DATA)
+                else -> TileReadResult.Vector(bytes, dense = true)
+            }
+        } else rasterResult(content)
     }
     is HttpResourceResult.Status -> when (code) {
-        404, 410 -> TileReadResult.Missing
+        204, 404, 410 -> TileReadResult.Missing
         401, 403 -> TileReadResult.Failed(TileReadFailure.AUTHENTICATION)
         408 -> TileReadResult.Failed(TileReadFailure.TIMEOUT)
         429 -> TileReadResult.Failed(TileReadFailure.RATE_LIMITED)
@@ -139,4 +142,20 @@ private fun HttpResourceResult.toTileResult(content: TileContentDescriptor): Til
         HttpFailure.RESPONSE_TOO_LARGE -> TileReadFailure.RESPONSE_TOO_LARGE
         HttpFailure.INVALID_REQUEST -> TileReadFailure.INVALID_REQUEST
     })
+}
+
+private fun HttpResourceResult.Content.rasterResult(content: TileContentDescriptor): TileReadResult {
+    val png = byteArrayOf(0x89.toByte(), 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)
+    val format = when {
+        bytes.size >= 8 && png.indices.all { bytes[it] == png[it] } -> RasterTileFormat.PNG
+        bytes.size >= 3 && bytes[0] == 0xff.toByte() && bytes[1] == 0xd8.toByte() && bytes[2] == 0xff.toByte() -> RasterTileFormat.JPEG
+        else -> null
+    }
+    return when {
+        format == null -> TileReadResult.Failed(TileReadFailure.CORRUPT_DATA)
+        format !in content.rasterFormats -> TileReadResult.Failed(TileReadFailure.UNSUPPORTED_CONTENT)
+        mediaType != null && mediaType != "application/octet-stream" && mediaType != format.mediaType ->
+            TileReadResult.Failed(TileReadFailure.UNSUPPORTED_CONTENT)
+        else -> TileReadResult.Available(bytes, format)
+    }
 }

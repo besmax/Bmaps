@@ -15,6 +15,39 @@ import bes.max.bmaps.domain.mapbuilder.model.PackageLayer
 import kotlin.test.*
 
 class OfflinePyramidTest {
+    @Test fun denseBoundaryUsesTheFinestSavedTileGridEvenWhenLevelsAreSparse() {
+        val box = BoundingBox(12.49, 41.89, 12.50, 41.90)
+        val coverage = OfflineCoverage(listOf(9, 14), listOf(box), 512, 512, detail = true)
+        val pyramid = assertNotNull(coverage.mirPyramid())
+        val fine = assertNotNull(coverage.tileWindow(14))
+        val bounds = assertNotNull(pyramid.contentBounds)
+        assertEquals(fine.columns.first.toDouble(), (pyramid.originColumn + bounds.left * pyramid.columns) * 32)
+        assertEquals((fine.rows.last + 1).toDouble(), (pyramid.originRow + bounds.bottom * pyramid.rows) * 32)
+        assertTrue(bounds.right - bounds.left < 1.0)
+        assertNull(coverage.mirPyramid(9)?.contentBounds)
+        assertNull(OfflineCoverage(listOf(9, 14), listOf(box), 256, 256).mirPyramid()?.contentBounds)
+    }
+
+    @Test fun downloadedVectorKeepsSourceCoverageAndExtendsOnlyTheDisplayGrid() {
+        val provider = bes.max.bmaps.domain.providers.BuiltInProviders.openFreeMap
+        val base = layer(BoundingBox(12.49, 41.89, 12.50, 41.90), ZoomRange(12, 14)).copy(
+            source = bes.max.bmaps.domain.providers.BuiltInProviders.openFreeMapId,
+            content = provider.styles.single().content, tileWidth = 512, tileHeight = 512,
+            zoomLevels = setOf(12, 14),
+        )
+        val overlay = layer(base.bounds, base.zoomRange)
+        assertTrue(listOf(base, overlay.copy(visible = false)).supportsVectorDetail())
+        assertTrue(listOf(base, overlay.copy(opacity = 0.0)).supportsVectorDetail())
+        assertFalse(listOf(base, overlay).supportsVectorDetail())
+        assertFalse(listOf(base.copy(visible = false)).supportsVectorDetail())
+        assertEquals(14, offlineCoverage(base, detail = false)?.mirPyramid()?.levels?.max)
+        val coverage = requireNotNull(offlineCoverage(base))
+        assertEquals(listOf(12, 14), coverage.levels)
+        assertEquals(ZoomRange(12, 17), coverage.mirPyramid()?.levels)
+        assertEquals(setOf(12, 14, 15, 16, 17), coverage.displayLevels())
+        assertEquals(ZoomRange(12, 12), coverage.mirPyramid(12)?.levels)
+    }
+
     @Test fun regionalLevelsBeyondEighteenKeepAbsoluteTileAddresses() {
         val bounds = assertNotNull(WebMercator.tileBounds(TileKey(23, 4_194_304, 4_194_304)))
         val pyramid = assertNotNull(offlinePyramid(layer(bounds, ZoomRange(23, 23)), 23))
@@ -120,6 +153,14 @@ class OfflinePyramidTest {
         assertEquals(30.5, coordinate.longitude, 0.000001)
         assertTrue(coordinate.latitude in 50.0..51.0)
         assertTrue(viewport.scale > 1.0)
+    }
+
+    @Test fun basicVectorIsVisibleButUnstyledContentIsRejected() {
+        val content = TileContentDescriptor(TileContentKind.VECTOR, emptySet(), "basic-v1")
+        val vector = layer(BoundingBox(-10.0, -10.0, 10.0, 10.0), ZoomRange(0, 2))
+            .copy(tileWidth = 512, tileHeight = 512, content = content)
+        assertTrue(alignedLayers(listOf(vector)))
+        assertFalse(alignedLayers(listOf(vector.copy(content = content.copy(vectorStyle = null)))))
     }
 
     @Test fun compositionRejectsDifferentBoundsDimensionsAndZoomCoverage() {

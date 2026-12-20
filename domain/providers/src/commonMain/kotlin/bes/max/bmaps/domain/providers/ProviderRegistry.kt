@@ -47,6 +47,9 @@ class ProviderRegistry(registrations: List<ProviderRegistration>) : ProviderRepo
         internal fun builtIn(development: Boolean): ProviderRegistry {
             val registrations = listOf(
                 ProviderRegistration(BuiltInProviders.osm) { endpoint, parameters, _ -> OsmUrlTileBuilder(endpoint, parameters) },
+                ProviderRegistration(BuiltInProviders.openFreeMap) { endpoint, parameters, _ ->
+                    OpenFreeMapTiles(endpoint, parameters)
+                },
                 ProviderRegistration(BuiltInProviders.arcGis) { endpoint, parameters, _ -> ArcGisUrlTileBuilder(endpoint, parameters) },
                 ProviderRegistration(BuiltInProviders.yandex) { endpoint, parameters, credential ->
                     YandexUrlTileBuilder(endpoint, parameters, checkNotNull(credential))

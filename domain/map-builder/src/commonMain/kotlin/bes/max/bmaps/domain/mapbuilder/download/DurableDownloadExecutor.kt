@@ -52,6 +52,7 @@ class DurableDownloadExecutor(
 
     override suspend fun start(request: BuildRequest): PackageResult<BuildJobId> = command {
         lock.withLock {
+            request.checkPublicVectorArea()
             val layers = request.layers.mapIndexed { index, layer ->
                 val (provider, style) = providers.downloadSource(layer)
                 PackageLayer(layer.id, style.name, layer.source,
@@ -115,6 +116,14 @@ class DurableDownloadExecutor(
     }
 
     private suspend fun <T> command(block: suspend () -> T): PackageResult<T> = scope.async { downloadResult(block) }.await()
+}
+
+internal fun BuildRequest.checkPublicVectorArea() {
+    val vector = layers.firstOrNull { it.source == BuiltInProviders.openFreeMapId } ?: return
+    if (layers.size != 1 || vector.zoomRange.min !in 0..14 || vector.zoomRange.max !in vector.zoomRange.min..14 ||
+        PackageTileCoverage(bounds, vector.zoomRange, vector.zoomLevels).count > BuiltInProviders.VECTOR_AREA_TILES) {
+        throw PackageStorageException(PackageFailure.ProviderDownloadNotAllowed)
+    }
 }
 
 internal suspend fun ProviderRepository.downloadSource(layer: BuildLayerRequest): Pair<TileProvider, TileStyle> {

@@ -11,6 +11,7 @@ package bes.max.mir
 internal object MirJni {
     init { System.loadLibrary("mir") }
 
+    external fun tilePlan(input: DoubleArray, output: DoubleArray, budget: IntArray): Int
     external fun create(): Long
     external fun destroy(handle: Long): Int
     external fun attach(handle: Long, token: SurfaceToken, width: Int, height: Int): Int
@@ -34,6 +35,12 @@ internal object MirJni {
     external fun clusterMembers(result: Long, index: Int): LongArray?
     external fun clusterReleaseResult(result: Long)
     external fun clusterDestroy(handle: Long)
+    external fun vectorRender(paths: FloatArray, length: Int, rules: IntArray, scale: Int, x: Int, y: Int, rgba: ByteArray): Boolean
+    external fun vectorOverview(paths: FloatArray, length: Int, rules: IntArray, scale: Int, x: Int, y: Int, step: Int, rgba: ByteArray): Boolean
+    external fun vectorIndexed(paths: FloatArray, length: Int, rules: IntArray, scale: Int, x: Int, y: Int, rgba: ByteArray): Int
+    external fun vectorPaths(bytes: ByteArray, names: ByteArray, output: FloatArray, labels: ByteArray): Int
+    external fun vectorFeatures(bytes: ByteArray, names: ByteArray, output: FloatArray, labels: ByteArray, sidecar: ByteArray): Int
+    external fun vectorMeshNames(bytes: ByteArray, names: ByteArray, widths: DoubleArray, pixels: Int, output: FloatArray, labels: ByteArray): Int
 }
 
 internal fun statusError(status: Int) = MirResult.Err(when (status) {

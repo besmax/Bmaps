@@ -16,6 +16,28 @@ import kotlinx.io.bytestring.ByteString
 import kotlinx.io.readByteArray
 
 class RasterTileSessionTest {
+    @Test fun vectorDetailSharesTheRealParentAcrossFourChildren() = runTest {
+        val calls = mutableListOf<TileKey>()
+        val source = VectorDetailSource(object : TileSource {
+            override suspend fun read(key: TileKey): TileReadResult {
+                calls.add(key)
+                yield()
+                return TileReadResult.Vector(ByteString(bytes), dense = true)
+            }
+            override suspend fun close() = Unit
+        }, 14)
+        val requests = List(4) { i ->
+            async { source.read(TileKey(15, 20L + i % 2, 40L + i / 2)) }
+        }.awaitAll()
+        assertEquals(listOf(TileKey(14, 10, 20)), calls)
+        requests.forEachIndexed { index, result ->
+            assertEquals(VectorDetail(2, index % 2, index / 2), assertIs<TileReadResult.Vector>(result).detail)
+        }
+        assertIs<TileReadResult.Failed>(source.read(TileKey(18, 0, 0)))
+        source.close()
+        assertEquals(TileReadResult.Failed(TileReadFailure.CLOSED), source.read(TileKey(15, 20, 40)))
+    }
+
     private val pyramid = TilePyramid(ZoomRange(0, 1))
     private val bytes = byteArrayOf(-119, 80, 78, 71, 13, 10, 26, 10)
     @Test fun independentStreamsMissingAndCorruptResults() = runTest {

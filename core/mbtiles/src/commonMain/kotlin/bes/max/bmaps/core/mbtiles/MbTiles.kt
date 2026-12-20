@@ -31,9 +31,22 @@ class MbTiles private constructor(private val connection: SQLiteConnection, priv
     private val mutex = Mutex()
     private var closed = false
 
-    suspend fun read(address: TileAddress): ByteArray? = access {
-        statement("SELECT length(tile_data), tile_data FROM tiles WHERE zoom_level=? AND tile_column=? AND tile_row=?", address) {
-            if (step()) { check(getLong(0) in 1..MAX_TILE_BYTES.toLong()); getBlob(1) } else null
+    suspend fun read(address: TileAddress): ByteArray? = read(address, MAX_TILE_BYTES)
+
+    /** Enforces the source reader's byte limit before copying a tile into Kotlin memory. */
+    suspend fun read(address: TileAddress, maxBytes: Int): ByteArray? = access {
+        require(maxBytes in 1..MAX_TILE_BYTES)
+        val query = """
+            SELECT length(tile_data), CASE WHEN length(tile_data) <= ?4 THEN tile_data END
+            FROM tiles WHERE zoom_level=?1 AND tile_column=?2 AND tile_row=?3
+        """.trimIndent()
+        statement(query, address) {
+            bindLong(4, maxBytes.toLong())
+            if (!step()) return@statement null
+            val length = getLong(0)
+            if (length > maxBytes) throw MbTilesSizeExceeded()
+            check(length > 0)
+            getBlob(1)
         }
     }
 
@@ -232,7 +245,7 @@ class MbTiles private constructor(private val connection: SQLiteConnection, priv
     private fun execute(sql: String) { connection.prepare(sql).use { it.step() } }
 
     companion object {
-        const val MAX_TILE_BYTES = 2_000_000
+        const val MAX_TILE_BYTES = 2 * 1024 * 1024
         const val MAX_BATCH_BYTES = 4_000_000L
 
         suspend fun create(path: String, metadata: Map<String, String>): MbTiles = open(path, true, true, metadata)

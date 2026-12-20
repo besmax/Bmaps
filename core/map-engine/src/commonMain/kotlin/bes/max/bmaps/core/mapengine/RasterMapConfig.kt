@@ -21,8 +21,13 @@ data class TilePyramid(
     val columns: Int = 1,
     val rows: Int = 1,
     val tileSize: Int = 256,
+    /** Normalized footprint for a dense vector grid whose parent tiles extend beyond the saved area. */
+    val contentBounds: MapWindow? = null,
 ) {
     init {
+        contentBounds?.run {
+            require(left >= 0 && top >= 0 && right <= 1 && bottom <= 1 && left < right && top < bottom)
+        }
         require(levels.min in 0..63 && levels.max in levels.min..63)
         require(columns > 0 && rows > 0 && tileSize in 1..4096)
         require(TileKey(levels.min, originColumn, originRow).isValidXyz())

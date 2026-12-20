@@ -32,6 +32,8 @@ internal data class MirPresentation(
     val move: (MapViewport) -> Unit,
     val tap: (MapPoint) -> Unit,
     val unavailable: () -> Unit,
+    val names: List<MapVectorName> = emptyList(),
+    val inspected: List<InspectedTile> = emptyList(),
 )
 
 internal data class RasterRendererState(val mir: MirPresentation? = null)
@@ -90,15 +92,26 @@ internal class MirButtonZoom(private val nextFrameNanos: suspend () -> Long) {
 
 internal class MirTileTransition(private val clock: TimeSource = TimeSource.Monotonic) {
     private var displayed: MirTileFrame? = null
+    val names get() = displayed?.names.orEmpty()
+    val inspected get() = displayed?.inspected.orEmpty()
     private var zoomCenter: MapPoint? = null
     private var panStarted: TimeMark? = null
+
+    fun grid(update: MirTileFrame, snapshot: MapCameraSnapshot): MirTileFrame {
+        val selected = frame(update, snapshot)
+        // The blend retains only texture grids. Inspection data belongs to the displayed frame.
+        return if (selected === update.frame) update.copy(names = emptyList(), inspected = emptyList())
+        else MirTileFrame(update.camera.copy(viewport = snapshot.viewport, visibleWindow = snapshot.visibleWindow),
+            selected, update.pending)
+    }
 
     fun frame(update: MirTileFrame, snapshot: MapCameraSnapshot): MirGraphicsFrame {
         val current = update.at(snapshot)
         val previous = displayed
         if (update.pending && previous != null && previous.frame.draws.isNotEmpty()) {
             val zooming = previous.camera.viewport.scale != update.camera.viewport.scale
-            if (zooming || current.draws.isEmpty()) {
+            if (zooming || previous.camera.vectorPath != update.camera.vectorPath ||
+                previous.camera.vectorInspection != update.camera.vectorInspection || previous.camera.vectorNight != update.camera.vectorNight || previous.camera.vectorEconomy != update.camera.vectorEconomy || current.draws.isEmpty()) {
                 val fallback = previous.at(snapshot)
                 val coverage = fallback.visibleTileArea()
                 if (zooming) {
@@ -128,6 +141,8 @@ internal class MirTileTransition(private val clock: TimeSource = TimeSource.Mono
         val footprints = mutableSetOf<Rect>()
         for (draw in draws) {
             val xy = draw.xy
+            // A vector triangle repeats its final vertex. Its base tile already owns the footprint.
+            if (xy[4] == xy[6] && xy[5] == xy[7]) continue
             val left = maxOf(0f, xy[0])
             val right = minOf(width.toFloat(), xy[2])
             val top = maxOf(0f, xy[1])
@@ -140,6 +155,52 @@ internal class MirTileTransition(private val clock: TimeSource = TimeSource.Mono
 
 class RasterMapRenderer {
     val usesMir: Boolean get() = true
+    internal val lab = MapVectorLab()
+    val supportsPairedMaps get() = supportsVectorPair
+    val comparingMaps = lab.paired.asStateFlow()
+
+    fun compareMaps(enabled: Boolean) {
+        if (enabled && !supportsPairedMaps) return
+        lab.paired.value = enabled
+        setVectorInspection(enabled)
+        lab.path.value = if (enabled) MapVectorPath.Indexed else MapVectorPath.Cpu
+    }
+
+    val vectorPath = lab.path.asStateFlow()
+    val vectorStats = lab.stats.asStateFlow()
+    val vectorCategories = lab.categories.asStateFlow()
+    val hiddenVectorCategories = lab.hidden.asStateFlow()
+    val selectedVectorFeature = lab.selection.asStateFlow()
+
+    private var labCapture: MapPresentationCapture? = null
+
+    fun setVectorInspection(enabled: Boolean) {
+        if (!enabled && lab.paired.value) return
+        if (enabled && presentationCapture.value == null) labCapture = startPresentationProfiling()
+        if (!enabled) {
+            labCapture?.let { stopPresentationProfiling(it) }
+            labCapture = null
+        }
+        lab.inspection(enabled)
+    }
+    fun setVectorPath(path: MapVectorPath) {
+        if (!lab.paired.value) lab.path.value = path
+    }
+    fun clearVectorFeature() = lab.dismiss()
+    fun setVectorCategoryVisible(id: String, visible: Boolean) {
+        lab.hidden.update { if (visible) it - id else it + id }
+    }
+
+    private val night = MutableStateFlow(false)
+    val vectorNight = night.asStateFlow()
+
+    fun setVectorNight(enabled: Boolean) { night.value = enabled }
+
+    private val economy = MutableStateFlow(false)
+    val vectorEconomy = economy.asStateFlow()
+
+    fun setVectorEconomy(enabled: Boolean) { economy.value = enabled }
+
 
     private data class Content(val generation: Int, val config: RasterMapConfig, val layers: List<RasterLayer>)
     private class FrameClockBinding(val clock: MonotonicFrameClock) {
@@ -228,12 +289,13 @@ class RasterMapRenderer {
 
     fun setContent(generation: Int, config: RasterMapConfig, layers: List<RasterLayer>) {
         require(layers.map { it.id }.distinct().size == layers.size)
+        lab.clear()
         content.value = Content(generation, config, layers)
         mutableCamera.value = null
         controller.cancelMove()
     }
 
-    fun clearContent() { content.value = null; mutableCamera.value = null; controller.cancelMove() }
+    fun clearContent() { lab.clear(); content.value = null; mutableCamera.value = null; controller.cancelMove() }
     internal fun resize(value: IntSize) {
         if (value.width > 0 && value.height > 0) size.value = value
     }
@@ -266,7 +328,8 @@ class RasterMapRenderer {
             if (active()) eventChannel.trySend(RasterRendererEvent(scene.generation, event))
         }
         fun camera(value: MapViewport) = mirCamera(session, scene.generation, config, bounds, value)
-        val blend = MirZoomBlend()
+        val layers = scene.layers.drawableLayers()
+        val blend = MirZoomBlend(fadeTiles = layers.size == 1)
         fun move(value: MapViewport, notify: Boolean = true) {
             if (!active()) return
             val next = camera(value)
@@ -277,7 +340,7 @@ class RasterMapRenderer {
                 }
             }
             // Only the presentation can move beyond coverage. Retention and editing require a valid center.
-            retainedViewport = next.viewport.centerInside()
+            retainedViewport = next.viewport.centerInside(config.pyramid.content)
             viewport.value = next.viewport
             val logical = if (retainedViewport === next.viewport) next else camera(retainedViewport)
             mutableCamera.value = logical
@@ -285,10 +348,9 @@ class RasterMapRenderer {
         }
         var tiles: RasterTileSession? = null
         try {
-            val layers = scene.layers.drawableLayers()
             val sourceSession = RasterTileSession.open(config.pyramid, layers, ::emit)
             tiles = sourceSession
-            move(retainedViewport)
+            move(retainedViewport.centerInside(config.pyramid.content))
             coroutineScope {
                 val commands = launch {
                     val zoom = MirButtonZoom(::nextFrameNanos)
@@ -302,7 +364,7 @@ class RasterMapRenderer {
                             controller.finish(command, CameraMoveOutcome.COMPLETED)
                             return@collect
                         }
-                        if (!viewport.value.center.isValid) move(retainedViewport, notify = false)
+                        if (viewport.value.center !in config.pyramid.content) move(retainedViewport, notify = false)
                         val current = camera(viewport.value)
                         if (command is CameraCommand.Zoom) {
                             animation = launch zoomAnimation@{
@@ -324,8 +386,8 @@ class RasterMapRenderer {
                             controller.finish(command, CameraMoveOutcome.REJECTED)
                         } else {
                             val seek = command is CameraCommand.Seek
-                            move(target, notify = !seek)
-                            controller.finish(command, CameraMoveOutcome.COMPLETED, if (seek) null else camera(target))
+                            move(target.centerInside(config.pyramid.content), notify = !seek)
+                            controller.finish(command, CameraMoveOutcome.COMPLETED, if (seek) null else camera(retainedViewport))
                         }
                     }
                 }
@@ -338,13 +400,13 @@ class RasterMapRenderer {
                         snapshot, frame, config.interactions, { move(it) },
                         { emit(MapEvent.Tap(it)) },
                         { emit(MapEvent.Unavailable(MapUnavailableReason.INITIALIZATION)) },
+                        transition.names, transition.inspected,
                     ))
                 }
                 fun publish(update: MirTileFrame) {
                     if (!active()) return
                     val snapshot = camera(viewport.value)
-                    val selected = transition.frame(update, snapshot)
-                    blend.update(if (selected === update.frame) update else MirTileFrame(snapshot, selected, update.pending))
+                    blend.update(transition.grid(update, snapshot), update.camera)
                     present(snapshot)
                     if (blend.animating && fading?.isActive != true) fading = launch {
                         var last = nextFrameNanos()
@@ -362,7 +424,12 @@ class RasterMapRenderer {
                         viewport.collect { publish(MirTileFrame(camera(it), frame, pending = false)) }
                     } else {
                         val frames = MirTileFrames(sourceSession, layers, ::decodeMirPixels, config.availableLevels)
-                        frames.loadRefined(viewport.map(::camera)).collect { publish(it) }
+                        val plans = if (sourceSession.denseGrid) {
+                            combine(viewport, economy, night, lab.path, lab.active) { value, saving, dark, path, inspect ->
+                                camera(value).copy(vectorEconomy = saving, vectorNight = dark, vectorPath = path, vectorInspection = inspect)
+                            }
+                        } else viewport.map(::camera)
+                        frames.loadRefined(plans).collect { publish(it) }
                     }
                 } finally {
                     commands.cancel()

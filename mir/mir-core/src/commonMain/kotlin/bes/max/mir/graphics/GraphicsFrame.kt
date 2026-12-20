@@ -38,6 +38,8 @@ data class TexturedQuad(
     val xy: FloatArray,
     /** Opacity multiplier from zero (transparent) through one (unchanged). */
     val opacity: Float,
+    /** Optional normalized texture corners in [xy] order. Null samples the full image. */
+    val uv: FloatArray? = null,
 )
 
 /**
@@ -53,10 +55,14 @@ class TextureImage(
     val rgba: ByteArray,
     /**
      * Lower-resolution fallback for the same footprint, without a preview of its own.
-     * A non-null value marks this full image as a 2-by-2 atlas for independent quadrant sampling.
+     * By default the full image is a 2-by-2 atlas for independent quadrant sampling.
      * Both atlas dimensions must be even.
      */
     val preview: TextureImage? = null,
+    /** Set false for a continuous texture whose preview covers the same normalized UV range. */
+    val quadrantAtlas: Boolean = preview != null,
+    /** Optional immutable packed geometry from VectorPaths.indexed for this exact texture. */
+    val indexed: ByteArray? = null,
 ) {
     /** True when every alpha byte is 255. Computed once at construction. */
     val opaque: Boolean = (3 until rgba.size step 4).all { rgba[it] == (-1).toByte() }

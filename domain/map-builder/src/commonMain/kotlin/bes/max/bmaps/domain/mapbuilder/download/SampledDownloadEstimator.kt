@@ -13,6 +13,7 @@ import bes.max.bmaps.core.mapengine.TileKey
 import bes.max.bmaps.core.mapengine.TileReadResult
 import bes.max.bmaps.core.mapengine.ZoomRange
 import bes.max.bmaps.domain.mapbuilder.elevation.estimatedTileBytes
+import bes.max.bmaps.domain.providers.BuiltInProviders
 import bes.max.bmaps.domain.providers.ElevationDataset
 import bes.max.bmaps.domain.providers.OnlineSourceResult
 import bes.max.bmaps.domain.providers.ProviderConfig
@@ -69,6 +70,7 @@ class SampledDownloadEstimator(private val sources: DownloadSourceOpener) : Down
             return BuildEstimate(tiles, total, if (sizes.any { it == null }) null else sizes.filterNotNull().maxOrNull())
         }
         emit(estimate())
+        if (request.layers.any { it.source == BuiltInProviders.openFreeMapId }) return@flow
         withTimeoutOrNull(20_000) {
             request.layers.forEachIndexed { index, layer ->
                 val opened = sources.open(layer)

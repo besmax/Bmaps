@@ -41,13 +41,16 @@ import platform.darwin.dispatch_get_main_queue
 
 internal class MirFrameGeometry(private val draws: List<MirGraphicsQuad>) : MirIosRasterGeometry {
     override val size get() = draws.size
+    override fun uv(index: Int) = draws[index].uv
     override fun xy(index: Int) = draws[index].xy
     override fun opacity(index: Int) = draws[index].opacity
 }
 
+internal actual val supportsVectorPair = false
+
 @Composable
 internal actual fun MirGraphicsSurface(
-    session: Long?, frame: MirGraphicsFrame?, capture: MapPresentationCapture?, modifier: Modifier, unavailable: () -> Unit,
+    session: Long?, frame: MirGraphicsFrame?, capture: MapPresentationCapture?, modifier: Modifier, lab: MapVectorLab, unavailable: () -> Unit,
 ) {
     val onUnavailable = rememberUpdatedState(unavailable)
     UIKitView(
@@ -55,6 +58,7 @@ internal actual fun MirGraphicsSurface(
         modifier = modifier,
         properties = UIKitInteropProperties(interactionMode = null),
         update = {
+            it.lab = lab
             it.observe(capture)
             it.update(session, frame)
         },
@@ -108,6 +112,14 @@ private class MirMetalRasterView(private val unavailable: () -> Unit) : UIView(f
         layer.addSublayer(metal)
     }
 
+    lateinit var lab: MapVectorLab
+    private var confirmed: MirGraphicsFrame? = null
+
+    private fun releaseConfirmation() {
+        confirmed?.let { lab.detach(it) }
+        confirmed = null
+    }
+
     fun observe(next: MapPresentationCapture?) {
         if (disposed || capture === next) return
         capture?.breakSubmissionSeries()
@@ -120,6 +132,7 @@ private class MirMetalRasterView(private val unavailable: () -> Unit) : UIView(f
         when (sessionState.update(session, frame, pendingFrame, submitted)) {
             MirSurfaceUpdate.Ignore -> Unit
             MirSurfaceUpdate.Clear -> {
+                releaseConfirmation()
                 retry?.cancel()
                 retry = null
                 val clear = started && pendingFrame != null
@@ -188,6 +201,8 @@ private class MirMetalRasterView(private val unavailable: () -> Unit) : UIView(f
                 }
                 val staged = cache.stage(frame)
                 if (!render(staged)) return stopSurface(failed = true)
+                lab.confirm(frame, staged)
+                confirmed = frame.takeIf { lab.active.value }
                 capture?.recordSubmission()
                 val more = cache.canAdvance(frame, staged)
                 submitted = if (more) staged else frame
@@ -215,14 +230,21 @@ private class MirMetalRasterView(private val unavailable: () -> Unit) : UIView(f
 
     private fun render(frame: MirGraphicsFrame): Boolean {
         if (!raster.resize(frame.width, frame.height)) return false
-        return cache.render(frame, upload = { slot, pixels ->
-            raster.upload(slot, pixels.width, pixels.height, pixels.rgba)
+        val timed = if (lab.active.value) kotlin.time.TimeSource.Monotonic.markNow() else null
+        raster.indexedSplit(lab.path.value == MapVectorPath.Split)
+        val rendered = cache.render(frame, upload = { slot, pixels ->
+            raster.upload(slot, pixels.width, pixels.height, pixels.rgba).also { ok ->
+                if (ok) pixels.indexed?.let { raster.indexedUpload(slot, it) }
+            }
         }, submit = { slots ->
             raster.submit(slots, MirFrameGeometry(frame.draws), cache.atlasSlots)
         })
+        if (rendered && timed != null) lab.submitted(frame, timed.elapsedNow().inWholeNanoseconds, raster.indexedStats(), capture)
+        return rendered
     }
 
     private fun stopSurface(failed: Boolean = false) {
+        releaseConfirmation()
         metal.observation.bind(null)
         retry?.cancel()
         retry = null

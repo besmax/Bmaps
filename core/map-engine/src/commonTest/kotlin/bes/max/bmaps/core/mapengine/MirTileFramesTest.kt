@@ -112,6 +112,38 @@ class MirTileFramesTest {
     }
 
     @Test
+    fun overviewStartsNearCameraButPreservesDrawOrder() = runTest {
+        val pyramid = TilePyramid(ZoomRange(13, 13), 4771, 2366, 33, 34, 512)
+        val image = MirPixels(512, 512, ByteArray(512 * 512 * 4))
+        withFrames(pyramid, listOf(layer("offline")), decode = { image }) { frames, events ->
+            val draws = frames.load(camera(pyramid, IntSize(1056, 1088))).draws
+            assertTrue(draws.size <= 48)
+            assertTrue(draws.all { it.image.width <= 192 && it.image.height <= 192 })
+            assertEquals(33 * 34 * 32 * 32 * 4, draws.sumOf { it.image.rgba.size })
+            val key = events.filterIsInstance<MapEvent.TileLoaded>().first().key
+            assertTrue(key.column - 4771 in 8L..23L && key.row - 2366 in 8L..23L)
+            assertEquals(0f, draws.first().xy[0])
+            assertEquals(0f, draws.first().xy[1])
+        }
+    }
+
+    @Test
+    fun largeOfflineMapFitsAtOpeningAndAfterZoomOut() = runTest {
+        val pyramid = TilePyramid(ZoomRange(13, 17), 4771, 2366, 33, 34, 512)
+        val image = MirPixels(512, 512, ByteArray(512 * 512 * 4) { -1 })
+        withFrames(pyramid, listOf(layer("offline")), decode = { image }) { frames, events ->
+            val start = camera(pyramid, IntSize(1056, 1088))
+            val draws = frames.load(start).draws
+            assertEquals(33 * 34, events.filterIsInstance<MapEvent.TileLoaded>().size)
+            assertTrue(draws.size in 1..48 && draws.sumOf { it.image.rgba.size } <= 6 * 1024 * 1024)
+            assertTrue(draws.all { it.image.opaque })
+            assertEquals(1056.0 * 1088, draws.sumOf { ((it.xy[4] - it.xy[0]) * (it.xy[5] - it.xy[1])).toDouble() })
+            frames.load(camera(pyramid, IntSize(1056, 1088), MapWindow(.45, .45, .55, .55)))
+            assertTrue(frames.load(start).draws.isNotEmpty())
+        }
+    }
+
+    @Test
     fun offlineOverviewCoversOddEdgesWhenEvenTheLowestLevelExceedsTheFrameBudget() = runTest {
         val pyramid = TilePyramid(ZoomRange(13, 17), 100, 200, 9, 7, 256)
         withFrames(pyramid, listOf(layer("offline")), decode = {

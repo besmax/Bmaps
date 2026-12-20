@@ -553,3 +553,21 @@ private fun pinPixels(rgb: Int): MirPixels {
     }
     return MirPixels(MIR_PIN_SIZE, MIR_PIN_SIZE, rgba)
 }
+
+internal fun MirGraphicsFrame.withVectorDraws(commands: List<MirGraphicsQuad>, at: Int = draws.size): MirGraphicsFrame {
+    if (commands.isEmpty() || commands.size > MAX_QUADS - draws.size) return this
+    val images = draws.mapTo(mutableSetOf()) { it.image }
+    commands.mapTo(images) { it.image }
+    if (images.size > MAX_RASTER_TEXTURES ||
+        images.sumOf { (it.preview ?: it).rgba.size.toLong() } > MAX_RASTER_UPLOAD_BYTES) return this
+    return copy(draws = draws.toMutableList().apply { addAll(at, commands) })
+}
+
+internal fun MirOverlayFrame.insertVectors(at: Int, commands: List<MirGraphicsQuad>): MirOverlayFrame {
+    val combined = frame.withVectorDraws(commands, at)
+    if (combined === frame) return this
+    val n = commands.size
+    return MirOverlayFrame(combined, markers, paths.map {
+        MirDrawnPath(it.path, it.first + n, it.strokeStart + n, it.end + n)
+    })
+}

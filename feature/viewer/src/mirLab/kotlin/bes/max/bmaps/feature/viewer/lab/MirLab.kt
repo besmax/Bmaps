@@ -55,7 +55,7 @@ fun MirLabScreen(back: () -> Unit) {
         try {
             model.withMap(source) { map ->
                 supervisorScope {
-                    current = LabSession(map, this)
+                    current = LabSession(map, this, bundled = source.id == null)
                     awaitCancellation()
                 }
             }
@@ -126,7 +126,7 @@ private fun SourceItem(item: LabSource, select: (LabSource) -> Unit) {
     DropdownMenuItem(text = { Text(item.name) }, onClick = { select(item) })
 }
 
-internal class LabSession(val map: LabMap, val scope: CoroutineScope)
+internal class LabSession(val map: LabMap, val scope: CoroutineScope, val bundled: Boolean = false)
 
 internal class LabPaneSession(val session: LabSession, scaleLimits: ClosedFloatingPointRange<Double>) {
     val renderer = RasterMapRenderer()

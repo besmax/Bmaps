@@ -13,6 +13,7 @@ import bes.max.bmaps.core.mbtiles.*
 import bes.max.bmaps.core.storage.*
 import bes.max.bmaps.domain.mapbuilder.elevation.ElevationDiagnostics
 import bes.max.bmaps.domain.mapbuilder.elevation.PackageElevation
+import bes.max.bmaps.domain.mapbuilder.model.isDownloadedVector
 import bes.max.bmaps.domain.mapbuilder.model.LayerId
 import bes.max.bmaps.domain.mapbuilder.model.PackageFailure
 import bes.max.bmaps.domain.mapbuilder.model.PackageLayer
@@ -166,11 +167,17 @@ private class LocalTileSource(private val database: MbTiles, val layer: PackageL
         if (key.level !in layer.zoomRange.min..layer.zoomRange.max ||
             (layer.zoomLevels.isNotEmpty() && key.level !in layer.zoomLevels)) return TileReadResult.Missing
         return try {
-            val bytes = database.read(TileAddress(key.level, key.column, key.row)) ?: return TileReadResult.Missing
+            val address = TileAddress(key.level, key.column, key.row)
+            if (layer.content.isBasicVector) {
+                val data = if (layer.isDownloadedVector) database.read(address) else database.read(address, OfflineVectorStyle.MAX_BYTES)
+                return if (data == null) TileReadResult.Missing else TileReadResult.Vector(ByteString(data), dense = layer.isDownloadedVector)
+            }
+            val bytes = database.read(address) ?: return TileReadResult.Missing
             val format = rasterFormat(bytes) ?: return TileReadResult.Failed(TileReadFailure.CORRUPT_DATA)
             if (format !in layer.content.rasterFormats) TileReadResult.Failed(TileReadFailure.UNSUPPORTED_CONTENT)
             else TileReadResult.Available(ByteString(bytes), format)
         } catch (cancelled: CancellationException) { throw cancelled }
+        catch (_: MbTilesSizeExceeded) { TileReadResult.Failed(TileReadFailure.RESPONSE_TOO_LARGE) }
         catch (_: ClosedMbTiles) { TileReadResult.Failed(TileReadFailure.CLOSED) }
         catch (_: Exception) { TileReadResult.Failed(TileReadFailure.IO) }
     }

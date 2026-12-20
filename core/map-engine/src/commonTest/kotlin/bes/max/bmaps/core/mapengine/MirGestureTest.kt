@@ -46,6 +46,32 @@ class MirGestureTest {
 
     private val offline = enabled.copy(cameraBounds = MapCameraBounds.CenterInside)
 
+    @Test fun minimumScaleFitsTheSavedFootprintRatherThanItsParent() {
+        val grid = TilePyramid(ZoomRange(9,17), contentBounds = MapWindow(.25,.25,.375,.5))
+        val config = RasterMapConfig(grid)
+        val center = MapPoint(.3125, .375)
+        val portrait = mirCamera(1,1,config, IntSize(512,1024), MapViewport(center))
+        assertEquals(8.0, portrait.minScale)
+        assertEquals(grid.contentBounds, portrait.visibleWindow)
+        val landscape = mirCamera(1,1,config, IntSize(1024,512), MapViewport(center))
+        assertEquals(4.0, landscape.minScale)
+        assertEquals(.25, landscape.visibleWindow.top)
+        assertEquals(.5, landscape.visibleWindow.bottom)
+        assertEquals(2.0, mirCamera(1,1,config.copy(maxScale = 2.0), IntSize(512,1024), MapViewport(center)).minScale)
+    }
+
+    @Test fun elasticReleaseStopsAtSavedContentInsideTheBaseTile() = runTest {
+        val frame = camera.copy(pyramid = camera.pyramid.copy(contentBounds = MapWindow(.4, .45, .6, .55)))
+        val elastic = offline.copy(elasticOverscroll = true)
+        val drag = mirGestureViewport(frame, elastic, center, center + Offset(600f, 600f), 1f)
+        assertTrue(drag.center.x < .4 && drag.center.y < .45)
+        var last = drag
+        var now = 0L
+        mirGestureFling(frame.withViewport(drag), elastic, Offset.Zero, { now += 16_000_000L; now }) { last = it }
+        assertEquals(MapPoint(.4,.45), last.center)
+        assertEquals(MapPoint(.6,.55), mirGestureViewport(frame, offline, center, center - Offset(600f,600f), 1f).center)
+    }
+
     @Test fun everyCornerCanReachCrosshairAtFitScale() {
         for (rotation in listOf(0.0, 77.0, 180.0)) {
             val view = mirCamera(1, 1, RasterMapConfig(camera.pyramid), camera.layout, MapViewport(rotation = rotation))

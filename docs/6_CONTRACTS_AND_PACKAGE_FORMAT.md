@@ -53,7 +53,7 @@ Sources checked for catalog design:
 
 ## Version 1 package manifest
 
-`PackageManifest` is the serializable domain format for `config.json`. A mandatory `schemaVersion` prevents an unversioned file from silently becoming version 1. `compatibility()` checks format version and raster support only; it is not complete import validation. Structural/file-integrity checks run at the storage and transfer boundaries.
+`PackageManifest` is the serializable domain format for `config.json`. A mandatory `schemaVersion` prevents an unversioned file from silently becoming version 1. `compatibility()` checks format version and tile content support only; it is not complete import validation. Structural/file-integrity checks run at the storage and transfer boundaries.
 
 The manifest contains stable package identity, display name, WGS-84 bounds, inclusive overall zoom range, UTC epoch-millisecond timestamps, ordered layers, optional annotations/elevation, auxiliary assets, and the package size policy. Layers carry independent source identity (nullable for imported sources), bounds, zoom range, tile content/CRS/matrix metadata, visibility, opacity, and attribution. List order identifies the root asset and download sequence. Optional `renderOrder` (default 0) controls bottom-to-top composition; ties retain list order for older manifests. Reordering never changes asset paths. The overall zoom range spans layer ranges; Phase 7 composition requires matching exact selected levels, bounds, CRS, and tile dimensions rather than resampling narrower sources.
 
@@ -85,7 +85,7 @@ Local packages have no aggregate size cap. `receivedBytes` measures network payl
 
 ### Raster content
 
-Version 1 supports PNG and JPEG tile content only. `VECTOR` reserves a future discriminator but reports unsupported compatibility now. Unknown schema versions and unknown formats must be rejected; no automatic migration is implied. Adding unknown required semantics needs a version change. JSON round-trip fixtures in `ManifestContractsTest` cover mixed raster layers, optional assets, absent version, and unsupported content/version.
+Version 1 supports PNG/JPEG layers and a local MVT profile. A raster descriptor must have a nonempty raster format set and no vector style. A vector descriptor must have `kind=VECTOR`, empty `rasterFormats` and `vectorStyle=basic-v1`. A vector layer uses 512 × 512 logical tiles without relief metadata. Imported standalone layers have no provider and end at level 30 or below. A [downloaded vector base](12_DOWNLOAD_PIPELINE.md#openfreemap-offline-areas) retains the OpenFreeMap vector source ID, provider credits and a maximum source level of 14. It may have a separate generated relief layer. Older readers reject vector content. The [import subset](19_PACKAGE_TRANSFER.md#standalone-mbtiles-subset) and the [built-in style](9_MAP_ENGINE.md#offline-vector-tiles) define the supported payloads. Unknown schema versions and unknown formats must be rejected; no automatic migration is implied. Adding unknown required semantics needs a version change. JSON round-trip fixtures in `ManifestContractsTest` cover mixed raster layers, optional assets, absent version, and unsupported content/version.
 
 ## Lifecycle, consistency, and cancellation
 

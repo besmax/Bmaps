@@ -8,6 +8,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.viewer.lab
 
+import bes.max.bmaps.feature.viewer.lab.MirLabCamera.Pane
 import kotlin.test.*
 
 class MirLabControlsTest {
@@ -24,5 +25,13 @@ class MirLabControlsTest {
     @Test fun densePresetShowsStaticPinsButClusteringIsExplicit() {
         assertFalse(LabOptions().choose(MirLabPreset.DENSE_POINTS).cluster)
         assertTrue(LabOptions().choose(MirLabPreset.CLUSTERS).cluster)
+    }
+
+    @Test fun vectorOverlayIsOptInAndOnlyForTheBundledWorld() {
+        assertFalse(LabOptions().vectors)
+        val vectors = LabOptions(vectors = true)
+        assertTrue(vectors.showVectors(bundled = true))
+        assertFalse(vectors.showVectors(bundled = false))
+        assertTrue(vectors.forPane(Pane.Secondary).vectors)
     }
 }

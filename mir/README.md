@@ -235,6 +235,85 @@ Use one immutable C camera snapshot per frame for projection and hit testing. Su
 
 See [graphics dependencies and checks](GRAPHICS.md) for the pinned bgfx sources and their notices.
 
+## Vector tile decoding
+
+Use `paths.renderOverview(style, step = 16)` for a 32 × 32 opaque child.
+The worker uses the same 512 px rasterization, then averages complete blocks before
+crossing the native boundary. Power-of-two reductions from 2 through 64 preserve the
+reference stroke widths and rounding. The rasterizer combines four sample rows at a time and blends only the horizontal interval touched by each paint. Budget 1 MiB for the temporary RGBA buffer per concurrent overview worker plus the scan edges and a 1 KiB coverage row. The overview JNI entry point is separate from the original full-size renderer.
+See [VectorMeshTest](mir-core/src/nativeClusterTest/kotlin/bes/max/mir/VectorMeshTest.kt)
+and the [C contract](native/include/mir/vector/vector.h).
+
+For paired rendering on Android bgfx, pass one pane's draw list and the full surface dimensions to `MirBgfxAndroidNative.pairedFrame`. The [native example](native/tests/graphics/bgfx/bgfx_raster_test.cpp) calls `mir_bgfx_raster_pair` with a full-surface clip. The first pane uses textures. The second uses available indexed geometry and falls back per draw. Both panes share one frame submission. Halve the longer axis with integer division (height for squares) and place the second pane against the far edge.
+
+The internal [GeometryTile](native/src/vector/geometry_tile.hpp) owns immutable MVT layers, properties and paths. A layer index and feature ordinal identify a feature within that tile, even when source IDs repeat or are missing. Borrowed views expire with the owner. Its charge includes the owner and decoded storage. The C path bridge creates one owner per call. Native consumers can extract contours in different layer orders from a retained tile. The internal [geometry cache](native/src/vector/geometry_cache.hpp) separates source revision and geometry variant from the device generation. A render owner supplies monotonically increasing submission and completion fences, drains the old device before reset and charges staging and GPU payloads separately. Trimming hides live entries immediately and frees them after completion. The mobile viewer still uses the per-call bridge.
+
+Use [decodeVectorPaths](mir-core/src/commonMain/kotlin/bes/max/mir/VectorPaths.kt) on a worker for dense tiles. The path API accepts 2 MiB of raw or gzip MVT (same expanded limit), up to 64 distinct layer names, a 20 MiB native decode budget and 1,048,576 output floats. Coordinates include buffers up to eight tile widths. Clip at display time. Use nonzero winding and close polygon rings. The [executable example](mir-core/src/nativeClusterTest/kotlin/bes/max/mir/VectorMeshTest.kt) covers layer order, coordinates, malformed input and high compression.
+
+[Indexed vector rendering](native/include/mir/vector/vector.h) is optional. On a worker, use `paths.indexed(style, scale, x, y)` with the same child and paints as `paths.renderRgba`. Attach the returned bytes to the matching `TextureImage`. A null result keeps the raster texture. A native bgfx client uploads the texture first and immediately attaches the packed geometry to its slot with [mir_bgfx_indexed_upload](native/include/mir/graphics/bgfx/bgfx_raster.h). Slot replacement invalidates attached geometry. Only opaque full-image draws with supported placement use it. Cropped draws, atlas quadrants and fades retain the original sampling path. The [example](native/tests/graphics/bgfx/bgfx_raster_test.cpp) tests mixed ordering, split comparison and lifecycle. The counters cover logical payload bytes. They exclude driver overhead. A multisampled target is required for hardware MSAA.
+
+[Indexed roads](native/src/vector/indexed_roads.hpp) use opaque segments with round ends. The worker expands strokes on the same 512-pixel child grid as the CPU painter. The [road tests](native/tests/graphics/bgfx/bgfx_roads_test.cpp) exercise overlap, scale and rotation. The [worker test](native/tests/vector/indexed_tile_test.cpp) checks packing and compares coverage. Background, fills and strokes form an atomic tile. Do not retain a partial result when a limit is exceeded.
+
+For typed properties and point geometry use [decodeVectorFeatures](mir-core/src/commonMain/kotlin/bes/max/mir/VectorFeatureData.kt). Decode once on a worker. The metadata buffer is capped at 8 MiB and the result at an estimated 20 MiB per tile. A null result allows a retry with plain contours. A missing ID is valid. Use feature identity within the retained tile for selection.
+
+```kotlin
+val tile = requireNotNull(decodeVectorFeatures(bytes, listOf("transportation")))
+val road = VectorRule(
+    VectorPaint("transportation", 0xff225588.toInt(), 3.0),
+    VectorFilter.Equal("class", VectorValue.Text("primary")),
+    width = VectorWidth(10.0, 2.0, 16.0, 6.0),
+)
+val day = VectorFeatureStyle(-1, listOf(road))
+val night = day.recolor(0xff171717.toInt(), listOf(0xff97c9ff.toInt()))
+val drawing = tile.evaluate(day.interpolate(night, 0.5), 14.0)
+val rgba = requireNotNull(drawing.renderRgba())
+```
+
+Submit the pixels or use `drawing.contours()` with the returned style for indexed packing. Keep a single `VectorPresentation` per renderer. After confirmation of a full 512 × 512 tile, call `presentation.present(frame, listOf(VectorPlacement(drawing, 0.0, 0.0, 512.0, 0.0, 0.0, 512.0)))`. Pass the same increasing frame ID to `presentation.query(frame, x, y, setOf("transportation"))`. Use the original tile basis with normalized clip bounds and child scale for cropped fragments. Clear with a newer empty presentation. The [style tests](mir-core/src/nativeClusterTest/kotlin/bes/max/mir/VectorFeaturesTest.kt) cover typed filters and highlighting. The [query examples](mir-core/src/nativeClusterTest/kotlin/bes/max/mir/VectorPresentationTest.kt) cover rotation, holes and stale frames.
+
+For point symbols, use [PoiIconPages](mir-core/src/commonMain/kotlin/bes/max/mir/graphics/PoiIconPages.kt) and pick the icons actually placed. For connected text, pass the original layer order to `paths.namesForChild(scale, x, y, layers)`. See [child labels](mir-core/src/nativeClusterTest/kotlin/bes/max/mir/VectorNameTest.kt), [shaped runs](mir-compose/src/jvmTest/kotlin/bes/max/mir/compose/vector/CurvedVectorNameTest.kt) and [icon recycling](mir-core/src/commonTest/kotlin/bes/max/mir/graphics/PoiIconPagesTest.kt).
+
+Enable `decodeVectorPaths(bytes, layers, lineNames = true)` to receive named lines after point labels. The longest segment with its midpoint in the half-open tile supplies the anchor and normalized direction. Use the projected segment length to reject text that does not fit.
+
+Snapshot ordered paints in [VectorStyle](mir-core/src/commonMain/kotlin/bes/max/mir/VectorStyle.kt). Pass `style.withVisibility("road", false)` to `paths.renderRgba(style)` to omit both road passes while retaining the decoded tile. The [example](mir-core/src/commonTest/kotlin/bes/max/mir/VectorStyleTest.kt) restores the original paint order.
+
+Call `paths.renderRgba(paints, background, scale, x, y)` to draw a child tile on a worker. The [example](mir-core/src/nativeClusterTest/kotlin/bes/max/mir/VectorMeshTest.kt) uses ordered opaque strokes. The CPU scan converter produces a 512 × 512 RGBA8 image with 4 × 4 coverage samples, nonzero polygon winding and round caps and joins. The per-call budgets are two million edge crossings and 32 million covered subsamples across paints. Invalid styles and exhausted budgets return null. The caller retains the contours for fallback.
+
+```kotlin
+val paths = requireNotNull(decodeVectorPaths(bytes, listOf("water", "transportation")))
+paths.forEachPath { layer, polygon, start, count ->
+    val points = List(count) { i -> paths.x(start + i) to paths.y(start + i) }
+    println("Layer $layer, closed=$polygon, points=$points")
+}
+```
+
+Call [decodeVectorTile](mir-core/src/commonMain/kotlin/bes/max/mir/VectorMesh.kt) on a worker with up to 1 MiB of raw or gzip MVT. Supply ordered fills and strokes after evaluating zoom. A null width selects fill. A line width uses tile pixels. Read each triangle's three corners and multiply coverage by the paint alpha. The bridge rejects the whole tile on unsupported geometry, including individual shapes above 512 points. Keep the last complete frame on failure. The [mobile example](mir-core/src/nativeClusterTest/kotlin/bes/max/mir/VectorMeshTest.kt) runs against JNI and Kotlin/Native.
+
+
+Build one [VectorTileBatch](mir-core/src/commonMain/kotlin/bes/max/mir/VectorTileBatch.kt) per decoded mesh. Pass top-left, top-right and bottom-left pixel corners to `project`. The output uses one textured quad per visible triangle with the final corner repeated. A bounded cache shares up to 64 solid RGB textures across tiles. Fill and stroke alpha travel with the draw. Keep the same batch while the camera moves. Count the resulting quads and distinct textures against the same submission budget as raster and symbols.
+
+The [point name bridge](native/include/mir/vector/vector.h) retains the first point of each named point feature in the half-open tile. The first 64 names of up to 255 UTF-8 bytes each are returned through `VectorMesh.names` as normalized anchors. Kotlin ignores blank and control-containing names. Call [vectorNameTexture](mir-compose/src/commonMain/kotlin/bes/max/mir/compose/vector/VectorLabel.kt) on the text measurer's owner thread to shape a whole name with a white halo, then cache the returned premultiplied texture. Examples cover [ownership and UTF-8](mir-core/src/nativeClusterTest/kotlin/bes/max/mir/VectorMeshTest.kt) and [texture output](mir-compose/src/jvmTest/kotlin/bes/max/mir/compose/vector/VectorLabelTest.kt).
+
+The internal [offline scene](native/src/vector/offline_scene.hpp) reads one trusted local asset path and ordered typed rules supplied by the host. It returns geometry grouped by paint in style order. See the [cold-open fixture](native/tests/vector/offline_scene_test.cpp). The Bmaps viewer uses the corresponding in-memory decode path for local vector packages.
+
+The [offline reader](native/src/vector/offline_tile.hpp) accepts raw PBF or a single gzip member with verified checksum. Both compressed and expanded inputs must fit the encoded byte limit. See [offline fixtures](native/tests/vector/offline_tile_test.cpp).
+
+The internal [MVT decoder](native/src/vector/mvt.hpp) accepts one uncompressed [MVT 2.1](https://github.com/mapbox/vector-tile-spec/tree/master/2.1) protobuf payload. It owns the decoded feature attributes, tile-local integer coordinates and path offsets. Polygon rings close implicitly. Keep coordinates outside the extent for clipping. Validate geometry commands and winding order here. Topology checks and triangulation belong to the geometry stage.
+
+The caller supplies the same `TileDecodeLimits` byte limits used for raster input. The decoder charges growing arrays, temporary geometry words and strings cumulatively, including previous capacities. The persistent cache charge separately counts retained arrays and string capacities. Both budgets exclude allocator metadata. A rejected tile returns a status with no layers. The [host fixtures](native/tests/vector/mvt_test.cpp) run as `mir_mvt_test`. The [vector pipeline](native/src/vector/mvt_pipeline.hpp) appends canonical tile requests to the shared frame demand. Preserve raw placements to project coordinates with the camera at each source level. Complete source access before decoding owned bytes. The session owner accepts current completions once and reserves decoded, staging and GPU bytes in the shared tile cache. Apply eviction records before allocating upload buffers and unpin each entry after use. The [pipeline fixtures](native/tests/vector/mvt_pipeline_test.cpp) exercise mixed demand, wrapped copies, cancellation and cache pressure. Connecting this scheduler to a mobile vector source is pending.
+
+The [mesh builder](native/src/vector/mvt_mesh.hpp) accepts ordered polygon and line draws for one source extent. It scales tile coordinates to local pixels, then clips fills and expanded strokes to the tile. Use unique draw IDs across batches. Open lines have butt caps and bevel joins. Each shape supports up to 512 points with simple disjoint polygon boundaries. Batches split between features at 1,024 points and share point, edge-test and triangle limits. Strict batches fail atomically. Supply a skipped-ID list to isolate unsupported shapes. Exhausting the shared budget still fails the batch. See [mesh examples and tests](native/tests/vector/mvt_mesh_test.cpp).
+
+The [style evaluator](native/src/vector/mvt_style.hpp) takes typed rules in [MapLibre layer order](https://maplibre.org/maplibre-style-spec/layers/). It supports fill and line, source-layer selection, inclusive minimum and exclusive maximum zoom, `has` and equality on feature properties, constant ARGB colors and opacity, and [linear interpolation](https://maplibre.org/maplibre-style-spec/expressions/#interpolate) of line width at fractional zoom. Open strokes use bevel joins and butt caps. The caller retains the feature storage, supplies distinct ID ranges and merges outputs by rule index. Invalid or unsupported rules return an index and no draws. See [examples](native/tests/vector/mvt_style_test.cpp). This API does not parse JSON.
+
+The [Compose label shaper](mir-compose/src/commonMain/kotlin/bes/max/mir/compose/vector/VectorLabel.kt) measures a complete single-line string at physical pixel size with content-based direction. It produces a white premultiplied RGBA mask and baseline. [JVM tests](mir-compose/src/jvmTest/kotlin/bes/max/mir/compose/vector/VectorLabelTest.kt) use the host Skiko runtime. The [native atlas](native/src/vector/glyph_atlas.hpp) uses a preallocated RGBA page with rectangular cells and one texel of padding per side. Clear each recycled cell before drawing into it. Budget the whole page once and set the image queue slot limit to the number of cells. [Atlas tests](native/tests/vector/glyph_atlas_test.cpp) exercise repeat requests, eviction and deferred reuse after a GPU submission. The mobile viewer packs shaped runs into immutable texture pages. Each TexturedQuad can supply eight normalized UV values in corner order. For a continuous image with a reduced preview, set `quadrantAtlas = false` so both resolutions sample the same UV region. Keep the default for independently sampled 2 × 2 tile pages, which require full-image UVs. The mutable native glyph atlas is exercised separately on the host.
+
+[Label placement](native/src/vector/label_layout.hpp) takes fresh screen rectangles for the whole viewport. Higher priority wins. At equal priority, previous labels and their previous source placement win ties before stable identity. World copies are independent. An empty frame retains tie-breaking history for one frame without drawing stale positions. Reset the layout on scene replacement. Candidate and collision work limits leave previous state untouched on failure. See the [camera replay](native/tests/vector/label_layout_test.cpp).
+
+[Vector fragments](native/src/vector/vector_fragments.hpp) use the raster fallback planner’s disjoint coverage. Clip geometry to each fragment in source pixels and use its half-open level-52 bounds to select point anchors. Project shared corners with the same camera level and transform. The [fragment replay](native/tests/vector/vector_fragments_test.cpp) checks mixed-level area and edge equality through rotation and zoom.
+
+[Hybrid frames](native/src/vector/hybrid_frame.hpp) append texture quads, transformed mesh triangles and label quads in caller order. Supply a resident color slot for each paint and an ID offset for each scene. A missing color rejects the whole layer. For mixed levels pass source bounds and shared projected corners as the fragment projection. Geometry uses the same quantized coordinates for drawing and picking. Interactive image hits cover the quad. Retain the last presented frame for picks. The [host replay](native/tests/vector/hybrid_frame_test.cpp) tests ordering and hit positions before GPU submission.
+
 ## Raster cartography
 
 [TileMatrix](native/include/mir/cartography/cartography.hpp) describes one source level. Image inputs use pixels from the top left. Web Mercator uses longitude and latitude in degrees at levels 0 through 52. Forward projection clamps valid polar latitudes. Geographic lookup rejects positions beyond the Mercator cutoff. In a bounded world the eastern and southern endpoints select the last tile. Horizontal wrapping maps the eastern seam to the first column. Plane queries use half-open extents. Check coverage after wrapping and use the actual dimensions of partial image tiles.
@@ -308,7 +387,7 @@ Use the [motion sample](GRAPHICS.md#marker-image-clipping) with `track` in place
 
 ## Clipped polygons
 
-Build a [PolygonMesh](native/include/mir/geometry/polygon.hpp) from back-to-front local pixel rings with unique feature IDs. Simple disjoint contours can nest with either winding. Each even-odd fill precedes its centered bevel stroke. Keep the same `forRaster()` result for drawing and picking to exclude collapsed triangles and zero RGBA8 opacity. Invalid input or budget overflow rejects the batch. Limits include 512 input points per polygon, 1,024 per batch, 8,192 rows and 32,768 triangles. The default batch also permits 1,048,576 stroke edge pairs and band edge visits combined.
+Build a [PolygonMesh](native/include/mir/geometry/polygon.hpp) from back-to-front local pixel rings with unique feature IDs. Simple disjoint contours can nest with either winding. The default even-odd fill precedes its centered bevel stroke. Set `Polygon::nonzeroFill` for directed contours whose winding must be accumulated. Keep the same `forRaster()` result for drawing and picking to exclude collapsed triangles and zero RGBA8 opacity. Invalid input or budget overflow rejects the batch. Limits include 512 input points per polygon, 1,024 per batch, 8,192 rows and 32,768 triangles. The default batch also permits 1,048,576 stroke edge pairs and band edge visits combined.
 
 Use the [motion sample](GRAPHICS.md#marker-image-clipping) with `polygon` in place of `clips`.
 
@@ -333,3 +412,56 @@ The default profile includes `mir-compose` on JVM, Android and iOS. `MirSceneCan
 Use one monotonic nanosecond clock per scene. In Kotlin, call `SceneTimeline.animate` for a stable ID and `sample` on a fresh base frame. Marker poses translate in world units, rotate by the shortest turn, scale, pulse and fade. A path uses opacity and arc-length reveal. A partial polygon draws as an open stroke. For a crossfade, set the new bitmap on the base marker, supply the outgoing bitmap as `previousImage` and animate to `imageMix = 1.0`. Reversing the blend preserves both image weights when the new base frame is sampled. Switching to a third bitmap restarts from the dominant image. Only two images draw in any one frame. Retargeting samples the current channels. Cancel freezes them and remove releases the track. Request frames only while `running` returns true. Reduced motion commits the target immediately.
 
 C++ callers can use `SceneMotion`, `SymbolLayer::transition` and the track reveal helper. A native blend retains at most four concurrent artwork revisions and rejects a fifth until the current transition finishes. Its source-over approximation is exact on overlapping opaque pixels. Transparent regions may differ from the isolated additive blend in Compose. These APIs do not select a graphics backend.
+
+## Streaming tiles
+
+The experimental `bes.max.mir.tiles` API uses local world coordinates and absolute Long addresses.
+Declare increasing level IDs with decreasing world units per pixel. Coverage is a union of
+half-open world rectangles. Empty coverage requests nothing. For example,
+`TileLevel(9, 1000, 777, 256, 128, 1.0)` ends with a 232 by 9 tile at `TileAddress(9, 3, 6)`.
+The native [fragment planner](native/include/mir/tiles/plan.h) clips against actual edges,
+deduplicates coverage and tests rotated view visibility under a work ceiling. The Kotlin
+adapter ranks declared levels by log density and retains a 0.15 octave hysteresis advantage.
+See the [implementation sequence](../docs/plans/MIR_TILE_STREAMING.md#delivery-and-exit-tests).
+
+Open one `openTileStream(owner, limits, requestFrame)` per view on a confined dispatcher.
+Replace immutable layer registrations, compose their placement order, then update with a
+positive surface generation. Post ticks from the callback. Borrow with acquire and always
+finish that exact frame synchronously. Finish before suspending the surface, then increase
+the generation on reattachment. Close drains workers. Only the host disposes readers.
+Readers switch dispatcher for blocking IO. Painters run on Default. Both must honor their
+allocation bounds and propagate cancellation. Only a read returning Missing denotes absence.
+Use retryFailed for other failures. Replacing a reader discards its cache. A paint revision
+change preserves encoded data. Candidate descriptions stay in the bounded plan, with no
+separate waiting coroutine queue. Run the JNI contract examples in
+[TileStreamLifetimeTest](mir-core/src/nativeClusterTest/kotlin/bes/max/mir/tiles/TileStreamLifetimeTest.kt).
+
+Use `rgbaTilePainter()` for packed premultiplied RGBA8. Smaller targets integrate pixel area
+over the same footprint. Custom painters receive actual edge sizes. Admission tries coarser
+declared levels before reducing the selected tiles and grouping aligned neighbors. Forced
+levels still permit reduction. Packed pages reserve space in addition to the member images.
+They appear after all demanded members settle. Missing members stay transparent and failed
+ones can be retried independently. The [image tests](mir-core/src/nativeClusterTest/kotlin/bes/max/mir/tiles/TileStreamImageTest.kt)
+exercise a 33 by 34 tile overview, a thin stroke and partial page recovery.
+
+One fully opaque layer fades arriving opaque images from 12% over 120 ms. Submitted
+transitions request another tick. Dropped submissions do not advance the display loop.
+Compatible settled opaque content can remain behind incoming cells within the frame
+and decoded budgets. Transparent or stacked layers switch without fading. A lost
+context requires suspension before reuse. See [frame tests](mir-core/src/nativeClusterTest/kotlin/bes/max/mir/tiles/TileStreamPresentationTest.kt).
+
+[Managed and Compose examples](COOKBOOK.md#stream-a-raster-and-a-styled-vector-layer)
+use the same stream. The built-in raster source accepts raw premultiplied RGBA8. Pass a
+custom painter for encoded PNG or JPEG with host-enforced decode limits. The built-in
+vector source evaluates a supplied MVT schema and style at the level ID, paints a 512 px
+reference tile, then filters it. Its 128 MiB scratch reservation is a conservative policy
+estimate, not measured peak memory. This path does not replace Bmaps label or picking logic.
+
+Page assembly runs on workers within the painter and scratch ceilings. A page is reused
+while its registration, members, target sizes and coverage match. Partial edges with a
+different sample pitch use a separate UV transform. Fallback uses compatible submitted
+regions within remaining frame headroom. The [regression tests](mir-core/src/nativeClusterTest/kotlin/bes/max/mir/tiles/TileStreamReviewTest.kt)
+also drain all 1,122 addresses through a single waiting slot. The C ABI currently covers
+visibility and clipping. Kotlin owns level ranking, admission, scheduling and fallback.
+The owner must supply a confined dispatcher. Standard Default and Unconfined are rejected,
+but custom dispatcher confinement is a caller precondition.

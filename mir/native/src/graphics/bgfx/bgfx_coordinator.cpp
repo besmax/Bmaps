@@ -8,9 +8,11 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 #include "bgfx_revision_patch.hpp"
 #include "bgfx_raster.hpp"
+#include "bgfx_geometry.hpp"
 #include "bgfx_fatal.hpp"
 #include "bgfx_owner.hpp"
 
+#include <bit>
 #include <cstring>
 #include <mutex>
 #include <thread>
@@ -29,6 +31,7 @@ struct Window {
     bgfx::FrameBufferHandle target = BGFX_INVALID_HANDLE;
     uint64_t scene = 0;
     int64_t revision = 0, timestamp = 0;
+    bool indexedSplit = false;
 };
 
 struct RasterTexture {
@@ -36,6 +39,93 @@ struct RasterTexture {
     uint16_t width = 0, height = 0;
 
     size_t bytes() const { return size_t(width) * height * 4; }
+};
+
+uint32_t readWord(const uint8_t* p) {
+    return p[0] | p[1] << 8 | p[2] << 16 | uint32_t(p[3]) << 24;
+}
+
+bool opaqueBackground(const mir::mvt::IndexedBatch& batch) {
+    // Both triangles must span the same diagonal, in either winding.
+    unsigned corners[2]{};
+    for (size_t i = 0; i < 6; ++i) {
+        const auto& v = batch.vertices[batch.indices[i]];
+        if (v.a != 255 || (v.x != 0 && v.x != 1) || (v.y != 0 && v.y != 1)) return false;
+        corners[i / 3] |= 1u << (unsigned(v.x) + 2 * unsigned(v.y));
+    }
+    const auto shared = corners[0] & corners[1];
+    return (corners[0] | corners[1]) == 0b1111 && (shared == 0b1001 || shared == 0b0110);
+}
+
+bool decodeBatch(mir::mvt::IndexedBatch& batch, const uint8_t* p, uint32_t vertices, uint32_t indices) {
+    batch.vertices.reserve(vertices);
+    for (uint32_t i = 0; i < vertices; ++i, p += 12) {
+        const auto x = std::bit_cast<float>(readWord(p));
+        const auto y = std::bit_cast<float>(readWord(p + 4));
+        if (!(x >= 0 && x <= 1 && y >= 0 && y <= 1) ||
+            p[8] > p[11] || p[9] > p[11] || p[10] > p[11]) return false;
+        batch.vertices.push_back({x, y, 0, 0, 0, p[8], p[9], p[10], p[11]});
+    }
+    batch.indices.reserve(indices);
+    for (uint32_t i = 0; i < indices; ++i, p += 2) {
+        const uint16_t index = p[0] | p[1] << 8;
+        if (index >= vertices) return false;
+        batch.indices.push_back(index);
+    }
+    return opaqueBackground(batch);
+}
+
+struct IndexedTiles {
+    static constexpr size_t uploadLimit = 8 * 1024 * 1024;
+    static constexpr size_t bufferLimit = 32 * 1024 * 1024;
+    struct Tile {
+        std::unique_ptr<mir::mvt::IndexedBuffer> buffer;
+        size_t bytes = 0;
+    };
+    std::array<Tile, 64> slots{};
+    size_t resident = 0, retired = 0, uploaded = 0, reserved = 0;
+    unsigned attempts = 0;
+    uint64_t indexedDraws = 0, rasterDraws = 0, lastUploaded = 0;
+
+    void retire(uint32_t slot) {
+        auto& tile = slots[slot];
+        resident -= tile.bytes;
+        retired += tile.bytes;
+        tile = {};
+    }
+
+    void frameComplete(uint32_t indexed, uint32_t raster) {
+        indexedDraws = indexed;
+        rasterDraws = raster;
+        lastUploaded = uploaded;
+        retired = uploaded = reserved = attempts = 0;
+    }
+
+    int upload(uint32_t slot, const uint8_t* data, size_t bytes, const bgfx::VertexLayout& layout) {
+        if (!data || bytes < 8) return MIR_BGFX_INVALID;
+        const auto vertices = readWord(data), indices = readWord(data + 4);
+        if (vertices > 65535 || indices > 3 * 65535) return MIR_BGFX_LIMIT;
+        if (vertices < 4 || indices < 6 || indices % 3 || bytes != 8 + 12 * vertices + 2 * indices)
+            return MIR_BGFX_INVALID;
+        const size_t size = vertices * sizeof(mir::reference::Vertex) + indices * sizeof(uint16_t);
+        if (attempts >= 256 || size > uploadLimit - reserved || resident + retired + size > bufferLimit)
+            return MIR_BGFX_LIMIT;
+        ++attempts;
+        mir::mvt::IndexedBatch batch;
+        if (!decodeBatch(batch, data + 8, vertices, indices)) return MIR_BGFX_INVALID;
+
+        // Even a failed index allocation can leave a vertex buffer queued for destruction.
+        retired += size;
+        reserved += size;
+        auto buffer = mir::mvt::IndexedBuffer::create(batch, layout);
+        if (!buffer) return MIR_BGFX_RESOURCES;
+        retire(slot);
+        retired -= size;
+        uploaded += size;
+        resident += size;
+        slots[slot] = {std::move(buffer), size};
+        return MIR_BGFX_OK;
+    }
 };
 
 struct RasterTextures {
@@ -109,6 +199,9 @@ struct Coordinator {
     std::array<Window, MIR_BGFX_MAX_WINDOWS> windows{};
     mir::reference::Resources resources;
     RasterTextures raster;
+    IndexedTiles indexed;
+    std::optional<mir::mvt::GeometryCache<mir::mvt::IndexedBuffer>> geometry;
+    uint64_t geometryFence{};
 
     int checkPrimary(uint64_t generation) const {
         if (windows.front().generation != generation) return MIR_BGFX_STALE;
@@ -118,9 +211,10 @@ struct Coordinator {
         return MIR_BGFX_OK;
     }
 
-    void finishFrame() {
+    void finishFrame(uint32_t indexedDraws = 0, uint32_t rasterDraws = 0) {
         bgfx::frame();
         raster.frameComplete();
+        indexed.frameComplete(indexedDraws, rasterDraws);
     }
 
     int check(uint64_t token) const {
@@ -143,6 +237,8 @@ struct Coordinator {
             if (bgfx::isValid(window.target)) bgfx::destroy(window.target);
             window = {};
         }
+        geometry.reset();
+        indexed = {};
         raster.clear();
         resources.release();
         bgfx::shutdown();
@@ -314,7 +410,9 @@ int mir_bgfx_resize(uint64_t owner, uint64_t generation, int width, int height, 
         resize.formatDepthStencil = bgfx::TextureFormat::Count;
         bgfx::reset(resetFlags, &resize);
     }
+    const bool split = slot->indexedSplit;
     *slot = {++renderer.serial, slot->handle, uint16_t(width), uint16_t(height), slot->target};
+    slot->indexedSplit = split;
     *next = slot->generation;
     return MIR_BGFX_OK;
 }
@@ -461,7 +559,45 @@ int mir_bgfx_raster_upload(uint64_t owner, uint64_t generation, uint32_t slot,
     std::lock_guard lock(renderer.mutex);
     if (int status = renderer.check(owner)) return status;
     if (int status = renderer.checkPrimary(generation)) return status;
-    return renderer.raster.upload(slot, width, height, pixels, bytes);
+    if (int status = renderer.raster.upload(slot, width, height, pixels, bytes)) return status;
+    renderer.indexed.retire(slot);
+    return MIR_BGFX_OK;
+}
+
+int mir_bgfx_indexed_upload(uint64_t owner, uint64_t generation, uint32_t slot,
+                            const uint8_t* data, size_t bytes) {
+    std::lock_guard lock(renderer.mutex);
+    if (int status = renderer.check(owner)) return status;
+    if (int status = renderer.checkPrimary(generation)) return status;
+    if (slot >= renderer.raster.slots.size()) return MIR_BGFX_LIMIT;
+    if (!bgfx::isValid(renderer.raster.slots[slot].handle)) return MIR_BGFX_RESOURCES;
+    try {
+        return renderer.indexed.upload(slot, data, bytes, renderer.resources.layout);
+    } catch (const std::bad_alloc&) {
+        return MIR_BGFX_RESOURCES;
+    }
+}
+
+int mir_bgfx_indexed_stats(uint64_t owner, uint64_t generation, uint64_t* values, size_t count) {
+    std::lock_guard lock(renderer.mutex);
+    if (int status = renderer.check(owner)) return status;
+    if (int status = renderer.checkPrimary(generation)) return status;
+    if (!values || count < 4) return MIR_BGFX_INVALID;
+    const auto& indexed = renderer.indexed;
+    values[0] = indexed.indexedDraws;
+    values[1] = indexed.rasterDraws;
+    values[2] = indexed.resident;
+    values[3] = indexed.lastUploaded;
+    return MIR_BGFX_OK;
+}
+
+int mir_bgfx_indexed_split(uint64_t owner, uint64_t generation, int enabled) {
+    std::lock_guard lock(renderer.mutex);
+    if (int status = renderer.check(owner)) return status;
+    if (int status = renderer.checkPrimary(generation)) return status;
+    if (enabled != 0 && enabled != 1) return MIR_BGFX_INVALID;
+    renderer.windows.front().indexedSplit = enabled != 0;
+    return MIR_BGFX_OK;
 }
 
 int mir_bgfx_raster_release(uint64_t owner, uint64_t generation, uint32_t slot) {
@@ -470,14 +606,40 @@ int mir_bgfx_raster_release(uint64_t owner, uint64_t generation, uint32_t slot) 
     if (int status = renderer.checkPrimary(generation)) return status;
     auto& raster = renderer.raster;
     if (slot >= raster.slots.size()) return MIR_BGFX_LIMIT;
+    renderer.indexed.retire(slot);
     raster.retire(raster.slots[slot]);
     return MIR_BGFX_OK;
 }
 
 namespace {
 
+bool overlaps(const mir_raster_quad& quad, mir_bgfx_clip clip) {
+    if (clip.width <= 0) return false;
+    const auto& xy = quad.xy;
+    return std::max({xy[0], xy[2], xy[4], xy[6]}) > clip.x &&
+           std::min({xy[0], xy[2], xy[4], xy[6]}) < clip.x + clip.width &&
+           std::max({xy[1], xy[3], xy[5], xy[7]}) > clip.y &&
+           std::min({xy[1], xy[3], xy[5], xy[7]}) < clip.y + clip.height;
+}
+
+std::optional<mir::mvt::TilePlacement> indexedPlacement(const mir_raster_quad& quad, const Window& window) {
+    constexpr float full[]{0, 0, 1, 0, 1, 1, 0, 1};
+    if (!renderer.indexed.slots[quad.slot].buffer || quad.opacity != 255 ||
+        !std::equal(std::begin(full), std::end(full), quad.uv)) return {};
+    const auto& xy = quad.xy;
+    const mir::mvt::TilePlacement p{xy[0], xy[1], xy[2]-xy[0], xy[3]-xy[1], xy[6]-xy[0], xy[7]-xy[1]};
+    // The four projected corners round independently. Reject warps beyond a subpixel.
+    constexpr double tolerance = 1.0 / 256;
+    if (std::abs(double(p.x) + p.ux + p.vx - xy[4]) > tolerance ||
+        std::abs(double(p.y) + p.uy + p.vy - xy[5]) > tolerance) return {};
+    std::array<float, 16> matrix;
+    if (!mir::mvt::IndexedBuffer::transform(p, window.width, window.height, matrix)) return {};
+    return p;
+}
+
 template<class Quad>
-int quadFrame(uint64_t owner, const mir_bgfx_plan* plan, const Quad* quads, size_t count, uint64_t atlasSlots = 0) {
+int quadFrame(uint64_t owner, const mir_bgfx_plan* plan, const Quad* quads, size_t count,
+              std::optional<uint64_t> atlas = {}, bool pair = false) {
     std::lock_guard lock(renderer.mutex);
     if (int status = renderer.check(owner)) return status;
     if (!plan || (count && !quads)) return MIR_BGFX_INVALID;
@@ -494,7 +656,24 @@ int quadFrame(uint64_t owner, const mir_bgfx_plan* plan, const Quad* quads, size
         return MIR_BGFX_LIMIT;
     }
     if (count > UINT32_MAX / 6) return MIR_BGFX_LIMIT;
-    uint32_t draws = 0, vertices = 0, previousSlot = UINT32_MAX;
+    const auto atlasSlots = atlas.value_or(0);
+    const bool split = !pair && atlas && window.indexedSplit;
+    auto pane = window;
+    if (pair) {
+        if (plan->clip.width != window.width || plan->clip.height != window.height) return MIR_BGFX_INVALID;
+        if (window.width > window.height) pane.width /= 2;
+        else pane.height /= 2;
+        if (!pane.width || !pane.height) return MIR_BGFX_INVALID;
+    }
+    auto overlay = plan->clip;
+    const auto left = std::max(overlay.x, window.width / 2);
+    overlay.width -= left - overlay.x;
+    overlay.x = left;
+    auto placement = [&](const mir_raster_quad& quad) -> std::optional<mir::mvt::TilePlacement> {
+        if (!atlas || ((atlasSlots >> quad.slot) & 1u) || (split && !overlaps(quad, overlay))) return {};
+        return indexedPlacement(quad, pane);
+    };
+    uint32_t indexedDraws = 0, rasterDraws = 0, vertices = 0, previousSlot = UINT32_MAX;
     for (size_t i = 0; i < count; ++i) {
         const auto& quad = mir::raster::rasterQuad(quads[i]);
         if (int status = renderer.raster.validateQuad(quad)) return status;
@@ -507,48 +686,94 @@ int quadFrame(uint64_t owner, const mir_bgfx_plan* plan, const Quad* quads, size
             const auto& page = slots[quad.slot];
             if (page.width % 2 || page.height % 2) return MIR_BGFX_INVALID;
         }
-        if (quad.slot != previousSlot) ++draws;
-        previousSlot = quad.slot;
-        vertices += 6;
+        const auto indexed = placement(quad);
+        if (!indexed || split) {
+            if (quad.slot != previousSlot) ++rasterDraws;
+            previousSlot = quad.slot;
+            vertices += 6;
+        }
+        if (indexed) {
+            ++indexedDraws;
+            previousSlot = UINT32_MAX;
+        }
     }
-    if (draws > bgfx::getCaps()->limits.maxDrawCalls) return MIR_BGFX_LIMIT;
+    if (pair) {
+        previousSlot = UINT32_MAX;
+        for (size_t i = 0; i < count; ++i) {
+            const auto slot = mir::raster::rasterQuad(quads[i]).slot;
+            if (previousSlot != slot) ++rasterDraws;
+            previousSlot = slot;
+            vertices += 6;
+        }
+    }
+    if (rasterDraws + indexedDraws > bgfx::getCaps()->limits.maxDrawCalls) return MIR_BGFX_LIMIT;
     if (vertices && bgfx::getAvailTransientVertexBuffer(vertices, resources.layout) < vertices)
         return MIR_BGFX_LIMIT;
 
     bgfx::TransientVertexBuffer buffer;
     if (vertices) bgfx::allocTransientVertexBuffer(&buffer, vertices, resources.layout);
-    constexpr bgfx::ViewId view = 0;
-    configureView(view, window, plan->clip);
-    if (!vertices) bgfx::touch(view);
-    const auto nextVisible = [&](size_t i) {
-        while (i < count && !mir::raster::visible(quads[i])) ++i;
-        return i;
+    bgfx::ViewId view = 0;
+    auto configurePane = [&](uint16_t x, uint16_t y) {
+        configureView(view, window, {x, y, pane.width, pane.height});
+        bgfx::setViewRect(view, x, y, pane.width, pane.height);
+        bgfx::touch(view);
     };
     uint32_t first = 0, written = 0;
-    for (size_t i = nextVisible(0); i < count;) {
-        const auto& quad = quads[i];
+    previousSlot = UINT32_MAX;
+    const auto flush = [&] {
+        if (first == written) return;
+        bgfx::setVertexBuffer(0, &buffer, first, written - first);
+        first = written;
+        bgfx::setTexture(0, resources.sampler, slots[previousSlot].handle);
+        bgfx::setState(mir::raster::drawState);
+        bgfx::submit(view, resources.program);
+    };
+    const auto appendRaster = [&](const Quad& quad) {
+        const auto slot = mir::raster::rasterQuad(quad).slot;
+        if (previousSlot != slot) flush();
+        previousSlot = slot;
         const auto data = [&] {
             if constexpr (std::is_same_v<Quad, mir_raster_quad>) {
                 if ((atlasSlots >> quad.slot) & 1u) {
                     const auto& page = slots[quad.slot];
-                    return mir::raster::vertices(quad, window.width, window.height, page.width, page.height);
+                    return mir::raster::vertices(quad, pane.width, pane.height, page.width, page.height);
                 }
             }
-            return mir::raster::vertices(mir::raster::submissionQuad(quad), window.width, window.height);
+            return mir::raster::vertices(mir::raster::submissionQuad(quad), pane.width, pane.height);
         }();
         std::memcpy(buffer.data + written * sizeof(mir::reference::Vertex), data.data(), sizeof(data));
         written += 6;
-        const auto slot = mir::raster::rasterQuad(quad).slot;
-        i = nextVisible(i + 1);
-        if (i < count && mir::raster::rasterQuad(quads[i]).slot == slot) continue;
-        bgfx::setVertexBuffer(0, &buffer, first, written - first);
-        first = written;
-        bgfx::setTexture(0, resources.sampler, slots[slot].handle);
-        bgfx::setState(mir::raster::drawState);
-        bgfx::submit(view, resources.program);
+    };
+    if (pair) {
+        configurePane(0, 0);
+        for (size_t i = 0; i < count; ++i) appendRaster(quads[i]);
+        flush();
+        previousSlot = UINT32_MAX;
+        ++view;
+        configurePane(window.width - pane.width, window.height - pane.height);
+    } else {
+        configureView(view, window, plan->clip);
+        if (!vertices && !indexedDraws) bgfx::touch(view);
     }
+    uint16_t scissor = UINT16_MAX;
+    for (size_t i = 0; i < count; ++i) {
+        const auto& quad = quads[i];
+        if (!mir::raster::visible(quad)) continue;
+        const auto& raster = mir::raster::rasterQuad(quad);
+        const auto indexed = placement(raster);
+        if (!indexed || split) appendRaster(quad);
+        if (!indexed) continue;
+        flush();
+        if (split) {
+            if (scissor == UINT16_MAX)
+                scissor = bgfx::setScissor(overlay.x, overlay.y, overlay.width, overlay.height);
+            else bgfx::setScissor(scissor);
+        }
+        renderer.indexed.slots[raster.slot].buffer->submit(view, resources, *indexed, pane.width, pane.height);
+    }
+    flush();
     record(window, *plan);
-    renderer.finishFrame();
+    renderer.finishFrame(indexedDraws, rasterDraws);
     return MIR_BGFX_OK;
 }
 
@@ -564,7 +789,57 @@ int mir_bgfx_raster_atlas_frame(uint64_t owner, const mir_bgfx_plan* plan,
     return quadFrame(owner, plan, quads, count, atlasSlots);
 }
 
+int mir_bgfx_raster_pair(uint64_t owner, const mir_bgfx_plan* plan,
+                         const mir_raster_quad* quads, size_t count, uint64_t atlasSlots) {
+    return quadFrame(owner, plan, quads, count, atlasSlots, true);
+}
+
 int mir_bgfx_marker_frame(uint64_t owner, const mir_bgfx_plan* plan,
                           const mir_marker_quad* quads, size_t count) {
     return quadFrame(owner, plan, quads, count);
+}
+
+int mir::mvt::geometryFrame(uint64_t owner, const mir_bgfx_plan& plan, std::span<GeometrySubmission> tiles) {
+    std::lock_guard lock(renderer.mutex);
+    if (int status = renderer.check(owner)) return status;
+    if (int status = renderer.checkPrimary(plan.generation)) return status;
+    auto& window = renderer.windows.front();
+    if (int status = validate(window, plan)) return status;
+    if (tiles.empty() || tiles.size() > bgfx::getCaps()->limits.maxDrawCalls) return MIR_BGFX_LIMIT;
+    for (const auto& tile : tiles) {
+        std::array<float,16> transform;
+        if (!IndexedBuffer::transform(tile.placement, window.width, window.height, transform))
+            return MIR_BGFX_INVALID;
+    }
+    if (!renderer.geometry)
+        renderer.geometry.emplace(TileLimits{32u << 20, 32u << 20}, 8u << 20, 8u << 20);
+    auto& cache = *renderer.geometry;
+    const auto fence = ++renderer.geometryFence;
+    if (!cache.begin(owner, fence)) return MIR_BGFX_LIMIT;
+    const auto& resources = renderer.resources;
+    std::vector<const IndexedBuffer*> buffers;
+    try {
+        buffers.reserve(tiles.size());
+        for (auto& tile : tiles) {
+            if (!cache.find(tile.key) && !cache.store(tile.key, std::move(tile.tile), false)) break;
+            const auto bytes = tile.batch ? tile.batch->bytes() : 0;
+            auto* buffer = cache.acquire(tile.key, bytes, bytes, [&](const GeometryTile&) {
+                return IndexedBuffer::create(*tile.batch, resources.layout);
+            });
+            if (!buffer) break;
+            buffers.push_back(buffer);
+        }
+    } catch (const std::bad_alloc&) {
+        buffers.clear();
+    }
+    const bool ready = buffers.size() == tiles.size();
+    if (ready) {
+        configureView(0, window, plan.clip);
+        for (size_t i = 0; i < tiles.size(); ++i)
+            buffers[i]->submit(0, resources, tiles[i].placement, window.width, window.height);
+        record(window, plan);
+    }
+    renderer.finishFrame();
+    cache.complete(owner, fence);
+    return ready ? MIR_BGFX_OK : MIR_BGFX_LIMIT;
 }

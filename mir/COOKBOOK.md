@@ -124,3 +124,53 @@ The common test checks scoping and frame picks. The composables are compile exam
 - For native rendering and handoff, open the [standalone samples](GUIDE.md#standalone-samples).
 - Before shipping a consumer, review [API stability](GUIDE.md#api-stability) and [publication checks](README.md#local-publication).
 - For unexpected results, compare the [troubleshooting checks](GUIDE.md#troubleshooting) with the assertions above.
+
+## Stream a raster and a styled vector layer
+
+Run [TileStreamConsumerTest](mir-core/src/nativeClusterTest/kotlin/bes/max/mir/tiles/TileStreamConsumerTest.kt)
+with the [host JNI build](MOBILE.md) and `--tests '*TileStream*'`. It uses generated RGBA8 and
+a synthetic MVT layer named paths. Keep a single renderer on a confined dispatcher.
+
+```kotlin
+renderer.layers {
+    tileLayer("scan", raster)
+    tileLayer("overlay", vector, opacity = .5f)
+}
+renderer.update(viewport, generation)
+while (renderer.awaitFrame() == generation) {
+    renderer.draw(nextDisplayTimeNanos(), present)
+}
+```
+
+The host supplies the display clock and synchronous presenter. Handle errors and cancel the
+loop before suspending the surface. Request another tick if staging can advance. In Compose,
+mount the following beside the native surface instead of running the loop yourself.
+
+```kotlin
+MirView(renderer, viewport, generation, present) {
+    tileLayer("scan", raster)
+    tileLayer("overlay", vector, opacity = .5f)
+}
+```
+
+The limits overload owns its renderer. The renderer overload only suspends the generation
+on disposal. The streaming MirMap overload uses normalized XYZ coordinates. For a level z,
+use 2^z columns and set units per pixel to 1 / (tile width × 2^z).
+Neither wrapper creates a window or retains borrowed frames.
+
+### Verify density selection and overview delivery
+
+[TileStreamSelectionTest](mir-core/src/nativeClusterTest/kotlin/bes/max/mir/tiles/TileStreamSelectionTest.kt)
+combines 256 and 512 px matrices with unrelated level IDs, probes the hysteresis band,
+and checks a shared boundary beyond 2^55. The overview case follows the offline viewer's
+1056 × 1088 fit, 10× zoom and return. It uses synthetic opaque pixels. It checks projected
+area and texture ceilings, without measuring end-to-end rendering or display quality.
+
+From the checkout parent of the Mir build with JDK 21, CMake and Ninja on PATH:
+
+```sh
+cmake -S mir -B mir/build/jni -G Ninja -DMIR_HOST_JNI=ON -DBUILD_TESTING=OFF
+cmake --build mir/build/jni --target mir_core
+./gradlew -p mir --offline --console=plain --max-workers=4 -Pmir.jniHostDir="$PWD/mir/build/jni" :mir-core:jvmTest --tests '*TileStream*' :mir-compose:jvmTest --tests '*TileStream*'
+./gradlew -p mir --offline --console=plain --max-workers=4 -Pmir.mobile=true :mir-core:iosSimulatorArm64Test --tests '*TileStream*' :mir-compose:iosSimulatorArm64Test --tests '*TileStream*' :mir-compose:compileAndroidMain --continue
+```

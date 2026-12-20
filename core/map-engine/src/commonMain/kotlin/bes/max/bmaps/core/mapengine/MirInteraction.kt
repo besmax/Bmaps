@@ -205,7 +205,7 @@ internal fun mirInteractionModifier(
                                 primary.consume()
                                 tap(primary.position)
                             }
-                            if (interactions.pan && (transforming || !frame.viewport.center.isValid) &&
+                            if (interactions.pan && (transforming || frame.viewport.center !in frame.pyramid.content) &&
                                 controller.inputRevision == revision
                             ) {
                                 val speed = if (transforming) {
@@ -245,8 +245,8 @@ internal fun mirInteractionModifier(
                         event.changes.forEach { it.consume() }
                     }
                 } finally {
-                    if (!handedOff && !frame.viewport.center.isValid && controller.inputRevision == revision) {
-                        publish(frame.viewport.centerInside())
+                    if (!handedOff && frame.viewport.center !in frame.pyramid.content && controller.inputRevision == revision) {
+                        publish(frame.viewport.centerInside(frame.pyramid.content))
                     }
                 }
             }

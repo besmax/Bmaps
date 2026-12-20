@@ -10,7 +10,7 @@ Providers own registration, URL construction, bounded tile HTTP and credential p
 - `core:map-engine` owns `TileSource`, the KMP `TileStreamProvider`, and `TileSourceStreamProvider`. No renderer types enter provider APIs.
 - `shared` assembles/exposes these services through the Metro graph. The constructor injects `ProviderRepository` and `OnlineSourceOpener`; its separate credentials dialog injects `ProviderCredentials`.
 
-The registry is fixed for the graph lifetime. Add a `ProviderRegistration` to its composition to register another provider and its styles. A registration accepts a custom `UrlTileBuilderFactory`; the default uses declarative endpoint templates. No core switch on provider IDs is needed. Duplicate provider/style IDs and invalid request capabilities are rejected during registration.
+The registry is fixed for the graph lifetime. Add a `ProviderRegistration` to its composition to register another provider and its styles. A registration accepts a custom `UrlTileBuilderFactory`; the default uses declarative endpoint templates. The registry accepts new IDs without editing the map engine. Registration alone does not enable every workflow. [Online availability](#online-constructor-and-provider-availability) checks specific styles, and the [version 1 vector profile](6_CONTRACTS_AND_PACKAGE_FORMAT.md#raster-content) restricts downloaded vector sources. The [architecture audit](plans/NATIVE_MAP_RENDERER.md#bm-13-architecture-audit) proposes separating those checks from generic rendering. Duplicate provider/style IDs and invalid request capabilities are rejected during registration.
 
 ## URL builders and configuration
 
@@ -74,11 +74,14 @@ An identified source-open failure keeps its provider error and bypasses automati
 
 | Source | Online configuration | Production offline download setting |
 | --- | --- | --- |
+| OpenFreeMap / Vector | XYZ MVT, levels 0–14, 512 px, no key, public cache, linked OpenFreeMap, OpenMapTiles and OSM credit | `ALLOWED` for [user-selected areas](12_DOWNLOAD_PIPELINE.md#openfreemap-offline-areas) |
 | OSM / WorldStreetMap | Levels 0–19, linked attribution, identifying User-Agent and native HTTP cache | `PROHIBITED` |
 | Thunderforest / Atlas | Levels 0–22, masked API key and linked Thunderforest and OSM attribution | `ALLOWED` |
 | OsmAnd / OsmAndHd | Levels 1–19, 512 px tiles, separate endpoint | `REQUIRES_VERIFICATION` through the style override |
 | ArcGIS / World Imagery | JPEG, levels 0–19, service attribution | `ALLOWED` |
 | Yandex / Map | Levels 0–20, masked API key, attribution and logo | `ALLOWED` |
+
+[OpenFreeMap](https://openfreemap.org/) provides a free public instance. Each source resolves the [planet TileJSON](https://tiles.openfreemap.org/planet) lazily and shares one version across concurrent reads. The resolver accepts only the expected HTTPS host, version segment and XYZ path. Retry reopens the source. Metadata is capped at 512 KiB. Tile responses are capped at 2 MiB with four concurrent requests. The [display grid](9_MAP_ENGINE.md#online-vector-detail) can subdivide z14 locally. The online and download clients share the provider gate and the identifying Bmaps User-Agent. Retry can pick up a newer publication when the provider updates its catalog.
 
 These defaults come from [BuiltInProviders](../domain/providers/src/commonMain/kotlin/bes/max/bmaps/domain/providers/BuiltInProviders.kt). The [registry](../domain/providers/src/commonMain/kotlin/bes/max/bmaps/domain/providers/ProviderRegistry.kt) temporarily sets offline permission to `ALLOWED` for every built-in style in debuggable Android applications and debug Kotlin/Native binaries. The constructor and background downloads share this setting. API keys, attribution, request limits and custom registrations remain unchanged. Review this override before distribution.
 
@@ -88,7 +91,7 @@ Provider terms and account permissions govern actual use. The [OSM tile policy](
 
 ## Public HTTP cache
 
-`HttpResourceRequest.cachePublicResponse` defaults to false. The provider request policy opts OSM into caching. `HttpClients` supplies separate uncached and public-cache clients through Metro. Cache-enabled requests with query parameters are rejected so query credentials cannot enter the public cache; credential-bearing providers use the uncached client. Both paths retain the existing response bounds and request gate.
+`HttpResourceRequest.cachePublicResponse` defaults to false. The provider request policy opts OSM and OpenFreeMap into caching. `HttpClients` supplies separate uncached and public-cache clients through Metro. Cache-enabled requests with query parameters are rejected so query credentials cannot enter the public cache; credential-bearing providers use the uncached client. Both paths retain the existing response bounds and request gate.
 
 - Android uses OkHttp's 64 MiB disk cache under the app cache directory.
 - iOS uses a dedicated NSURLCache with 8 MiB memory and 64 MiB disk capacity and the native protocol cache policy. The uncached session has no URL cache.

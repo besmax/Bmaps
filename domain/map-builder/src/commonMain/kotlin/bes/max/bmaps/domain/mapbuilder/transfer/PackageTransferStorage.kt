@@ -15,6 +15,7 @@ import bes.max.bmaps.domain.mapbuilder.annotations.AnnotationGeoJson
 import bes.max.bmaps.domain.mapbuilder.annotations.boundingBox
 import bes.max.bmaps.domain.mapbuilder.download.PackageTileCoverage
 import bes.max.bmaps.domain.mapbuilder.model.LayerId
+import bes.max.bmaps.domain.mapbuilder.model.isDownloadedVector
 import bes.max.bmaps.domain.mapbuilder.model.PackageAsset
 import bes.max.bmaps.domain.mapbuilder.model.PackageFailure
 import bes.max.bmaps.domain.mapbuilder.model.PackageId
@@ -88,10 +89,18 @@ internal suspend fun PackageFiles.readTransfer(source: RawSource, id: PackageId)
         val database = MbTiles.open(asset(id.value, true, layer.tiles.relativePath).toString(), writable = true)
         try {
             require(layer.tileWidth in setOf(256, 512) && layer.tileHeight == layer.tileWidth)
+            val vectors = if (layer.content.isBasicVector && !layer.isDownloadedVector) VectorCoverage() else null
             database.visitTiles { tile ->
-                require(rasterFormat(tile.bytes) in layer.content.rasterFormats)
-                require(RasterTileValidation.hasExpectedDimensions(tile.bytes, layer.tileWidth))
+                if (layer.isDownloadedVector) {
+                    if (!OfflineVectorStyle.acceptsDense(tile.bytes)) throw PackageStorageException(PackageFailure.UnsupportedContent)
+                } else if (vectors != null) {
+                    vectors.inspect(tile.bytes)
+                } else {
+                    require(rasterFormat(tile.bytes) in layer.content.rasterFormats)
+                    require(RasterTileValidation.hasExpectedDimensions(tile.bytes, layer.tileWidth))
+                }
             }
+            vectors?.checkComplete()
             database.reassign(original.id.value, id.value)
         } finally { database.close() }
     }
@@ -135,12 +144,28 @@ internal fun PackageManifest.replaceAssets(values: List<PackageAsset>): PackageM
         auxiliaryAssets = auxiliaryAssets.map(::replacement))
 }
 
+private class VectorCoverage {
+    private var drawable = false
+
+    fun inspect(bytes: ByteArray) {
+        when (OfflineVectorStyle.inspect(bytes)) {
+            OfflineVectorStyle.Content.INVALID -> throw PackageStorageException(PackageFailure.UnsupportedContent)
+            OfflineVectorStyle.Content.EMPTY -> Unit
+            OfflineVectorStyle.Content.DRAWABLE -> drawable = true
+        }
+    }
+
+    fun checkComplete() {
+        if (!drawable) throw PackageStorageException(PackageFailure.UnsupportedContent)
+    }
+}
+
 internal suspend fun PackageFiles.readStandaloneMbTiles(source: RawSource, id: PackageId, displayName: String): PackageManifest {
     write(id.value, "input.mbtiles", source, PackageSizePolicy().effectiveLayerLimit, Long.MAX_VALUE)
     val input = MbTiles.open(asset(id.value, true, "input.mbtiles").toString())
     try {
         val metadata = input.metadata()
-        if (metadata["format"] !in setOf("png", "jpg", "jpeg") || metadata["scheme"] !in setOf(null, "tms") ||
+        if (metadata["format"] !in setOf("png", "jpg", "jpeg", "pbf", "mvt") || metadata["scheme"] !in setOf(null, "tms") ||
             metadata["crs"] !in setOf(null, "EPSG:3857") || metadata["srs"] !in setOf(null, "EPSG:3857")) {
             throw PackageStorageException(PackageFailure.UnsupportedContent)
         }
@@ -152,22 +177,33 @@ internal suspend fun PackageFiles.readStandaloneMbTiles(source: RawSource, id: P
         require(levels.isNotEmpty() && levels.all { it in 0..30 })
         val range = ZoomRange(levels.min(), levels.max())
         val coverage = PackageTileCoverage(bounds, range, levels)
-        val format = if (metadata["format"] == "png") RasterTileFormat.PNG else RasterTileFormat.JPEG
+        val content = when (metadata["format"]) {
+            "pbf", "mvt" -> TileContentDescriptor(TileContentKind.VECTOR, emptySet(), TileContentDescriptor.BASIC_VECTOR_STYLE)
+            "png" -> TileContentDescriptor(rasterFormats = setOf(RasterTileFormat.PNG))
+            else -> TileContentDescriptor(rasterFormats = setOf(RasterTileFormat.JPEG))
+        }
         val output = MbTiles.create(asset(id.value, true, "map_data.mbtiles").toString(), metadata + ("bmaps_package_id" to id.value))
         var count = 0L
         var dimension: Int? = null
         try {
+            val vectors = if (content.isBasicVector) VectorCoverage() else null
             input.visitTiles { tile ->
                 require(coverage.contains(TileKey(tile.address.zoom, tile.address.column, tile.address.row)))
-                require(rasterFormat(tile.bytes) == format)
-                val imageSize = listOf(256, 512).firstOrNull { RasterTileValidation.hasExpectedDimensions(tile.bytes, it) }
-                    ?: throw PackageStorageException(PackageFailure.UnsupportedContent)
+                val imageSize = if (vectors != null) {
+                    vectors.inspect(tile.bytes)
+                    512
+                } else {
+                    require(rasterFormat(tile.bytes) in content.rasterFormats)
+                    listOf(256, 512).firstOrNull { RasterTileValidation.hasExpectedDimensions(tile.bytes, it) }
+                        ?: throw PackageStorageException(PackageFailure.UnsupportedContent)
+                }
                 require(dimension == null || dimension == imageSize)
                 dimension = imageSize
                 requireCapacity(tile.bytes.size.toLong() * 3 + 1_048_576)
                 output.write(listOf(tile), emptyList(), PackageSizePolicy().effectiveLayerLimit)
                 count++
             }
+            vectors?.checkComplete()
             if (count != coverage.count || output.counts().downloaded != count) {
                 throw PackageStorageException(PackageFailure.UnsupportedContent)
             }
@@ -175,7 +211,7 @@ internal suspend fun PackageFiles.readStandaloneMbTiles(source: RawSource, id: P
         val now = Clock.System.now().toEpochMilliseconds()
         val layer = PackageLayer(LayerId("imported"), displayName, null,
             PackageAsset("map_data.mbtiles", assetSize(id.value, true, "map_data.mbtiles")), bounds, range,
-            content = TileContentDescriptor(rasterFormats = setOf(format)), tileWidth = checkNotNull(dimension), tileHeight = checkNotNull(dimension),
+            content = content, tileWidth = checkNotNull(dimension), tileHeight = checkNotNull(dimension),
             attribution = metadata["attribution"]?.let { listOf(bes.max.bmaps.domain.providers.Attribution(it, "")) }.orEmpty(),
             zoomLevels = levels, tileCount = count)
         return PackageManifest(1, id, displayName, bounds, range, now, now, listOf(layer))

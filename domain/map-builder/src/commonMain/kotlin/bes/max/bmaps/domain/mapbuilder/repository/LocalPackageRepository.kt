@@ -11,6 +11,7 @@ package bes.max.bmaps.domain.mapbuilder.repository
 import bes.max.bmaps.core.database.*
 import bes.max.bmaps.core.di.AppScope
 import bes.max.bmaps.core.mapengine.*
+import bes.max.bmaps.domain.providers.BuiltInProviders
 import bes.max.bmaps.core.mbtiles.*
 import bes.max.bmaps.core.storage.*
 import bes.max.bmaps.domain.mapbuilder.annotations.Annotation
@@ -32,6 +33,7 @@ import bes.max.bmaps.domain.mapbuilder.elevation.TiffHeader
 import bes.max.bmaps.domain.mapbuilder.elevation.coversTileBounds
 import bes.max.bmaps.domain.mapbuilder.elevation.relief.ElevationGenerationJob
 import bes.max.bmaps.domain.mapbuilder.elevation.relief.ElevationGenerationState
+import bes.max.bmaps.domain.mapbuilder.model.isDownloadedVector
 import bes.max.bmaps.domain.mapbuilder.model.LayerId
 import bes.max.bmaps.domain.mapbuilder.model.MapAvatar
 import bes.max.bmaps.domain.mapbuilder.model.PackageAsset
@@ -335,7 +337,11 @@ class LocalPackageRepository(
                     kotlinx.io.files.SystemFileSystem.createDirectories(checkNotNull(path.parent))
                     MbTiles.create(path.toString(), mapOf(
                         "name" to layer.name, "type" to "baselayer", "version" to "1.0",
-                        "format" to if (layer.content.rasterFormats.size == 1) layer.content.rasterFormats.single().extension else "mixed",
+                        "format" to when {
+                            layer.isDownloadedVector -> "pbf"
+                            layer.content.rasterFormats.size == 1 -> layer.content.rasterFormats.single().extension
+                            else -> "mixed"
+                        },
                         "bounds" to "${draft.bounds.west},${draft.bounds.south},${draft.bounds.east},${draft.bounds.north}",
                         "minzoom" to layer.zoomRange.min.toString(), "maxzoom" to layer.zoomRange.max.toString(),
                         "bmaps_package_id" to record.id,
@@ -363,9 +369,17 @@ class LocalPackageRepository(
         val layer = manifest.layers.firstOrNull { it.id == layerId } ?: fail(PackageFailure.NotFound)
         val coverage = coverage(layer)
         require(tiles.all { coverage.contains(it.key) } && failures.all { coverage.contains(it.key) })
+        val limit = manifest.sizePolicy.effectiveLayerLimit
+        if (layer.isDownloadedVector) {
+            require(receivedBytes == tiles.sumOf { it.bytes.size.toLong() })
+            val total = job.receivedBytes + receivedBytes
+            if (total > BuiltInProviders.VECTOR_AREA_BYTES) fail(PackageFailure.SizeLimitExceeded(BuiltInProviders.VECTOR_AREA_BYTES, total))
+        }
         val writes = tiles.map {
             val bytes = it.bytes.toByteArray()
-            require(rasterFormat(bytes) in layer.content.rasterFormats)
+            if (layer.isDownloadedVector) {
+                if (!OfflineVectorStyle.acceptsDense(bytes)) fail(PackageFailure.CorruptData)
+            } else require(rasterFormat(bytes) in layer.content.rasterFormats)
             TileWrite(it.key.address(), bytes)
         }
         storage.access {
@@ -376,9 +390,9 @@ class LocalPackageRepository(
                 val database = MbTiles.open(path.toString(), writable = true)
                 try {
                     database.write(writes, failures.map { MissingTile(it.key.address(), it.reason?.name ?: "MISSING") },
-                        manifest.sizePolicy.effectiveLayerLimit)
+                        limit)
                 } catch (_: MbTilesSizeExceeded) {
-                    throw PackageStorageException(PackageFailure.SizeLimitExceeded(manifest.sizePolicy.effectiveLayerLimit, null))
+                    throw PackageStorageException(PackageFailure.SizeLimitExceeded(limit, null))
                 } finally { database.close() }
                 val counts = counts(manifest, true)
                 val size = checkLayerSizes(manifest, true)

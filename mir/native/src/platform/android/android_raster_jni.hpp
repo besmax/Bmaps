@@ -23,7 +23,7 @@ inline bool validDimensions(jint width, jint height) {
     return width > 0 && width <= UINT16_MAX && height > 0 && height <= UINT16_MAX;
 }
 
-constexpr jsize floatsPerQuad = 9;
+constexpr jsize fullStride = 9;
 constexpr float unitUV[] = {0, 0, 1, 0, 1, 1, 0, 1};
 
 struct QuadBuffer {
@@ -37,8 +37,10 @@ struct QuadBuffer {
 inline int QuadBuffer::read(JNIEnv* env, jintArray slots, jfloatArray vertices) try {
     if (!slots || !vertices) return MIR_BGFX_INVALID;
     const jsize count = env->GetArrayLength(slots);
-    if (count < 0 || count > 10000 ||
-        env->GetArrayLength(vertices) != count * floatsPerQuad) return MIR_BGFX_INVALID;
+    if (count < 0 || count > 10000) return MIR_BGFX_INVALID;
+    const auto length = env->GetArrayLength(vertices);
+    const auto floatsPerQuad = length == count * fullStride ? fullStride : 17;
+    if (length != count * floatsPerQuad) return MIR_BGFX_INVALID;
     if (!count) {
         quads.clear();
         return MIR_BGFX_OK;
@@ -62,7 +64,9 @@ inline int QuadBuffer::read(JNIEnv* env, jintArray slots, jfloatArray vertices) 
             if (!std::isfinite(values[j])) return MIR_BGFX_INVALID;
         quad.slot = static_cast<uint32_t>(indices[i]);
         std::copy_n(values, 8, quad.xy);
-        std::copy_n(unitUV, 8, quad.uv);
+        const float* uv = floatsPerQuad == fullStride ? unitUV : values + fullStride;
+        for (int j = 0; j < 8; ++j) if (!(uv[j] >= 0 && uv[j] <= 1)) return MIR_BGFX_INVALID;
+        std::copy_n(uv, 8, quad.uv);
         quad.opacity = static_cast<uint8_t>(std::lround(opacity * 255.f));
     }
     return MIR_BGFX_OK;

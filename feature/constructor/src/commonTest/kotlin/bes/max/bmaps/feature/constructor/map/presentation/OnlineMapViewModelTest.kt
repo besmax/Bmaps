@@ -18,6 +18,33 @@ import kotlin.test.*
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class OnlineMapViewModelTest {
+    @Test fun vectorEconomyChangesWithoutReopeningTheSource() = runTest {
+        checkMap(OnlineSourceOpener { error("No surface") }) {
+            select(state.value.choices.single { it.provider == BuiltInProviders.openFreeMap })
+            val original = assertNotNull(state.value.session)
+            assertFalse(renderer.vectorEconomy.value)
+            assertEquals(17, original.config.pyramid.levels.max)
+            renderer.setVectorEconomy(true)
+            assertTrue(renderer.vectorEconomy.value)
+            assertSame(original, state.value.session)
+            renderer.setVectorEconomy(false)
+            assertFalse(renderer.vectorEconomy.value)
+            assertSame(original, state.value.session)
+        }
+    }
+
+    @Test fun vectorSourceKeepsStreetZoomAndSupportsAreaSelection() {
+        val provider = BuiltInProviders.openFreeMap
+        val choice = MapChoice(provider, provider.styles.single())
+        assertNull(choice.unavailableReason)
+        assertTrue(choice.supportsAreaSelection)
+        val config = assertNotNull(rasterConfig(provider.config, MapViewport(scale = 131072.0)))
+        assertEquals(ZoomRange(0, 14), config.pyramid.levels)
+        assertEquals(512, config.pyramid.tileSize)
+        assertTrue(config.initialViewport.scale >= 16384.0)
+        assertTrue(MapChoice(BuiltInProviders.osm, BuiltInProviders.osm.styles.first()).supportsAreaSelection)
+    }
+
     @Test fun fullWorldNeverChangesSourceLevelsWhenZoomingOrRotating() {
         val source = BuiltInProviders.osm.config.copy(levelLimits = LevelLimitsConfig(0, 52))
         for (scale in listOf(1.0, 65_536.0)) {

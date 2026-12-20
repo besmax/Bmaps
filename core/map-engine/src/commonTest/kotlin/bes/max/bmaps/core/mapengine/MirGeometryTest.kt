@@ -31,6 +31,132 @@ class MirGeometryTest {
         floatArrayOf(0f, 0f, 100f, 0f, 100f, 80f, 0f, 80f), 1f,
     )
 
+    @Test fun labelsCanCrossTheScreenEdgeButNotTheSavedBoundary() {
+        val label = MapVectorName("Road", MapPoint(.26,.5), 1f)
+        val texture = MirPixels(20, 10, ByteArray(800))
+        fun draws(left: Double) = vectorNameDraws(listOf(label), camera.copy(
+            pyramid = camera.pyramid.copy(contentBounds = MapWindow(left, .2, .8, .8))
+        )) { texture }
+        assertEquals(1, draws(.1).size)
+        assertTrue(draws(.25).isEmpty())
+    }
+
+    @Test fun overviewPlaceLabelsStayLargerThanStreetScaleLabels() {
+        assertEquals(16, nameSizeSp(5.0))
+        assertEquals(15, nameSizeSp(10.0))
+        assertEquals(14, nameSizeSp(14.0))
+    }
+
+    @Test fun reversedVerticalRoadKeepsBaselineAndRepeatsDoNotStarveOtherLabels() {
+        val road = MapVectorName("Road", MapPoint(.5,.5), 1f, 0.0, .3)
+        val texture = MirPixels(10, 4, ByteArray(160))
+        val up = vectorNameDraws(listOf(road), camera) { texture }.single()
+        val down = vectorNameDraws(listOf(road.copy(dy = -.3)), camera) { texture }.single()
+        assertContentEquals(up.xy, down.xy)
+        val other = road.copy(text = "Other", point = MapPoint(.7, .5))
+        val repeats = List(40) { road.copy(point = MapPoint(.3,.5)) }
+        assertEquals(2, vectorNameDraws(listOf(road) + repeats + other, camera) { texture }.size)
+    }
+
+    @Test fun roadLabelsRotateStayReadableAndSuppressNeighborDuplicates() {
+        val road = MapVectorName("Road", MapPoint(.5,.5), 1f, -.3, 0.0)
+        val texture = MirPixels(20, 10, ByteArray(800))
+        val upright = vectorNameDraws(listOf(road), camera) { texture }.single().xy
+        assertTrue(upright[2] > upright[0])
+        val rotated = camera.copy(viewport = camera.viewport.copy(rotation = 45.0))
+        val xy = vectorNameDraws(listOf(road), rotated) { texture }.single().xy
+        assertTrue(xy[2] > xy[0] && xy[3] > xy[1])
+        val neighbor = road.copy(point = MapPoint(.7, .5))
+        assertEquals(1, vectorNameDraws(listOf(road, neighbor), camera) { texture }.size)
+        assertTrue(vectorNameDraws(listOf(road.copy(dx = .01)), camera) { texture }.isEmpty())
+    }
+
+    @Test fun namePagesAreImmutableAndReusedAcrossCameraChanges() {
+        val atlas = NameAtlas()
+        val a = raster.copy(image = MirPixels(10, 4, ByteArray(160) { -1 }))
+        val b = raster.copy(image = MirPixels(8, 5, ByteArray(160) { 1 }))
+        val packed = atlas.pack(listOf(a,b))
+        val page = packed.first().image
+        assertSame(page, packed.last().image)
+        assertTrue(page.rgba.size <= 1024 * 1024)
+        assertEquals(0, page.rgba[0].toInt())
+        assertTrue(!packed[0].uv.contentEquals(packed[1].uv))
+        assertSame(page, atlas.pack(listOf(b,a)).first().image)
+        val snapshot = page.rgba.copyOf()
+        repeat(5) { atlas.pack(listOf(a, b.copy(image = MirPixels(8, 5, ByteArray(160))))) }
+        assertTrue(snapshot.contentEquals(page.rgba))
+    }
+
+    @Test
+    fun vectorTilesPreserveRasterBoundaryAndRejectPartialBatches() {
+        val base = frame.copy(draws = listOf(raster), rasterEnd = 1)
+        val paint = raster.copy(image = MirPixels(1, 1, byteArrayOf(0, -1, 0, -1)))
+        val projected = base.withVectorDraws(listOf(paint, paint))
+        assertEquals(1, projected.rasterEnd)
+        assertSame(paint, projected.draws.last())
+        assertEquals(3, projected.draws.size)
+        assertSame(base, base.withVectorDraws(List(MAX_QUADS) { paint }))
+        assertSame(base, base.withVectorDraws(List(64) { paint.copy(image = MirPixels(1,1,ByteArray(4))) }))
+        assertSame(base, base.withVectorDraws(emptyList()))
+    }
+
+    @Test
+    fun insertVectorsBehindExistingObjectsWithoutChangingTheirHitTargets() {
+        val path = MapPath("test", listOf(MapPoint(.3,.5), MapPoint(.7,.5)), Color.Red, clickable = true)
+        val overlays = frame.copy(draws = listOf(raster)).retained(camera, listOf(path), emptyList())
+        val grid = raster.copy(opacity = .5f)
+        val inserted = overlays.insertVectors(1, listOf(grid))
+        assertSame(grid, inserted.frame.draws[1])
+        assertEquals(overlays.paths.single().first + 1, inserted.paths.single().first)
+        assertSame(path, mirHitPath(inserted, Offset(50f,40f), 1f))
+        assertNull(mirHitPath(inserted, Offset(50f,5f), 1f))
+        assertSame(overlays, overlays.insertVectors(1, List(MAX_QUADS) { grid }))
+    }
+
+    @Test
+    fun vectorNamesKeepScreenSizeAndSkipCollisionsOutsideTheVisibleMap() {
+        val labels = listOf(
+            MapVectorName("Italia", MapPoint(.5,.5), 1f),
+            MapVectorName("overlap", MapPoint(.51,.51), .6f),
+            MapVectorName("hidden", MapPoint(.01,.01), 1f),
+        )
+        val texture = MirPixels(20, 10, ByteArray(800))
+        val draws = vectorNameDraws(labels, camera) { texture }
+        assertEquals(1, draws.size)
+        assertContentEquals(floatArrayOf(40f,35f,60f,35f,60f,45f,40f,45f), draws.single().xy)
+        val rotated = camera.copy(viewport = camera.viewport.copy(rotation = 90.0))
+        assertContentEquals(draws.single().xy, vectorNameDraws(labels, rotated) { texture }.single().xy)
+    }
+
+    @Test
+    fun visibleNamesWinCollisionsAfterTileReorderingButNeverPersistWithoutAnAnchor() {
+        val prior = MapVectorName("Italia", MapPoint(.5, .5), 1f)
+        val contender = MapVectorName("Roma", MapPoint(.51, .51), 1f)
+        val incoming = prior.copy(point = MapPoint(.50001, .5), opacity = .6f)
+        val placed = mutableListOf<MapVectorName>()
+        val rotated = camera.copy(viewport = camera.viewport.copy(rotation = 25.0))
+        val draws = vectorNameDraws(listOf(contender, incoming), rotated, listOf(prior), placed::add) { raster.image }
+        assertEquals(listOf(incoming), placed)
+        assertEquals(.6f, draws.single().opacity)
+        placed.clear()
+        vectorNameDraws(listOf(contender), rotated, listOf(prior), placed::add) { raster.image }
+        assertEquals(listOf(contender), placed)
+    }
+
+    @Test
+    fun nameCacheRejectsOversizeAndEvictsLeastRecentlyUsed() {
+        val cache = NameTextures {
+            if (it == "large") MirPixels(1024, 1024, ByteArray(4194304))
+            else MirPixels(1, 1, ByteArray(4))
+        }
+        assertNull(cache.get("large"))
+        val first = cache.get("0")
+        repeat(63) { cache.get((it + 1).toString()) }
+        assertSame(first, cache.get("0"))
+        cache.get("64")
+        assertSame(first, cache.get("0"))
+    }
+
     private val cache = MirGeometryCache()
 
     private fun MirGraphicsFrame.retained(view: MapCameraSnapshot, paths: List<MapPath>, markers: List<MapMarker>) =

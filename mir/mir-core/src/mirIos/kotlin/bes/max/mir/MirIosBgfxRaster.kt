@@ -60,6 +60,8 @@ interface MirIosRasterGeometry {
     fun xy(index: Int): FloatArray
     /** Returns the opacity multiplier in 0..1 for quad [index] in draw order. */
     fun opacity(index: Int): Float
+    /** Optional normalized texture corners in [xy] order, or null for a full image. */
+    fun uv(index: Int): FloatArray? = null
 }
 
 /**
@@ -123,6 +125,30 @@ class MirIosBgfxRaster(private val layer: CAMetalLayer) {
         true
     }
 
+    /** Attach optional geometry to a texture just uploaded on the same thread. */
+    fun indexedUpload(slot: Int, bytes: ByteArray): Boolean {
+        if (!NSThread.isMainThread || owner == 0uL || slot !in 0..63 || bytes.size !in 1..1048576) return false
+        return bytes.usePinned {
+            bes.max.mir.cinterop.mir_bgfx_indexed_upload(
+                owner, generation, slot.toUInt(), it.addressOf(0).reinterpret(), bytes.size.toULong(),
+            ) == 0
+        }
+    }
+
+    /** Compare CPU and indexed drawing in the left and right halves of the same view. */
+    fun indexedSplit(enabled: Boolean): Boolean = NSThread.isMainThread && owner != 0uL &&
+        bes.max.mir.cinterop.mir_bgfx_indexed_split(owner, generation, if (enabled) 1 else 0) == 0
+
+    /** Read indexed draws, raster draws, resident bytes and uploaded bytes for the latest frame. */
+    fun indexedStats(): LongArray? {
+        if (!NSThread.isMainThread || owner == 0uL) return null
+        return LongArray(4).takeIf { data ->
+            data.usePinned {
+                bes.max.mir.cinterop.mir_bgfx_indexed_stats(owner, generation, it.addressOf(0).reinterpret(), 4uL) == 0
+            }
+        }
+    }
+
     /**
      * Copies tightly packed premultiplied RGBA8 from [rgba] into [slot] on the main thread.
      * [width] and [height] are positive texel dimensions. Slots are in 0..63. The native budget
@@ -138,7 +164,6 @@ class MirIosBgfxRaster(private val layer: CAMetalLayer) {
     }
 
     private var storage = IntArray(0)
-    private var initialized = 0
 
     /**
      * Composites [draws] in list order on the main thread. An empty list clears the surface.
@@ -146,7 +171,7 @@ class MirIosBgfxRaster(private val layer: CAMetalLayer) {
      * Returns false on invalid geometry, missing resources or native frame rejection.
      */
     fun submit(draws: List<MirIosRasterQuad>, atlasSlots: Long = 0L): Boolean =
-        submit(draws.size, atlasSlots, { draws[it].slot }, { draws[it].xy }, { draws[it].opacity })
+        submit(draws.size, atlasSlots, { draws[it].slot }, { draws[it].xy }, { draws[it].opacity }, { null })
 
     /**
      * Submits the parallel [slots] and [geometry] in index order on the main thread. The arrays
@@ -155,11 +180,12 @@ class MirIosBgfxRaster(private val layer: CAMetalLayer) {
      */
     fun submit(slots: IntArray, geometry: MirIosRasterGeometry, atlasSlots: Long): Boolean {
         if (slots.size != geometry.size) return false
-        return submit(slots.size, atlasSlots, { slots[it] }, { geometry.xy(it) }, { geometry.opacity(it) })
+        return submit(slots.size, atlasSlots, { slots[it] }, { geometry.xy(it) }, { geometry.opacity(it) }, { geometry.uv(it) })
     }
 
     private inline fun submit(
         count: Int, atlasSlots: Long, slotAt: (Int) -> Int, xyAt: (Int) -> FloatArray, opacityAt: (Int) -> Float,
+        uvAt: (Int) -> FloatArray?,
     ): Boolean {
         if (owner == 0uL || !NSThread.isMainThread) return false
         if (count == 0) return submitQuads(null, 0, atlasSlots)
@@ -168,7 +194,6 @@ class MirIosBgfxRaster(private val layer: CAMetalLayer) {
         if (words > Int.MAX_VALUE) return false
         if (storage.size < words) {
             storage = IntArray(words.toInt())
-            initialized = 0
         }
         return storage.usePinned { pinned ->
             val quads = pinned.addressOf(0).reinterpret<mir_raster_quad>()
@@ -185,12 +210,14 @@ class MirIosBgfxRaster(private val layer: CAMetalLayer) {
                     if (!xy[axis].isFinite()) return false
                     target[axis] = xy[axis]
                 }
-                if (index >= initialized) {
-                    val uv = quad.uv
-                    for (axis in fullTextureUv.indices) uv[axis] = fullTextureUv[axis]
+                val source = uvAt(index) ?: fullTextureUv
+                if (source.size != 8) return false
+                val uv = quad.uv
+                for (axis in source.indices) {
+                    if (source[axis] !in 0f..1f) return false
+                    uv[axis] = source[axis]
                 }
             }
-            initialized = maxOf(initialized, count)
             submitQuads(quads, count, atlasSlots)
         }
     }
@@ -216,7 +243,6 @@ class MirIosBgfxRaster(private val layer: CAMetalLayer) {
         if (!NSThread.isMainThread || mir_bgfx_stop(owner) != 0) return false
         owner = 0uL
         storage = IntArray(0)
-        initialized = 0
         updateSize(0uL, 0, 0)
         return true
     }

@@ -105,6 +105,7 @@ class DownloadRunner(
                 return PackageResult.Success(Unit)
             }
             val request = storage.request(progress.packageId).valueOrThrow()
+            request.checkPublicVectorArea()
             require(layerIndex == null || layerIndex in request.layers.indices)
             storage.setState(request.packageId, BuildJobState.RUNNING).valueOrThrow()
             for ((index, layer) in request.layers.withIndex()) {
@@ -112,7 +113,7 @@ class DownloadRunner(
                 suspend fun complete() = storage.layerComplete(request.packageId, layer.id).valueOrThrow()
                 if (complete()) continue
                 if (layerIndex != null && index < layerIndex) throw PackageStorageException(PackageFailure.TileUnavailable)
-                providers.downloadSource(layer)
+                val (_, style) = providers.downloadSource(layer)
                 val source = when (val opened = sources.open(layer)) {
                     is OnlineSourceResult.Available -> opened.source
                     is OnlineSourceResult.Failed -> throw PackageStorageException(when (opened.reason) {
@@ -136,11 +137,19 @@ class DownloadRunner(
                                 for (key in queue) {
                                     downloads.withPermit {
                                         val result = source.read(key)
-                                        val tiles = if (result is TileReadResult.Available) listOf(DownloadedTile(key, result.bytes)) else emptyList()
-                                        val failures = if (result is TileReadResult.Available) emptyList() else
+                                        val payload = when (result) {
+                                            is TileReadResult.Available -> result.bytes.takeUnless { style.content.isBasicVector }
+                                            is TileReadResult.Vector -> result.bytes.takeIf { style.content.isBasicVector && result.dense }
+                                            else -> null
+                                        }
+                                        if (payload == null && (result is TileReadResult.Vector || result is TileReadResult.Available)) {
+                                            throw PackageStorageException(PackageFailure.UnsupportedContent)
+                                        }
+                                        val tiles = payload?.let { listOf(DownloadedTile(key, it)) }.orEmpty()
+                                        val failures = if (payload != null) emptyList() else
                                             listOf(FailedTile(key, (result as? TileReadResult.Failed)?.reason))
                                         storage.write(request.packageId, layer.id, tiles, failures,
-                                            if (result is TileReadResult.Available) result.bytes.size.toLong() else 0).valueOrThrow()
+                                            payload?.size?.toLong() ?: 0L).valueOrThrow()
                                         if (result is TileReadResult.Failed) throw PackageStorageException(result.reason.packageFailure())
                                     }
                                 }

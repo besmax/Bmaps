@@ -7,6 +7,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 */
 
 #include <mir/raster/tile_decode.hpp>
+#include "core/inflate_budget.hpp"
 
 #include <algorithm>
 #include <array>
@@ -45,8 +46,6 @@ TileStatus header(Bytes bytes, const TileDecodeLimits& limits, Png& png) {
     return TileStatus::ok;
 }
 
-constexpr std::size_t inflateWorkspaceBytes = 64 * 1024;
-
 bool fitsDecodePeak(const Png& png, std::size_t encodedBytes, std::size_t budget) {
     // header() already bounded width * height * 4 by maxDecodedBytes.
     const auto stride = std::size_t{png.width} * png.channels;
@@ -58,25 +57,6 @@ bool fitsDecodePeak(const Png& png, std::size_t encodedBytes, std::size_t budget
         budget -= bytes;
     }
     return true;
-}
-
-struct InflateBudget {
-    std::size_t remaining{inflateWorkspaceBytes};
-    bool exceeded{};
-};
-
-voidpf allocateInflate(voidpf opaque, uInt count, uInt size) {
-    auto& budget = *static_cast<InflateBudget*>(opaque);
-    if (size && count > budget.remaining / size) {
-        budget.exceeded = true;
-        return nullptr;
-    }
-    budget.remaining -= std::size_t{count} * size;
-    return std::calloc(count, size);
-}
-
-void freeInflate(voidpf, voidpf address) {
-    std::free(address);
 }
 
 bool validTag(std::string_view tag) {

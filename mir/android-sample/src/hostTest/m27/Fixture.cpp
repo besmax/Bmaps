@@ -12,6 +12,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 #include <EGL/eglext.h>
 #include <GLES3/gl3.h>
 #include <cassert>
+#include <chrono>
 #include <cstring>
 
 namespace {
@@ -22,6 +23,13 @@ EGLuint64KHR nextId = 30;
 EGLnsecsANDROID evidence = EGL_TIMESTAMP_PENDING_ANDROID;
 bool armed, enabled;
 int raster;
+}
+
+// Simulated EGL timestamps must share the native submission clock. JVM nanoTime has a separate epoch on macOS.
+extern "C" JNIEXPORT jlong JNICALL
+Java_bes_max_mir_sample_Fixture_nativeTime(JNIEnv*, jobject) {
+    using namespace std::chrono;
+    return duration_cast<nanoseconds>(steady_clock::now().time_since_epoch()).count();
 }
 
 extern "C" JNIEXPORT jdoubleArray JNICALL

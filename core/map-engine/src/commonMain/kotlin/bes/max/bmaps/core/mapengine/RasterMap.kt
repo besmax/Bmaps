@@ -8,6 +8,10 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.core.mapengine
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -35,10 +39,11 @@ fun RasterMap(
     onLongPress: (MapPoint) -> Unit = {},
     onPan: () -> Unit = {},
     rotationEnabled: Boolean? = null,
+    vectorTiles: List<MapVectorTile> = emptyList(),
     markerContent: @Composable (MapMarker) -> Unit = {},
 ) {
     RasterMapContent(renderer, modifier, markers, null, MapMarkerMode.Hybrid, {}, paths,
-        onOverlayClick, onGestureStart, onLongPress, onPan, false, rotationEnabled, markerContent)
+        onOverlayClick, onGestureStart, onLongPress, onPan, false, rotationEnabled, vectorTiles, markerContent)
 }
 
 @Composable
@@ -55,10 +60,11 @@ fun RasterMap(
     onLongPress: (MapPoint) -> Unit = {},
     onPan: () -> Unit = {},
     rotationEnabled: Boolean? = null,
+    vectorTiles: List<MapVectorTile> = emptyList(),
     markerContent: @Composable (MapMarker) -> Unit = {},
 ) {
     RasterMapContent(renderer, modifier, emptyList(), markerLayer, markerMode, onMarkerStats, paths,
-        onOverlayClick, onGestureStart, onLongPress, onPan, canvasPreview, rotationEnabled, markerContent)
+        onOverlayClick, onGestureStart, onLongPress, onPan, canvasPreview, rotationEnabled, vectorTiles, markerContent)
 }
 
 @Composable
@@ -76,6 +82,7 @@ private fun RasterMapContent(
     onPan: () -> Unit,
     canvasPreview: Boolean,
     rotationEnabled: Boolean?,
+    vectorTiles: List<MapVectorTile>,
     markerContent: @Composable (MapMarker) -> Unit,
 ) {
     val state by renderer.state.collectAsStateWithLifecycle()
@@ -91,12 +98,59 @@ private fun RasterMapContent(
     val markers = selection?.markers ?: listMarkers
     val background = MaterialTheme.colorScheme.background
     val geometry = remember(renderer, generation) { MirGeometryCache() }
+    val hidden by renderer.hiddenVectorCategories.collectAsStateWithLifecycle()
+    val categories by renderer.vectorCategories.collectAsStateWithLifecycle()
+    val activeHit by renderer.lab.hit.collectAsStateWithLifecycle()
+    val names = scene?.let { projectedVectorNames(it.names, it.camera) }.orEmpty()
+    val inspecting by renderer.lab.active.collectAsStateWithLifecycle()
+    val pois = if (!inspecting || scene == null || scene.inspected.isEmpty()) emptyList() else {
+        val candidates = remember(scene.inspected, scene.camera, hidden) {
+            buildList { scene.inspected.forEach { it.appendPois(this, scene.camera, hidden) } }
+        }
+        projectedVectorPois(candidates, scene.camera, names, categories - hidden)
+    }
     val overlays = scene?.let {
-        remember(it.frame, it.camera, paths, markers, background) {
-            geometry.render(it.frame.rotateRaster(it.camera).withBackground(background), it.camera, paths, markers)
+        val raw = remember(it.frame, it.camera, background) {
+            it.frame.rotateRaster(it.camera).withBackground(background)
+        }
+        val base = highlightedFrame(raw, activeHit)
+        val vectors = remember(it.camera, vectorTiles) { projectVectors(it.camera, vectorTiles) }
+        remember(base, it.camera, paths, markers, vectors, names, pois) {
+            val foreground = geometry.render(base, it.camera, paths, markers)
+            val named = foreground.insertVectors(base.draws.size, names + pois.map { poi -> poi.draw })
+            named.insertVectors(base.draws.size, vectors)
         }
     }
     selection?.ReportStats(overlays?.markers.orEmpty(), onMarkerStats)
+    val paired by renderer.comparingMaps.collectAsStateWithLifecycle()
+    if (paired) {
+        Layout(modifier = modifier.onSizeChanged { renderer.resize(comparisonPane(it)) }, content = {
+            MirGraphicsSurface(scene?.camera?.session, overlays?.frame, capture, Modifier, renderer.lab,
+                scene?.unavailable ?: {})
+            repeat(2) {
+                val gestures = if (scene == null || overlays == null) Modifier else mirInteractionModifier(
+                    scene.camera, scene.interactions.copy(rotation = rotationEnabled == true), overlays,
+                    onOverlayClick, renderer.controller, onGestureStart, onLongPress, onPan,
+                    { renderer.state.value.mir }, {}, emptyMap(),
+                )
+                Box(gestures)
+            }
+        }) { children, constraints ->
+            val w = constraints.maxWidth
+            val h = constraints.maxHeight
+            val pane = comparisonPane(IntSize(w, h))
+            val surface = children[0].measure(Constraints.fixed(w, h))
+            val bounds = Constraints.fixed(pane.width, pane.height)
+            val first = children[1].measure(bounds)
+            val second = children[2].measure(bounds)
+            layout(w, h) {
+                surface.place(0, 0)
+                first.place(0, 0)
+                second.place(w - pane.width, h - pane.height)
+            }
+        }
+        return
+    }
     val hostModifier = modifier.then(presentationDrawEstimate(capture.takeIf { scene != null }))
         .onSizeChanged(renderer::resize)
     key(renderer, generation) {
@@ -109,7 +163,7 @@ private fun RasterMapContent(
             surface = { surfaceModifier ->
                 if (generation != null) {
                     if (canvasPreview) MirCanvasPreview(overlays?.frame)
-                    else MirGraphicsSurface(scene?.camera?.session, overlays?.frame, capture, surfaceModifier,
+                    else MirGraphicsSurface(scene?.camera?.session, overlays?.frame, capture, surfaceModifier, renderer.lab,
                         scene?.unavailable ?: {})
                 }
             },
@@ -118,13 +172,19 @@ private fun RasterMapContent(
                 else mirInteractionModifier(
                     scene.camera, rotationEnabled?.let { scene.interactions.copy(rotation = it) } ?: scene.interactions, overlays, onOverlayClick, renderer.controller,
                     onGestureStart, onLongPress, onPan,
-                    { renderer.state.value.mir }, scene.tap, sizes,
+                    { renderer.state.value.mir }, { point ->
+                        if (renderer.state.value.mir === scene &&
+                            !renderer.lab.tap(scene, overlays.frame, point, pois)) scene.tap(point)
+                    }, sizes,
                 )
             },
             markerContent = markerContent,
         )
     }
 }
+
+internal fun comparisonPane(size: IntSize): IntSize = if (size.width > size.height)
+    IntSize(size.width / 2, size.height) else IntSize(size.width, size.height / 2)
 
 internal fun MirOverlayFrame.composeMarkers(): List<MapMarker> = markers.filterNot { it.gpu }
 

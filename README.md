@@ -27,7 +27,7 @@ The [300 MB raster layer limit](docs/6_CONTRACTS_AND_PACKAGE_FORMAT.md#raster-la
 | Format | Import | Export |
 | --- | --- | --- |
 | [`.bmaps`](docs/19_PACKAGE_TRANSFER.md) | New local copy | Map snapshot including map-owned assets |
-| MBTiles | [Supported raster subset](docs/19_PACKAGE_TRANSFER.md#standalone-mbtiles-subset) | Included in map snapshots |
+| MBTiles | [Supported raster and vector subsets](docs/19_PACKAGE_TRANSFER.md#standalone-mbtiles-subset) | Included in map snapshots |
 | GeoJSON | [Map objects](docs/15_ANNOTATIONS_AND_GEOJSON.md#geojson-mapping) | Map objects |
 | GPX | [Objects and detailed routes](docs/15_ANNOTATIONS_AND_GEOJSON.md#unified-object-import-and-map-owned-routes) | Recorded paths |
 | Activity JSON | Export only | [Telemetry, events and activity metadata](docs/22_TRACK_MODE_AND_TELEMETRY.md#811-activity-browsing-review-and-sharing) |
@@ -36,7 +36,7 @@ Detailed routes belong to the map. Recordings and frozen route snapshots belong 
 
 ## Inside Mir
 
-Mir renders raster tiles and map objects through a native graphics pipeline. Dense marker sets use batched drawing and clustering. Selected objects can use Compose for custom visuals, animation and interaction. Bmaps owns offline packages, location and editing policy.
+Mir renders raster imagery, online and offline MVT tiles and map objects. For online vectors, choose **Your maps → + → Build a map → OpenFreeMap · Vector → Open map**. Use **Choose area**, draw a rectangle and select **Accept** to [save a vector area](docs/12_DOWNLOAD_PIPELINE.md#openfreemap-offline-areas). Tap **High detail** to switch to **Economy** or tap again to restore detail. To try the built-in vector style, choose **Your maps → + → Import map file** and open a [supported MBTiles file](docs/19_PACKAGE_TRANSFER.md#standalone-mbtiles-subset). Dense marker sets use batched drawing and clustering. Selected objects can use Compose for custom visuals, animation and interaction. Bmaps owns offline packages, location and editing policy.
 
 | Explore | Start here |
 | --- | --- |
