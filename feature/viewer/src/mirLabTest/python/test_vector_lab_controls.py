@@ -15,6 +15,15 @@ def source(module, filename):
 
 
 class VectorLabIntegrationTest(unittest.TestCase):
+    def test_tile_trials_are_localized_and_lab_only(self):
+        lab = source("feature/viewer/src/mirLab", "VectorLabControls.kt")
+        self.assertIn("renderer::setTileTrial", lab)
+        self.assertNotIn("setTileTrial", source("feature/viewer/src/noLab", "VectorLabControls.kt"))
+        for locale in ("values", "values-ru"):
+            strings = ROOT / "feature/viewer/src/mirLab/composeResources" / locale / "labdiag.xml"
+            for name in ("trial_standard", "trial_fixed", "trial_busy", "trial_effective"):
+                self.assertIn(f'name="lab_{name}"', strings.read_text())
+
     def test_inertia_switch_is_localized_and_lab_only(self):
         lab = source("feature/viewer/src/mirLab", "VectorLabControls.kt")
         self.assertIn("renderer::setAdaptiveInertia", lab)

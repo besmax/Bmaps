@@ -14,6 +14,31 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class VectorLabStateTest {
+    @Test fun fixedWorkersRequireInspectionAndResetOnExit() {
+        val viewer = RasterMapRenderer()
+        viewer.setTileTrial(TileTrial.Cpu8Outer8)
+        assertEquals(TileTrial.Standard, viewer.tileTrial.value)
+        viewer.setVectorInspection(true)
+        viewer.setTileTrial(TileTrial.Cpu8Outer4)
+        assertEquals(4, viewer.tileTrial.value.effective)
+        assertEquals(TileTrial.Standard, RasterMapRenderer().tileTrial.value)
+        viewer.setVectorInspection(false)
+        assertEquals(TileTrial.Standard, viewer.tileTrial.value)
+    }
+
+    @Test fun trialCapacityCannotBeClaimedOrReleasedByAnotherPane() = kotlinx.coroutines.test.runTest {
+        val pool = DensePool()
+        val a = Any()
+        val b = Any()
+        assertTrue(pool.select(a, TileTrial.Cpu8Outer8))
+        assertEquals(false, pool.select(b, TileTrial.Cpu4Outer8))
+        pool.select(b, TileTrial.Standard)
+        assertTrue(pool.owns(a))
+        pool.select(a, TileTrial.Standard)
+        assertEquals(false, pool.owns(a))
+        assertTrue(pool.select(b, TileTrial.Cpu2Outer8))
+    }
+
     @Test fun adaptiveInertiaOnlyAppliesDuringInspectionOnTheSelectedRenderer() {
         val lab = RasterMapRenderer()
         lab.setAdaptiveInertia(true)

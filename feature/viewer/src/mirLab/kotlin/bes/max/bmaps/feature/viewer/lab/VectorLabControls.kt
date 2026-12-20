@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import bes.max.bmaps.core.mapengine.TileTrial
 import bes.max.bmaps.core.mapengine.MapVectorPath
 import bes.max.bmaps.core.mapengine.RasterMapRenderer
 import bes.max.bmaps.feature.viewer.lab.presentation.VectorLabCategory
@@ -72,6 +73,7 @@ private fun VectorLabSettings(renderer: RasterMapRenderer, onClose: () -> Unit, 
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 VectorPathOptions(path, renderer::setVectorPath)
                 InertiaOption(renderer)
+                TileTrials(renderer)
                 VectorCategoryList(categories, renderer::setVectorCategoryVisible)
                 HorizontalDivider()
                 VectorLabMetrics(renderer)
@@ -81,6 +83,29 @@ private fun VectorLabSettings(renderer: RasterMapRenderer, onClose: () -> Unit, 
         confirmButton = { TextButton(onClick = onClose) { Text(stringResource(Res.string.lab_done)) } },
         dismissButton = { TextButton(onClick = onExit) { Text(stringResource(Res.string.lab_vector_exit)) } },
     )
+}
+
+@Composable
+private fun TileTrials(renderer: RasterMapRenderer) {
+    val selected by renderer.tileTrial.collectAsStateWithLifecycle()
+    val applied by renderer.appliedTrial.collectAsStateWithLifecycle()
+    val busy by renderer.trialBusy.collectAsStateWithLifecycle()
+    Text(stringResource(Res.string.lab_trial_effective, applied.effective, applied.outer))
+    if (busy) Text(stringResource(Res.string.lab_trial_busy))
+    Column(Modifier.selectableGroup()) {
+        for (trial in TileTrial.entries) TileTrialOption(trial, trial == selected, renderer::setTileTrial)
+    }
+}
+
+@Composable
+private fun TileTrialOption(trial: TileTrial, selected: Boolean, change: (TileTrial) -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+        .selectable(selected, role = Role.RadioButton, onClick = { change(trial) }),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        RadioButton(selected, onClick = null)
+        Text(if (trial == TileTrial.Standard) stringResource(Res.string.lab_trial_standard)
+            else stringResource(Res.string.lab_trial_fixed, trial.cpu, trial.outer))
+    }
 }
 
 @Composable

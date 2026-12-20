@@ -31,9 +31,9 @@ import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.Semaphore
+import bes.max.mir.tiles.TileWorkBudget
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import bes.max.mir.ScenePoint
 import bes.max.mir.VectorTileBatch
@@ -64,6 +64,7 @@ internal class MirTileFrames(
     private val decode: (ByteArray) -> MirPixels?,
     availableLevels: Set<Int>? = null,
     private val timeSource: TimeSource = TimeSource.Monotonic,
+    private val trials: TileTrialControls? = null,
 ) {
     constructor(session: RasterTileSession, layers: List<RasterLayer>, decode: (ByteArray) -> MirPixels?) :
         this(session, layers, decode, null)
@@ -72,12 +73,22 @@ internal class MirTileFrames(
     private val levels = availableLevels?.toSet()
     private val cacheLimit = if (session.denseGrid) 32 * 1024 * 1024 else 2 * FRAME_BYTES
     private val frameLock = Mutex()
-    private val parallelReads = 4
-    private val reads = Semaphore(parallelReads)
+    private var parallelReads = 4
+    private val outer = TileWorkBudget(8, 1)
+    private val reads = outer.client()
     private val cache = linkedMapOf<Address, TileImage.Available>()
     private var cachedBytes = 0
     private val refinementLock = Mutex()
     private val refined = linkedMapOf<Address, MirPixels>()
+
+    private suspend fun applyTrial(requested: TileTrial) {
+        val accepted = trials == null || session.selectTrial(requested)
+        val trial = if (accepted) requested else TileTrial.Standard
+        parallelReads = trial.outer
+        outer.resize(parallelReads, 1)
+        trials?.applied?.value = trial
+        trials?.busy?.value = !accepted
+    }
 
     fun load(cameras: Flow<MapCameraSnapshot>): Flow<MirTileFrame> = loadPlans(cameras).map { it.coarse }
 
@@ -86,7 +97,7 @@ internal class MirTileFrames(
             coroutineScope {
                 val updates = Channel<MapCameraSnapshot>(Channel.CONFLATED)
                 val completed = Channel<TileCompletion>()
-                val drained = Channel<Address>(parallelReads)
+                val drained = Channel<Address>(8)
                 val retry = Channel<Address>()
                 val plan = LoadPlan(this, completed, drained, retry)
                 launch {
@@ -94,24 +105,39 @@ internal class MirTileFrames(
                     updates.close()
                 }
 
-                var updatesOpen = true
-                while (updatesOpen || plan.pending) {
-                    val changed = select<Boolean> {
-                        completed.onReceive { plan.complete(it) }
-                        drained.onReceive { plan.release(it) }
-                        retry.onReceive { plan.retry(it); false }
-                        if (updatesOpen) updates.onReceiveCatching { update ->
-                            val snapshot = update.getOrNull()
-                            if (snapshot == null) {
-                                updatesOpen = false
+                val changes = trials?.let { Channel<TileTrial>(Channel.CONFLATED) }
+                val watcher = if (changes == null) null else launch {
+                    requireNotNull(trials).requested.collect { changes.send(it) }
+                }
+                try {
+                    applyTrial(trials?.requested?.value ?: TileTrial.Standard)
+                    var updatesOpen = true
+                    while (updatesOpen || plan.pending) {
+                        val changed = select<Boolean> {
+                            if (changes != null) changes.onReceive { trial ->
+                                applyTrial(trial)
+                                plan.refill()
                                 false
-                            } else {
-                                plan.replace(snapshot)
-                                true
+                            }
+                            completed.onReceive { plan.complete(it) }
+                            drained.onReceive { plan.release(it) }
+                            retry.onReceive { plan.retry(it); false }
+                            if (updatesOpen) updates.onReceiveCatching { update ->
+                                val snapshot = update.getOrNull()
+                                if (snapshot == null) {
+                                    updatesOpen = false
+                                    false
+                                } else {
+                                    plan.replace(snapshot)
+                                    true
+                                }
                             }
                         }
+                        if (changed) send(plan.frame())
                     }
-                    if (changed) send(plan.frame())
+                } finally {
+                    watcher?.cancel()
+                    if (trials != null) withContext(NonCancellable) { applyTrial(TileTrial.Standard) }
                 }
             }
         }
@@ -164,7 +190,7 @@ internal class MirTileFrames(
     ): Boolean = coroutineScope {
         val jobs = missing.associateWith { index ->
             async(Dispatchers.Default) {
-                reads.withPermit { assembleChildren(plan.addresses[index], plan.coarse.frame.draws[index].image) }
+                reads.read { assembleChildren(plan.addresses[index], plan.coarse.frame.draws[index].image) }
             }
         }
         var added = false
@@ -351,6 +377,8 @@ internal class MirTileFrames(
             return wasPending && !pending
         }
 
+        fun refill() { if (waiting.isNotEmpty()) dispatch() }
+
         private fun dispatch() {
             val size = camera.pyramid.tileSize
             // The owner retires each cancelled reservation only after the worker has exited.
@@ -364,7 +392,7 @@ internal class MirTileFrames(
                 requests[address] = scope.launch {
                     val job = coroutineContext.job
                     val result = try {
-                        reads.withPermit {
+                        reads.read {
                             withContext(Dispatchers.Default) {
                                 if (address.stride > 1) overview(address, size, cached)
                                 else read(address, size)

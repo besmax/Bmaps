@@ -91,6 +91,29 @@ class MirTileFramesTest {
     }
 
     @Test
+    fun changingOuterLimitFillsVisibleDemandWithoutCameraInputAndReleasesOnCancellation() = runTest {
+        val pyramid = TilePyramid(ZoomRange(3, 3), 0, 0, 8, 1, 16)
+        val trials = TileTrialControls()
+        val started = Channel<Unit>(Channel.UNLIMITED)
+        val layers = listOf(layer("image") { started.send(Unit); awaitCancellation() })
+        val session = RasterTileSession.open(pyramid, layers, {})
+        val frames = MirTileFrames(session, layers, { null }, trials = trials)
+        val job = launch { frames.load(MutableStateFlow(camera(pyramid, IntSize(128, 16)))).collect() }
+        try {
+            repeat(4) { started.receive() }
+            runCurrent()
+            assertTrue(started.tryReceive().isFailure)
+            trials.requested.value = TileTrial.Cpu4Outer8
+            repeat(4) { started.receive() }
+            assertEquals(TileTrial.Cpu4Outer8, trials.applied.value)
+        } finally {
+            job.cancelAndJoin()
+            session.close()
+        }
+        assertEquals(TileTrial.Standard, trials.applied.value)
+    }
+
+    @Test
     fun profilingSeparatesWaitingPagesFromSourceReadsAndCacheReuse() = runTest {
         val pyramid = TilePyramid(ZoomRange(3, 3), 0, 0, 5, 1, 16)
         val capture = MapPresentationCapture(null)

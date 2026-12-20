@@ -31,6 +31,7 @@ internal class RasterTileSession private constructor(
     private val pyramid: TilePyramid,
     private val sources: Map<String, TileSource>,
     private val onEvent: (MapEvent) -> Unit,
+    private val denseClient: TileWorkBudget.Client,
     private val client: TileWorkBudget.Client?,
     private val capture: () -> MapPresentationCapture?,
     private val validate: (ByteArray, Int) -> Boolean,
@@ -46,9 +47,15 @@ internal class RasterTileSession private constructor(
     suspend fun <T> prepare(work: suspend () -> T): T =
         if (client == null) work() else client.prepare(work)
 
+    private val trialOwner = Any()
+
+    suspend fun selectTrial(trial: TileTrial) = pool.select(trialOwner, trial)
+
     internal suspend fun <T> vectorWork(dense: Boolean, block: suspend CoroutineScope.() -> T): T {
-        val dispatcher = if (dense) denseWorkers else Dispatchers.Default
-        return withContext(dispatcher) { prepare { block() } }
+        val dispatcher = if (dense && !pool.owns(trialOwner)) denseWorkers else Dispatchers.Default
+        return withContext(dispatcher) {
+            prepare { if (dense) denseClient.prepare { block() } else block() }
+        }
     }
 
     private suspend fun fetch(layer: String, key: TileKey, probe: TileMetrics?): TileReadResult {
@@ -153,6 +160,7 @@ internal class RasterTileSession private constructor(
     }
 
     companion object {
+        private val pool = DensePool()
         private val denseWorkers = Dispatchers.Default.limitedParallelism(2)
 
         suspend fun open(pyramid: TilePyramid, layers: List<RasterLayer>, onEvent: (MapEvent) -> Unit,
@@ -164,7 +172,7 @@ internal class RasterTileSession private constructor(
             try {
                 for (layer in layers) sources[layer.id] = layer.source.open()
                 currentCoroutineContext().ensureActive()
-                return RasterTileSession(pyramid, sources, onEvent, budget?.client(), capture, validate)
+                return RasterTileSession(pyramid, sources, onEvent, pool.client(), budget?.client(), capture, validate)
             } catch (failure: Throwable) {
                 withContext(NonCancellable) { sources.values.forEach { try { it.close() } catch (_: Exception) { } } }
                 throw failure

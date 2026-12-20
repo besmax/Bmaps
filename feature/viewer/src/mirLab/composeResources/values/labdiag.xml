@@ -55,4 +55,8 @@
     <string name="lab_vector_other">Other</string>
     <string name="lab_vector_uploaded">Indexed bytes uploaded this frame · %1$s</string>
     <string name="lab_adaptive_inertia">Experimental adaptive inertia</string>
+    <string name="lab_trial_standard">Standard</string>
+    <string name="lab_trial_fixed">CPU %1$d · Requests %2$d</string>
+    <string name="lab_trial_busy">Another view owns the trial. Select Standard and retry.</string>
+    <string name="lab_trial_effective">Limits · CPU %1$d · Requests %2$d</string>
 </resources>

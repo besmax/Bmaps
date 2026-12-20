@@ -171,9 +171,19 @@ class RasterMapRenderer internal constructor(private val tileBudget: bes.max.mir
 
     fun compareMaps(enabled: Boolean) {
         if (enabled && !supportsPairedMaps) return
+        setTileTrial(TileTrial.Standard)
         lab.paired.value = enabled
         setVectorInspection(enabled)
         lab.path.value = if (enabled) MapVectorPath.Indexed else MapVectorPath.Cpu
+    }
+
+    private val trials = TileTrialControls()
+    val tileTrial = trials.requested.asStateFlow()
+    val appliedTrial = trials.applied.asStateFlow()
+    val trialBusy = trials.busy.asStateFlow()
+
+    fun setTileTrial(trial: TileTrial) {
+        trials.requested.value = if (lab.active.value && !lab.paired.value) trial else TileTrial.Standard
     }
 
     val vectorPath = lab.path.asStateFlow()
@@ -188,6 +198,7 @@ class RasterMapRenderer internal constructor(private val tileBudget: bes.max.mir
         if (!enabled && lab.paired.value) return
         if (enabled && presentationCapture.value == null) labCapture = startPresentationProfiling()
         if (!enabled) {
+            setTileTrial(TileTrial.Standard)
             setAdaptiveInertia(false)
             labCapture?.let { stopPresentationProfiling(it) }
             labCapture = null
@@ -440,7 +451,8 @@ class RasterMapRenderer internal constructor(private val tileBudget: bes.max.mir
                         val frame = MirGraphicsFrame(bounds.width, bounds.height, emptyList())
                         viewport.collect { publish(MirTileFrame(camera(it), frame, pending = false)) }
                     } else {
-                        val frames = MirTileFrames(sourceSession, layers, ::decodeMirPixels, config.availableLevels)
+                        val frames = MirTileFrames(sourceSession, layers, ::decodeMirPixels, config.availableLevels,
+                            trials = trials.takeIf { sourceSession.denseGrid })
                         val plans = if (sourceSession.denseGrid) {
                             combine(viewport, economy, night, lab.path, lab.active) { value, saving, dark, path, inspect ->
                                 camera(value).copy(vectorEconomy = saving, vectorNight = dark, vectorPath = path, vectorInspection = inspect)
