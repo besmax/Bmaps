@@ -21,7 +21,7 @@ class VectorLabIntegrationTest(unittest.TestCase):
         self.assertNotIn("setTileTrial", source("feature/viewer/src/noLab", "VectorLabControls.kt"))
         for locale in ("values", "values-ru"):
             strings = ROOT / "feature/viewer/src/mirLab/composeResources" / locale / "labdiag.xml"
-            for name in ("trial_standard", "trial_fixed", "trial_busy", "trial_effective"):
+            for name in ("trial_adaptive", "trial_standard", "trial_fixed", "trial_busy", "trial_effective"):
                 self.assertIn(f'name="lab_{name}"', strings.read_text())
 
     def test_inertia_switch_is_localized_and_lab_only(self):

@@ -18,6 +18,34 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class OfflineVectorFrameTest {
+    @Test fun adaptivePreparationHandlesDenseCompletionAndReleasesPool() = runBlocking {
+        val road = byteArrayOf(26,22,120,2,10,4,114,111,97,100,40,16,18,10,24,2,34,6,9,0,16,10,32,0)
+        val source = object : TileSource {
+            override suspend fun read(key: TileKey) = TileReadResult.Vector(ByteString(road), dense = true)
+            override suspend fun close() = Unit
+        }
+        val layers = listOf(RasterLayer("dense", TileSourceFactory { source }))
+        val pyramid = TilePyramid(ZoomRange(13, 13), 100, 200, 2, 2, 512)
+        val camera = mirCamera(1, 1, RasterMapConfig(pyramid), IntSize(1024, 1024), MapViewport())
+        val controls = TileTrialControls()
+        controls.requested.value = TileTrial.Adaptive
+        val session = RasterTileSession.open(pyramid, layers, {})
+        try {
+            val frames = MirTileFrames(session, layers, { error("raster decoder called") }, trials = controls)
+            val ready = frames.load(flowOf(camera)).first { !it.pending }
+            assertTrue(ready.frame.draws.isNotEmpty())
+            assertEquals(TileTrial.Standard, controls.applied.value)
+            assertEquals(2, controls.painters.value)
+        } finally { session.close() }
+        val next = RasterTileSession.open(pyramid, layers, {})
+        try {
+            assertTrue(next.selectTrial(TileTrial.Cpu4Outer4, 4))
+        } finally {
+            next.selectTrial(TileTrial.Standard, 2)
+            next.close()
+        }
+    }
+
     @Test fun overviewOmitsUnconsumedPreviewsAndNames() {
         val road = byteArrayOf(26,22,120,2,10,4,114,111,97,100,40,16,18,10,24,2,34,6,9,0,16,10,32,0)
         for (step in listOf(-1, 0, 3, 128)) assertEquals(null, denseVectorImage(road, overviewStep = step))

@@ -49,7 +49,7 @@ internal class RasterTileSession private constructor(
 
     private val trialOwner = Any()
 
-    suspend fun selectTrial(trial: TileTrial) = pool.select(trialOwner, trial)
+    suspend fun selectTrial(trial: TileTrial, painters: Int) = pool.select(trialOwner, trial, painters)
 
     internal suspend fun <T> vectorWork(dense: Boolean, block: suspend CoroutineScope.() -> T): T {
         val dispatcher = if (dense && !pool.owns(trialOwner)) denseWorkers else Dispatchers.Default

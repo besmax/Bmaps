@@ -179,6 +179,7 @@ class RasterMapRenderer internal constructor(private val tileBudget: bes.max.mir
 
     private val trials = TileTrialControls()
     val tileTrial = trials.requested.asStateFlow()
+    val appliedPainters = trials.painters.asStateFlow()
     val appliedTrial = trials.applied.asStateFlow()
     val trialBusy = trials.busy.asStateFlow()
 

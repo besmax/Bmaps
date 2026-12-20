@@ -18,10 +18,15 @@ import kotlinx.coroutines.withContext
 enum class TileTrial(val cpu: Int, val outer: Int) {
     Standard(2, 4),
     Cpu2Outer4(2, 4), Cpu4Outer4(4, 4), Cpu8Outer4(8, 4),
-    Cpu2Outer8(2, 8), Cpu4Outer8(4, 8), Cpu8Outer8(8, 8);
+    Cpu2Outer8(2, 8), Cpu4Outer8(4, 8), Cpu8Outer8(8, 8),
+    Adaptive(4, 4);
 
     val effective get() = minOf(cpu, outer)
 }
+
+internal expect fun activeTileProcessors(): Int
+
+internal fun trialCeiling(processors: Int) = processors.coerceIn(2, 5) - 1
 
 internal class DensePool {
     private val lock = Mutex()
@@ -31,10 +36,11 @@ internal class DensePool {
 
     fun owns(token: Any) = owner.value === token
 
-    suspend fun select(token: Any, trial: TileTrial): Boolean = lock.withLock {
+    suspend fun select(token: Any, trial: TileTrial, painters: Int = trial.effective): Boolean = lock.withLock {
+        require(painters in 1..trial.effective)
         if (owner.value != null && !owns(token)) return@withLock trial == TileTrial.Standard
         withContext(NonCancellable) {
-            capacity.resize(1, trial.effective)
+            capacity.resize(1, painters)
             initialized = true
             owner.value = token.takeUnless { trial == TileTrial.Standard }
         }
@@ -53,5 +59,6 @@ internal class DensePool {
 internal class TileTrialControls {
     val requested = MutableStateFlow(TileTrial.Standard)
     val applied = MutableStateFlow(TileTrial.Standard)
+    val painters = MutableStateFlow(2)
     val busy = MutableStateFlow(false)
 }

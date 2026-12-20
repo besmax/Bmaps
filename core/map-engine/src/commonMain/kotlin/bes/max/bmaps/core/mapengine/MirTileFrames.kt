@@ -31,6 +31,7 @@ import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
+import bes.max.mir.tiles.TilePreparationRamp
 import bes.max.mir.tiles.TileWorkBudget
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.withLock
@@ -81,8 +82,16 @@ internal class MirTileFrames(
     private val refinementLock = Mutex()
     private val refined = linkedMapOf<Address, MirPixels>()
 
+    private var startup: TilePreparationRamp? = null
+    private var initialPainters = 2
+
     private suspend fun applyTrial(requested: TileTrial) {
-        val accepted = trials == null || session.selectTrial(requested)
+        val adaptive = requested == TileTrial.Adaptive
+        val ceiling = if (adaptive) trialCeiling(activeTileProcessors()) else requested.effective
+        initialPainters = if (adaptive) minOf(2, ceiling) else ceiling
+        val accepted = trials == null || session.selectTrial(requested, initialPainters)
+        startup = if (accepted && adaptive) TilePreparationRamp(ceiling) else null
+        trials?.painters?.value = if (accepted) initialPainters else 2
         val trial = if (accepted) requested else TileTrial.Standard
         parallelReads = trial.outer
         outer.resize(parallelReads, 1)
@@ -364,22 +373,31 @@ internal class MirTileFrames(
             waiting.addLast(address)
         }
 
-        fun retry(address: Address) {
+        suspend fun retry(address: Address) {
             timers.remove(address)
             enqueue(address)
             dispatch()
         }
 
-        fun release(address: Address): Boolean {
+        suspend fun release(address: Address): Boolean {
             val wasPending = pending
             draining.remove(address)
             dispatch()
             return wasPending && !pending
         }
 
-        fun refill() { if (waiting.isNotEmpty()) dispatch() }
+        suspend fun refill() { if (waiting.isNotEmpty()) dispatch() }
 
-        private fun dispatch() {
+        private suspend fun dispatch(useful: Boolean = false) {
+            startup?.let { ramp ->
+                val demand = requests.size + waiting.size
+                val painters = ramp.update(demand, useful).takeIf { it > 0 } ?: initialPainters
+                val controls = requireNotNull(trials)
+                if (painters != controls.painters.value) {
+                    check(session.selectTrial(TileTrial.Adaptive, painters))
+                    controls.painters.value = painters
+                }
+            }
             val size = camera.pyramid.tileSize
             // The owner retires each cancelled reservation only after the worker has exited.
             while (requests.size + draining.size < parallelReads) {
@@ -407,7 +425,7 @@ internal class MirTileFrames(
             }
         }
 
-        fun complete(result: TileCompletion): Boolean {
+        suspend fun complete(result: TileCompletion): Boolean {
             if (requests[result.address] !== result.job) return false
             requests.remove(result.address)
             val outcome = result.outcome
@@ -423,7 +441,7 @@ internal class MirTileFrames(
                     failures[result.address] = TileFailure(count + 1, timeSource.markNow())
                 }
             }
-            dispatch()
+            dispatch(useful = outcome is TileImage.Available)
             return true
         }
 

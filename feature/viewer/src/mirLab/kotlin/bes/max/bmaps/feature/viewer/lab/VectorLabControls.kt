@@ -88,9 +88,10 @@ private fun VectorLabSettings(renderer: RasterMapRenderer, onClose: () -> Unit, 
 @Composable
 private fun TileTrials(renderer: RasterMapRenderer) {
     val selected by renderer.tileTrial.collectAsStateWithLifecycle()
+    val painters by renderer.appliedPainters.collectAsStateWithLifecycle()
     val applied by renderer.appliedTrial.collectAsStateWithLifecycle()
     val busy by renderer.trialBusy.collectAsStateWithLifecycle()
-    Text(stringResource(Res.string.lab_trial_effective, applied.effective, applied.outer))
+    Text(stringResource(Res.string.lab_trial_effective, painters, applied.outer))
     if (busy) Text(stringResource(Res.string.lab_trial_busy))
     Column(Modifier.selectableGroup()) {
         for (trial in TileTrial.entries) TileTrialOption(trial, trial == selected, renderer::setTileTrial)
@@ -103,8 +104,11 @@ private fun TileTrialOption(trial: TileTrial, selected: Boolean, change: (TileTr
         .selectable(selected, role = Role.RadioButton, onClick = { change(trial) }),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         RadioButton(selected, onClick = null)
-        Text(if (trial == TileTrial.Standard) stringResource(Res.string.lab_trial_standard)
-            else stringResource(Res.string.lab_trial_fixed, trial.cpu, trial.outer))
+        Text(when (trial) {
+            TileTrial.Standard -> stringResource(Res.string.lab_trial_standard)
+            TileTrial.Adaptive -> stringResource(Res.string.lab_trial_adaptive)
+            else -> stringResource(Res.string.lab_trial_fixed, trial.cpu, trial.outer)
+        })
     }
 }
 

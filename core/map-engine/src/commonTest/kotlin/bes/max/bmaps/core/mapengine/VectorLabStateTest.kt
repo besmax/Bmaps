@@ -14,6 +14,17 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class VectorLabStateTest {
+    @Test fun adaptiveStartupReservesCapacityForInteractionAndReportsTheCurrentLimit() {
+        assertEquals(listOf(1, 1, 1, 2, 3, 4, 4), listOf(0, 1, 2, 3, 4, 8, 12).map(::trialCeiling))
+        val viewer = RasterMapRenderer()
+        viewer.setVectorInspection(true)
+        viewer.setTileTrial(TileTrial.Adaptive)
+        assertEquals(TileTrial.Adaptive, viewer.tileTrial.value)
+        assertEquals(2, viewer.appliedPainters.value)
+        viewer.setVectorInspection(false)
+        assertEquals(TileTrial.Standard, viewer.tileTrial.value)
+    }
+
     @Test fun fixedWorkersRequireInspectionAndResetOnExit() {
         val viewer = RasterMapRenderer()
         viewer.setTileTrial(TileTrial.Cpu8Outer8)
