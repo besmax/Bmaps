@@ -14,6 +14,130 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class VectorLabStateTest {
+    @Test fun uploadPressureNeedsAQuietIntervalAndReportsItsReason() {
+        val budget = FeedbackBudget { DeviceLoad() }
+        fun limit(ms: Long, pending: Boolean) = budget.limit(ms, 8, 1024, 4096, pending)
+        assertEquals(1, limit(0, true))
+        assertEquals(1, limit(16, false))
+        assertEquals(1, limit(32, true))
+        assertEquals(1, limit(270, false))
+        assertEquals(TileConstraint.Upload, budget.reason)
+        assertEquals(4, limit(282, false))
+        assertEquals(TileConstraint.Output, budget.reason)
+    }
+
+    @Test fun adaptivePanesShareOnePoolAndReleaseIndependently() = kotlinx.coroutines.test.runTest {
+        val pool = PreparationPool()
+        val a = Any()
+        val b = Any()
+        assertTrue(pool.select(a, TileTrial.Adaptive, 2))
+        assertTrue(pool.select(b, TileTrial.Adaptive, 4))
+        assertTrue(pool.owns(a) && pool.owns(b))
+        assertEquals(2, pool.limit)
+        assertTrue(pool.select(a, TileTrial.Adaptive, 2, idle = true))
+        assertEquals(4, pool.limit)
+        assertTrue(pool.select(a, TileTrial.Adaptive, 1))
+        assertEquals(1, pool.limit)
+        assertEquals(1, pool.effective.value)
+        assertEquals(false, pool.select(b, TileTrial.Feedback))
+        pool.select(a, TileTrial.Standard)
+        assertTrue(pool.owns(b))
+        assertEquals(4, pool.effective.value)
+        assertTrue(pool.select(b, TileTrial.Feedback))
+        pool.select(b, TileTrial.Standard)
+        assertEquals(false, pool.active)
+    }
+
+    @Test fun feedbackBudgetBoundsWorkBeforeAdmissionAndPollsOnlyUnderDemand() {
+        var signals = DeviceLoad()
+        var probes = 0
+        val budget = FeedbackBudget { probes++; signals }
+        fun limit(ms: Long, bytes: Long = 1024L * 1024, waiting: Boolean = false) =
+            budget.limit(ms, 8, bytes, 6L * 1024 * 1024, waiting)
+        assertEquals(0, probes)
+        assertEquals(6, limit(0))
+        assertEquals(4, limit(100, 1280L * 1024))
+        assertEquals(1, limit(101, waiting = true))
+        assertEquals(1, probes)
+        signals = DeviceLoad(powerSave = true)
+        assertEquals(2, limit(500))
+        signals = DeviceLoad(hot = true)
+        assertEquals(1, limit(1000))
+        signals = DeviceLoad(lowMemory = true)
+        assertEquals(1, limit(1500))
+        signals = DeviceLoad()
+        assertEquals(6, limit(2000))
+        assertEquals(1, budget.limit(2001, 1, 256, 4096, false))
+    }
+
+    @Test fun movingWindowsRejectMissingPacingAndResetOnReversalAndIdle() {
+        val meter = MotionWindows()
+        fun sample(ms: Long, useful: Int, frames: Int, gaps: Int = 0, mode: Int = 1) =
+            meter.sample(ms, mode, useful, frames, gaps, true)
+        assertEquals(null, sample(0, 0, 0))
+        assertEquals(false, sample(250, 4, 0)?.benefit)
+        assertEquals(false, sample(500, 7, 10)?.benefit)
+        assertEquals(true, sample(750, 12, 20)?.benefit)
+        assertEquals(true, sample(1000, 18, 30, 3)?.pressure)
+        assertEquals(null, sample(1250, 25, 40, 3, -1))
+        assertEquals(false, sample(1500, 31, 50, 3, -1)?.benefit)
+        meter.reset()
+        assertEquals(null, sample(2000, 38, 65, 3))
+    }
+
+    @Test fun adaptiveStartupReservesCapacityForInteractionAndReportsTheCurrentLimit() {
+        assertEquals(listOf(1, 1, 1, 2, 3, 4, 4), listOf(0, 1, 2, 3, 4, 8, 12).map(::trialCeiling))
+        val viewer = RasterMapRenderer()
+        assertEquals(TileTrial.Adaptive, viewer.tileTrial.value)
+        assertEquals(false, viewer.lab.active.value)
+        assertEquals(false, viewer.adaptiveInertia.value)
+        viewer.setVectorInspection(true)
+        viewer.setTileTrial(TileTrial.Standard)
+        assertEquals(TileTrial.Standard, viewer.tileTrial.value)
+        viewer.setTileTrial(TileTrial.Adaptive)
+        assertEquals(TileTrial.Adaptive, viewer.tileTrial.value)
+        assertEquals(2, viewer.appliedPainters.value)
+        viewer.setVectorInspection(false)
+        assertEquals(TileTrial.Adaptive, viewer.tileTrial.value)
+    }
+
+    @Test fun fixedWorkersRequireInspectionAndResetOnExit() {
+        val viewer = RasterMapRenderer()
+        viewer.setTileTrial(TileTrial.Cpu8Outer8)
+        assertEquals(TileTrial.Adaptive, viewer.tileTrial.value)
+        viewer.setVectorInspection(true)
+        viewer.setTileTrial(TileTrial.Cpu8Outer4)
+        assertEquals(4, viewer.tileTrial.value.effective)
+        assertEquals(TileTrial.Adaptive, RasterMapRenderer().tileTrial.value)
+        viewer.setVectorInspection(false)
+        assertEquals(TileTrial.Adaptive, viewer.tileTrial.value)
+    }
+
+    @Test fun trialCapacityCannotBeClaimedOrReleasedByAnotherPane() = kotlinx.coroutines.test.runTest {
+        val pool = PreparationPool()
+        val a = Any()
+        val b = Any()
+        assertTrue(pool.select(a, TileTrial.Cpu8Outer8))
+        assertEquals(false, pool.select(b, TileTrial.Cpu4Outer8))
+        pool.select(b, TileTrial.Standard)
+        assertTrue(pool.owns(a))
+        pool.select(a, TileTrial.Standard)
+        assertEquals(false, pool.owns(a))
+        assertTrue(pool.select(b, TileTrial.Cpu2Outer8))
+    }
+
+    @Test fun adaptiveInertiaOnlyAppliesDuringInspectionOnTheSelectedRenderer() {
+        val lab = RasterMapRenderer()
+        lab.setAdaptiveInertia(true)
+        assertEquals(false, lab.adaptiveInertia.value)
+        lab.setVectorInspection(true)
+        lab.setAdaptiveInertia(true)
+        assertTrue(lab.adaptiveInertia.value)
+        assertEquals(false, RasterMapRenderer().adaptiveInertia.value)
+        lab.setVectorInspection(false)
+        assertEquals(false, lab.adaptiveInertia.value)
+    }
+
     @Test fun inspectionBudgetKeepsRecentMetadataWithoutEvictingTilePixels() {
         val retained = mutableListOf(8, 5, 6, 4)
         trimInspections(retained.indices, 10L, { retained[it] }) { retained[it] = 0 }
@@ -50,11 +174,14 @@ class VectorLabStateTest {
         val renderer = RasterMapRenderer()
         if (!renderer.supportsPairedMaps) return
         renderer.compareMaps(true)
+        renderer.setTileTrial(TileTrial.Adaptive)
+        assertEquals(TileTrial.Standard, renderer.tileTrial.value)
         for (path in listOf(MapVectorPath.Cpu, MapVectorPath.Split)) {
             renderer.setVectorPath(path)
             assertEquals(MapVectorPath.Indexed, renderer.vectorPath.value)
         }
         renderer.compareMaps(false)
+        assertEquals(TileTrial.Adaptive, renderer.tileTrial.value)
         assertEquals(MapVectorPath.Cpu, renderer.vectorPath.value)
         renderer.setVectorInspection(true)
         renderer.setVectorPath(MapVectorPath.Split)

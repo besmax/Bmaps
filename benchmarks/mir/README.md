@@ -319,3 +319,256 @@ python3 -B -m unittest discover -s feature/viewer/src/mirLabTest/python -p 'test
 ./gradlew --offline --console=plain --max-workers=4 -Pmir.lab=false :core:map-engine:testAndroidHostTest --tests '*MirTileFramesTest' --tests '*MirLayerParityTest' :core:map-engine:iosSimulatorArm64Test --tests '*OfflineVectorFrameTest' --continue --tests '*MirIosGraphicsTest'
 python3 -B -m unittest discover -s scripts -p 'test_mir_vector*.py'
 ```
+
+### Honor motion baseline
+
+The [40 horizontal swipes](motion/honor-20261220.csv) were recorded on 2026-12-20 on Honor ROD2-W09 at 3000 × 1920, 400 dpi and 60 Hz. Compare the Stage 7.2 [Honor APK](#honor-rollout-comparison) on Dense High CPU with Yandex Maps 32.1.3 on a stationary city map away from the location indicator. The apps show different content. This comparison concerns displacement only.
+
+For each app run two blocks, numbered 2 and 3. Use the pinch-v1 injector's single touchscreen pointer with zero radius. Start at (1500 − dx/2, 800), move horizontally by +320 then −320 px for each case. Schedule equal MOVE increments at absolute 8 ms offsets over 320 ms with a 160 ms hold, then 800, 320, 160 and 80 ms with immediate UP. Restore the Bmaps starting camera before each swipe. On the reference map alternate direction without resetting. Exclude pilots with independent camera movement and repeat interrupted instrumentation. Nominal speed is displacement divided by requested duration. Actual MOVE timing can bunch, particularly at the start of short swipes.
+
+Record 5 s at 1200 × 768 and 16 Mbit/s. Estimate horizontal shifts between successive grayscale frames using normalized template correlation in four horizontal strips over the central map (11–89% width and 24–68% height). Match the central half of each strip within ±4 vertical pixels, take the median horizontal offset and scale by 2.5. Sum signed offsets in the swipe direction. Subtract 320 px for extra travel. The tail estimate runs from crossing 315 px to first reaching within 5 px of final travel, with a zero floor. It does not measure UP latency. minMatch records the minimum median correlation. The hold control showed up to 6 px residual travel.
+
+| Nominal px/s | Bmaps median extra px | Reference median extra px |
+| ---: | ---: | ---: |
+| 400 | 78 | 18 |
+| 1000 | 188 | 75 |
+| 2000 | 376 | 299 |
+| 4000 | 777 | 1188 |
+
+At 4000 px/s Bmaps ranged from 715 to 1123 px. Keep this spread visible when evaluating velocity estimation. These small samples on one device motivate a candidate curve. They cannot establish a universal model or the reference app's internal implementation.
+
+### Honor inertia trial
+
+On 2026-12-20 repeat the [baseline inputs](#honor-motion-baseline) on the same tablet using an isolated arm64 Bmaps release harness with the Dense fixture, CPU High, inspection enabled and the gesture code in `1ffa89bc`. Set `setAdaptiveInertia(false)` for current and `true` for candidate. Run current, candidate, candidate, current in four blocks of ten. Reset the camera before each swipe. Read the last settled viewport 2.2 s after injection. For the 3000 × 1920 viewport at scale 20/3, extra travel in pixels is `(0.765625 - finalCenterX) * 12800 * sign(dx) - 320`. The [40 observations](motion/honor-inertia-20261220.csv) measure camera displacement. The reference baseline used video, so small differences across methods are inconclusive. Neither method measures input latency.
+
+| Nominal px/s | Current median extra px | Candidate median extra px |
+| ---: | ---: | ---: |
+| 400 | 75 | 11 |
+| 1000 | 188 | 66 |
+| 2000 | 386 | 261 |
+| 4000 | 741 | 1279 |
+
+Hold controls stayed within 4 px. At 4000 px/s current ranged from 711 to 764 px and candidate from 924 to 1480 px. The final candidate swipe reached the center limit x = 0.90625 and stopped the harness. Retain the logged endpoint as an edge stop and resume with the last current block. The unrestricted distance for that swipe is unknown. Before tuning the curve, repeat on wider bounds and capture actual event timestamps and estimated release velocities. Check the sample matrix with `python3 -B -m unittest discover -s scripts -p test_mir_motion.py`.
+
+### Honor release replay
+
+The [24 traces](motion/honor-release-20261220.csv) use the same Dense fixture and experimental trajectory as the [inertia trial](#honor-inertia-trial), with scale doubled to 40/3 so the center can travel 3600 px in either direction. A temporary harness logged Compose positions and event uptime, release velocity and camera state. Each entry in `samplesMsX` gives milliseconds since DOWN and horizontal displacement in pixels, including UP. `driftPx` measures signed total travel from the last DOWN at the starting scale. The two profiles are separate injections with nominally identical timing.
+
+Cases 0–5 alternate 320 px swipes over 80 ms. In case 5 the old estimator reported +141 px/s for a leftward swipe. Its recorded points are a regression test. The experimental estimator gave the correct direction in all six repeats, with absolute speeds 3951–4000 px/s and extra travel 1171–1200 px. Cases 6–8 start another gesture 120 ms after UP. Hold still for 20 steps of about 8 ms, reverse 240 px, or expand the finger separation from 400 to 800 px around screen center. The second DOWN stopped the fling, the reverse produced negative velocity, and the pinch doubled scale without horizontal drift. Cases 9–11 repeat the slower releases. These synthetic checks do not establish owner preference.
+
+### Honor worker comparison
+
+On 2026-12-20 run the [Dense fixture](#honor-rollout-comparison) on Honor ROD2-W09 at 3000 × 1920 and 60 Hz. Use the isolated release harness at the [release replay](#honor-release-replay) pose, CPU High, no inspection, default gestures, before the queue and progressive zoom changes. Set the dense paint dispatcher limit to N and the outer read semaphore to max(4, N) in the harness only. Restart the process for each trial, retaining OS caches. Run each gesture in four balanced blocks with limits in order 2/4/12/8, 4/8/2/12, 8/12/4/2 and 12/2/8/4. The [32 runs](motion/honor-workers-20261220.csv) include all trials.
+
+Use monotonic log timestamps around each dense decode and paint call. Peak counts overlapping calls, including any preemption. Measure from the harness open marker to the first paint end and to the first settled plan of 15 tiles. Neither timestamp confirms display. After settling, inject a 600 px horizontal swipe over 160 ms, or move two pointers right by 6 px every 8 ms for 800 ms while reducing their separation from 800 to 400 px over the first 160 ms. During the zoom, measure the span from first paint start to last paint end for the 12 replacement tiles. During pan only 3–6 paints start and at most three overlap. The last pan at limit 12 ended capture during the last three paints, so its span is blank.
+
+| Limit | Peak at open | First paint end, ms | Settled plan, ms | Zoom paint span, ms |
+| ---: | ---: | ---: | ---: | ---: |
+| 2 | 2 | 129.5 | 500.0 | 182.6 |
+| 4 | 4 | 147.6 | 370.6 | 133.6 |
+| 8 | 8 | 155.8 | 333.4 | 100.9 |
+| 12 | 8 | 171.9 | 330.8 | 103.2 |
+
+Times are medians over eight opens or four zooms per limit. Count actual SurfaceView presentations from SurfaceFlinger in the first 700 ms after the Compose DOWN log. Each run had 39–40 frames and zero or one interval above 25 ms. The first presentation can contain earlier work. These short captures cannot establish input latency or sustained pacing. A higher limit helped completion while delaying the first paint. Twelve did not achieve more concurrency than eight. This single tablet experiment changes two limits together and excludes MBTiles I/O, sustained thermal load and peak memory measurements.
+
+### CPH2645 worker comparison
+
+Repeat the [Honor comparison](#honor-worker-comparison) on 2026-12-20 with the same pre-priority loader and whole-grid transition at `082ce62a`. The [32 phone trials](motion/cph2645-workers-20261220.csv) use the same local Dense assets and worker settings. Center a 1688 × 1080 map on the 2376 × 1080 landscape display. Scale the gesture coordinates relative to the map by 1080/1920. Pan 338 px over 160 ms, or move 337.5 px over 800 ms while reducing finger separation from 450 to 225 px over the first 160 ms.
+
+SurfaceFlinger reported a period of 8,333,333 ns. A pilot that read the presentation history only after motion lost the beginning of the swipe. Discard that pilot and merge five overlapping latency dumps per run, polling every 280 ms and deduplicating actual presentation timestamps. Use the same 700 ms window from Compose DOWN as on Honor. Report gaps above 12.5 ms (1.5 refresh periods) alongside the 25 ms counts. Polling can affect timing. Compare worker limits within each device.
+
+All 32 opens matched the 15 Honor tile keys. All 16 zooms matched the 12 replacement keys. Pan started three or six new paints. Each limit has eight opens and four zooms. Times are medians in milliseconds. Gap counts pool the four zoom windows.
+
+| Limit | Peak at open and zoom | First paint end | Settled plan | Zoom paint span | Zoom gaps >12.5 ms | Zoom gaps >25 ms |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2 | 2 | 114.4 | 363.2 | 174.5 | 21/286 | 0 |
+| 4 | 4 | 122.7 | 279.9 | 129.7 | 14/292 | 1 |
+| 8 | 8 | 128.7 | 261.9 | 89.9 | 22/286 | 1 |
+| 12 | 8 | 152.4 | 262.2 | 90.4 | 21/286 | 2 |
+
+Eight reduced time to a settled plan by 28% and zoom paint span by 49% relative to two, at the cost of 14 ms to the first paint end. Twelve again peaked at eight. Four had fewer gaps over 12.5 ms during zoom in this small sample. The data support testing eight as a ceiling. They do not establish smoother motion, validate dynamic switching or measure visible completion on a saved map. Check the sample matrix with `python3 -B -m unittest discover -s scripts -p test_mir_motion.py`.
+
+### Honor fixed admission trials
+
+At `c5c0fdc2` repeat the [Honor Dense replay](#honor-worker-comparison) on ROD2-W09, 3000 × 1920, 60 Hz, eight online processors. The isolated offline release harness selects the fixed Lab option before starting the renderer. Keep inspection on for every run, including Standard. Use one pane, CPU, high detail and the same 15 visible tiles. Check thermal status zero and at least 2,000,000 KiB available before each launch. Force-stop the test package between runs. Follow the [28 recorded runs](motion/honor-admission-20261220.csv) in block and position order. Exclude the pilot. The historical comparison used different instrumentation and scheduling.
+
+Measure from the harness open timestamp to each dense paint return and the first complete frame update. Both are CPU events. After launch wait 1.35 s, inject a horizontal 600 px swipe over 160 ms and collect SurfaceFlinger presentations for the first 700 ms from DOWN. Read process VmHWM after motion. Report inclusive quartiles in milliseconds, median peak RSS in MiB and pooled gaps over 25 ms. Peak counts overlapping paint calls. For paired differences take the median within-block delta against Standard and the 2.5% and 97.5% nearest-rank percentiles across all 256 ordered block resamples. Four blocks only support exploratory estimates.
+
+| CPU / requests | Peak | First Q1 / median / Q3 | Complete Q1 / median / Q3 | Peak RSS | Long gaps |
+| --- | ---: | --- | --- | ---: | ---: |
+| Standard | 2 | 166.6 / 169.6 / 171.4 | 506.4 / 508.1 / 511.8 | 335.5 | 11/104 |
+| 2 / 4 | 2 | 163.1 / 165.8 / 170.2 | 508.1 / 514.2 / 518.1 | 338.4 | 11/106 |
+| 2 / 8 | 2 | 162.5 / 166.5 / 171.5 | 512.5 / 517.5 / 524.9 | 338.1 | 6/95 |
+| 4 / 4 | 4 | 169.6 / 173.5 / 177.9 | 381.4 / 386.2 / 398.7 | 345.2 | 13/112 |
+| 4 / 8 | 4 | 161.0 / 165.1 / 173.4 | 388.8 / 391.5 / 400.2 | 347.8 | 13/95 |
+| 8 / 4 | 4 | 182.0 / 187.6 / 196.6 | 395.4 / 403.7 / 413.8 | 346.6 | 12/109 |
+| 8 / 8 | 8 | 196.9 / 206.5 / 215.1 | 368.8 / 372.5 / 383.1 | 356.1 | 12/117 |
+
+At 4/4 the paired complete delta was −127.8 ms (95% interval −130.3 to −79.2) and first paint +1.7 ms (−6.8 to +25.4). At 8/8 the deltas were −133.7 ms (−155.3 to −100.4) and +36.9 ms (+28.1 to +46.7). The 8/4 cell reaches the same cap as 4/4. Variation between these cells cautions against ranking close results. This fixture does not establish improved pacing, real saved-map latency, zoom performance or safe sustained capacity.
+
+### Honor adaptive startup
+
+Repeat the [fixed protocol](#honor-fixed-admission-trials) at `093f156b` in one fresh isolated release build. Use the [16-run crossover](motion/honor-startup-20261220.csv) for all comparisons below. Each condition occupies each position once. Do not pool the two builds. In all four adaptive traces two paints began before the first paint ended and peak overlap reached four.
+
+| Mode | First Q1 / median / Q3, ms | Complete Q1 / median / Q3, ms | Median peak RSS, MiB | Gaps over 25 ms |
+| --- | --- | --- | ---: | ---: |
+| Standard 2/4 | 173.2 / 183.7 / 193.5 | 526.3 / 538.8 / 553.8 | 338.7 | 8/106 |
+| Fixed 4/4 | 182.0 / 183.6 / 186.0 | 386.0 / 403.0 / 420.3 | 347.7 | 12/102 |
+| Fixed 8/8 | 206.9 / 218.6 / 224.4 | 371.2 / 376.2 / 378.8 | 359.6 | 8/110 |
+| Adaptive startup | 176.1 / 181.6 / 184.9 | 412.9 / 415.7 / 421.4 | 345.5 | 10/110 |
+
+Against Standard, adaptive startup reduced median batch time by 22.8%. Paired median differences were −121.0 ms (95% interval −154.8 to −94.3) for the batch and −2.1 ms (−37.1 to +27.1) for first paint. The first-paint interval includes regressions larger than 10%. Adaptive took 3.1% longer than fixed 4/4 and 10.5% longer than fixed 8/8 by median batch time. The latter exceeds the provisional 10% margin. The fraction of long gaps also rose from 7.5% to 9.1% versus Standard. These small samples support further investigation only. No fixed or adaptive mode has cleared the sustained stability gate here.
+
+### Phone adaptive startup
+
+On 2026-12-20 compare [CPH2645](motion/cph2645-startup-20261220.csv) and [SM-S9210](motion/sm-s9210-startup-20261220.csv) using the [Honor startup protocol](#honor-adaptive-startup) with the following changes.
+
+- Use the same offline high-detail CPU scene at full landscape width, 2376 × 1080 and 2340 × 1080 respectively. Both phones report SM8650 and eight online processors. Compare within each device. The wider viewport covers 21 opening tiles, versus 15 in the tablet experiment.
+- Use the isolated release harness on `093f156b` with inspection enabled in every mode. Batch timestamped paint messages in memory and flush at 2600 characters or a complete update. Individual log messages went missing on CPH2645. Exclude all pilots and the Samsung series with the original logger. The common APK SHA-256 is `60fadf079200d1bae4119cd31bd9aa1ca35804898e3e7ff41860b91aebaabb29`.
+- Check thermal status zero and record MemAvailable before each launch. Require more than 1,000,000 KiB on both phones for this trial. Samsung started below the tablet protocol's 2,000,000 KiB threshold. This screen does not enforce a memory budget or detect every transient throttle.
+- Repeat the four balanced blocks once per gesture. Launch a fresh process for every observation. Swipe from (1019, 540) by 338 px over 160 ms. For the second set, start two pointers around (1188, 540), halve separation from 450 to 225 px over 160 ms and translate the midpoint 337.5 px over 800 ms. Use the same absolute input coordinates on both phones.
+- Merge six SurfaceFlinger latency dumps sampled at 250 ms intervals. Deduplicate actual presentation timestamps in the first 700 ms from the logged Compose DOWN. Count gaps above 1.5 refresh periods (12.5 ms at 120 Hz). The first presentation after DOWN may show earlier work. Polling can affect pacing. During zoom this window excludes the last 100 ms of contact.
+- Pool the eight opens per mode. Report CPU time from the open marker to first paint return and first complete plan. Peak RSS includes the subsequent gesture. Report motion separately by gesture over four runs. Paint span measures elapsed time from the first paint start to the last paint end following DOWN. Neither CPU metric measures displayed coverage.
+
+All 64 runs had identical opening keys and a reported 8,333,333 ns period. Every swipe started three new paints and every zoom started 15. All adaptive opens started two paints before the first return and reached four overlapping paints. The fixed modes peaked at their selected CPU limits. Opening columns show inclusive Q1 / median / Q3. RSS and zoom span are medians. Gap counts pool the four windows per gesture.
+
+| Phone and mode | First paint, ms | Complete plan, ms | Peak RSS, MiB | Zoom span, ms | Long gaps on pan | Long gaps on zoom |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| CPH2645 Standard 2/4 | 158.6 / 161.0 / 163.3 | 478.8 / 493.5 / 510.7 | 323.2 | 211.2 | 38/277 (13.7%) | 46/264 (17.4%) |
+| CPH2645 Fixed 4/4 | 156.2 / 161.3 / 168.0 | 357.6 / 385.0 / 402.1 | 327.6 | 150.6 | 39/274 (14.2%) | 37/268 (13.8%) |
+| CPH2645 Fixed 8/8 | 166.9 / 173.1 / 193.0 | 330.9 / 338.4 / 358.1 | 343.9 | 112.5 | 51/263 (19.4%) | 55/248 (22.2%) |
+| CPH2645 Adaptive | 149.8 / 157.3 / 160.6 | 378.2 / 389.4 / 394.1 | 327.9 | 164.0 | 38/277 (13.7%) | 45/260 (17.3%) |
+
+| Phone and mode | First paint, ms | Complete plan, ms | Peak RSS, MiB | Zoom span, ms | Long gaps on pan | Long gaps on zoom |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| SM-S9210 Standard 2/4 | 142.7 / 151.4 / 162.0 | 515.5 / 519.1 / 538.1 | 276.1 | 183.9 | 15/304 (4.9%) | 20/285 (7.0%) |
+| SM-S9210 Fixed 4/4 | 144.3 / 163.0 / 179.8 | 378.6 / 415.2 / 428.4 | 290.6 | 144.6 | 20/298 (6.7%) | 22/278 (7.9%) |
+| SM-S9210 Fixed 8/8 | 171.9 / 181.5 / 194.0 | 354.5 / 378.1 / 396.8 | 305.3 | 108.9 | 12/306 (3.9%) | 22/278 (7.9%) |
+| SM-S9210 Adaptive | 143.0 / 147.9 / 152.0 | 401.9 / 405.2 / 424.8 | 294.0 | 154.3 | 11/305 (3.6%) | 17/288 (5.9%) |
+
+Adaptive startup shortened median preparation of the whole scene by 21.1% on CPH2645 and 21.9% on SM-S9210 versus Standard. For each device and metric subtract Standard from Adaptive in each matched block. Take the median of those eight differences and the nearest-rank 95% percentile interval over all 65,536 ordered resamples of four blocks with replacement per gesture, keeping the gestures separate during resampling.
+
+| Phone | First paint paired delta, ms | Complete plan paired delta, ms |
+| --- | ---: | ---: |
+| CPH2645 | −3.7 [−6.0, +3.3] | −96.4 [−146.0, −79.5] |
+| SM-S9210 | −2.6 [−22.2, +8.7] | −114.2 [−149.2, −101.4] |
+
+The first-paint intervals include zero. Fixed 8/8 minimized batch and zoom times but increased RSS and delayed first paint, especially on SM-S9210. CPH2645 showed more long gaps with 8/8 during both gestures. Fixed 4/4 had a shorter zoom span than adaptive startup on both phones. The long-gap counts are descriptive, with only four runs per gesture and correlated intervals within runs. These short trials on two phones reporting the same processor cannot establish scaling across processor classes, sustained thermal stability or time to visible coverage on a saved map.
+
+### Honor raster startup
+
+On 2026-12-20 compare the existing raster loader at `6370e1dd` with the adaptive candidate on Honor ROD2-W09, 3000 × 1920 at 60 Hz. In the [recorded runs](motion/honor-raster-startup-20261220.csv) Standard uses the original four outer slots with no separate raster preparation cap. Adaptive uses the [same startup rules as vector tiles](../../docs/9_MAP_ENGINE.md#tile-loading-and-transitions). This baseline differs from the two-painter vector baseline.
+
+- Use the isolated arm64 release replay with Lab and inspection off. Read the packaged Blue Marble JPEG pyramid from memory, levels 0–4, 256 px tiles. Start at (0.5, 0.53125) with requested scale 7.5. For the second scene add a PNG overlay at opacity 0.55. For local pixel coordinates x and y the straight RGB channels are x, y and x XOR y with alpha (x + y) modulo 192. Encode once before opening. The test exercises validation, decoding, compositing and presentation without storage or network latency.
+- Use four balanced blocks per gesture, one fresh process per condition in each block. Follow CSV position order. Exclude screenshot checks from timing. Check thermal status zero and more than 2,000,000 KiB available before every run. Take the peak RSS from VmHWM after motion.
+- Use the [Honor swipe](#honor-fixed-admission-trials) or move the midpoint from (1500, 960) by 600 px over 800 ms while reducing finger separation from 800 to 400 px over the first 160 ms. Count actual SurfaceFlinger gaps over 25 ms within 700 ms of logged DOWN. The zoom gesture continues beyond that window.
+- Record CPU time to first decode return, first complete plan and last complete plan before DOWN. The single layer displays 12 base tiles and refines from eight child decodes. Two layers use 24 decodes. Pan adds three or six decodes respectively. Zoom adds 24 in both cases. Span includes time between the first and last decode during camera motion, including gaps waiting for new demand. These timestamps measure CPU preparation only.
+- Compare the pilot and candidate separately. The candidate defers the native ramp until useful coverage and shares its active limit with other sessions. Both series use a single viewer. The system force-stopped the harness twice before sampling, once in each of the first two series. Rerun both positions. Exclude a portrait launch before the second series and keep the tablet in landscape throughout the recorded series.
+- Repeat zoom in eight balanced blocks (Warm) after allowing fully covered overlapping zooms to start at the demand-limited ceiling. This change only affects scale changes. Each opening still uses a fresh process. The CSV also records the last decode relative to DOWN to distinguish gesture onset from decode span.
+
+Medians are in milliseconds except peak RSS in MiB. Gap columns show intervals over 25 ms divided by observed intervals.
+
+| Series | Scene | Mode | First decode | Complete plan | Final update | Peak RSS | Zoom span | Pan gaps | Zoom gaps |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Pilot | JPEG | Standard | 66.1 | 149.4 | 284.0 | 237.9 | 84.0 | 4/152 | 0/156 |
+| Pilot | JPEG | Adaptive | 68.8 | 150.1 | 283.9 | 237.5 | 93.2 | 1/155 | 0/156 |
+| Pilot | JPEG + PNG | Standard | 62.4 | 177.2 | 177.2 | 242.1 | 89.4 | 0/156 | 0/156 |
+| Pilot | JPEG + PNG | Adaptive | 65.3 | 174.8 | 174.8 | 242.5 | 81.8 | 0/156 | 0/156 |
+| Candidate | JPEG | Standard | 61.5 | 140.7 | 274.6 | 235.5 | 83.9 | 4/152 | 0/156 |
+| Candidate | JPEG | Adaptive | 56.3 | 136.2 | 266.0 | 235.7 | 93.2 | 3/153 | 0/156 |
+| Candidate | JPEG + PNG | Standard | 54.4 | 164.4 | 164.4 | 241.2 | 81.2 | 0/156 | 0/156 |
+| Candidate | JPEG + PNG | Adaptive | 57.5 | 161.1 | 161.1 | 240.8 | 97.2 | 0/156 | 0/156 |
+| Warm | JPEG | Standard | 66.7 | 142.7 | 270.6 | 245.6 | 82.9 | — | 0/312 |
+| Warm | JPEG | Adaptive | 64.4 | 145.0 | 274.6 | 244.6 | 85.5 | — | 0/312 |
+| Warm | JPEG + PNG | Standard | 62.3 | 164.2 | 164.2 | 248.6 | 89.3 | — | 0/312 |
+| Warm | JPEG + PNG | Adaptive | 62.2 | 164.0 | 164.0 | 248.3 | 82.2 | — | 0/312 |
+
+The candidate extended median zoom span by 11% for JPEG and 20% for two layers. Warm reduced those differences to +3% and −8%. From DOWN to the last zoom decode the Warm medians were 159.8 vs 160.0 ms for JPEG and 158.3 vs 159.7 ms for two layers (Standard vs Adaptive). No Warm interval exceeded 25 ms. All scenes matched the expected tile keys across modes. In separate settled captures before gestures, the two modes matched pixel for pixel in the 3000 × 1680 screen region excluding 120 px at each horizontal edge.
+
+Use the common startup policy based on these short comparisons. The small samples leave uncertainty. For example, resampling eight paired Warm blocks with replacement 10,000 times (Python random seed 73, percentile interval) gives an approximate 95% interval of +1.4% to +16.3% for the JPEG zoom span change. These trials establish neither a general raster speedup nor performance on disk-backed maps or under sustained load.
+
+### Honor motion feedback
+
+On 2026-12-20 the isolated release harness ran the [Dense scene](#honor-rollout-comparison) on Honor ROD2-W09 at 3000 × 1920. All 36 SurfaceFlinger reports gave 16,666,666 ns. Build from `e5b1d55b` with the [release settings](#honor-release-replay), CPU, Day, High detail, inspection off and capture enabled at 60 Hz. The harness read packaged PBF assets without networking. Start each trial in a fresh process. Wait 1.35 s after launch. Move two contacts from radius 400 to 200 px in 20 steps over 160 ms, moving the center from (1500, 960) by +6 px per step. Lift at center x = 2100. Collect the layer timestamps after 850 ms.
+
+The [four complete blocks](motion/honor-feedback-20261220.csv) rotate the order shown by the position column. All starts used the same 15 keys. Each pinch ended with 20 draws. Intermediate work varied with event delivery. Android stopped the harness during block five. Exclude that whole block. Standard is the historical baseline. Adaptive is startup only. Feedback adds motion windows. The number after Outer caps concurrent requests.
+
+First and grid measure CPU paint return and complete frame update from the open marker. Pinch measures DOWN to the last settled update in the capture. Gaps are the per-run percentage of consecutive SurfaceFlinger presentation timestamps over 25 ms within 700 ms of DOWN. Report medians (inclusive quartiles) and maximum process VmHWM. These timings do not establish which tiles were displayed or input-to-photon latency.
+
+| Mode | First ms | Grid ms | Pinch ms | Gaps % | Peak MiB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Standard | 166.3 (161.7–170.8) | 548.9 (545.0–555.5) | 446.0 (439.6–452.9) | 6.1 (5.3–6.8) | 310.7 |
+| Cpu2Outer4 | 156.5 (153.2–159.4) | 552.8 (533.7–572.8) | 444.9 (439.7–449.9) | 7.9 (6.0–10.3) | 307.1 |
+| Cpu4Outer4 | 168.2 (160.5–176.1) | 416.4 (407.1–434.8) | 415.7 (405.5–426.8) | 8.0 (6.6–9.5) | 311.3 |
+| Cpu8Outer4 | 181.6 (174.4–185.0) | 422.8 (420.2–431.5) | 421.9 (412.8–426.1) | 11.6 (10.3–12.9) | 312.8 |
+| Cpu2Outer8 | 153.1 (150.6–160.0) | 552.2 (545.2–557.4) | 444.3 (440.9–448.6) | 7.7 (6.1–9.5) | 310.3 |
+| Cpu4Outer8 | 166.2 (160.1–170.7) | 404.4 (390.8–421.6) | 392.0 (386.9–401.3) | 10.5 (9.4–11.3) | 323.3 |
+| Cpu8Outer8 | 182.6 (177.0–192.6) | 369.1 (361.3–372.8) | 405.0 (398.3–409.9) | 8.4 (6.0–10.7) | 329.0 |
+| Adaptive | 158.1 (156.6–159.1) | 447.5 (434.4–461.5) | 440.2 (436.4–445.5) | 9.2 (8.3–10.5) | 311.0 |
+| Feedback | 152.2 (149.4–153.6) | 431.8 (420.6–445.7) | 412.3 (390.4–435.8) | 8.0 (6.6–10.2) | 315.3 |
+
+For each comparison subtract within block. Compute 95% percentile intervals over all 256 ordered resamples of four paired differences, taking the median of each sample. Against CPU 2/4, first paint differed by +2.3 ms [−6.5, +8.1] for Adaptive and −6.1 [−7.5, −1.3] for Feedback. Against CPU 8/8, grid completion took +78.3 [45.4, 131.9] and +68.0 [39.2, 102.9] ms respectively. Against CPU 4/8, the fastest median pinch, differences were +57.4 [0.8, 66.0] and +11.7 [−3.3, 50.1] ms.
+
+The paired gap difference for Feedback versus Adaptive was +0.2 percentage points [−7.1, +3.4]. Against Standard it was +3.4 [−2.4, +6.4] for Feedback, +3.2 [3.0, 4.7] for Adaptive, +2.3 [−2.6, +7.1] for 8/8 and +4.2 [0.4, 7.4] for 4/8. Neither fastest reference established stable pacing. The grid differences exceed 10% of the fastest observed median. Four blocks leave substantial uncertainty. Keep the rollout gate open.
+
+The [sustained Feedback run](motion/honor-soak-20261220.csv) used the same pre-review build. An initial attempt stopped on an injector failure. In the complete run, repeat two opposite 900 px swipes at y 840–810 with alternating initial direction and duration 70, 100, 130 or 160 ms, returning in 100 ms. Pinch before every tenth pair starting at pair one. Return to the original pose via singleTop without restarting the process. In 600.45 s the same foreground process completed 261 pairs and 27 pinches. All thermal readings were zero. VmHWM reached 351.6 MiB. The SurfaceFlinger windows overlap and must not be summed. After a three-second rest the layer timestamps stayed unchanged over two seconds. This checks presentation idle only. The run does not establish a memory plateau, recovery under thermal throttling or sustained performance after the review changes.
+
+#### Post-review comparison
+
+Repeat the same fixture after the shared pool, resource and upload changes at `7f0c072e`. Use the same isolated Android release harness, instrumented before removal of a redundant Kotlin safe call. The APK SHA-256 was `2afc069a1ba70244204a7ce883d5242b4fea9ed36ea6d92a69aea5c32cfb8b1f`. Compare modes only within each series. Thermal state must be zero and available memory over 2,000,000 KiB before launch.
+
+All [24 starts](motion/honor-pressure-20261220.csv) used the same 15 keys and ended the pinch with 20 draws. The refresh period remained 16,666,666 ns. Report the same quartiles and paired median intervals as above.
+
+| Mode | First ms | Grid ms | Pinch ms | Gaps % | Peak MiB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Standard | 158.4 (151.8–163.9) | 549.3 (543.8–553.7) | 426.7 (422.7–430.3) | 1.6 (0.0–3.1) | 307.5 |
+| Cpu2Outer4 | 152.8 (149.0–155.9) | 544.8 (525.3–564.8) | 436.9 (433.1–447.5) | 3.0 (2.9–3.8) | 312.3 |
+| Cpu4Outer8 | 161.2 (156.5–165.5) | 409.4 (406.0–415.4) | 385.8 (372.4–408.9) | 3.5 (3.4–5.9) | 317.8 |
+| Cpu8Outer8 | 188.3 (178.8–204.5) | 371.3 (359.6–384.6) | 389.0 (368.2–409.6) | 3.6 (3.3–4.4) | 328.7 |
+| Adaptive | 154.5 (149.2–162.1) | 431.6 (427.6–439.5) | 409.0 (387.9–427.9) | 4.6 (2.3–6.4) | 312.1 |
+| Feedback | 150.0 (149.1–155.8) | 429.1 (421.6–438.1) | 380.5 (373.2–392.5) | 6.8 (5.8–7.0) | 312.4 |
+
+Against 2/4, first paint differed by −2.3 [−6.5, +30.1] ms for Adaptive and −0.5 [−9.1, +20.8] for Feedback. Against 8/8, grid completion took +61.7 [34.9, 91.9] and +55.9 [46.0, 72.9] ms respectively. Against 4/8, pinch differences were +16.8 [−49.5, +60.5] and −11.2 [−34.0, +14.6] ms.
+
+The gaps difference against Standard was +3.1 [0.0, 3.5] percentage points for Adaptive, +3.8 [3.3, 6.9] for Feedback, +2.9 [−0.2, 3.1] for 2/4, +3.3 [0.3, 10.2] for 4/8 and +2.0 [−0.1, 6.5] for 8/8. Feedback versus Adaptive gave +2.1 [0.0, 3.9] points. The small sample and lack of an established stable fastest setting preclude promotion. Keep the approved startup default.
+
+#### Honor label parity
+
+After timing, launch the same scene twice under Adaptive, then Feedback and fixed 2/4. Wait 2.5 seconds after each launch. Compare raw RGBA from Android screencap excluding 120 px on each edge. Capture again after one second to check stability. On the timed build the two Adaptive starts differed in 264,535 of 18,547,200 bytes. The difference image showed labels. The stationary view inherited priorities from whichever partial set of tiles arrived first.
+
+After freezing label priority for a camera pose, all four 2760 × 1680 crops matched byte for byte and remained unchanged on the second capture. The crop SHA-256 was `2f6f8ed1383f1a66556c5e1a84344e283f0e9a2d46fc8af2e7ac8dcc6821c7c9`. Discard a portrait capture and repeat fixed 2/4 in landscape. The test restored free rotation. This checks settled pixels for one view. Timing and the sustained run precede this label change.
+
+#### Focused motion checks
+
+Use JDK 21, `MIR_JNI_DIR` pointing to the host Mir JNI library directory and a booted iOS simulator. The Lab Android host run includes gesture, frame, layer and label checks. The normal profile also checks iOS graphics.
+
+```sh
+./gradlew --offline -p mir -Pmir.jniHostDir="$MIR_JNI_DIR" :mir-core:jvmTest --tests '*TileStream*Test' --console=plain --max-workers=3 --tests '*TileCapacityTest'
+./gradlew --offline -p mir --console=plain --max-workers=3 :mir-core:iosSimulatorArm64Test --tests "*TileStream*Test" --tests "*TileCapacityTest"
+./gradlew --offline --console=plain --max-workers=3 :core:map-engine:testAndroidHostTest \
+    --tests '*MirSessionBridgeTest' \
+    --tests '*MirLayerParityTest' \
+    --tests '*MirBmapsParityTest' \
+    --tests '*MirGestureTest' \
+    --tests '*MapVectorNameTest' \
+    --tests '*VectorLabStateTest' \
+    --tests '*MapPresentationProfilerTest' \
+    --tests '*MirTileFramesTest' \
+    --tests '*RasterTileSessionTest' -Pmir.lab=true :feature:viewer:testAndroidHostTest \
+    --tests '*MirLabDiagnosticsTest'
+./gradlew --offline --console=plain --max-workers=3 :core:map-engine:testAndroidHostTest \
+    --tests '*VectorLabStateTest' \
+    --tests '*MirTileFramesTest' \
+    --tests '*MapPresentationProfilerTest' \
+    --tests '*RasterTileSessionTest' :core:map-engine:iosSimulatorArm64Test \
+    --tests '*MirIosGraphicsTest' \
+    --tests '*MirTileFramesTest' \
+    --tests '*MapPresentationProfilerTest' \
+    --tests '*MapVectorNameTest' \
+    --tests '*MirSessionBridgeTest' \
+    --tests '*MirLayerParityTest' \
+    --tests '*MirBmapsParityTest' \
+    --tests '*MirGestureTest' \
+    --tests '*VectorLabStateTest' --continue
+python3 -B scripts/check_mir_kdoc.py
+```

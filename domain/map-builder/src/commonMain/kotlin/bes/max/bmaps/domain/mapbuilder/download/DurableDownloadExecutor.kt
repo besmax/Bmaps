@@ -52,7 +52,7 @@ class DurableDownloadExecutor(
 
     override suspend fun start(request: BuildRequest): PackageResult<BuildJobId> = command {
         lock.withLock {
-            request.checkPublicVectorArea()
+            request.checkVectorLayout()
             val layers = request.layers.mapIndexed { index, layer ->
                 val (provider, style) = providers.downloadSource(layer)
                 PackageLayer(layer.id, style.name, layer.source,
@@ -118,20 +118,16 @@ class DurableDownloadExecutor(
     private suspend fun <T> command(block: suspend () -> T): PackageResult<T> = scope.async { downloadResult(block) }.await()
 }
 
-internal fun BuildRequest.checkPublicVectorArea() {
+internal fun BuildRequest.checkVectorLayout() {
     val vector = layers.firstOrNull { it.source == BuiltInProviders.openFreeMapId } ?: return
-    if (layers.size != 1 || vector.zoomRange.min !in 0..14 || vector.zoomRange.max !in vector.zoomRange.min..14 ||
-        PackageTileCoverage(bounds, vector.zoomRange, vector.zoomLevels).count > BuiltInProviders.VECTOR_AREA_TILES) {
-        throw PackageStorageException(PackageFailure.ProviderDownloadNotAllowed)
+    if (layers.size != 1 || vector.zoomRange.min !in 0..14 || vector.zoomRange.max !in vector.zoomRange.min..14) {
+        throw PackageStorageException(PackageFailure.Conflict)
     }
 }
 
 internal suspend fun ProviderRepository.downloadSource(layer: BuildLayerRequest): Pair<TileProvider, TileStyle> {
     val provider = find(layer.source.provider) ?: throw PackageStorageException(PackageFailure.NotFound)
     val style = provider.styles.find { it.id == layer.source.style } ?: throw PackageStorageException(PackageFailure.NotFound)
-    if (provider.capabilitiesFor(style).offlineDownload != OfflineDownloadPermission.ALLOWED) {
-        throw PackageStorageException(PackageFailure.ProviderDownloadNotAllowed)
-    }
     if (provider.configFor(style) != layer.config) throw PackageStorageException(PackageFailure.Conflict)
     return provider to style
 }

@@ -138,8 +138,6 @@ object BuiltInProviders {
     )
 
     val openFreeMapId = ProviderStyleId(ProviderId("openfreemap"), StyleId("vector"))
-    const val VECTOR_AREA_TILES = 3000L
-    const val VECTOR_AREA_BYTES = 50_000_000L
 
     val openFreeMap = TileProvider(
         id = openFreeMapId.provider,

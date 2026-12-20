@@ -31,9 +31,10 @@ import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.Semaphore
+import bes.max.mir.tiles.TilePreparationRamp
+import bes.max.mir.tiles.TileWorkBudget
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import bes.max.mir.ScenePoint
 import bes.max.mir.VectorTileBatch
@@ -64,6 +65,7 @@ internal class MirTileFrames(
     private val decode: (ByteArray) -> MirPixels?,
     availableLevels: Set<Int>? = null,
     private val timeSource: TimeSource = TimeSource.Monotonic,
+    private val trials: TileTrialControls? = null,
 ) {
     constructor(session: RasterTileSession, layers: List<RasterLayer>, decode: (ByteArray) -> MirPixels?) :
         this(session, layers, decode, null)
@@ -72,11 +74,51 @@ internal class MirTileFrames(
     private val levels = availableLevels?.toSet()
     private val cacheLimit = if (session.denseGrid) 32 * 1024 * 1024 else 2 * FRAME_BYTES
     private val frameLock = Mutex()
-    private val reads = Semaphore(4)
+    private var parallelReads = 4
+    private val outer = TileWorkBudget(8, 1)
+    private val reads = outer.client()
     private val cache = linkedMapOf<Address, TileImage.Available>()
     private var cachedBytes = 0
     private val refinementLock = Mutex()
     private val refined = linkedMapOf<Address, MirPixels>()
+
+    private val resources = FeedbackBudget { trials?.probe?.invoke() ?: DeviceLoad() }
+    private var requestLimit = parallelReads
+    private var idle = false
+    private val windows = MotionWindows()
+    private val clock = timeSource.markNow()
+    private var lastMove = -1L
+    private var direction = 0
+    private var usefulCount = 0
+    private var feedbackCapture: MapPresentationCapture? = null
+    private var startupCeiling: Int? = null
+    private var startup: TilePreparationRamp? = null
+    private var initialPainters = 2
+
+    private suspend fun applyTrial(requested: TileTrial) {
+        val adaptive = requested == TileTrial.Adaptive || requested == TileTrial.Feedback
+        val ceiling = when (requested) {
+            TileTrial.Feedback -> activeTileProcessors().coerceIn(2, 9) - 1
+            TileTrial.Adaptive -> trialCeiling(activeTileProcessors())
+            else -> requested.effective
+        }
+        initialPainters = if (adaptive) minOf(2, ceiling) else ceiling
+        val accepted = trials == null || session.selectTrial(requested, initialPainters)
+        if (!accepted) session.selectTrial(TileTrial.Standard, 2)
+        idle = false
+        startupCeiling = ceiling.takeIf { accepted && adaptive }
+        startup = null
+        windows.reset()
+        trials?.painters?.value = if (accepted) initialPainters else 2
+        val trial = if (accepted) requested else TileTrial.Standard
+        parallelReads = trial.outer
+        requestLimit = parallelReads
+        trials?.constraint?.value = null
+        trials?.requests?.value = requestLimit
+        outer.resize(parallelReads, 1)
+        trials?.applied?.value = trial
+        trials?.busy?.value = !accepted
+    }
 
     fun load(cameras: Flow<MapCameraSnapshot>): Flow<MirTileFrame> = loadPlans(cameras).map { it.coarse }
 
@@ -85,28 +127,49 @@ internal class MirTileFrames(
             coroutineScope {
                 val updates = Channel<MapCameraSnapshot>(Channel.CONFLATED)
                 val completed = Channel<TileCompletion>()
-                val plan = LoadPlan(this, completed)
+                val drained = Channel<Address>(8)
+                val retry = Channel<Address>()
+                val plan = LoadPlan(this, completed, drained, retry)
                 launch {
                     cameras.collect { updates.send(it) }
                     updates.close()
                 }
 
-                var updatesOpen = true
-                while (updatesOpen || plan.pending) {
-                    val changed = select<Boolean> {
-                        completed.onReceive { plan.complete(it) }
-                        if (updatesOpen) updates.onReceiveCatching { update ->
-                            val snapshot = update.getOrNull()
-                            if (snapshot == null) {
-                                updatesOpen = false
+                val changes = trials?.let { Channel<TileTrial>(Channel.CONFLATED) }
+                val watcher = if (changes == null) null else launch {
+                    requireNotNull(trials).requested.collect { changes.send(it) }
+                }
+                try {
+                    applyTrial(trials?.requested?.value ?: TileTrial.Standard)
+                    var updatesOpen = true
+                    while (updatesOpen || plan.pending) {
+                        val changed = select<Boolean> {
+                            if (changes != null) changes.onReceive { trial ->
+                                if (trial != trials.applied.value || trials.busy.value) {
+                                    applyTrial(trial)
+                                    plan.refill()
+                                }
                                 false
-                            } else {
-                                plan.replace(snapshot)
-                                true
+                            }
+                            completed.onReceive { plan.complete(it) }
+                            drained.onReceive { plan.release(it) }
+                            retry.onReceive { plan.retry(it); false }
+                            if (updatesOpen) updates.onReceiveCatching { update ->
+                                val snapshot = update.getOrNull()
+                                if (snapshot == null) {
+                                    updatesOpen = false
+                                    false
+                                } else {
+                                    plan.replace(snapshot)
+                                    true
+                                }
                             }
                         }
+                        if (changed) send(plan.frame())
                     }
-                    if (changed) send(plan.frame())
+                } finally {
+                    watcher?.cancel()
+                    if (trials != null) withContext(NonCancellable) { applyTrial(TileTrial.Standard) }
                 }
             }
         }
@@ -159,7 +222,7 @@ internal class MirTileFrames(
     ): Boolean = coroutineScope {
         val jobs = missing.associateWith { index ->
             async(Dispatchers.Default) {
-                reads.withPermit { assembleChildren(plan.addresses[index], plan.coarse.frame.draws[index].image) }
+                reads.read { assembleChildren(plan.addresses[index], plan.coarse.frame.draws[index].image) }
             }
         }
         var added = false
@@ -209,28 +272,70 @@ internal class MirTileFrames(
                 currentCoroutineContext().ensureActive()
                 return null
             }
-            for (row in 0 until size) {
-                val offset = ((y * size + row) * side + x * size) * 4
-                child.image.rgba.copyInto(rgba, offset, row * rowBytes, (row + 1) * rowBytes)
+            session.prepare {
+                for (row in 0 until size) {
+                    val offset = ((y * size + row) * side + x * size) * 4
+                    child.image.rgba.copyInto(rgba, offset, row * rowBytes, (row + 1) * rowBytes)
+                }
             }
         }
         return MirPixels(side, side, rgba, preview)
     }
 
-    private inner class LoadPlan(private val scope: CoroutineScope, private val completed: Channel<TileCompletion>) {
+    private inner class LoadPlan(
+        private val scope: CoroutineScope,
+        private val completed: Channel<TileCompletion>,
+        private val drained: Channel<Address>,
+        private val ready: Channel<Address>,
+    ) {
+        private val timers = mutableMapOf<Address, Job>()
+        private val draining = mutableSetOf<Address>()
         private val requests = mutableMapOf<Address, Job>()
+        private val waiting = ArrayDeque<Address>()
+        private val queuedAt = mutableMapOf<Address, TimeMark>()
+        private var probe: TileMetrics? = null
         private val missing = mutableSetOf<Address>()
         private val failures = mutableMapOf<Address, TileFailure>()
         private lateinit var camera: MapCameraSnapshot
         private var placements = emptyList<Placement>()
         private var refinementLevel = -1
-        val pending get() = requests.isNotEmpty()
+        val pending get() = requests.isNotEmpty() || waiting.isNotEmpty() || timers.isNotEmpty()
+
+        private fun hasZoomCoverage(next: MapCameraSnapshot): Boolean {
+            if (pending || camera.viewport.scale == next.viewport.scale || camera.layout != next.layout ||
+                camera.vectorEconomy != next.vectorEconomy || camera.vectorNight != next.vectorNight ||
+                camera.vectorPath != next.vectorPath || camera.vectorInspection != next.vectorInspection) return false
+            val before = camera.visibleWindow
+            val after = next.visibleWindow
+            return before.left < after.right && before.right > after.left &&
+                before.top < after.bottom && before.bottom > after.top &&
+                placements.all { cache[it.address]?.retry?.isEmpty() == true }
+        }
 
         suspend fun replace(snapshot: MapCameraSnapshot) {
             val leavingInspection = !snapshot.vectorInspection && (!::camera.isInitialized || camera.vectorInspection)
             val previousLevel = placements.firstOrNull()?.takeIf {
                 camera.session == snapshot.session && camera.generation == snapshot.generation && camera.pyramid == snapshot.pyramid
             }?.let { it.address.level + camera.pyramid.levels.min }
+            if (previousLevel == null) {
+                startup = null
+                windows.reset()
+                direction = 0
+            } else if (trials?.applied?.value == TileTrial.Feedback) {
+                val before = camera.viewport
+                val after = snapshot.viewport
+                val x = after.center.x - before.center.x
+                val y = after.center.y - before.center.y
+                direction = when {
+                    before.scale != after.scale -> 3 * after.scale.compareTo(before.scale)
+                    abs(x) > abs(y) -> x.compareTo(0.0)
+                    else -> 2 * y.compareTo(0.0)
+                }
+                lastMove = clock.elapsedNow().inWholeMilliseconds
+            }
+            val coveredZoom = startupCeiling != null && previousLevel != null && hasZoomCoverage(snapshot)
+            val previousWindow = if (previousLevel != null && camera.viewport.scale == snapshot.viewport.scale &&
+                camera.layout == snapshot.layout) camera.visibleWindow else null
             camera = snapshot
             placements = plan(snapshot, previousLevel)
             val range = snapshot.pyramid.levels
@@ -243,6 +348,9 @@ internal class MirTileFrames(
             while (active.hasNext()) {
                 val request = active.next()
                 if (request.key !in wanted) {
+                    val address = request.key
+                    draining.add(address)
+                    request.value.invokeOnCompletion { check(drained.trySend(address).isSuccess) }
                     request.value.cancel()
                     active.remove()
                 }
@@ -259,46 +367,168 @@ internal class MirTileFrames(
             }
             missing.retainAll(wanted)
             failures.keys.retainAll(wanted)
-            for (address in wanted) cache.remove(address)?.let { cache[address] = it }
-            // One plan shares the same stride across layers. Only reorder dispatch.
-            val priority = if (placements.firstOrNull()?.address?.stride == 1) wanted else {
-                placements.sortedBy {
-                    val dx = it.xy[0] + it.xy[4] - snapshot.layout.width
-                    val dy = it.xy[1] + it.xy[5] - snapshot.layout.height
-                    dx * dx + dy * dy
-                }.mapTo(mutableSetOf()) { it.address }
+            val delayed = timers.entries.iterator()
+            while (delayed.hasNext()) {
+                val timer = delayed.next()
+                if (timer.key !in wanted) {
+                    timer.value.cancel()
+                    delayed.remove()
+                }
             }
-            for (address in priority) {
+            val capture = session.metrics
+            if (probe !== capture) queuedAt.clear()
+            probe = capture
+            var hits = 0
+            for (address in wanted) cache.remove(address)?.let {
+                cache[address] = it
+                if (it.retry.isEmpty()) hits++
+            }
+            if (capture != null) {
+                if (hits > 0) capture.reused(hits)
+                queuedAt.keys.retainAll(wanted)
+            }
+            // Keep active reads. Reorder only visible work that has not started yet.
+            waiting.clear()
+            val window = snapshot.visibleWindow
+            fun focus(low: Double, high: Double, before: Double?) =
+                .5 + if (before == null || high <= low) 0.0 else
+                    ((low - before) / (high - low)).coerceIn(-.25, .25)
+            val moving = previousWindow?.takeIf { previousLevel == placements.firstOrNull()?.address?.level?.plus(range.min) }
+            val x = snapshot.layout.width * focus(window.left, window.right, moving?.left)
+            val y = snapshot.layout.height * focus(window.top, window.bottom, moving?.top)
+            val queued = placements.filter { tile ->
+                val key = tile.address
+                key !in requests && key !in timers && key !in missing && cache[key]?.retry?.isEmpty() != true
+            }.sortedBy {
+                val dx = (it.xy[0] + it.xy[4]) * .5 - x
+                val dy = (it.xy[1] + it.xy[5]) * .5 - y
+                dx * dx + dy * dy
+            }
+            for (tile in queued) if (tile.address !in failures) enqueue(tile.address)
+            for (tile in queued) {
+                val address = tile.address
+                val failure = failures[address] ?: continue
+                val backoff = retryBackoff.getOrNull(failure.count - 1) ?: continue
+                val wait = backoff - failure.completedAt.elapsedNow()
+                if (wait <= Duration.ZERO) enqueue(address)
+                else timers[address] = scope.launch {
+                    delay(wait)
+                    ready.send(address)
+                }
+            }
+            dispatch(covered = coveredZoom)
+        }
+
+        private fun enqueue(address: Address) {
+            if (probe != null) queuedAt.getOrPut(address) { timeSource.markNow() }
+            waiting.addLast(address)
+        }
+
+        suspend fun retry(address: Address) {
+            timers.remove(address)
+            enqueue(address)
+            dispatch()
+        }
+
+        suspend fun release(address: Address): Boolean {
+            val wasPending = pending
+            draining.remove(address)
+            dispatch()
+            return wasPending && !pending
+        }
+
+        suspend fun refill() { if (waiting.isNotEmpty()) dispatch() }
+
+        private fun feedbackTarget(ceiling: Int, demand: Int, useful: Boolean, covered: Boolean, limit: Int): Int {
+            val ramp = startup ?: TilePreparationRamp(ceiling).also { startup = it }
+            val target = minOf(limit, ramp.update(demand, useful || covered))
+            if (demand == 0) {
+                windows.reset()
+                return initialPainters
+            }
+            if (useful) usefulCount++
+            val capture = session.presentation
+            if (feedbackCapture !== capture) {
+                windows.reset()
+                feedbackCapture = capture
+            }
+            val ms = clock.elapsedNow().inWholeMilliseconds
+            val mode = if (ms - lastMove <= 120) direction else 0
+            val sample = capture?.pacing?.let {
+                windows.sample(ms, mode, usefulCount, it.count, it.slow, demand > target)
+            }
+            return ramp.feedback(demand, limit, sample != null, sample?.saturated == true,
+                sample?.benefit == true, sample?.pressure == true)
+        }
+
+        private fun resourceLimit(): Int {
+            val ms = clock.elapsedNow().inWholeMilliseconds
+            // Reserve one full output per active request, including cancelled work until drain.
+            val edge = camera.pyramid.tileSize.toLong()
+            val output = edge * edge * (if (session.denseGrid) 5 else 4)
+            val bytes = minOf(output, FRAME_BYTES.toLong())
+            val headroom = minOf(8L * 1024 * 1024, (cacheLimit - FRAME_BYTES).toLong())
+            return resources.limit(ms, parallelReads, bytes, headroom, session.presentation?.pacing?.pending == true)
+        }
+
+        private suspend fun dispatch(useful: Boolean = false, covered: Boolean = false) {
+            startupCeiling?.let { ceiling ->
+                val demand = requests.size + waiting.size
+                val controls = requireNotNull(trials)
+                val trial = controls.applied.value
+                val nextIdle = demand == 0 && draining.isEmpty()
+                if (demand > 0) {
+                    val available = resourceLimit()
+                    controls.constraint.value = resources.reason
+                    if (available != requestLimit) {
+                        requestLimit = available
+                        controls.requests.value = available
+                        outer.resize(available, 1)
+                    }
+                }
+                val limit = minOf(ceiling, requestLimit)
+                val target = if (trial == TileTrial.Feedback) {
+                    feedbackTarget(ceiling, demand, useful, covered, limit)
+                } else {
+                    if (demand == 0) startup = null
+                    else if ((useful || covered) && startup == null) startup = TilePreparationRamp(ceiling)
+                    startup?.update(demand, useful || covered) ?: initialPainters
+                }
+                val painters = minOf(limit, target)
+                if (painters != controls.painters.value || idle != nextIdle) {
+                    check(session.selectTrial(trial, painters, nextIdle))
+                    controls.painters.value = painters
+                    idle = nextIdle
+                }
+            }
+            val size = camera.pyramid.tileSize
+            // The owner retires each cancelled reservation only after the worker has exited.
+            while (requests.size + draining.size < requestLimit) {
+                val next = waiting.indexOfFirst { it !in draining }
+                if (next < 0) return
+                val address = waiting.removeAt(next)
                 val cached = cache[address]
-                if (cached?.retry?.isEmpty() == true) continue
-                if (address !in missing && address !in requests) {
-                    val failure = failures[address]
-                    val wait = if (failure == null) Duration.ZERO else {
-                        val backoff = retryBackoff.getOrNull(failure.count - 1) ?: continue
-                        backoff - failure.completedAt.elapsedNow()
-                    }
-                    // A viewport change arms one retry. A failed completion never reschedules itself.
-                    requests[address] = scope.launch {
-                        val job = coroutineContext.job
-                        delay(wait)
-                        val result = try {
-                            reads.withPermit {
-                                withContext(Dispatchers.Default) {
-                                    if (address.stride > 1) overview(address, snapshot.pyramid.tileSize, cached)
-                                    else read(address, snapshot.pyramid.tileSize)
-                                }
+                val queued = queuedAt.remove(address)
+                if (queued != null) probe?.dispatched(queued.elapsedNow().inWholeNanoseconds, address in failures)
+                requests[address] = scope.launch {
+                    val job = coroutineContext.job
+                    val result = try {
+                        reads.read {
+                            withContext(Dispatchers.Default) {
+                                if (address.stride > 1) overview(address, size, cached)
+                                else read(address, size)
                             }
-                        } catch (cancelled: CancellationException) {
-                            if (isActive) completed.send(TileCompletion(address, job, TileImage.Failed))
-                            throw cancelled
                         }
-                        completed.send(TileCompletion(address, job, result))
+                    } catch (cancelled: CancellationException) {
+                        if (isActive) completed.send(TileCompletion(address, job, TileImage.Failed))
+                        throw cancelled
                     }
+                    completed.send(TileCompletion(address, job, result))
                 }
             }
         }
 
-        fun complete(result: TileCompletion): Boolean {
+        suspend fun complete(result: TileCompletion): Boolean {
             if (requests[result.address] !== result.job) return false
             requests.remove(result.address)
             val outcome = result.outcome
@@ -314,6 +544,7 @@ internal class MirTileFrames(
                     failures[result.address] = TileFailure(count + 1, timeSource.markNow())
                 }
             }
+            dispatch(useful = outcome is TileImage.Available)
             return true
         }
 
@@ -361,7 +592,7 @@ internal class MirTileFrames(
                 if (!flatten && layers.size == 1 && layers.first().opacity == 1f && mesh.size <= 1024) {
                     return TileImage.Available(vectorBase, vector = true, batch = VectorTileBatch(mesh), names = mesh.names)
                 }
-                val image = mesh.offlinePixels() ?: return TileImage.Failed
+                val image = session.prepare { session.metrics.measurePreparation { mesh.offlinePixels() } } ?: return TileImage.Failed
                 return TileImage.Available(image, vector = true, names = mesh.names)
             }
             is RasterTileBytes.Available -> result.bytes
@@ -370,7 +601,7 @@ internal class MirTileFrames(
         }
         currentCoroutineContext().ensureActive()
         val image = try {
-            decode(bytes)
+            session.prepare { session.metrics.measurePreparation { decode(bytes) } }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -400,24 +631,26 @@ internal class MirTileFrames(
                 TileImage.Missing -> continue
                 is TileImage.Available -> {
                     present = true
-                    val input = result.image.rgba
-                    currentCoroutineContext().ensureActive()
-                    if (result.image.width == edge && result.image.height == edge) {
-                        for (y in 0 until edge) {
-                            val target = ((row * edge + y) * width + column * edge) * 4
-                            input.copyInto(pixels, target, y * edge * 4, (y + 1) * edge * 4)
-                        }
-                        continue
-                    }
-                    for (y in 0 until edge) for (x in 0 until edge) {
-                        val target = ((row * edge + y) * width + column * edge + x) * 4
-                        val origin = (y * size + x) * step * 4
-                        for (channel in 0..3) {
-                            var sum = 0
-                            for (dy in 0 until step) for (dx in 0 until step) {
-                                sum += input[origin + (dy * size + dx) * 4 + channel].toInt() and 255
+                    session.prepare {
+                        val input = result.image.rgba
+                        currentCoroutineContext().ensureActive()
+                        if (result.image.width == edge && result.image.height == edge) {
+                            for (y in 0 until edge) {
+                                val target = ((row * edge + y) * width + column * edge) * 4
+                                input.copyInto(pixels, target, y * edge * 4, (y + 1) * edge * 4)
                             }
-                            pixels[target + channel] = ((sum + step * step / 2) / (step * step)).toByte()
+                            return@prepare
+                        }
+                        for (y in 0 until edge) for (x in 0 until edge) {
+                            val target = ((row * edge + y) * width + column * edge + x) * 4
+                            val origin = (y * size + x) * step * 4
+                            for (channel in 0..3) {
+                                var sum = 0
+                                for (dy in 0 until step) for (dx in 0 until step) {
+                                    sum += input[origin + (dy * size + dx) * 4 + channel].toInt() and 255
+                                }
+                                pixels[target + channel] = ((sum + step * step / 2) / (step * step)).toByte()
+                            }
                         }
                     }
                 }

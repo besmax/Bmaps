@@ -112,6 +112,8 @@ sealed interface MapEvent {
 data class MapWindow(val left: Double, val top: Double, val right: Double, val bottom: Double)
 
 class RasterMapController {
+    internal val adaptiveInertia = MutableStateFlow(false)
+
     private data class Commands(val current: CameraCommand? = null, val queued: List<CameraCommand> = emptyList())
 
     private val submitted = MutableStateFlow(0L)

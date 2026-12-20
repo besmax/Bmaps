@@ -17,7 +17,6 @@ import bes.max.bmaps.core.datastore.ProviderCredentials
 import bes.max.bmaps.core.di.AppScope
 import bes.max.bmaps.core.mapengine.*
 import bes.max.bmaps.domain.mapbuilder.download.BuildLayerRequest
-import bes.max.bmaps.domain.mapbuilder.download.TileAreaEstimate
 import bes.max.bmaps.domain.mapbuilder.download.BuildRequest
 import bes.max.bmaps.domain.mapbuilder.download.DownloadExecutor
 import bes.max.bmaps.domain.mapbuilder.download.DownloadPlanner
@@ -42,7 +41,7 @@ import org.jetbrains.compose.resources.StringResource
 
 data class DownloadSubmissionState(
     val availableBytes: Long? = null, val busy: Boolean = false,
-    val error: StringResource? = null, val policyError: StringResource? = null,
+    val error: StringResource? = null,
 )
 
 sealed interface DownloadSubmissionEvent {
@@ -63,15 +62,6 @@ class DownloadSubmissionViewModel(
     val events = channel.receiveAsFlow()
     private var request: BuildRequest? = null
 
-    fun configure(choice: MapChoice) {
-        mutableState.update { it.copy(policyError = when (choice.provider.capabilitiesFor(choice.style).offlineDownload) {
-            OfflineDownloadPermission.ALLOWED -> null
-            OfflineDownloadPermission.PROHIBITED -> Res.string.offline_download_prohibited
-            OfflineDownloadPermission.REQUIRES_VERIFICATION -> Res.string.download_permission_unverified
-        }) }
-        refreshCapacity()
-    }
-
     fun refreshCapacity() { viewModelScope.launch {
         when (val available = storage.availableBytes()) {
             is PackageResult.Success -> mutableState.update { it.copy(availableBytes = available.value, error = null) }
@@ -82,7 +72,7 @@ class DownloadSubmissionViewModel(
     fun start(settings: MapSaveSettings, choice: MapChoice) {
         if (state.value.busy) return
         val config = choice.provider.configFor(choice.style)
-        val error = validateComposition(settings, choice) ?: state.value.policyError
+        val error = validateComposition(settings, choice)
         if (error != null) { mutableState.update { it.copy(error = error) }; return }
         val levels = settings.levels.sorted().toSet()
         val candidate = BuildRequest(PackageId("draft"), settings.name.trim(), settings.bounds,
@@ -116,7 +106,6 @@ class DownloadSubmissionViewModel(
                 when (val result = executor.start(submitting)) {
                     is PackageResult.Success -> channel.send(DownloadSubmissionEvent.Started)
                     is PackageResult.Failure -> mutableState.update { it.copy(error = when (result.reason) {
-                        PackageFailure.ProviderDownloadNotAllowed -> Res.string.download_permission_unverified
                         PackageFailure.AuthenticationRequired -> Res.string.download_credentials_required
                         is PackageFailure.SizeLimitExceeded -> Res.string.package_size_limit_exceeded
                         is PackageFailure.InsufficientStorage -> Res.string.download_insufficient_storage
@@ -151,12 +140,7 @@ internal fun validateDownload(settings: MapSaveSettings, config: ProviderConfig)
 internal fun validateComposition(settings: MapSaveSettings, root: MapChoice): StringResource? {
     if (settings.layers.size > 31) return Res.string.layer_limit
     if (settings.layers.map { it.id }.let { ids -> ids.distinct().size != ids.size || "base" in ids }) return Res.string.layer_alignment_error
-    if (root.id == BuiltInProviders.openFreeMapId) {
-        if (settings.layers.isNotEmpty()) return Res.string.layer_alignment_error
-        if (TileAreaEstimate.estimate(settings.bounds, settings.levels, 0).tileCount > BuiltInProviders.VECTOR_AREA_TILES) {
-            return Res.string.vector_download_area_limit
-        }
-    }
+    if (root.id == BuiltInProviders.openFreeMapId && settings.layers.isNotEmpty()) return Res.string.layer_alignment_error
     val config = root.provider.configFor(root.style)
     return (listOf(root) + settings.layers.map { it.choice }).firstNotNullOfOrNull { choice ->
         val source = choice.provider.configFor(choice.style)
@@ -164,7 +148,6 @@ internal fun validateComposition(settings: MapSaveSettings, root: MapChoice): St
             source.tileMatrix.tileWidth != config.tileMatrix.tileWidth ||
                 (choice.id != BuiltInProviders.openFreeMapId &&
                     (choice.style.content.kind != TileContentKind.RASTER || choice.style.content.rasterFormats.isEmpty())) -> Res.string.layer_alignment_error
-            choice.provider.capabilitiesFor(choice.style).offlineDownload != OfflineDownloadPermission.ALLOWED -> Res.string.download_permission_unverified
             else -> null
         }
     }

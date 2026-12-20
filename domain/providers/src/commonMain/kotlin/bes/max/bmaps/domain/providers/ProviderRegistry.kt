@@ -42,9 +42,7 @@ class ProviderRegistry(registrations: List<ProviderRegistration>) : ProviderRepo
     fun registration(id: ProviderId): ProviderRegistration? = byId[id]
 
     companion object {
-        fun builtIn(): ProviderRegistry = builtIn(development = false)
-
-        internal fun builtIn(development: Boolean): ProviderRegistry {
+        fun builtIn(): ProviderRegistry {
             val registrations = listOf(
                 ProviderRegistration(BuiltInProviders.osm) { endpoint, parameters, _ -> OsmUrlTileBuilder(endpoint, parameters) },
                 ProviderRegistration(BuiltInProviders.openFreeMap) { endpoint, parameters, _ ->
@@ -58,21 +56,8 @@ class ProviderRegistry(registrations: List<ProviderRegistration>) : ProviderRepo
                     ThunderforestUrlTileBuilder(endpoint, parameters, checkNotNull(credential))
                 },
             )
-            if (!development) return ProviderRegistry(registrations)
-            return ProviderRegistry(registrations.map { entry ->
-                ProviderRegistration(entry.provider.forDevelopment(), entry.urlBuilderFactory)
-            })
+            return ProviderRegistry(registrations)
         }
-
-        // TODO(BM-02): Remove the development override after reviewing offline permissions before release.
-        private fun TileProvider.forDevelopment() = copy(
-            capabilities = capabilities.copy(offlineDownload = OfflineDownloadPermission.ALLOWED),
-            styles = styles.map { style ->
-                style.copy(capabilitiesOverride = style.capabilitiesOverride?.copy(
-                    offlineDownload = OfflineDownloadPermission.ALLOWED,
-                ))
-            },
-        )
     }
 }
 

@@ -10,6 +10,7 @@ package bes.max.bmaps.core.mapengine
 
 import androidx.compose.ui.geometry.Offset
 import bes.max.mir.Camera
+import bes.max.mir.FlingTrajectory
 import bes.max.mir.SceneBounds
 import bes.max.mir.centerInside
 import bes.max.mir.elasticAxis
@@ -110,17 +111,18 @@ internal suspend fun mirGestureFling(
     camera: MapCameraSnapshot, interactions: MapInteractions, velocity: Offset,
     nextFrame: suspend () -> Long, move: (MapViewport) -> Unit,
 ) {
-    mirGestureFling(camera, interactions, velocity, nextFrame, { true }, move)
+    mirGestureFling(camera, interactions, velocity, nextFrame, { true }, move = move)
 }
 
 internal suspend fun mirGestureFling(
     camera: MapCameraSnapshot, interactions: MapInteractions, velocity: Offset,
-    nextFrame: suspend () -> Long, ownsCamera: () -> Boolean, move: (MapViewport) -> Unit,
+    nextFrame: suspend () -> Long, ownsCamera: () -> Boolean,
+    adaptiveDensity: Float? = null, move: (MapViewport) -> Unit,
 ) {
     if (!interactions.pan) return
     var displayed = camera.viewport
     try {
-        animateRelease(camera, interactions, velocity, nextFrame) {
+        animateRelease(camera, interactions, velocity, nextFrame, adaptiveDensity) {
             if (!ownsCamera()) throw kotlinx.coroutines.CancellationException()
             displayed = it
             move(it)
@@ -132,7 +134,7 @@ internal suspend fun mirGestureFling(
 
 private suspend fun animateRelease(
     camera: MapCameraSnapshot, interactions: MapInteractions, velocity: Offset,
-    nextFrame: suspend () -> Long, move: (MapViewport) -> Unit,
+    nextFrame: suspend () -> Long, adaptiveDensity: Float?, move: (MapViewport) -> Unit,
 ) {
     val start = camera.viewport
     var speed = velocity.takeIf { it.getDistance().isFinite() && it.getDistance() >= 50f } ?: Offset.Zero
@@ -142,13 +144,28 @@ private suspend fun animateRelease(
     val begin = nextFrame()
     var last = begin
     val decay = 5.0
+    val density = adaptiveDensity?.toDouble() ?: 1.0
+    val releaseSpeed = speed.getDistance().toDouble()
+    val trajectory = if (adaptiveDensity != null && releaseSpeed > 0) FlingTrajectory(releaseSpeed / density) else null
+    var distance = 0.0
     while (frame.viewport.center !in camera.pyramid.content || speed.getDistance() > 10f) {
         val now = nextFrame()
         val seconds = (now - last) / 1e9
         if (seconds <= 0.0) continue
         last = now
-        val factor = exp(-decay * seconds)
-        val delta = speed * ((1.0 - factor) / decay).toFloat()
+        val delta = if (trajectory == null) {
+            val factor = exp(-decay * seconds)
+            val step = speed * ((1.0 - factor) / decay).toFloat()
+            speed *= factor.toFloat()
+            step
+        } else {
+            val elapsed = (now - begin) / 1e9
+            val travel = trajectory.distanceAt(elapsed) * density
+            val step = velocity * ((travel - distance) / releaseSpeed).toFloat()
+            distance = travel
+            if (elapsed >= trajectory.durationSeconds) speed = Offset.Zero
+            step
+        }
         val next = if (frame.viewport.center in camera.pyramid.content) {
             mirGestureViewport(frame, hard, Offset.Zero, delta, 1f)
         } else {
@@ -159,7 +176,6 @@ private suspend fun animateRelease(
         if (next == frame.viewport && next.center in camera.pyramid.content) return
         move(next)
         frame = frame.withViewport(next)
-        speed *= factor.toFloat()
     }
 }
 
@@ -191,4 +207,49 @@ internal fun MapCameraSnapshot.withViewport(next: MapViewport): MapCameraSnapsho
     return copy(viewport = next, visibleWindow = MapWindow(
         x(visibleWindow.left), y(visibleWindow.top), x(visibleWindow.right), y(visibleWindow.bottom),
     ))
+}
+
+internal class MirReleaseMotion(downMillis: Long) {
+    private val times = LongArray(32)
+    private val points = LongArray(32)
+    private var start = 0
+    private var count = 0
+    private var lastMove = downMillis
+
+    init { sample(downMillis, Offset.Zero, true) }
+
+    fun sample(time: Long, point: Offset, single: Boolean) {
+        if (!single) {
+            count = 0
+            return
+        }
+        if (count > 0) {
+            val end = (start + count - 1) % times.size
+            val previous = Offset(points[end])
+            if (point == previous || time < times[end]) return
+            val delta = point - previous
+            val direction = previous - Offset(points[start])
+            if (delta.x * direction.x + delta.y * direction.y < 0 || time - times[end] > 96) {
+                start = end
+                count = if (time - times[end] > 96) 0 else 1
+            }
+            if (time == times[end]) count--
+        }
+        while (count > 0 && (count == times.size || time - times[start] > 96)) {
+            start = (start + 1) % times.size
+            count--
+        }
+        val index = (start + count++) % times.size
+        times[index] = time
+        points[index] = point.packedValue
+        lastMove = time
+    }
+
+    fun release(upMillis: Long, limit: Float): Offset {
+        val span = lastMove - times[start]
+        if (count < 2 || span < 8 || upMillis - lastMove !in 0L..40L) return Offset.Zero
+        val delta = Offset(points[(start + count - 1) % times.size]) - Offset(points[start])
+        val speed = delta * (1000f / span)
+        return Offset(speed.x.coerceIn(-limit, limit), speed.y.coerceIn(-limit, limit))
+    }
 }

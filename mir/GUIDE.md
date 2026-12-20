@@ -107,6 +107,8 @@ For infrequent changes, construct new lists and submit them together. For increm
 
 Convert pointer coordinates into viewport pixels first. When a host centers and uniformly fits a viewport, subtract its letterbox offset and divide by the fit scale. Convert dp to pixels at the UI boundary.
 
+For optional release motion, create one experimental `FlingTrajectory` from the magnitude of the release velocity divided by screen density. For example, `FlingTrajectory(800.0).distanceAt(0.75)` returns 120 dp. Subtract the previous sample and multiply by the release direction and density to pan in pixels. Stop on a new touch or camera command. The [trajectory tests](mir-core/src/commonTest/kotlin/bes/max/mir/FlingTrajectoryTest.kt) exercise multiple frame rates.
+
 For a simultaneous pinch, turn and drag, use the same pointers to compute both centroids. Anchor the scale and turn at the previous centroid and finish with the centroid displacement. The [gesture replay](mir-core/src/commonTest/kotlin/bes/max/mir/cookbook/GestureCookbookTest.kt) starts with a rotated camera.
 
 ```kotlin

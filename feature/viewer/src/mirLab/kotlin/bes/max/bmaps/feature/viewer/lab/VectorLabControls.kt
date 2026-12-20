@@ -23,6 +23,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import bes.max.bmaps.core.mapengine.TileConstraint
+import bes.max.bmaps.core.mapengine.TileTrial
 import bes.max.bmaps.core.mapengine.MapVectorPath
 import bes.max.bmaps.core.mapengine.RasterMapRenderer
 import bes.max.bmaps.feature.viewer.lab.presentation.VectorLabCategory
@@ -71,6 +73,8 @@ private fun VectorLabSettings(renderer: RasterMapRenderer, onClose: () -> Unit, 
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 VectorPathOptions(path, renderer::setVectorPath)
+                InertiaOption(renderer)
+                TileTrials(renderer)
                 VectorCategoryList(categories, renderer::setVectorCategoryVisible)
                 HorizontalDivider()
                 VectorLabMetrics(renderer)
@@ -80,6 +84,59 @@ private fun VectorLabSettings(renderer: RasterMapRenderer, onClose: () -> Unit, 
         confirmButton = { TextButton(onClick = onClose) { Text(stringResource(Res.string.lab_done)) } },
         dismissButton = { TextButton(onClick = onExit) { Text(stringResource(Res.string.lab_vector_exit)) } },
     )
+}
+
+@Composable
+private fun TileTrials(renderer: RasterMapRenderer) {
+    val selected by renderer.tileTrial.collectAsStateWithLifecycle()
+    val painters by renderer.appliedPainters.collectAsStateWithLifecycle()
+    val requests by renderer.appliedRequests.collectAsStateWithLifecycle()
+    val busy by renderer.trialBusy.collectAsStateWithLifecycle()
+    val pool by renderer.poolLimit.collectAsStateWithLifecycle()
+    val constraint by renderer.tileConstraint.collectAsStateWithLifecycle()
+    Text(stringResource(Res.string.lab_trial_effective, minOf(pool, painters), requests))
+    val reason = when (constraint) {
+        TileConstraint.Heat -> Res.string.lab_limit_heat
+        TileConstraint.Memory -> Res.string.lab_limit_memory
+        TileConstraint.Upload -> Res.string.lab_limit_upload
+        TileConstraint.Power -> Res.string.lab_limit_power
+        TileConstraint.Output -> Res.string.lab_limit_output
+        null -> if (pool < painters) Res.string.lab_limit_shared else null
+    }
+    if (reason != null) Text(stringResource(reason))
+    if (busy) Text(stringResource(Res.string.lab_trial_busy))
+    Column(Modifier.selectableGroup()) {
+        for (trial in TileTrial.entries) TileTrialOption(trial, trial == selected, renderer::setTileTrial)
+    }
+}
+
+@Composable
+private fun TileTrialOption(trial: TileTrial, selected: Boolean, change: (TileTrial) -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+        .selectable(selected, role = Role.RadioButton, onClick = { change(trial) }),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        RadioButton(selected, onClick = null)
+        Text(when (trial) {
+            TileTrial.Standard -> stringResource(Res.string.lab_trial_standard)
+            TileTrial.Feedback -> stringResource(Res.string.lab_trial_feedback)
+            TileTrial.Adaptive -> stringResource(Res.string.lab_trial_adaptive)
+            else -> stringResource(Res.string.lab_trial_fixed, trial.cpu, trial.outer)
+        })
+    }
+}
+
+@Composable
+private fun InertiaOption(renderer: RasterMapRenderer) {
+    val adaptive by renderer.adaptiveInertia.collectAsStateWithLifecycle()
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            .toggleable(adaptive, role = Role.Switch, onValueChange = renderer::setAdaptiveInertia),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Switch(checked = adaptive, onCheckedChange = null)
+        Text(stringResource(Res.string.lab_adaptive_inertia))
+    }
 }
 
 @Composable

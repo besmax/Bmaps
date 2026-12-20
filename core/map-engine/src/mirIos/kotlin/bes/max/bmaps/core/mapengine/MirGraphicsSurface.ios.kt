@@ -203,8 +203,8 @@ private class MirMetalRasterView(private val unavailable: () -> Unit) : UIView(f
                 if (!render(staged)) return stopSurface(failed = true)
                 lab.confirm(frame, staged)
                 confirmed = frame.takeIf { lab.active.value }
-                capture?.recordSubmission()
                 val more = cache.canAdvance(frame, staged)
+                capture?.recordSubmission(more = more)
                 submitted = if (more) staged else frame
                 // UIKit can coalesce a layout request made during the current pass.
                 if (more) dispatch_async(dispatch_get_main_queue()) {
@@ -233,7 +233,9 @@ private class MirMetalRasterView(private val unavailable: () -> Unit) : UIView(f
         val timed = if (lab.active.value) kotlin.time.TimeSource.Monotonic.markNow() else null
         raster.indexedSplit(lab.path.value == MapVectorPath.Split)
         val rendered = cache.render(frame, upload = { slot, pixels ->
-            raster.upload(slot, pixels.width, pixels.height, pixels.rgba).also { ok ->
+            capture.measureUpload(pixels.rgba.size) {
+                raster.upload(slot, pixels.width, pixels.height, pixels.rgba)
+            }.also { ok ->
                 if (ok) pixels.indexed?.let { raster.indexedUpload(slot, it) }
             }
         }, submit = { slots ->

@@ -11,7 +11,6 @@ package bes.max.bmaps.domain.mapbuilder.repository
 import bes.max.bmaps.core.database.*
 import bes.max.bmaps.core.di.AppScope
 import bes.max.bmaps.core.mapengine.*
-import bes.max.bmaps.domain.providers.BuiltInProviders
 import bes.max.bmaps.core.mbtiles.*
 import bes.max.bmaps.core.storage.*
 import bes.max.bmaps.domain.mapbuilder.annotations.Annotation
@@ -372,8 +371,6 @@ class LocalPackageRepository(
         val limit = manifest.sizePolicy.effectiveLayerLimit
         if (layer.isDownloadedVector) {
             require(receivedBytes == tiles.sumOf { it.bytes.size.toLong() })
-            val total = job.receivedBytes + receivedBytes
-            if (total > BuiltInProviders.VECTOR_AREA_BYTES) fail(PackageFailure.SizeLimitExceeded(BuiltInProviders.VECTOR_AREA_BYTES, total))
         }
         val writes = tiles.map {
             val bytes = it.bytes.toByteArray()

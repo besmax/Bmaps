@@ -20,7 +20,7 @@ This document serves as the single source of truth for the project's module topo
 
 The root settings substitute the catalog coordinates for `mir-core`, `mir-compose`, `mir-android-native` and `mir-test-support` from the [independent Mir build](../mir/README.md#connecting-mir). Standalone and composite builds use the same defaults under any inclusion name. Mir owns its catalog and convention plugins.
 
-`app.mir-renderer` connects `:core:map-engine` to `mir-core` and `mir-compose`. Android gets the native AAR through Mir’s Android runtime variant. The iOS cinterop embeds the native archives and supplies renderer link options. Only `:shared` creates the Bmaps application framework. See [mobile targets and linkage](../mir/MOBILE.md) and [renderer setup](9_MAP_ENGINE.md#experimental-mir-renderer).
+`app.mir-renderer` connects `:core:map-engine` to `mir-core` and `mir-compose`. Android gets the native AAR through Mir’s Android runtime variant. The iOS cinterop embeds the native archives and supplies renderer link options. Only `:shared` creates the Bmaps application framework. See [mobile targets and linkage](../mir/MOBILE.md) and [renderer setup](9_MAP_ENGINE.md#mir-renderer).
 
 Debug and release builds use Mir without renderer flags. The map adapter rejects disabled mobile, renderer or Compose capabilities when resolving Mir dependencies. The standalone library can still use its reduced profiles. `-Pmir.lab=true` selects the optional viewer entry point, tests and media. Ordinary builds select `noLab` and exclude those assets.
 
@@ -126,7 +126,7 @@ Isolated infrastructure modules. Cross-dependencies within this layer must be mi
 * **`core:map-engine`**
     * **Responsibility:** Integrates Mir and encapsulates geospatial mathematics, bounding box calculations, and coordinate system transformations, including WGS 84 EPSG:4326, Pulkovo 1942 EPSG:4284, and PZ-90.11 EPSG:9475 via PROJ.
     * **Phase 9:** Owns the PROJ adapter behind the transformation contract. Native packaging uses Android JNI/iOS cinterop and convention plugins, catalog-pinned sources, embedded `proj.db`, and an isolated SQLite amalgamation. Only grid-free offline operations are eligible.
-    * **Rendering.** Owns the [Mir adapter](9_MAP_ENGINE.md#experimental-mir-renderer), camera and interaction APIs, source-session cleanup, Web Mercator/XYZ mathematics and regional tile-pyramid configuration. Platform source sets attach the Android and iOS surfaces. Mir owns the graphics bindings.
+    * **Rendering.** Owns the [Mir adapter](9_MAP_ENGINE.md#mir-renderer), camera and interaction APIs, source-session cleanup, Web Mercator/XYZ mathematics and regional tile-pyramid configuration. Platform source sets attach the Android and iOS surfaces. Mir owns the graphics bindings.
     * **Contract ownership.** Coordinates, CRS identifiers, bounds, tile keys, content descriptors and tile-source/transform interfaces remain independent of native graphics types. Tile matrix enumeration belongs to `domain:map-builder`. Reusable coordinate mathematics belongs here.
 * **`core:di`**
     * **Responsibility:** Global abstractions and scopes for Metro DI.

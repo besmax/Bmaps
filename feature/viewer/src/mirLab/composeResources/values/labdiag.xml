@@ -54,4 +54,17 @@
     <string name="lab_vector_shopping">Shopping</string>
     <string name="lab_vector_other">Other</string>
     <string name="lab_vector_uploaded">Indexed bytes uploaded this frame · %1$s</string>
+    <string name="lab_adaptive_inertia">Experimental adaptive inertia</string>
+    <string name="lab_trial_standard">Baseline · 2/4</string>
+    <string name="lab_trial_fixed">CPU %1$d · Requests %2$d</string>
+    <string name="lab_trial_busy">Another view controls the limit. Select Baseline and retry.</string>
+    <string name="lab_limit_heat">Thermal pressure</string>
+    <string name="lab_limit_memory">Low memory</string>
+    <string name="lab_limit_upload">Pending texture uploads</string>
+    <string name="lab_limit_power">Power saving</string>
+    <string name="lab_limit_output">Tile memory budget</string>
+    <string name="lab_limit_shared">Shared map limit</string>
+    <string name="lab_trial_effective">Limits · CPU %1$d · Requests %2$d</string>
+    <string name="lab_trial_feedback">Motion feedback</string>
+    <string name="lab_trial_adaptive">Adaptive startup · default</string>
 </resources>

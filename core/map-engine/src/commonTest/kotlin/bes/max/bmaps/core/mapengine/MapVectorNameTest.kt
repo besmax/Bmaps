@@ -31,6 +31,35 @@ class MapVectorNameTest {
     }
 
     @Test
+    fun partialArrivalsDoNotDetermineFinalLabelsButCameraMotionRetainsPriority() {
+        val a = MapVectorName("A", MapPoint(.5, .5), 1f)
+        val b = a.copy(text = "B")
+        val history = NameHistory()
+        fun show(view: MapCameraSnapshot, names: List<MapVectorName>): MapVectorName {
+            val placed = mutableListOf<MapVectorName>()
+            vectorNameDraws(names, view, history.anchors(view), placed::add) { image }
+            history.present(view, placed)
+            return placed.single()
+        }
+        assertEquals(b, show(camera, listOf(b)))
+        assertEquals(a, show(camera, listOf(a, b)))
+        val moved = camera.copy(viewport = camera.viewport.copy(rotation = 1.0))
+        assertEquals(a, show(moved, listOf(b, a)))
+        assertEquals(a, show(moved, listOf(b, a)))
+        assertEquals(b, show(moved.copy(generation = 2), listOf(b, a)))
+    }
+
+    @Test
+    fun unrelatedRoadWithTheSameNameCannotStealThePreviousAnchor() {
+        fun road(y: Double) = fragment(.2).copy(point = MapPoint(.5, y),
+            path = listOf(MapPoint(.3, y), MapPoint(.7, y)))
+        val retained = road(.6)
+        val placed = mutableListOf<MapVectorName>()
+        vectorNameDraws(listOf(road(.4), retained), camera, listOf(retained), placed::add) { image }
+        assertTrue(kotlin.math.abs(placed.single().point.y - .6) < .001)
+    }
+
+    @Test
     fun offscreenRoadsLeaveTheMeasurementBudgetForVisibleRoads() {
         val road = fragment(.2)
         val hidden = List(32) { road.copy(text = "road $it", point = MapPoint(.1,.1),

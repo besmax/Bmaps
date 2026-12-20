@@ -444,7 +444,7 @@ They appear after all demanded members settle. Missing members stay transparent 
 ones can be retried independently. The [image tests](mir-core/src/nativeClusterTest/kotlin/bes/max/mir/tiles/TileStreamImageTest.kt)
 exercise a 33 by 34 tile overview, a thin stroke and partial page recovery.
 
-One fully opaque layer fades arriving opaque images from 12% over 120 ms. Submitted
+One fully opaque layer fades arriving opaque images from 12% over 120 ms using smoothstep. Custom adapters can use `tileArrivalOpacity(elapsedNanos)` on the same frame clock. Submitted
 transitions request another tick. Dropped submissions do not advance the display loop.
 Compatible settled opaque content can remain behind incoming cells within the frame
 and decoded budgets. Transparent or stacked layers switch without fading. A lost
@@ -465,3 +465,36 @@ also drain all 1,122 addresses through a single waiting slot. The C ABI currentl
 visibility and clipping. Kotlin owns level ranking, admission, scheduling and fallback.
 The owner must supply a confined dispatcher. Standard Default and Unconfined are rejected,
 but custom dispatcher confinement is a caller precondition.
+
+## Shared tile capacity
+
+The [native capacity policy](native/include/mir/tiles/capacity.hpp) is an isolated experiment. Its host test is `mir_capacity_test`. An owner supplies demand, hard limits, first useful coverage and comparable active windows. A zero target means pause dispatch. The Kotlin budget accepts positive limits only. No stream automatically applies these decisions.
+
+For startup only, call `TilePreparationRamp` from the serialized owner with the native runtime loaded. The first useful completion allows a bounded increase. Report zero when the queue drains. In this example the host owns a pool of four and suspends dispatch on zero.
+
+```kotlin
+val startup = TilePreparationRamp(maximum = 4)
+val capacity = TileWorkBudget(reads = 4, painters = 2)
+suspend fun updateCapacity(pending: Int, useful: Boolean): Boolean {
+    val target = startup.update(pending, useful)
+    if (target == 0) return false
+    capacity.resize(reads = 4, painters = target)
+    return true
+}
+```
+
+For continuous feedback, keep the same ramp through idle to retain its cooldown. Feed one sample per complete active interval, for example `startup.feedback(pending, limit = 3, window = true, saturated = true, benefit = false, pressure = true)`. Apply the result before admitting work. A resource ceiling applies to that call. Reapply current ceilings on every dispatch. Missing pacing evidence cannot justify growth.
+
+Use one experimental `TileWorkBudget` per resource pool and one client per competing loader. Source and preparation capacity are independent. Waiters rotate between clients in FIFO order within each client. Cancellation removes a waiter or returns its granted slot after the operation exits. Pass the same budget to `openTileStream(owner, limits, budget) { generation -> postTick(generation) }` or `openMirRenderer(owner, limits, budget)`. Each stream gets a separate client. Pending calls keep their local slot and byte reservations. Page assembly and tile painting share preparation capacity. The original overloads use only local limits. The caller owns dispatchers, pending demand, memory limits and resource lifetime. Never nest operations on a budget. A permit covers the entire supplied block. Call `resize` within the original positive ceilings. Lower targets drain naturally and higher targets wake queued callers without a new viewport.
+
+```kotlin
+val budget = TileWorkBudget(reads = 4, painters = 2)
+val pane = budget.client()
+suspend fun reduceLoad() = budget.resize(reads = 2, painters = 1)
+suspend fun prepare(reader: suspend () -> ByteArray, decode: (ByteArray) -> Int): Int {
+    val bytes = pane.read { reader() }
+    return pane.prepare { decode(bytes) }
+}
+```
+
+[Executable examples](mir-core/src/commonTest/kotlin/bes/max/mir/tiles/TileWorkBudgetTest.kt) cover competing clients and cancellation before and after a grant.

@@ -90,7 +90,10 @@ internal class MirButtonZoom(private val nextFrameNanos: suspend () -> Long) {
     }
 }
 
-internal class MirTileTransition(private val clock: TimeSource = TimeSource.Monotonic) {
+internal class MirTileTransition(
+    private val clock: TimeSource = TimeSource.Monotonic,
+    private val singleLayer: Boolean = true,
+) {
     private var displayed: MirTileFrame? = null
     val names get() = displayed?.names.orEmpty()
     val inspected get() = displayed?.inspected.orEmpty()
@@ -98,6 +101,11 @@ internal class MirTileTransition(private val clock: TimeSource = TimeSource.Mono
     private var panStarted: TimeMark? = null
 
     fun grid(update: MirTileFrame, snapshot: MapCameraSnapshot): MirTileFrame {
+        val previous = displayed
+        if (singleLayer && update.pending && previous != null && !previous.pending && previous.canReveal(update)) {
+            // Keep the settled labels until the new grid owns the whole viewport.
+            return update.copy(names = emptyList(), inspected = emptyList())
+        }
         val selected = frame(update, snapshot)
         // The blend retains only texture grids. Inspection data belongs to the displayed frame.
         return if (selected === update.frame) update.copy(names = emptyList(), inspected = emptyList())
@@ -153,7 +161,9 @@ internal class MirTileTransition(private val clock: TimeSource = TimeSource.Mono
     }
 }
 
-class RasterMapRenderer {
+class RasterMapRenderer internal constructor(private val tileBudget: bes.max.mir.tiles.TileWorkBudget?) {
+    constructor() : this(null)
+
     val usesMir: Boolean get() = true
     internal val lab = MapVectorLab()
     val supportsPairedMaps get() = supportsVectorPair
@@ -162,8 +172,27 @@ class RasterMapRenderer {
     fun compareMaps(enabled: Boolean) {
         if (enabled && !supportsPairedMaps) return
         lab.paired.value = enabled
+        if (enabled) trials.requested.value = TileTrial.Standard
         setVectorInspection(enabled)
         lab.path.value = if (enabled) MapVectorPath.Indexed else MapVectorPath.Cpu
+    }
+
+    private val trials = TileTrialControls()
+    internal fun bindLoadProbe(probe: () -> DeviceLoad): () -> Unit {
+        trials.probe = probe
+        return { if (trials.probe === probe) trials.probe = { DeviceLoad() } }
+    }
+
+    val tileTrial = trials.requested.asStateFlow()
+    val tileConstraint = trials.constraint.asStateFlow()
+    val poolLimit = RasterTileSession.poolLimit.asStateFlow()
+    val appliedRequests = trials.requests.asStateFlow()
+    val appliedPainters = trials.painters.asStateFlow()
+    val appliedTrial = trials.applied.asStateFlow()
+    val trialBusy = trials.busy.asStateFlow()
+
+    fun setTileTrial(trial: TileTrial) {
+        if (lab.active.value && !lab.paired.value) trials.requested.value = trial
     }
 
     val vectorPath = lab.path.asStateFlow()
@@ -178,6 +207,8 @@ class RasterMapRenderer {
         if (!enabled && lab.paired.value) return
         if (enabled && presentationCapture.value == null) labCapture = startPresentationProfiling()
         if (!enabled) {
+            trials.requested.value = TileTrial.Adaptive
+            setAdaptiveInertia(false)
             labCapture?.let { stopPresentationProfiling(it) }
             labCapture = null
         }
@@ -219,6 +250,12 @@ class RasterMapRenderer {
     private val eventChannel = Channel<RasterRendererEvent>(64, BufferOverflow.DROP_OLDEST)
     val events = eventChannel.receiveAsFlow()
     val controller = RasterMapController()
+    val adaptiveInertia = controller.adaptiveInertia.asStateFlow()
+
+    fun setAdaptiveInertia(enabled: Boolean) {
+        controller.adaptiveInertia.value = enabled && lab.active.value
+    }
+
     private val mutablePresentationCapture = MutableStateFlow<MapPresentationCapture?>(null)
     val presentationCapture = mutablePresentationCapture.asStateFlow()
     private var stoppedPresentationProfile: MapPresentationProfile? = null
@@ -348,7 +385,7 @@ class RasterMapRenderer {
         }
         var tiles: RasterTileSession? = null
         try {
-            val sourceSession = RasterTileSession.open(config.pyramid, layers, ::emit)
+            val sourceSession = RasterTileSession.open(config.pyramid, layers, ::emit, budget = tileBudget, capture = { presentationCapture.value })
             tiles = sourceSession
             move(retainedViewport.centerInside(config.pyramid.content))
             coroutineScope {
@@ -391,7 +428,7 @@ class RasterMapRenderer {
                         }
                     }
                 }
-                val transition = MirTileTransition()
+                val transition = MirTileTransition(singleLayer = layers.size == 1)
                 var fading: Job? = null
                 fun present(snapshot: MapCameraSnapshot) {
                     if (!active()) return
@@ -423,7 +460,8 @@ class RasterMapRenderer {
                         val frame = MirGraphicsFrame(bounds.width, bounds.height, emptyList())
                         viewport.collect { publish(MirTileFrame(camera(it), frame, pending = false)) }
                     } else {
-                        val frames = MirTileFrames(sourceSession, layers, ::decodeMirPixels, config.availableLevels)
+                        val frames = MirTileFrames(sourceSession, layers, ::decodeMirPixels, config.availableLevels,
+                            trials = trials)
                         val plans = if (sourceSession.denseGrid) {
                             combine(viewport, economy, night, lab.path, lab.active) { value, saving, dark, path, inspect ->
                                 camera(value).copy(vectorEconomy = saving, vectorNight = dark, vectorPath = path, vectorInspection = inspect)

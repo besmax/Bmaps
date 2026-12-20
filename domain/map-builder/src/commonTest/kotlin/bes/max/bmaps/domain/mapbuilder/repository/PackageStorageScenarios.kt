@@ -410,6 +410,9 @@ internal class PackageStorageScenarios(private val database: (String) -> Package
         val key = TileKey(0, 0, 0)
         try {
             repository.prepare(build, manifest.copy(layers = listOf(layer))).success()
+            val records = db.packages()
+            val job = checkNotNull(records.job(request.packageId.value))
+            records.updateJob(job.copy(receivedBytes = 50_000_000L))
             repository.write(request.packageId, layer.id, listOf(DownloadedTile(key, bytes)), emptyList(), bytes.size.toLong()).success()
             repository.finalize(request.packageId).success()
             val opened = repository.open(request.packageId).success()

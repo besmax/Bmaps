@@ -77,15 +77,158 @@ class MirTileFramesTest {
                 ByteArray(pyramid.tileSize * pyramid.tileSize * 4).apply { this[0] = bytes.last() })
         },
         timeSource: TimeSource = TimeSource.Monotonic,
+        capture: MapPresentationCapture? = null,
         block: suspend (MirTileFrames, List<MapEvent>) -> Unit,
     ) {
         val events = mutableListOf<MapEvent>()
-        val session = RasterTileSession.open(pyramid, layers, events::add) { _, expected -> expected == pyramid.tileSize }
+        val session = RasterTileSession.open(pyramid, layers, events::add, capture = { capture }) { _, expected -> expected == pyramid.tileSize }
         try {
             val frames = MirTileFrames(session, layers, decode, availableLevels, timeSource)
             block(frames, events)
         } finally {
             session.close()
+        }
+    }
+
+    @Test
+    fun hotDeviceLimitsStartupBeforeAnyRead() = runTest {
+        val pyramid = TilePyramid(ZoomRange(3, 3), 0, 0, 8, 1, 16)
+        val trials = TileTrialControls().apply { probe = { DeviceLoad(hot = true) } }
+        val started = Channel<Unit>(Channel.UNLIMITED)
+        val layers = listOf(layer("image") { started.send(Unit); awaitCancellation() })
+        val session = RasterTileSession.open(pyramid, layers, {})
+        val frames = MirTileFrames(session, layers, { null }, trials = trials)
+        val job = launch { frames.load(MutableStateFlow(camera(pyramid, IntSize(128, 16)))).collect() }
+        try {
+            started.receive()
+            runCurrent()
+            assertEquals(1, trials.requests.value)
+            assertTrue(started.tryReceive().isFailure)
+            assertEquals(1, trials.painters.value)
+        } finally {
+            job.cancelAndJoin()
+            session.close()
+        }
+    }
+
+    @Test
+    fun changingOuterLimitFillsVisibleDemandWithoutCameraInputAndReleasesOnCancellation() = runTest {
+        val pyramid = TilePyramid(ZoomRange(3, 3), 0, 0, 8, 1, 16)
+        val trials = TileTrialControls().apply { requested.value = TileTrial.Standard }
+        val started = Channel<Unit>(Channel.UNLIMITED)
+        val layers = listOf(layer("image") { started.send(Unit); awaitCancellation() })
+        val session = RasterTileSession.open(pyramid, layers, {})
+        val frames = MirTileFrames(session, layers, { null }, trials = trials)
+        val job = launch { frames.load(MutableStateFlow(camera(pyramid, IntSize(128, 16)))).collect() }
+        try {
+            repeat(4) { started.receive() }
+            runCurrent()
+            assertTrue(started.tryReceive().isFailure)
+            trials.requested.value = TileTrial.Cpu4Outer8
+            repeat(4) { started.receive() }
+            assertEquals(TileTrial.Cpu4Outer8, trials.applied.value)
+        } finally {
+            job.cancelAndJoin()
+            session.close()
+        }
+        assertEquals(TileTrial.Standard, trials.applied.value)
+    }
+
+    @Test
+    fun profilingSeparatesWaitingPagesFromSourceReadsAndCacheReuse() = runTest {
+        val pyramid = TilePyramid(ZoomRange(3, 3), 0, 0, 5, 1, 16)
+        val capture = MapPresentationCapture(null)
+        val camera = camera(pyramid, IntSize(80, 16))
+        withFrames(pyramid, listOf(layer("image")), capture = capture) { frames, _ ->
+            frames.load(camera)
+            val first = capture.snapshot().tiles
+            assertEquals(5L, first.dispatched)
+            assertEquals(5L, first.sourceReads)
+            assertEquals(5L, first.prepared)
+            assertEquals(0L, first.cacheHits)
+            frames.load(camera)
+            val second = capture.snapshot().tiles
+            assertEquals(5L, second.cacheHits)
+            assertEquals(first.sourceReads, second.sourceReads)
+            assertEquals(first.dispatched, second.dispatched)
+        }
+    }
+
+    @Test
+    fun returningTileWaitsForItsCancelledReadToDrainWhileNeighborsProgress() = runTest {
+        val pyramid = TilePyramid(ZoomRange(3, 3), 0, 0, 8, 1, 16)
+        val draining = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val started = Channel<Long>(Channel.UNLIMITED)
+        val neighbors = CompletableDeferred<Unit>()
+        val source = layer("base") { key ->
+            if (key.column == 2L && !draining.isCompleted) {
+                started.send(2)
+                try {
+                    awaitCancellation()
+                } finally {
+                    draining.complete(Unit)
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { release.await() }
+                }
+            }
+            started.send(key.column)
+            if (key.column != 7L) neighbors.await()
+            available(key.column.toInt())
+        }
+        fun view(left: Int, right: Int) = camera(pyramid, IntSize(16 * (right - left), 16),
+            MapWindow(left / 8.0, 0.0, right / 8.0, 1.0))
+        val cameras = MutableStateFlow(view(2, 3))
+        val observed = Channel<MirTileFrame>(Channel.UNLIMITED)
+        withFrames(pyramid, listOf(source)) { frames, _ ->
+            val load = launch { frames.load(cameras).collect { observed.send(it) } }
+            try {
+                assertEquals(2L, started.receive())
+                cameras.value = view(7, 8)
+                draining.await()
+                assertEquals(7L, started.receive())
+                observed.nextFrame { it.camera == cameras.value && !it.pending }
+                cameras.value = view(0, 5)
+                val first = List(3) { started.receive() }
+                assertTrue(2L !in first, "overlapping reads for the returning address")
+                release.complete(Unit)
+                neighbors.complete(Unit)
+                val settled = observed.nextFrame { it.camera == cameras.value && !it.pending }
+                assertEquals(listOf(0, 1, 2, 3, 4), settled.frame.draws.map { it.image.rgba.first().toInt() })
+            } finally {
+                release.complete(Unit)
+                neighbors.complete(Unit)
+                load.cancelAndJoin()
+            }
+        }
+    }
+
+    @Test
+    fun queuedReadsFollowTheLeadingHalfWithoutRestartingVisibleWork() = runTest {
+        val pyramid = TilePyramid(ZoomRange(4, 4), 0, 0, 16, 1, 16)
+        val started = Channel<Long>(Channel.UNLIMITED)
+        fun view(left: Int) = camera(pyramid, IntSize(128, 16),
+            MapWindow(left / 16.0, 0.0, (left + 8) / 16.0, 1.0))
+        for (direction in listOf(1, -1)) {
+            val release = List(16) { CompletableDeferred<Unit>() }
+            val source = layer("base") { key ->
+                started.send(key.column)
+                release[key.column.toInt()].await()
+                available(key.column.toInt())
+            }
+            val cameras = MutableStateFlow(view(4))
+            val observed = Channel<MirTileFrame>(Channel.UNLIMITED)
+            withFrames(pyramid, listOf(source)) { frames, _ ->
+                val load = launch { frames.load(cameras).collect { observed.send(it) } }
+                try {
+                    assertEquals(setOf(6L, 7L, 8L, 9L), List(4) { started.receive() }.toSet())
+                    cameras.value = view(4 + direction)
+                    observed.nextFrame { it.camera == cameras.value }
+                    release[if (direction == 1) 7 else 8].complete(Unit)
+                    assertEquals(if (direction == 1) 10L else 5L, started.receive())
+                } finally {
+                    load.cancelAndJoin()
+                }
+            }
         }
     }
 
@@ -429,7 +572,8 @@ class MirTileFramesTest {
             attempts.send(Unit)
             TileReadResult.Failed(TileReadFailure.TIMEOUT)
         })
-        withFrames(pyramid, layers, timeSource = testScheduler.timeSource) { frames, _ ->
+        val capture = MapPresentationCapture(null)
+        withFrames(pyramid, layers, timeSource = testScheduler.timeSource, capture = capture) { frames, _ ->
             val load = launch { frames.load(cameras).collect { observed.send(it) } }
             try {
                 attempts.receive()
@@ -439,11 +583,13 @@ class MirTileFramesTest {
                     val moved = camera(pyramid, layout, MapWindow(offset, 0.0, 1.0 + offset, 1.0))
                     cameras.value = moved
                     assertTrue(observed.nextFrame { it.camera == moved }.pending)
+                    assertEquals(index.toLong(), capture.snapshot().tiles.retries)
                     advanceTimeBy(backoffMs - 1)
                     runCurrent()
                     assertTrue(attempts.tryReceive().isFailure)
                     advanceTimeBy(1)
                     attempts.receive()
+                    assertEquals(index + 1L, capture.snapshot().tiles.retries)
                     observed.nextFrame { it.camera == moved && !it.pending }
                 }
 

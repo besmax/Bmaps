@@ -72,7 +72,7 @@ Opening Build loads OSM. The default Library destination makes no map requests. 
 
 An identified source-open failure keeps its provider error and bypasses automatic renderer retries. Missing tiles and typed network or authentication failures remain visible. Successful tile validation ends initial loading. Cancellation drains reads and closes retired sources. Fixture sessions bypass provider requests.
 
-| Source | Online configuration | Production offline download setting |
+| Source | Online configuration | Offline metadata (informational) |
 | --- | --- | --- |
 | OpenFreeMap / Vector | XYZ MVT, levels 0–14, 512 px, no key, public cache, linked OpenFreeMap, OpenMapTiles and OSM credit | `ALLOWED` for [user-selected areas](12_DOWNLOAD_PIPELINE.md#openfreemap-offline-areas) |
 | OSM / WorldStreetMap | Levels 0–19, linked attribution, identifying User-Agent and native HTTP cache | `PROHIBITED` |
@@ -83,7 +83,7 @@ An identified source-open failure keeps its provider error and bypasses automati
 
 [OpenFreeMap](https://openfreemap.org/) provides a free public instance. Each source resolves the [planet TileJSON](https://tiles.openfreemap.org/planet) lazily and shares one version across concurrent reads. The resolver accepts only the expected HTTPS host, version segment and XYZ path. Retry reopens the source. Metadata is capped at 512 KiB. Tile responses are capped at 2 MiB with four concurrent requests. The [display grid](9_MAP_ENGINE.md#online-vector-detail) can subdivide z14 locally. The online and download clients share the provider gate and the identifying Bmaps User-Agent. Retry can pick up a newer publication when the provider updates its catalog.
 
-These defaults come from [BuiltInProviders](../domain/providers/src/commonMain/kotlin/bes/max/bmaps/domain/providers/BuiltInProviders.kt). The [registry](../domain/providers/src/commonMain/kotlin/bes/max/bmaps/domain/providers/ProviderRegistry.kt) temporarily sets offline permission to `ALLOWED` for every built-in style in debuggable Android applications and debug Kotlin/Native binaries. The constructor and background downloads share this setting. API keys, attribution, request limits and custom registrations remain unchanged. Review this override before distribution.
+These defaults come from [BuiltInProviders](../domain/providers/src/commonMain/kotlin/bes/max/bmaps/domain/providers/BuiltInProviders.kt). The [registry](../domain/providers/src/commonMain/kotlin/bes/max/bmaps/domain/providers/ProviderRegistry.kt) preserves this metadata in every build. Bmaps allows area downloads for all built-in styles on Android and iOS. The constructor, background jobs and retries ignore the offline permission field for both built-in and custom registrations. API keys, attribution, request pacing and [format and storage checks](12_DOWNLOAD_PIPELINE.md#user-flow) still apply.
 
 Provider terms and account permissions govern actual use. The [OSM tile policy](https://operations.osmfoundation.org/policies/tiles/) prohibits offline prefetch on the public server. Use fixtures or permitted endpoints for offline development. ArcGIS service metadata advertised levels 0–23 on 2026-09-09. Bmaps configures levels 0–19 and uses static attribution and coverage metadata.
 

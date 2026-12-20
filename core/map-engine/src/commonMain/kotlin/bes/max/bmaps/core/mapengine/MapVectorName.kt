@@ -50,6 +50,26 @@ internal fun nameSizeSp(level: Double): Int = when {
 
 internal fun labelFade(elapsedMillis: Long): Float = (elapsedMillis / 96f).coerceIn(0f, 1f)
 
+/** Freeze priority during one camera pose so partial arrivals cannot choose the final labels. */
+internal class NameHistory {
+    private var camera: MapCameraSnapshot? = null
+    private var prior = emptyList<MapVectorName>()
+    private var visible = emptyList<MapVectorName>()
+
+    fun anchors(next: MapCameraSnapshot): List<MapVectorName> {
+        val old = camera ?: return emptyList()
+        if (old.session != next.session || old.generation != next.generation ||
+            old.vectorNight != next.vectorNight || old.vectorEconomy != next.vectorEconomy) return emptyList()
+        return if (old.viewport == next.viewport && old.visibleWindow == next.visibleWindow) prior else visible
+    }
+
+    fun present(next: MapCameraSnapshot, names: List<MapVectorName>) {
+        prior = anchors(next)
+        camera = next
+        visible = names
+    }
+}
+
 private data class VisibleName(val name: MapVectorName, val since: Long, val count: Int)
 
 @Composable
@@ -63,12 +83,13 @@ internal fun projectedVectorNames(
     val size = with(LocalDensity.current) { nameSizeSp(level).sp.toPx().coerceIn(12f, 64f) }
     val cache = remember(measurer, size) { NameTextures { vectorNameTexture(measurer, it, size) } }
     val atlas = remember(cache) { NameAtlas() }
+    val history = remember { NameHistory() }
     val previous = remember(camera.session, camera.generation) { mutableListOf<VisibleName>() }
     val clock = remember { TimeSource.Monotonic.markNow() }
     val (draws, visible) = remember(names, camera, cache, obstacles) {
         val placed = mutableListOf<VisibleName>()
         val now = clock.elapsedNow().inWholeMilliseconds
-        val quads = vectorNameDraws(names, camera, previous.map { it.name }, obstacles = obstacles,
+        val quads = vectorNameDraws(names, camera, history.anchors(camera), obstacles = obstacles,
             accepted = { name, count ->
                 val prior = previous.firstOrNull { name.matches(it.name, camera) }
                 placed.add(VisibleName(name, prior?.since ?: now, count))
@@ -76,6 +97,7 @@ internal fun projectedVectorNames(
         atlas.pack(quads) to placed
     }
     SideEffect {
+        history.present(camera, visible.map { it.name })
         previous.clear()
         previous.addAll(visible)
     }
@@ -117,6 +139,22 @@ internal class NameTextures(private val create: (String) -> MirPixels?) {
     }
 }
 
+private fun MapVectorName.containsAnchor(anchor: Offset, camera: MapCameraSnapshot): Boolean {
+    var start = camera.screenPosition(path.first())
+    for (index in 1 until path.size) {
+        val end = camera.screenPosition(path[index])
+        val segment = end - start
+        val lengthSquared = segment.getDistanceSquared()
+        if (lengthSquared > .0001f) {
+            val delta = anchor - start
+            val t = ((delta.x * segment.x + delta.y * segment.y) / lengthSquared).coerceIn(0f, 1f)
+            if ((anchor - (start + segment * t)).getDistanceSquared() <= 16f) return true
+        }
+        start = end
+    }
+    return false
+}
+
 private fun MapVectorName.matches(old: MapVectorName, camera: MapCameraSnapshot): Boolean =
     source == old.source && text == old.text && road == old.road &&
         (camera.screenPosition(old.point) - camera.screenPosition(point)).getDistanceSquared() <= 16f
@@ -140,7 +178,8 @@ internal fun vectorNameDraws(
     val candidates = connectedNames(names, camera).map { name ->
         val old = previous.firstOrNull {
             if (name.path.isEmpty()) name.matches(it, camera)
-            else it.road && it.text == name.text && it.source == name.source
+            else it.road && it.text == name.text && it.source == name.source &&
+                name.containsAnchor(camera.screenPosition(it.point), camera)
         }
         name to old
     }.sortedWith(compareByDescending<Pair<MapVectorName, MapVectorName?>> { it.first.priority }

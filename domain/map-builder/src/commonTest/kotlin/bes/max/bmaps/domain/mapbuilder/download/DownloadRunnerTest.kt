@@ -24,7 +24,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.io.bytestring.ByteString
 
 class DownloadRunnerTest {
-    @Test fun openFreeMapPersistsVectorPayloadsAndRejectsBulkRequestsBeforeOpening() = runTest {
+    @Test fun vectorDownloadsPersistMoreThanThreeThousandTiles() = runTest {
         val provider = BuiltInProviders.openFreeMap
         val source = ProviderStyleId(provider.id, provider.styles.single().id)
         var calls = 0
@@ -41,8 +41,8 @@ class DownloadRunnerTest {
         }
         assertIs<PackageResult.Success<Unit>>(runArea(ZoomRange(0, 1)))
         assertEquals(1, calls)
-        assertIs<PackageResult.Failure>(runArea(ZoomRange(0, 6)))
-        assertEquals(1, calls)
+        assertIs<PackageResult.Success<Unit>>(runArea(ZoomRange(0, 6)))
+        assertEquals(2, calls)
     }
 
     @Test
@@ -115,13 +115,18 @@ class DownloadRunnerTest {
     }
 
     @Test
-    fun revokedPermissionPreventsNetworkAccess() = runTest {
-        val storage = MemoryBuildStorage()
-        val runner = runner(storage, fixtureProviders(OfflineDownloadPermission.PROHIBITED), DownloadSourceOpener {
-            error("A prohibited provider must never be opened")
-        })
-        assertEquals(PackageFailure.ProviderDownloadNotAllowed, assertIs<PackageResult.Failure>(runner.run(jobId)).reason)
-        assertEquals(0L, storage.progress.value.completedTiles)
+    fun offlineMetadataDoesNotBlockBackgroundDownloads() = runTest {
+        for (permission in OfflineDownloadPermission.entries) {
+            val storage = MemoryBuildStorage()
+            val runner = runner(storage, fixtureProviders(permission), DownloadSourceOpener {
+                OnlineSourceResult.Available(object : TileSource {
+                    override suspend fun read(key: TileKey) = TileReadResult.Available(bytes, RasterTileFormat.PNG)
+                    override suspend fun close() = Unit
+                })
+            })
+            assertIs<PackageResult.Success<Unit>>(runner.run(jobId))
+            assertEquals(5L, storage.progress.value.completedTiles)
+        }
     }
 
     @Test

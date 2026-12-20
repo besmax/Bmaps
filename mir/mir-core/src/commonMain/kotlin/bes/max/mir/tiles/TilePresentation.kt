@@ -11,6 +11,16 @@ package bes.max.mir.tiles
 import bes.max.mir.*
 import bes.max.mir.graphics.*
 
+/**
+ * Opacity of an arriving opaque tile after [elapsedNanos] on the frame clock.
+ * Use only for a single opaque layer. Values outside the 120 ms transition
+ * clamp to its endpoints. For example, `tileArrivalOpacity(60_000_000L)` returns 0.56.
+ */
+fun tileArrivalOpacity(elapsedNanos: Long): Float {
+    val t = (elapsedNanos / 120_000_000f).coerceIn(0f, 1f)
+    return .12f + .88f * t * t * (3f - 2f * t)
+}
+
 internal class Presentation(val graphics: GraphicsFrame, val animating: Boolean)
 private class Piece(val layer: LayerId, val image: TextureImage, val bounds: SceneBounds, val clip: SceneBounds)
 
@@ -77,7 +87,7 @@ internal class TilePresentation(private val limits: TileLimits) {
             val alpha = if (fade) {
                 val start = starts[image] ?: time
                 next[image] = start
-                .12f + .88f * ((time - start) / 120000000f).coerceAtMost(1f)
+                tileArrivalOpacity(time - start)
             } else p.opacity
             if (fade && alpha < 1f) animating = true
             for ((box, clip) in page.fragments) {
