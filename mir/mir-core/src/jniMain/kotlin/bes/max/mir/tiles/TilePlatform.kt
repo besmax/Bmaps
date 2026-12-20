@@ -14,3 +14,6 @@ internal actual fun tilePlan(input: DoubleArray, output: DoubleArray, work: IntA
     MirJni.tilePlan(input, output, work)
 
 internal actual fun tileThread(): Any = Thread.currentThread()
+
+internal actual fun tileCapacity(state: IntArray, limit: Int, demand: Int, event: Int, flags: Int) =
+    MirJni.tileCapacity(state, limit, demand, event, flags)

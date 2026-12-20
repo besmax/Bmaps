@@ -25,3 +25,10 @@ internal actual fun tilePlan(input: DoubleArray, output: DoubleArray, work: IntA
     }
 
 internal actual fun tileThread(): Any = NSThread.currentThread
+
+internal actual fun tileCapacity(state: IntArray, limit: Int, demand: Int, event: Int, flags: Int): Int {
+    if (state.size != 5) return -1
+    return state.usePinned {
+        bes.max.mir.cinterop.mir_tile_capacity_v1(it.addressOf(0), state.size, limit, demand, event, flags)
+    }
+}

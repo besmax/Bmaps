@@ -7,6 +7,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 */
 
 #include <mir/tiles/capacity.hpp>
+#include <mir/tiles/capacity.h>
 #include <algorithm>
 
 namespace mir::tiles {
@@ -51,3 +52,23 @@ CapacityState advance(CapacityState state, CapacitySample sample) noexcept {
 }
 
 } // namespace mir::tiles
+
+extern "C" int mir_tile_capacity_v1(int* state, int count, int limit, int demand, int event, int flags) {
+    using namespace mir::tiles;
+    if (!state || count != 5 || limit < 0 || demand < 0 || event < 0 || event > 2 ||
+        flags < 0 || flags > 7 || state[0] < 0 || state[1] < 0 || state[1] > 1 ||
+        state[2] < 0 || state[2] > 3 || state[3] < 0 || state[3] > 1 ||
+        state[4] < 0 || state[4] > 1) return -1;
+
+    const CapacityState previous{0, unsigned(state[0]), unsigned(state[1]), unsigned(state[2]),
+                                 state[3] != 0, state[4] != 0};
+    const CapacitySample sample{unsigned(limit), unsigned(demand), static_cast<CapacityEvent>(event),
+                                bool(flags & 1), bool(flags & 2), bool(flags & 4)};
+    const auto next = advance(previous, sample);
+    state[0] = static_cast<int>(next.retained);
+    state[1] = static_cast<int>(next.positiveWindows);
+    state[2] = static_cast<int>(next.cooldown);
+    state[3] = next.covered;
+    state[4] = next.pressured;
+    return static_cast<int>(next.target);
+}

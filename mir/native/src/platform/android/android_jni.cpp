@@ -494,3 +494,16 @@ extern "C" JNIEXPORT jint MIR_JNI(tilePlan)(JNIEnv* env, jobject, jdoubleArray i
     env->SetIntArrayRegion(budget, 0, 1, &work);
     return status;
 }
+
+#include <mir/tiles/capacity.h>
+
+extern "C" JNIEXPORT jint MIR_JNI(tileCapacity)(JNIEnv* env, jobject, jintArray state,
+                                               jint limit, jint demand, jint event, jint flags) {
+    if (!state || env->GetArrayLength(state) != 5) return -1;
+    jint values[5];
+    env->GetIntArrayRegion(state, 0, 5, values);
+    if (env->ExceptionCheck()) return -1;
+    const auto target = mir_tile_capacity_v1(values, 5, limit, demand, event, flags);
+    if (target >= 0) env->SetIntArrayRegion(state, 0, 5, values);
+    return target;
+}
