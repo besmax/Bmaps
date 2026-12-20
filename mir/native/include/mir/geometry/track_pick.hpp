@@ -10,6 +10,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 #include <mir/core/frame_key.hpp>
 #include <mir/geometry/track_gradient.hpp>
+#include <mir/geometry/track_animation.hpp>
 
 #include <utility>
 #include <vector>
@@ -82,6 +83,12 @@ public:
                             double width, TrackGradient gradient) {
         return track_detail::validGradient(gradient, path.snapshot()) &&
             drawBrush(id, path, camera, width, track_detail::GradientBrush{gradient});
+    }
+
+    /// Draw a cached animated stroke, including only this frame's visible dash intervals.
+    [[nodiscard]] bool draw(std::uint32_t id, const TrackAnimation& path, TrackPhase phase,
+                            std::uint32_t argb) {
+        return id && target_.width && path.draw(phase, argb, target_, {picks_.pixels_, id});
     }
 
     /// Seal this frame. Further draws fail and subsequent snapshots are empty.

@@ -175,16 +175,14 @@ private:
     bool overflow{};
 };
 
-template<class Brush>
-bool raster(const MeasuredTrack& path, mir_camera_snapshot camera, double width,
-            Brush brush, TrackTarget target, TrackIds ids = {}) {
+template<class Brush, class Visit>
+bool rasterEdges(double width, Brush brush, TrackTarget target, TrackIds ids, Visit visit) {
     if (!(width > 0) || !std::isfinite(width) || !target.width || !target.height ||
         std::uint64_t(target.width) * target.height > target.pixels.size() / 4) return false;
     if (!ids.pixels.empty() && ids.pixels.size() != std::uint64_t(target.width) * target.height) return false;
     Coverage coverage(target, brush);
-    const LocalPoint viewport{double(target.width), double(target.height)};
     const auto draw = [&](const ClippedEdge& edge) { coverage.addEdge(edge, width / 2); };
-    if (!clipTrack(path, camera, viewport, width / 2, draw)) return false;
+    if (!visit(draw)) return false;
     if (coverage.blend(ids)) return true;
 
     // Projection has succeeded for the full immutable path. Each subsequent band
@@ -193,9 +191,18 @@ bool raster(const MeasuredTrack& path, mir_camera_snapshot camera, double width,
     if (!height) return false;
     for (std::uint64_t y = 0; y < target.height; y += height) {
         coverage.reset(y, height);
-        if (!clipTrack(path, camera, viewport, width / 2, draw) || !coverage.blend(ids)) return false;
+        if (!visit(draw) || !coverage.blend(ids)) return false;
     }
     return true;
+}
+
+template<class Brush>
+bool raster(const MeasuredTrack& path, mir_camera_snapshot camera, double width,
+            Brush brush, TrackTarget target, TrackIds ids = {}) {
+    const LocalPoint viewport{double(target.width), double(target.height)};
+    return rasterEdges(width, brush, target, ids, [&](auto draw) {
+        return clipTrack(path, camera, viewport, width / 2, draw).has_value();
+    });
 }
 
 } // namespace track_detail

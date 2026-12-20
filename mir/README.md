@@ -393,6 +393,8 @@ Prepare [TrackDetail](native/include/mir/geometry/track_detail.hpp) per geometry
 
 For path-only picking, begin a [TrackFrame](native/include/mir/geometry/track_pick.hpp) with a fresh generation and revision pair, a target and a separate ID budget of four bytes per pixel. Map each logical path to a stable nonzero ID. Draw in layer order and keep the result of `finish()` with the submitted frame. Only query that snapshot with the matching confirmed key for the same renderer owner. Discard it on surface retirement. Each contributing pixel selects the topmost path with nonzero quantized alpha. See the [overlap and frame example](native/tests/geometry/track_pick_test.cpp).
 
+For animated solid strokes, prepare [TrackAnimation](native/include/mir/geometry/track_animation.hpp) once per path, detail, camera, target size and width. Pass a new `TrackPhase` to `rasterTrack` or `TrackFrame::draw` each frame. Lengths and offset are in pixels along the original cumulative path, including when a simplified chord spans multiple source edges. Reveal ranges from zero to one. The [animation example](native/tests/geometry/track_animation_test.cpp) tests gaps, negative offsets and phase reuse.
+
 Use the [motion sample](GRAPHICS.md#marker-image-clipping) with `track` in place of `clips`.
 
 ## Clipped polygons

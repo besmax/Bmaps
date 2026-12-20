@@ -572,3 +572,9 @@ Use JDK 21, `MIR_JNI_DIR` pointing to the host Mir JNI library directory and a b
     --tests '*VectorLabStateTest' --continue
 python3 -B scripts/check_mir_kdoc.py
 ```
+
+## Track phase on Honor
+
+[track_phase.cpp](graphics/track_phase.cpp) measures the CPU reference on a synthetic straight path of 100,001 points. Compile with Android NDK 28.2.13676358 `aarch64-linux-android30-clang++ -std=c++20 -O2 -static-libstdc++ -Imir/native/include -Imir/native/src benchmarks/mir/graphics/track_phase.cpp mir/native/src/camera/plane.cpp mir/native/src/camera/camera.cpp -o track_phase` and run the executable on the device.
+
+One Honor ROD2-W09 run took 6.501 ms to simplify the measured path and 0.027 ms to project nine visible edges at 1920×1080. After ten warmup frames, 120 offset updates took 0.249 ms median and 0.338 ms P95 using nearest rank. The stroke was six pixels wide with a 20 px dash and 12 px gap. Timings exclude target clearing, texture upload, application work and presentation. Curved routes, camera movement, sustained load and end-to-end frame pacing remain unmeasured.
