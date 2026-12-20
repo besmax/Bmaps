@@ -86,7 +86,8 @@ internal class MirTileFrames(
             coroutineScope {
                 val updates = Channel<MapCameraSnapshot>(Channel.CONFLATED)
                 val completed = Channel<TileCompletion>()
-                val plan = LoadPlan(this, completed)
+                val drained = Channel<Address>(parallelReads)
+                val plan = LoadPlan(this, completed, drained)
                 launch {
                     cameras.collect { updates.send(it) }
                     updates.close()
@@ -96,6 +97,7 @@ internal class MirTileFrames(
                 while (updatesOpen || plan.pending) {
                     val changed = select<Boolean> {
                         completed.onReceive { plan.complete(it) }
+                        drained.onReceive { plan.release(it) }
                         if (updatesOpen) updates.onReceiveCatching { update ->
                             val snapshot = update.getOrNull()
                             if (snapshot == null) {
@@ -218,7 +220,12 @@ internal class MirTileFrames(
         return MirPixels(side, side, rgba, preview)
     }
 
-    private inner class LoadPlan(private val scope: CoroutineScope, private val completed: Channel<TileCompletion>) {
+    private inner class LoadPlan(
+        private val scope: CoroutineScope,
+        private val completed: Channel<TileCompletion>,
+        private val drained: Channel<Address>,
+    ) {
+        private val draining = mutableSetOf<Address>()
         private val requests = mutableMapOf<Address, Job>()
         private val waiting = ArrayDeque<Address>()
         private val missing = mutableSetOf<Address>()
@@ -226,7 +233,7 @@ internal class MirTileFrames(
         private lateinit var camera: MapCameraSnapshot
         private var placements = emptyList<Placement>()
         private var refinementLevel = -1
-        val pending get() = requests.isNotEmpty()
+        val pending get() = requests.isNotEmpty() || waiting.isNotEmpty()
 
         suspend fun replace(snapshot: MapCameraSnapshot) {
             val leavingInspection = !snapshot.vectorInspection && (!::camera.isInitialized || camera.vectorInspection)
@@ -247,6 +254,9 @@ internal class MirTileFrames(
             while (active.hasNext()) {
                 val request = active.next()
                 if (request.key !in wanted) {
+                    val address = request.key
+                    draining.add(address)
+                    request.value.invokeOnCompletion { check(drained.trySend(address).isSuccess) }
                     request.value.cancel()
                     active.remove()
                 }
@@ -286,10 +296,20 @@ internal class MirTileFrames(
             dispatch()
         }
 
+        fun release(address: Address): Boolean {
+            val wasPending = pending
+            draining.remove(address)
+            dispatch()
+            return wasPending && !pending
+        }
+
         private fun dispatch() {
             val size = camera.pyramid.tileSize
-            while (waiting.isNotEmpty() && requests.size < parallelReads) {
-                val address = waiting.removeFirst()
+            // The owner retires each cancelled reservation only after the worker has exited.
+            while (requests.size + draining.size < parallelReads) {
+                val next = waiting.indexOfFirst { it !in draining }
+                if (next < 0) return
+                val address = waiting.removeAt(next)
                 val cached = cache[address]
                 val failure = failures[address]
                 val wait = if (failure == null) Duration.ZERO else {

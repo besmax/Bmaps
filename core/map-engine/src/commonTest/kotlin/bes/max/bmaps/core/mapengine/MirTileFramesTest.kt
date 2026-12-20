@@ -90,6 +90,54 @@ class MirTileFramesTest {
     }
 
     @Test
+    fun returningTileWaitsForItsCancelledReadToDrainWhileNeighborsProgress() = runTest {
+        val pyramid = TilePyramid(ZoomRange(3, 3), 0, 0, 8, 1, 16)
+        val draining = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val started = Channel<Long>(Channel.UNLIMITED)
+        val neighbors = CompletableDeferred<Unit>()
+        val source = layer("base") { key ->
+            if (key.column == 2L && !draining.isCompleted) {
+                started.send(2)
+                try {
+                    awaitCancellation()
+                } finally {
+                    draining.complete(Unit)
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { release.await() }
+                }
+            }
+            started.send(key.column)
+            if (key.column != 7L) neighbors.await()
+            available(key.column.toInt())
+        }
+        fun view(left: Int, right: Int) = camera(pyramid, IntSize(16 * (right - left), 16),
+            MapWindow(left / 8.0, 0.0, right / 8.0, 1.0))
+        val cameras = MutableStateFlow(view(2, 3))
+        val observed = Channel<MirTileFrame>(Channel.UNLIMITED)
+        withFrames(pyramid, listOf(source)) { frames, _ ->
+            val load = launch { frames.load(cameras).collect { observed.send(it) } }
+            try {
+                assertEquals(2L, started.receive())
+                cameras.value = view(7, 8)
+                draining.await()
+                assertEquals(7L, started.receive())
+                observed.nextFrame { it.camera == cameras.value && !it.pending }
+                cameras.value = view(0, 5)
+                val first = List(3) { started.receive() }
+                assertTrue(2L !in first, "overlapping reads for the returning address")
+                release.complete(Unit)
+                neighbors.complete(Unit)
+                val settled = observed.nextFrame { it.camera == cameras.value && !it.pending }
+                assertEquals(listOf(0, 1, 2, 3, 4), settled.frame.draws.map { it.image.rgba.first().toInt() })
+            } finally {
+                release.complete(Unit)
+                neighbors.complete(Unit)
+                load.cancelAndJoin()
+            }
+        }
+    }
+
+    @Test
     fun queuedReadsFollowTheLeadingHalfWithoutRestartingVisibleWork() = runTest {
         val pyramid = TilePyramid(ZoomRange(4, 4), 0, 0, 16, 1, 16)
         val started = Channel<Long>(Channel.UNLIMITED)
