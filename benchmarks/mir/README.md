@@ -336,3 +336,16 @@ Record 5 s at 1200 × 768 and 16 Mbit/s. Estimate horizontal shifts between succ
 | 4000 | 777 | 1188 |
 
 At 4000 px/s Bmaps ranged from 715 to 1123 px. Keep this spread visible when evaluating velocity estimation. These small samples on one device motivate a candidate curve. They cannot establish a universal model or the reference app's internal implementation.
+
+### Honor inertia trial
+
+On 2026-12-20 repeat the [baseline inputs](#honor-motion-baseline) on the same tablet using an isolated arm64 Bmaps release harness with the Dense fixture, CPU High, inspection enabled and the gesture code in `1ffa89bc`. Set `setAdaptiveInertia(false)` for current and `true` for candidate. Run current, candidate, candidate, current in four blocks of ten. Reset the camera before each swipe. Read the last settled viewport 2.2 s after injection. For the 3000 × 1920 viewport at scale 20/3, extra travel in pixels is `(0.765625 - finalCenterX) * 12800 * sign(dx) - 320`. The [40 observations](motion/honor-inertia-20261220.csv) measure camera displacement. The reference baseline used video, so small differences across methods are inconclusive. Neither method measures input latency.
+
+| Nominal px/s | Current median extra px | Candidate median extra px |
+| ---: | ---: | ---: |
+| 400 | 75 | 11 |
+| 1000 | 188 | 66 |
+| 2000 | 386 | 261 |
+| 4000 | 741 | 1279 |
+
+Hold controls stayed within 4 px. At 4000 px/s current ranged from 711 to 764 px and candidate from 924 to 1480 px. The final candidate swipe reached the center limit x = 0.90625 and stopped the harness. Retain the logged endpoint as an edge stop and resume with the last current block. The unrestricted distance for that swipe is unknown. Before tuning the curve, repeat on wider bounds and capture actual event timestamps and estimated release velocities. Check the sample matrix with `python3 -B -m unittest discover -s scripts -p test_mir_motion.py`.

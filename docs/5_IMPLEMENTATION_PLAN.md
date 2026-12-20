@@ -168,7 +168,7 @@ This short replay supports keeping High detail as the default. The difference in
 
 #### Motion and streaming
 
-The [Honor baseline](../benchmarks/mir/README.md#honor-motion-baseline) motivates testing a speed-dependent release curve. Mir supplies the trajectory and Bmaps controls the [Lab experiment](9_MAP_ENGINE.md#vector-diagnostics-and-inspection). The default gesture policy and tile scheduler are unchanged.
+The [Honor baseline](../benchmarks/mir/README.md#honor-motion-baseline) motivates testing a speed-dependent release curve. Mir supplies the trajectory and Bmaps controls the [Lab experiment](9_MAP_ENGINE.md#vector-diagnostics-and-inspection). The [Honor trial](../benchmarks/mir/README.md#honor-inertia-trial) showed shorter travel after slow releases and greater variability on fast throws, including one boundary stop. The default gesture policy and tile scheduler are unchanged.
 
 Focused checks on 2026-12-20 passed for `FlingTrajectoryTest` on JVM and iOS simulator, `MirGestureTest` and `VectorLabStateTest` on Android host and iOS simulator, and `VectorLabDisplayTest` on Android host. Replaying actual event timing, checking interruption and pinch on devices, measuring presentation and coverage, and owner evaluation remain open in [Stage 7.3](plans/NATIVE_MAP_RENDERER.md#stage-73-motion-and-tile-streaming).
 
