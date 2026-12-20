@@ -512,3 +512,57 @@ For each comparison subtract within block. Compute 95% percentile intervals over
 The paired gap difference for Feedback versus Adaptive was +0.2 percentage points [−7.1, +3.4]. Against Standard it was +3.4 [−2.4, +6.4] for Feedback, +3.2 [3.0, 4.7] for Adaptive, +2.3 [−2.6, +7.1] for 8/8 and +4.2 [0.4, 7.4] for 4/8. Neither fastest reference established stable pacing. The grid differences exceed 10% of the fastest observed median. Four blocks leave substantial uncertainty. Keep the rollout gate open.
 
 The [sustained Feedback run](motion/honor-soak-20261220.csv) used the same pre-review build. An initial attempt stopped on an injector failure. In the complete run, repeat two opposite 900 px swipes at y 840–810 with alternating initial direction and duration 70, 100, 130 or 160 ms, returning in 100 ms. Pinch before every tenth pair starting at pair one. Return to the original pose via singleTop without restarting the process. In 600.45 s the same foreground process completed 261 pairs and 27 pinches. All thermal readings were zero. VmHWM reached 351.6 MiB. The SurfaceFlinger windows overlap and must not be summed. After a three-second rest the layer timestamps stayed unchanged over two seconds. This checks presentation idle only. The run does not establish a memory plateau, recovery under thermal throttling or sustained performance after the review changes.
+
+#### Post-review comparison
+
+Repeat the same fixture after the shared pool, resource and upload changes at `7f0c072e`. Use the same isolated Android release harness, instrumented before removal of a redundant Kotlin safe call. The APK SHA-256 was `2afc069a1ba70244204a7ce883d5242b4fea9ed36ea6d92a69aea5c32cfb8b1f`. Compare modes only within each series. Thermal state must be zero and available memory over 2,000,000 KiB before launch.
+
+All [24 starts](motion/honor-pressure-20261220.csv) used the same 15 keys and ended the pinch with 20 draws. The refresh period remained 16,666,666 ns. Report the same quartiles and paired median intervals as above.
+
+| Mode | First ms | Grid ms | Pinch ms | Gaps % | Peak MiB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Standard | 158.4 (151.8–163.9) | 549.3 (543.8–553.7) | 426.7 (422.7–430.3) | 1.6 (0.0–3.1) | 307.5 |
+| Cpu2Outer4 | 152.8 (149.0–155.9) | 544.8 (525.3–564.8) | 436.9 (433.1–447.5) | 3.0 (2.9–3.8) | 312.3 |
+| Cpu4Outer8 | 161.2 (156.5–165.5) | 409.4 (406.0–415.4) | 385.8 (372.4–408.9) | 3.5 (3.4–5.9) | 317.8 |
+| Cpu8Outer8 | 188.3 (178.8–204.5) | 371.3 (359.6–384.6) | 389.0 (368.2–409.6) | 3.6 (3.3–4.4) | 328.7 |
+| Adaptive | 154.5 (149.2–162.1) | 431.6 (427.6–439.5) | 409.0 (387.9–427.9) | 4.6 (2.3–6.4) | 312.1 |
+| Feedback | 150.0 (149.1–155.8) | 429.1 (421.6–438.1) | 380.5 (373.2–392.5) | 6.8 (5.8–7.0) | 312.4 |
+
+Against 2/4, first paint differed by −2.3 [−6.5, +30.1] ms for Adaptive and −0.5 [−9.1, +20.8] for Feedback. Against 8/8, grid completion took +61.7 [34.9, 91.9] and +55.9 [46.0, 72.9] ms respectively. Against 4/8, pinch differences were +16.8 [−49.5, +60.5] and −11.2 [−34.0, +14.6] ms.
+
+The gaps difference against Standard was +3.1 [0.0, 3.5] percentage points for Adaptive, +3.8 [3.3, 6.9] for Feedback, +2.9 [−0.2, 3.1] for 2/4, +3.3 [0.3, 10.2] for 4/8 and +2.0 [−0.1, 6.5] for 8/8. Feedback versus Adaptive gave +2.1 [0.0, 3.9] points. The small sample and lack of an established stable fastest setting preclude promotion. Keep the approved startup default.
+
+#### Focused motion checks
+
+Use JDK 21, `MIR_JNI_DIR` pointing to the host Mir JNI library directory and a booted iOS simulator. The Lab Android host run includes gesture, frame, layer and label checks. The normal profile also checks iOS graphics.
+
+```sh
+./gradlew --offline -p mir -Pmir.jniHostDir="$MIR_JNI_DIR" :mir-core:jvmTest --tests '*TileStream*Test' --console=plain --max-workers=3 --tests '*TileCapacityTest'
+./gradlew --offline -p mir --console=plain --max-workers=3 :mir-core:iosSimulatorArm64Test --tests "*TileStream*Test" --tests "*TileCapacityTest"
+./gradlew --offline --console=plain --max-workers=3 :core:map-engine:testAndroidHostTest \
+    --tests '*MirSessionBridgeTest' \
+    --tests '*MirLayerParityTest' \
+    --tests '*MirBmapsParityTest' \
+    --tests '*MirGestureTest' \
+    --tests '*MapVectorNameTest' \
+    --tests '*VectorLabStateTest' \
+    --tests '*MapPresentationProfilerTest' \
+    --tests '*MirTileFramesTest' \
+    --tests '*RasterTileSessionTest' -Pmir.lab=true :feature:viewer:testAndroidHostTest \
+    --tests '*MirLabDiagnosticsTest'
+./gradlew --offline --console=plain --max-workers=3 :core:map-engine:testAndroidHostTest \
+    --tests '*VectorLabStateTest' \
+    --tests '*MirTileFramesTest' \
+    --tests '*MapPresentationProfilerTest' \
+    --tests '*RasterTileSessionTest' :core:map-engine:iosSimulatorArm64Test \
+    --tests '*MirIosGraphicsTest' \
+    --tests '*MirTileFramesTest' \
+    --tests '*MapPresentationProfilerTest' \
+    --tests '*MapVectorNameTest' \
+    --tests '*MirSessionBridgeTest' \
+    --tests '*MirLayerParityTest' \
+    --tests '*MirBmapsParityTest' \
+    --tests '*MirGestureTest' \
+    --tests '*VectorLabStateTest' --continue
+python3 -B scripts/check_mir_kdoc.py
+```
