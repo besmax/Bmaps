@@ -6,7 +6,7 @@
 | --- | --- | --- |
 | 0 · Build | Android application convention, shared iOS framework, Room and Metro conventions | [Release signing and CI](#release-infrastructure) |
 | 1–2 · Foundation | [Package contracts](6_CONTRACTS_AND_PACKAGE_FORMAT.md), [navigation and settings](7_FEATURE_SHELL.md) | [Host and device coverage](23_CI_CD.md#test-jobs) |
-| 3A–3D · Constructor | [Providers and keys](8_PROVIDER_NETWORKING_AND_CREDENTIALS.md), [raster renderer](9_MAP_ENGINE.md), area and zoom selection | [Temporary debug permissions](8_PROVIDER_NETWORKING_AND_CREDENTIALS.md#online-constructor-and-provider-availability) |
+| 3A–3D · Constructor | [Providers and keys](8_PROVIDER_NETWORKING_AND_CREDENTIALS.md), [raster renderer](9_MAP_ENGINE.md), area and zoom selection | [Shared offline download behavior](8_PROVIDER_NETWORKING_AND_CREDENTIALS.md#online-constructor-and-provider-availability) |
 | 4–5 · Offline maps | [MBTiles storage and recovery](11_PACKAGE_STORAGE.md), [resumable downloads](12_DOWNLOAD_PIPELINE.md) | [Offline finalization](KNOWN_ISSUES.md#bm-03) |
 | 6–7 · Library and viewer | [Search, favourites, verification](13_LIBRARY_AND_OFFLINE_VIEWER.md), [layer controls](14_RASTER_LAYER_COMPOSITION.md) | [Cyrillic search](KNOWN_ISSUES.md#bm-04) |
 | 8 · Map objects | [Editing, clustering, GeoJSON and GPX](15_ANNOTATIONS_AND_GEOJSON.md) | Raster basemaps with vector overlays |

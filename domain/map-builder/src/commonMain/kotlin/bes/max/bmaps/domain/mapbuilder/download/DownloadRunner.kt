@@ -105,7 +105,7 @@ class DownloadRunner(
                 return PackageResult.Success(Unit)
             }
             val request = storage.request(progress.packageId).valueOrThrow()
-            request.checkPublicVectorArea()
+            request.checkVectorLayout()
             require(layerIndex == null || layerIndex in request.layers.indices)
             storage.setState(request.packageId, BuildJobState.RUNNING).valueOrThrow()
             for ((index, layer) in request.layers.withIndex()) {

@@ -33,7 +33,7 @@ The [PR checks](https://github.com/besmax/Bmaps/pull/4/checks) report execution 
 
 ### BM-02
 
-**Provider permissions.** The [registry](8_PROVIDER_NETWORKING_AND_CREDENTIALS.md#online-constructor-and-provider-availability) separates the temporary development override from production defaults. Contract tests exercise both configurations. Remove the override after reviewing provider permissions before release.
+**Provider permissions.** The [registry](8_PROVIDER_NETWORKING_AND_CREDENTIALS.md#online-constructor-and-provider-availability) now has a single configuration across builds. Tests cover each built-in style, layer selection, background execution and continued storage above the former vector quota.
 
 ### BM-06
 

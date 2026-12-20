@@ -8,8 +8,6 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.domain.providers
 
-import android.content.Context
-import android.content.pm.ApplicationInfo
 import bes.max.bmaps.core.di.AppScope
 import dev.zacsweers.metro.BindingContainer
 import dev.zacsweers.metro.ContributesTo
@@ -21,7 +19,5 @@ import dev.zacsweers.metro.SingleIn
 object ProviderBindings {
     @Provides
     @SingleIn(AppScope::class)
-    fun registry(context: Context): ProviderRegistry = ProviderRegistry.builtIn(
-        development = context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0,
-    )
+    fun registry(): ProviderRegistry = ProviderRegistry.builtIn()
 }

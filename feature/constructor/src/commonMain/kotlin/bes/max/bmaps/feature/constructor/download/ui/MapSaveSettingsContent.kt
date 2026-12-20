@@ -54,7 +54,7 @@ fun MapSaveSettingsContent(mapOwner: ViewModelStoreOwner, onStarted: () -> Unit,
         val choice = source ?: return@LaunchedEffect
         val limits = choice.provider.configFor(choice.style).levelLimits
         model.initialize(bounds, ZoomRange(limits.levelMin, limits.levelMax ?: limits.levelMin), selection.settings, choice)
-        submission.configure(choice)
+        submission.refreshCapacity()
     }
     val currentSource by rememberUpdatedState(source)
     val dismiss by rememberUpdatedState(onDismiss)
@@ -159,17 +159,13 @@ fun MapSaveSettingsContent(mapOwner: ViewModelStoreOwner, onStarted: () -> Unit,
                         Text(stringResource(Res.string.elevation_manage_key))
                     }
                 }
-                if (source?.provider?.capabilitiesFor(source.style)?.offlineDownload == OfflineDownloadPermission.PROHIBITED) {
-                    Text(stringResource(Res.string.offline_download_prohibited), color = MaterialTheme.colorScheme.error)
-                }
                 Text(stringResource(Res.string.download_available_mb, formatMegabytes(download.availableBytes) ?: stringResource(Res.string.unavailable)))
                 TextButton(onClick = submission::refreshCapacity, enabled = !download.busy) { Text(stringResource(Res.string.download_refresh_capacity)) }
-                download.policyError?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
                 download.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
                 state.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
             }
         },
-        confirmButton = { Button(onClick = model::confirm, enabled = !download.busy && download.policyError == null,
+        confirmButton = { Button(onClick = model::confirm, enabled = !download.busy,
             modifier = Modifier.heightIn(min = 48.dp), shape = CircleShape,
             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primaryContainer, contentColor = Color.White)) {
             Text(stringResource(if (download.busy) Res.string.download_starting else Res.string.download_start)) } },

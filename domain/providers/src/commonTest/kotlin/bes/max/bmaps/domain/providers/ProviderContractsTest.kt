@@ -88,18 +88,10 @@ class ProviderContractsTest {
     }
 
     @Test
-    fun developmentOnlyOverridesOfflinePermissionsForEveryBuiltInStyle() {
-        val development = ProviderRegistry.builtIn(development = true)
-        val production = ProviderRegistry.builtIn()
-        for (original in BuiltInProviders.all) {
-            val provider = assertNotNull(development.registration(original.id)).provider
-            assertEquals(original, assertNotNull(production.registration(original.id)).provider)
-            assertEquals(original.styles.map { it.id }, provider.styles.map { it.id })
-            for ((before, after) in original.styles.zip(provider.styles)) {
-                assertEquals(before.endpoint, after.endpoint)
-                val allowed = original.capabilitiesFor(before).copy(offlineDownload = OfflineDownloadPermission.ALLOWED)
-                assertEquals(allowed, provider.capabilitiesFor(after))
-            }
+    fun builtInRegistryPreservesEveryStyleAndItsMetadata() {
+        val registry = ProviderRegistry.builtIn()
+        for (provider in BuiltInProviders.all) {
+            assertEquals(provider, assertNotNull(registry.registration(provider.id)).provider)
         }
     }
 }

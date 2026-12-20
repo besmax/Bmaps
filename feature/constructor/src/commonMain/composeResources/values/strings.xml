@@ -1,5 +1,4 @@
 <resources>
-    <string name="download_permission_unverified">Offline downloads are not verified for this provider. Choose a provider with approved offline access.</string>
     <string name="download_storage_unavailable">Available storage could not be read. Try again.</string>
     <string name="download_insufficient_storage">Not enough free space for the map and temporary download files.</string>
     <string name="download_credentials_required">Add or update this provider’s credentials before retrying.</string>
@@ -20,8 +19,7 @@
     <string name="cancel">Cancel</string>
     <string name="cancel_selection">Cancel selection</string>
     <string name="constructor_subtitle">Choose a place. Take it offline.</string>
-    <string name="vector_download_area_hint">OpenFreeMap allows up to 3,000 tiles and 50 MB per download. Vector tile sizes vary. Select a smaller area or fewer levels if needed.</string>
-    <string name="vector_download_area_limit">Select a smaller area or fewer levels to stay within 3,000 OpenFreeMap tiles.</string>
+    <string name="vector_download_area_hint">Vector tile sizes vary. Check available storage and the source’s offline terms before downloading.</string>
     <string name="vector_economy">Economy</string>
     <string name="vector_detail">High detail</string>
     <string name="vector_preview_instructions">Explore this vector map online. Area downloads are unavailable for this source.</string>
@@ -61,7 +59,6 @@
     <string name="unsupported_area_or_zoom">This area or zoom range is not supported.</string>
     <string name="map_source_open_error">This map source could not be opened.</string>
     <string name="selection_estimate_unavailable">This selection is too large to estimate.</string>
-    <string name="offline_download_prohibited">This source does not permit offline downloads.</string>
     <string name="visible_tile_missing">This source has no tile for part of the visible area.</string>
     <string name="unsupported_source_configuration">This source's tile matrix or display limits are not supported.</string>
     <string name="unavailable">unavailable</string>

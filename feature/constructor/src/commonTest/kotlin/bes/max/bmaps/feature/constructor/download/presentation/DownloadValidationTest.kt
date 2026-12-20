@@ -19,14 +19,20 @@ class DownloadValidationTest {
     private val settings = MapSaveSettings("2026-09-11_15:38", BoundingBox(-10.0, -10.0, 10.0, 10.0), setOf(0, 1, 2))
     private val config = ProviderConfig(levelLimits = LevelLimitsConfig(0, 4))
 
-    @Test fun vectorDownloadsAcceptSmallAreasAndRejectBulkSelection() {
+    @Test fun vectorDownloadsAllowLargeAreasWithinSourceLevels() {
         val provider = BuiltInProviders.openFreeMap
         val root = MapChoice(provider, provider.styles.single())
         assertNull(validateComposition(settings.copy(bounds = BoundingBox(12.49, 41.89, 12.50, 41.90),
             levels = setOf(12, 13, 14)), root))
         assertNull(validateComposition(settings.copy(levels = setOf(9)), root))
-        assertNotNull(validateComposition(settings.copy(levels = setOf(14)), root))
+        assertNull(validateComposition(settings.copy(levels = setOf(14)), root))
         assertNotNull(validateComposition(settings.copy(levels = setOf(15)), root))
+    }
+
+    @Test fun everyBuiltInStyleAcceptsAnOfflineSelection() {
+        for (provider in BuiltInProviders.all) for (style in provider.styles) {
+            assertNull(validateComposition(settings.copy(levels = setOf(2)), MapChoice(provider, style)), style.name)
+        }
     }
 
     @Test fun validatesElevationBeforeSubmissionWithoutBlockingTileOnlyDateLineMaps() {
@@ -63,7 +69,7 @@ class DownloadValidationTest {
         val smaller = choice("regional", config.copy(boundaries = BoundariesConfig(listOf(BoundingBox(-5.0, -5.0, 5.0, 5.0)))))
         assertEquals(Res.string.unsupported_area_or_zoom, validateComposition(layered.copy(layers = listOf(AdditionalLayer("regional", smaller))), root))
         val restricted = choice("restricted", permission = OfflineDownloadPermission.PROHIBITED)
-        assertEquals(Res.string.download_permission_unverified, validateComposition(layered.copy(layers = listOf(AdditionalLayer("restricted", restricted))), root))
+        assertNull(validateComposition(layered.copy(layers = listOf(AdditionalLayer("restricted", restricted))), root))
         val limited = choice("limited", config.copy(levelLimits = LevelLimitsConfig(0, 1)))
         assertEquals(Res.string.unsupported_area_or_zoom, validateComposition(layered.copy(layers = listOf(AdditionalLayer("limited", limited))), root))
         val dimensions = choice("large", config.copy(tileMatrix = config.tileMatrix.copy(tileWidth = 512, tileHeight = 512)))
