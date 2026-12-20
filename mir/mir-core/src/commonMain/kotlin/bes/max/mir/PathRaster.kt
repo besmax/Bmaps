@@ -14,12 +14,13 @@ import bes.max.mir.graphics.TextureImage
  * Renders this path to a transparent premultiplied RGBA8 texture using the native CPU reference.
  * The [viewport] determines the world projection and the exact texture size. Returns null for
  * unsupported texture dimensions, unrepresentable geometry or an exhausted native draw budget.
+ * [maxBytes] limits output storage in bytes, defaulting to 16 MiB. Over-budget requests return null.
  * This synchronous operation allocates a new image. Reuse it for unchanged paths and cameras.
  */
-fun StyledPath.rasterize(viewport: SceneViewport): TextureImage? {
+fun StyledPath.rasterize(viewport: SceneViewport, maxBytes: Int = 16 * 1024 * 1024): TextureImage? {
     val width = viewport.width
     val height = viewport.height
-    if (width > 65535 || height > 65535 || width.toLong() * height > Int.MAX_VALUE / 4) return null
+    if (width > 65535 || height > 65535 || width.toLong() * height > maxBytes / 4) return null
     if (geometry.vertexCount > Int.MAX_VALUE / 2) return null
     val camera = viewport.camera
     val xy = DoubleArray(geometry.vertexCount * 2)
@@ -35,6 +36,7 @@ fun StyledPath.rasterize(viewport: SceneViewport): TextureImage? {
         is StrokePaint.Gradient -> paint.missingColor
     }
     val ramp = (paint as? StrokePaint.Gradient)?.ramp
+    if (ramp != null && ramp.stopCount > Int.MAX_VALUE / 2) return null
     val stops = if (ramp == null) doubleArrayOf() else ramp.packedStops()
     val rgba = ByteArray(width * height * 4)
     if (!nativeTrackRender(xy, runs, samples(), stops, color, camera.pixelsPerUnit,
