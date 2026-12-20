@@ -383,6 +383,8 @@ Use one `MarkerHandoffState` per surface generation. Select a current hit and fe
 
 Append split-plane points to [TrackBlocks](native/include/mir/geometry/track_blocks.hpp). Mark the first point after a break with `startsSegment`. Snapshots share sealed 512-point blocks and preserve the open tail. `strokeTrack` culls blocks, follows incoming edges across block boundaries and emits clipped bevel geometry. The sample accepts at most 10,922 triangles per frame.
 
+Prepare a `MeasuredTrack` once per snapshot. [clipTrack](native/include/mir/geometry/track_clip.hpp) emits visible centerline edges with original vertex and edge indices, interpolation fractions and cumulative plane distances. The edge index includes zero-length edges but excludes breaks. A break preserves cumulative distance. The [clipping example](native/tests/geometry/track_clip_test.cpp) covers rotation, padding, breaks and an incoming edge from a culled block.
+
 Use the [motion sample](GRAPHICS.md#marker-image-clipping) with `track` in place of `clips`.
 
 ## Clipped polygons
