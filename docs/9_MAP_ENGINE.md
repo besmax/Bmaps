@@ -70,6 +70,12 @@ If the lowest level exceeds the preview budget, the Bmaps adapter groups tiles i
 
 In the offline viewer, a change of native cluster ownership brings the destination marker from 76% to full opacity over 160 ms. The first frame already carries the starting opacity. This also applies when a visible Compose marker hands off to native artwork. Returning to Compose clears the effect. Panning new markers into view does not trigger it. The pose offset, hit target and selected Compose content stay unchanged. Disabling system animations skips the effect.
 
+### Renderer profiling
+
+Start a per-pane capture with `RasterMapRenderer.startPresentationProfiling`. Read `presentationProfile()` on the UI thread. Stopping or replacing the capture freezes its counters, including any in-flight occupancy. There is no polling loop.
+
+`tiles` reports cumulative counts and elapsed nanoseconds. Queue time ends at dispatch, before retry backoff. A dispatch can cover a whole overview page. Cache hits count complete placement reuse per plan. Source time includes provider waits. Active and peak reads count overlapping source calls. Outcomes are session results before final raster decoding. Inspection reuse can avoid a source read. Preparation counts individual dense paint, mesh, raster decode and flatten calls, including interrupted attempts. It excludes dispatcher waits and page assembly. Overlapping durations are additive and cannot be interpreted as wall time to coverage.
+
 ### Online vector detail
 
 The [OpenFreeMap source](8_PROVIDER_NETWORKING_AND_CREDENTIALS.md#online-constructor-and-provider-availability) requests MVT only through z14. For display levels 15–17, four parent cache slots share encoded z14 responses across neighboring children. Mir returns [normalized contours](../mir/README.md#vector-tile-decoding). The [dense workers](#tile-loading-and-transitions) use Mir’s native CPU scan converter to project the requested fragment into 512 px textures. When it declines the tile, Compose Canvas draws the same decoded contours. Both paths generate a 256 px preview from the final RGBA bytes. At z13 buildings and line names become eligible. Road casings and centers widen together by display level through z17. Point names use half-open ownership. Closer views redraw existing geometry without adding server data.

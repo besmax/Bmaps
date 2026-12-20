@@ -16,6 +16,65 @@ import kotlinx.io.bytestring.ByteString
 import kotlinx.io.readByteArray
 
 class RasterTileSessionTest {
+    @Test fun tileCaptureCountsOutcomesAndFreezesOnStop() = runTest {
+        val renderer = RasterMapRenderer()
+        val capture = renderer.startPresentationProfiling()
+        val block = CompletableDeferred<Unit>()
+        var call = 0
+        val source = object : TileSource {
+            override suspend fun read(key: TileKey): TileReadResult = when (++call) {
+                1 -> TileReadResult.Available(ByteString(bytes), RasterTileFormat.PNG)
+                2 -> TileReadResult.Missing
+                3 -> error("source failure")
+                else -> { block.complete(Unit); awaitCancellation() }
+            }
+            override suspend fun close() = Unit
+        }
+        val session = RasterTileSession.open(pyramid, listOf(RasterLayer("a", TileSourceFactory { source })), {},
+            validate = { _, _ -> true }, capture = { renderer.presentationCapture.value })
+        try {
+            repeat(3) { session.readBytes("a", 0, 0, 0) }
+            val work = launch { session.readBytes("a", 0, 0, 0) }
+            block.await()
+            work.cancelAndJoin()
+            val profile = assertNotNull(renderer.stopPresentationProfiling(capture)).tiles
+            assertEquals(4L, profile.sourceReads)
+            assertEquals(1L, profile.available)
+            assertEquals(1L, profile.missing)
+            assertEquals(1L, profile.failed)
+            assertEquals(1L, profile.cancelled)
+            assertEquals(0, profile.activeReads)
+            assertEquals(1, profile.peakReads)
+            assertTrue(profile.sourceNanos >= 0L)
+            capture.tileMetrics.readStarted()
+            assertEquals(profile, capture.snapshot().tiles)
+            assertEquals(0L, renderer.startPresentationProfiling().snapshot().tiles.sourceReads)
+        } finally {
+            session.close()
+        }
+    }
+
+    @Test fun concurrentTileWorkRetainsAllSamplesAndSeparatesQueueTime() = runTest {
+        val metrics = TileMetrics()
+        val jobs = List(24) {
+            launch(Dispatchers.Default) {
+                metrics.readStarted()
+                yield()
+                metrics.readFinished(17)
+                metrics.dispatched(31, retry = true)
+                metrics.prepared(23)
+            }
+        }
+        jobs.joinAll()
+        val result = metrics.snapshot()
+        assertEquals(24L, result.sourceReads)
+        assertEquals(0, result.activeReads)
+        assertEquals(24 * 17L, result.sourceNanos)
+        assertEquals(24 * 31L, result.queueNanos)
+        assertEquals(24L, result.retries)
+        assertEquals(24 * 23L, result.preparationNanos)
+    }
+
     @Test fun vectorDetailSharesTheRealParentAcrossFourChildren() = runTest {
         val calls = mutableListOf<TileKey>()
         val source = VectorDetailSource(object : TileSource {
@@ -233,6 +292,6 @@ class RasterTileSessionTest {
             override suspend fun read(key: TileKey) = readTile(key)
             override suspend fun close() = onClose()
         }
-        return RasterTileSession.open(extent, listOf(RasterLayer("a", TileSourceFactory { source })), events::add, validate)
+        return RasterTileSession.open(extent, listOf(RasterLayer("a", TileSourceFactory { source })), events::add, validate = validate)
     }
 }

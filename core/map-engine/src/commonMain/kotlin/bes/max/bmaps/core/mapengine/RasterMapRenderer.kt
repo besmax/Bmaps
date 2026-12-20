@@ -363,7 +363,7 @@ class RasterMapRenderer {
         }
         var tiles: RasterTileSession? = null
         try {
-            val sourceSession = RasterTileSession.open(config.pyramid, layers, ::emit)
+            val sourceSession = RasterTileSession.open(config.pyramid, layers, ::emit, capture = { presentationCapture.value })
             tiles = sourceSession
             move(retainedViewport.centerInside(config.pyramid.content))
             coroutineScope {

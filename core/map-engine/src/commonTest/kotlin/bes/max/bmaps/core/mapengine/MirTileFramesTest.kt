@@ -77,15 +77,36 @@ class MirTileFramesTest {
                 ByteArray(pyramid.tileSize * pyramid.tileSize * 4).apply { this[0] = bytes.last() })
         },
         timeSource: TimeSource = TimeSource.Monotonic,
+        capture: MapPresentationCapture? = null,
         block: suspend (MirTileFrames, List<MapEvent>) -> Unit,
     ) {
         val events = mutableListOf<MapEvent>()
-        val session = RasterTileSession.open(pyramid, layers, events::add) { _, expected -> expected == pyramid.tileSize }
+        val session = RasterTileSession.open(pyramid, layers, events::add, capture = { capture }) { _, expected -> expected == pyramid.tileSize }
         try {
             val frames = MirTileFrames(session, layers, decode, availableLevels, timeSource)
             block(frames, events)
         } finally {
             session.close()
+        }
+    }
+
+    @Test
+    fun profilingSeparatesWaitingPagesFromSourceReadsAndCacheReuse() = runTest {
+        val pyramid = TilePyramid(ZoomRange(3, 3), 0, 0, 5, 1, 16)
+        val capture = MapPresentationCapture(null)
+        val camera = camera(pyramid, IntSize(80, 16))
+        withFrames(pyramid, listOf(layer("image")), capture = capture) { frames, _ ->
+            frames.load(camera)
+            val first = capture.snapshot().tiles
+            assertEquals(5L, first.dispatched)
+            assertEquals(5L, first.sourceReads)
+            assertEquals(5L, first.prepared)
+            assertEquals(0L, first.cacheHits)
+            frames.load(camera)
+            val second = capture.snapshot().tiles
+            assertEquals(5L, second.cacheHits)
+            assertEquals(first.sourceReads, second.sourceReads)
+            assertEquals(first.dispatched, second.dispatched)
         }
     }
 

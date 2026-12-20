@@ -35,6 +35,7 @@ data class MapPresentationProfile(
     val submission: MapPresentationTiming?,
     val composeEstimate: MapPresentationTiming?,
     val inputToPresentation: MapPresentationTiming?,
+    val tiles: TileProfile = TileProfile(),
 )
 
 private const val PROFILE_WINDOW_SIZE = 16_384
@@ -51,6 +52,7 @@ class MapPresentationCapture internal constructor(
         require(refreshRateHz == null || refreshRateHz.isFinite() && refreshRateHz > 0.0)
     }
 
+    internal val tileMetrics = TileMetrics()
     private val epoch = TimeSource.Monotonic.markNow()
     private val presented = Intervals(capacity)
     private val submissions = Intervals(capacity)
@@ -161,7 +163,10 @@ class MapPresentationCapture internal constructor(
     internal fun breakSubmissionSeries() { submissions.breakSeries() }
     internal fun breakComposeSeries() { draws.breakSeries() }
     internal fun breakActualSeries() { presented.breakSeries() }
-    internal fun stop() { active = false }
+    internal fun stop() {
+        active = false
+        tileMetrics.stop()
+    }
 
     internal fun snapshot(): MapPresentationProfile {
         val source = actualSource
@@ -174,6 +179,7 @@ class MapPresentationCapture internal constructor(
             actualPresentation = source?.let { presented.samples.timing(it, deadlinePeriod) },
             submission = submissions.samples.timing(MapPresentationSource.MirSubmission),
             composeEstimate = draws.samples.timing(MapPresentationSource.ComposeDrawEstimate),
+            tiles = tileMetrics.snapshot(),
             inputToPresentation = source?.let { latency.timing(it) },
         )
     }

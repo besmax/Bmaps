@@ -30,8 +30,10 @@ internal class RasterTileSession private constructor(
     private val pyramid: TilePyramid,
     private val sources: Map<String, TileSource>,
     private val onEvent: (MapEvent) -> Unit,
+    private val capture: () -> MapPresentationCapture?,
     private val validate: (ByteArray, Int) -> Boolean,
 ) {
+    val metrics get() = capture()?.tileMetrics
     val denseGrid = pyramid.tileSize == 512 && sources.values.singleOrNull() is VectorDetailSource
     private val lock = Mutex()
     private val closeLock = Mutex()
@@ -55,28 +57,35 @@ internal class RasterTileSession private constructor(
         if (!lock.withLock { !closed && readers.add(job) }) {
             return@coroutineScope RasterTileBytes.Failed(TileReadFailure.CLOSED)
         }
+        val probe = metrics
+        suspend fun finish(outcome: RasterTileBytes) = complete(layer, key, outcome).also { probe?.completed(it) }
         try {
             val previous = if (inspect && denseGrid) inspected.get(key) else null
             if (previous != null) {
+                probe?.inspectionHit()
                 val painted = withContext(denseWorkers) {
-                    denseVectorImage(ByteArray(0), previous.detail, denseStyle(key.level, night),
-                        indexed = indexed, inspect = true, retained = previous.source) { ensureActive() }
+                    probe.measurePreparation {
+                        denseVectorImage(ByteArray(0), previous.detail, denseStyle(key.level, night),
+                            indexed = indexed, inspect = true, retained = previous.source) { ensureActive() }
+                    }
                 }
-                if (painted != null) return@coroutineScope complete(layer, key, painted)
+                if (painted != null) return@coroutineScope finish(painted)
             }
-            val outcome = when (val result = sources.getValue(layer).read(key)) {
+            val outcome = when (val result = probe.measureRead { sources.getValue(layer).read(key) }) {
                 is TileReadResult.Available -> validatedBytes(result)?.let { RasterTileBytes.Available(it) }
                     ?: RasterTileBytes.Failed(TileReadFailure.CORRUPT_DATA)
                 is TileReadResult.Vector -> when {
                     result.bytes.size > (if (result.dense) DENSE_TILE_BYTES else OfflineVectorStyle.MAX_BYTES) -> RasterTileBytes.Failed(TileReadFailure.RESPONSE_TOO_LARGE)
                     pyramid.tileSize != 512 -> RasterTileBytes.Failed(TileReadFailure.UNSUPPORTED_CONTENT)
                     result.dense -> withContext(denseWorkers) {
-                        denseVectorImage(result.bytes.toByteArray(), result.detail, denseStyle(key.level, night), indexed = indexed, inspect = inspect,
-                            overviewStep = overviewStep) { ensureActive() }
-                            ?: RasterTileBytes.Failed(TileReadFailure.CORRUPT_DATA)
+                        probe.measurePreparation {
+                            denseVectorImage(result.bytes.toByteArray(), result.detail, denseStyle(key.level, night),
+                                indexed = indexed, inspect = inspect, overviewStep = overviewStep) { ensureActive() }
+                                ?: RasterTileBytes.Failed(TileReadFailure.CORRUPT_DATA)
+                        }
                     }
                     else -> withContext(Dispatchers.Default) {
-                        OfflineVectorStyle.mesh(result.bytes.toByteArray())?.let { RasterTileBytes.Vector(it) }
+                        probe.measurePreparation { OfflineVectorStyle.mesh(result.bytes.toByteArray()) }?.let { RasterTileBytes.Vector(it) }
                             ?: RasterTileBytes.Failed(TileReadFailure.CORRUPT_DATA)
                     }
                 }
@@ -86,11 +95,12 @@ internal class RasterTileSession private constructor(
             if (inspect && denseGrid && outcome is RasterTileBytes.Dense) {
                 outcome.inspection?.let { inspected.put(key, it) }
             }
-            complete(layer, key, outcome)
+            finish(outcome)
         } catch (cancelled: CancellationException) {
+            probe?.cancelled()
             throw cancelled
         } catch (_: Exception) {
-            complete(layer, key, RasterTileBytes.Failed(TileReadFailure.IO))
+            finish(RasterTileBytes.Failed(TileReadFailure.IO))
         } finally {
             withContext(NonCancellable) {
                 lock.withLock { readers.remove(job) }
@@ -131,13 +141,14 @@ internal class RasterTileSession private constructor(
         private val denseWorkers = Dispatchers.Default.limitedParallelism(2)
 
         suspend fun open(pyramid: TilePyramid, layers: List<RasterLayer>, onEvent: (MapEvent) -> Unit,
+                         capture: () -> MapPresentationCapture? = { null },
                          validate: (ByteArray, Int) -> Boolean = ::hasExpectedRasterDimensions): RasterTileSession {
             require(layers.map { it.id }.distinct().size == layers.size)
             val sources = linkedMapOf<String, TileSource>()
             try {
                 for (layer in layers) sources[layer.id] = layer.source.open()
                 currentCoroutineContext().ensureActive()
-                return RasterTileSession(pyramid, sources, onEvent, validate)
+                return RasterTileSession(pyramid, sources, onEvent, capture, validate)
             } catch (failure: Throwable) {
                 withContext(NonCancellable) { sources.values.forEach { try { it.close() } catch (_: Exception) { } } }
                 throw failure

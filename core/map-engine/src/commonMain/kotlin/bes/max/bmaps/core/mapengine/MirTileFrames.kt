@@ -228,6 +228,8 @@ internal class MirTileFrames(
         private val draining = mutableSetOf<Address>()
         private val requests = mutableMapOf<Address, Job>()
         private val waiting = ArrayDeque<Address>()
+        private val queuedAt = mutableMapOf<Address, TimeMark>()
+        private var probe: TileMetrics? = null
         private val missing = mutableSetOf<Address>()
         private val failures = mutableMapOf<Address, TileFailure>()
         private lateinit var camera: MapCameraSnapshot
@@ -273,7 +275,18 @@ internal class MirTileFrames(
             }
             missing.retainAll(wanted)
             failures.keys.retainAll(wanted)
-            for (address in wanted) cache.remove(address)?.let { cache[address] = it }
+            val capture = session.metrics
+            if (probe !== capture) queuedAt.clear()
+            probe = capture
+            var hits = 0
+            for (address in wanted) cache.remove(address)?.let {
+                cache[address] = it
+                if (it.retry.isEmpty()) hits++
+            }
+            if (capture != null) {
+                if (hits > 0) capture.reused(hits)
+                queuedAt.keys.retainAll(wanted)
+            }
             // Keep active reads. Reorder only visible work that has not started yet.
             waiting.clear()
             val window = snapshot.visibleWindow
@@ -291,6 +304,7 @@ internal class MirTileFrames(
                 val dy = (it.xy[1] + it.xy[5]) * .5 - y
                 dx * dx + dy * dy
             }
+            if (capture != null) for (tile in queued) queuedAt.getOrPut(tile.address) { timeSource.markNow() }
             for (tile in queued) if (tile.address !in failures) waiting.addLast(tile.address)
             for (tile in queued) if (tile.address in failures) waiting.addLast(tile.address)
             dispatch()
@@ -311,11 +325,13 @@ internal class MirTileFrames(
                 if (next < 0) return
                 val address = waiting.removeAt(next)
                 val cached = cache[address]
+                val queued = queuedAt.remove(address)
                 val failure = failures[address]
                 val wait = if (failure == null) Duration.ZERO else {
                     val backoff = retryBackoff.getOrNull(failure.count - 1) ?: continue
                     backoff - failure.completedAt.elapsedNow()
                 }
+                if (queued != null) probe?.dispatched(queued.elapsedNow().inWholeNanoseconds, failure != null)
                 // A viewport change arms one retry. A failed completion never reschedules itself.
                 requests[address] = scope.launch {
                     val job = coroutineContext.job
@@ -400,7 +416,7 @@ internal class MirTileFrames(
                 if (!flatten && layers.size == 1 && layers.first().opacity == 1f && mesh.size <= 1024) {
                     return TileImage.Available(vectorBase, vector = true, batch = VectorTileBatch(mesh), names = mesh.names)
                 }
-                val image = mesh.offlinePixels() ?: return TileImage.Failed
+                val image = session.metrics.measurePreparation { mesh.offlinePixels() } ?: return TileImage.Failed
                 return TileImage.Available(image, vector = true, names = mesh.names)
             }
             is RasterTileBytes.Available -> result.bytes
@@ -409,7 +425,7 @@ internal class MirTileFrames(
         }
         currentCoroutineContext().ensureActive()
         val image = try {
-            decode(bytes)
+            session.metrics.measurePreparation { decode(bytes) }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
