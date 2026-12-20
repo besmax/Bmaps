@@ -465,3 +465,18 @@ also drain all 1,122 addresses through a single waiting slot. The C ABI currentl
 visibility and clipping. Kotlin owns level ranking, admission, scheduling and fallback.
 The owner must supply a confined dispatcher. Standard Default and Unconfined are rejected,
 but custom dispatcher confinement is a caller precondition.
+
+## Shared tile capacity
+
+Use one experimental `TileWorkBudget` per resource pool and one client per competing loader. Source and preparation capacity are independent. Waiters rotate between clients in FIFO order within each client. Cancellation removes a waiter or returns its granted slot after the operation exits. The caller owns dispatchers, pending demand, memory limits and resource lifetime. Never nest operations on a budget. A permit covers the entire supplied block.
+
+```kotlin
+val budget = TileWorkBudget(reads = 4, painters = 2)
+val pane = budget.client()
+suspend fun prepare(reader: suspend () -> ByteArray, decode: (ByteArray) -> Int): Int {
+    val bytes = pane.read { reader() }
+    return pane.prepare { decode(bytes) }
+}
+```
+
+[Executable examples](mir-core/src/commonTest/kotlin/bes/max/mir/tiles/TileWorkBudgetTest.kt) cover competing clients and cancellation before and after a grant.
