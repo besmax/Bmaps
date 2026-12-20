@@ -41,6 +41,27 @@ class MirSessionBridgeTest {
         assertFalse(blend.animating)
     }
 
+    @Test fun panKeepsMissingOpaqueNeighborsAndNeverRefadesReturningCoverage() {
+        val first = mirCamera(1, 1, zoomConfig, layout, MapViewport(scale = 2.0))
+        val moved = first.copy(viewport = first.viewport.copy(center = MapPoint(.55, .5)),
+            visibleWindow = first.visibleWindow.copy(left = .3, right = .8))
+        val old = quad(0f, 0f, 128f, 256f, 1f)
+        val ready = quad(128f, 0f, 256f, 256f, 1f)
+        val blend = MirZoomBlend()
+        fun show(camera: MapCameraSnapshot, pending: Boolean, vararg tiles: MirGraphicsQuad) =
+            blend.update(MirTileFrame(camera, MirGraphicsFrame(256, 256, tiles.toList()), pending))
+        show(first, false, old, ready)
+        show(moved, true, ready)
+        val partial = assertNotNull(blend.project(moved))
+        assertTrue(partial.backdrop.any { it.image === old.image })
+        assertEquals(1f, partial.draws.single().opacity)
+        show(first, false, old, ready)
+        val returned = assertNotNull(blend.project(first))
+        assertTrue(returned.backdrop.isEmpty())
+        assertTrue(returned.draws.all { it.opacity == 1f })
+        assertFalse(blend.animating)
+    }
+
     @Test fun opaqueZoomRevealsReadyDetailWithoutUncoveringMissingNeighbors() {
         val initial = mirCamera(1, 1, zoomConfig, layout, MapViewport())
         val zoomed = mirCamera(1, 1, zoomConfig, layout, MapViewport(scale = 2.0))

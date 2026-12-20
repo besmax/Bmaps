@@ -89,8 +89,13 @@ internal fun MirTileFrame.canReveal(next: MirTileFrame): Boolean {
     fun MirTileFrame.plain() = camera.vectorPath == MapVectorPath.Cpu && !camera.vectorInspection &&
         frame.draws.isNotEmpty() && frame.draws.all { it.opacity == 1f && it.image.opaque &&
             (it.xy[4] != it.xy[6] || it.xy[5] != it.xy[7]) }
-    return camera.viewport.scale != next.camera.viewport.scale && camera.vectorNight == next.camera.vectorNight &&
-        camera.vectorEconomy == next.camera.vectorEconomy && plain() && next.plain() && changedGrid(next)
+    val moving = if (camera.viewport.scale == next.camera.viewport.scale) {
+        camera.viewport.center != next.camera.viewport.center &&
+            frame.draws.any { old -> next.frame.draws.none { it.image === old.image } }
+    } else changedGrid(next)
+    return moving && camera.session == next.camera.session && camera.generation == next.camera.generation &&
+        camera.vectorNight == next.camera.vectorNight &&
+        camera.vectorEconomy == next.camera.vectorEconomy && plain() && next.plain()
 }
 
 /** One settled grid and one incoming grid, always projected from their original cameras. */
@@ -164,6 +169,7 @@ internal class MirZoomBlend(private val fadeTiles: Boolean = true) {
         }
         if (!samePlan || previous == null) return
         val visible = previous.frame.draws.mapTo(mutableSetOf()) { it.image }
+        stable?.frame?.draws?.mapTo(visible) { it.image }
         for (draw in next.frame.draws) {
             if (draw.image !in visible && draw.image.preview !in visible) arrivals[draw.image] = 0L
         }
