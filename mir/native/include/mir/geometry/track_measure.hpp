@@ -24,6 +24,9 @@ inline std::optional<LocalPoint> delta(const TrackBlock& block, std::size_t inde
 
 } // namespace track_detail
 
+/// Vertex samples interpolate along original edges. Edge samples skip breaks.
+enum class TrackSampling { vertices, edges };
+
 /// Immutable snapshot with cumulative plane lengths and source edge counts at block boundaries.
 class MeasuredTrack {
 public:

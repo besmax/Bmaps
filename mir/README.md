@@ -389,6 +389,8 @@ Prepare a `MeasuredTrack` once per snapshot. [clipTrack](native/include/mir/geom
 
 For a [gradient](native/include/mir/geometry/track_gradient.hpp), pass borrowed stops and source values as in the [camera example](native/tests/geometry/track_gradient_test.cpp). Sampling follows the [styled path](GUIDE.md#styled-paths) rules. At overlaps the nearest contributing edge to the pixel center supplies the color. Later edges win ties. Per-pixel distance and color count against the mask budget.
 
+Prepare [TrackDetail](native/include/mir/geometry/track_detail.hpp) per geometry, selected channel and tolerance. Divide the desired screen error by the maximum scale for that detail. Vertex error is measured in channel units at the projected position on a candidate chord. Missing vertex values keep their adjacent edges. Edge channels only merge equal values. Pass the reduced path and matching values to the rasterizer. Use `source(i)` for the original point, edge offset and distance at retained vertex `i`. The [long track example](native/tests/geometry/track_detail_test.cpp) checks a narrow measurement peak on a straight path.
+
 Use the [motion sample](GRAPHICS.md#marker-image-clipping) with `track` in place of `clips`.
 
 ## Clipped polygons

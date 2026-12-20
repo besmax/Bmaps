@@ -18,9 +18,6 @@ struct TrackStop {
     std::uint32_t argb;
 };
 
-/// Vertex samples interpolate along original edges. Edge samples skip breaks.
-enum class TrackSampling { vertices, edges };
-
 /// Borrowed for one draw. Stops increase strictly. NaN marks a missing measurement
 /// and selects missingColor for the full edge. Infinite measurements are invalid.
 struct TrackGradient {

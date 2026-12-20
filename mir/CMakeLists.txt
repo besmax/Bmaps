@@ -203,7 +203,7 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     target_compile_options(mir_polygon_sample_test PRIVATE -UNDEBUG)
     target_sources(mir_polygon_sample_test PRIVATE native/src/samples/polygon_sample.cpp)
     foreach(track_test IN ITEMS track_blocks_test track_clip_test track_raster_test
-                                track_coverage_test track_gradient_test)
+                                track_coverage_test track_gradient_test track_detail_test track_missing_test)
         mir_test(geometry ${track_test})
         target_compile_options(mir_${track_test} PRIVATE -UNDEBUG)
     endforeach()
