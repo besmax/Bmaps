@@ -178,7 +178,7 @@ Focused checks on 2026-12-20 passed for `FlingTrajectoryTest` on JVM and iOS sim
 
 **7.3.7.1–3.** Mir now accepts an optional [shared budget](../mir/README.md#shared-tile-capacity) for low-level and managed streams. The Bmaps adapter can use it without adopting a second scheduler. The focused Mir run passed 23 tests each on JVM with JNI and iOS simulator. Gemini Neon High passed the integration review. Claude Opus found a dense dispatcher bypass and passed the corrected implementation after a regression test reproduced it. Android host and iOS simulator checks passed after the cap and retry fixes. The ordinary viewer retains its fixed limits.
 
-**7.3.7.4 (fixed trials).** [Mir Lab](9_MAP_ENGINE.md#mir-lab-offline-comparison) exposes independent dense preparation and request limits. The ordinary targets remain 2 and 4. The adaptive option awaits controller integration. The [historical measurements](../benchmarks/mir/README.md#honor-worker-comparison) predate these controls.
+**7.3.7.4 (fixed trials).** [Mir Lab](9_MAP_ENGINE.md#mir-lab-offline-comparison) exposes independent dense preparation and request limits. The ordinary targets remain 2 and 4. The adaptive option awaits controller integration. The [28 Honor trials](../benchmarks/mir/README.md#honor-fixed-admission-trials) at `c5c0fdc2` isolated preparation and request limits. The fixed 4/4 setting shortened median CPU completion with little change to median first paint on this fixture. Device acceptance remains open.
 
 #### Vector rendering and acceptance
 

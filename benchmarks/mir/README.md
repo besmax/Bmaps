@@ -387,3 +387,21 @@ All 32 opens matched the 15 Honor tile keys. All 16 zooms matched the 12 replace
 | 12 | 8 | 152.4 | 262.2 | 90.4 | 21/286 | 2 |
 
 Eight reduced time to a settled plan by 28% and zoom paint span by 49% relative to two, at the cost of 14 ms to the first paint end. Twelve again peaked at eight. Four had fewer gaps over 12.5 ms during zoom in this small sample. The data support testing eight as a ceiling. They do not establish smoother motion, validate dynamic switching or measure visible completion on a saved map. Check the sample matrix with `python3 -B -m unittest discover -s scripts -p test_mir_motion.py`.
+
+### Honor fixed admission trials
+
+At `c5c0fdc2` repeat the [Honor Dense replay](#honor-worker-comparison) on ROD2-W09, 3000 × 1920, 60 Hz, eight online processors. The isolated offline release harness selects the fixed Lab option before starting the renderer. Keep inspection on for every run, including Standard. Use one pane, CPU, high detail and the same 15 visible tiles. Check thermal status zero and at least 2,000,000 KiB available before each launch. Force-stop the test package between runs. Follow the [28 recorded runs](motion/honor-admission-20261220.csv) in block and position order. Exclude the pilot. The historical comparison used different instrumentation and scheduling.
+
+Measure from the harness open timestamp to each dense paint return and the first complete frame update. Both are CPU events. After launch wait 1.35 s, inject a horizontal 600 px swipe over 160 ms and collect SurfaceFlinger presentations for the first 700 ms from DOWN. Read process VmHWM after motion. Report inclusive quartiles in milliseconds, median peak RSS in MiB and pooled gaps over 25 ms. Peak counts overlapping paint calls. For paired differences take the median within-block delta against Standard and the 2.5% and 97.5% nearest-rank percentiles across all 256 ordered block resamples. Four blocks only support exploratory estimates.
+
+| CPU / requests | Peak | First Q1 / median / Q3 | Complete Q1 / median / Q3 | Peak RSS | Long gaps |
+| --- | ---: | --- | --- | ---: | ---: |
+| Standard | 2 | 166.6 / 169.6 / 171.4 | 506.4 / 508.1 / 511.8 | 335.5 | 11/104 |
+| 2 / 4 | 2 | 163.1 / 165.8 / 170.2 | 508.1 / 514.2 / 518.1 | 338.4 | 11/106 |
+| 2 / 8 | 2 | 162.5 / 166.5 / 171.5 | 512.5 / 517.5 / 524.9 | 338.1 | 6/95 |
+| 4 / 4 | 4 | 169.6 / 173.5 / 177.9 | 381.4 / 386.2 / 398.7 | 345.2 | 13/112 |
+| 4 / 8 | 4 | 161.0 / 165.1 / 173.4 | 388.8 / 391.5 / 400.2 | 347.8 | 13/95 |
+| 8 / 4 | 4 | 182.0 / 187.6 / 196.6 | 395.4 / 403.7 / 413.8 | 346.6 | 12/109 |
+| 8 / 8 | 8 | 196.9 / 206.5 / 215.1 | 368.8 / 372.5 / 383.1 | 356.1 | 12/117 |
+
+At 4/4 the paired complete delta was −127.8 ms (95% interval −130.3 to −79.2) and first paint +1.7 ms (−6.8 to +25.4). At 8/8 the deltas were −133.7 ms (−155.3 to −100.4) and +36.9 ms (+28.1 to +46.7). The 8/4 cell reaches the same cap as 4/4. Variation between these cells cautions against ranking close results. This fixture does not establish improved pacing, real saved-map latency, zoom performance or safe sustained capacity.
