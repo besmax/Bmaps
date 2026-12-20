@@ -93,7 +93,7 @@ class MirTileFramesTest {
     @Test
     fun changingOuterLimitFillsVisibleDemandWithoutCameraInputAndReleasesOnCancellation() = runTest {
         val pyramid = TilePyramid(ZoomRange(3, 3), 0, 0, 8, 1, 16)
-        val trials = TileTrialControls()
+        val trials = TileTrialControls().apply { requested.value = TileTrial.Standard }
         val started = Channel<Unit>(Channel.UNLIMITED)
         val layers = listOf(layer("image") { started.send(Unit); awaitCancellation() })
         val session = RasterTileSession.open(pyramid, layers, {})

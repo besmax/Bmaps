@@ -57,7 +57,7 @@ internal class DensePool {
 }
 
 internal class TileTrialControls {
-    val requested = MutableStateFlow(TileTrial.Standard)
+    val requested = MutableStateFlow(TileTrial.Adaptive)
     val applied = MutableStateFlow(TileTrial.Standard)
     val painters = MutableStateFlow(2)
     val busy = MutableStateFlow(false)

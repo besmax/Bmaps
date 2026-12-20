@@ -171,8 +171,8 @@ class RasterMapRenderer internal constructor(private val tileBudget: bes.max.mir
 
     fun compareMaps(enabled: Boolean) {
         if (enabled && !supportsPairedMaps) return
-        setTileTrial(TileTrial.Standard)
         lab.paired.value = enabled
+        if (enabled) trials.requested.value = TileTrial.Standard
         setVectorInspection(enabled)
         lab.path.value = if (enabled) MapVectorPath.Indexed else MapVectorPath.Cpu
     }
@@ -184,7 +184,7 @@ class RasterMapRenderer internal constructor(private val tileBudget: bes.max.mir
     val trialBusy = trials.busy.asStateFlow()
 
     fun setTileTrial(trial: TileTrial) {
-        trials.requested.value = if (lab.active.value && !lab.paired.value) trial else TileTrial.Standard
+        if (lab.active.value && !lab.paired.value) trials.requested.value = trial
     }
 
     val vectorPath = lab.path.asStateFlow()
@@ -199,7 +199,7 @@ class RasterMapRenderer internal constructor(private val tileBudget: bes.max.mir
         if (!enabled && lab.paired.value) return
         if (enabled && presentationCapture.value == null) labCapture = startPresentationProfiling()
         if (!enabled) {
-            setTileTrial(TileTrial.Standard)
+            trials.requested.value = TileTrial.Adaptive
             setAdaptiveInertia(false)
             labCapture?.let { stopPresentationProfiling(it) }
             labCapture = null

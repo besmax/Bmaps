@@ -17,24 +17,29 @@ class VectorLabStateTest {
     @Test fun adaptiveStartupReservesCapacityForInteractionAndReportsTheCurrentLimit() {
         assertEquals(listOf(1, 1, 1, 2, 3, 4, 4), listOf(0, 1, 2, 3, 4, 8, 12).map(::trialCeiling))
         val viewer = RasterMapRenderer()
+        assertEquals(TileTrial.Adaptive, viewer.tileTrial.value)
+        assertEquals(false, viewer.lab.active.value)
+        assertEquals(false, viewer.adaptiveInertia.value)
         viewer.setVectorInspection(true)
+        viewer.setTileTrial(TileTrial.Standard)
+        assertEquals(TileTrial.Standard, viewer.tileTrial.value)
         viewer.setTileTrial(TileTrial.Adaptive)
         assertEquals(TileTrial.Adaptive, viewer.tileTrial.value)
         assertEquals(2, viewer.appliedPainters.value)
         viewer.setVectorInspection(false)
-        assertEquals(TileTrial.Standard, viewer.tileTrial.value)
+        assertEquals(TileTrial.Adaptive, viewer.tileTrial.value)
     }
 
     @Test fun fixedWorkersRequireInspectionAndResetOnExit() {
         val viewer = RasterMapRenderer()
         viewer.setTileTrial(TileTrial.Cpu8Outer8)
-        assertEquals(TileTrial.Standard, viewer.tileTrial.value)
+        assertEquals(TileTrial.Adaptive, viewer.tileTrial.value)
         viewer.setVectorInspection(true)
         viewer.setTileTrial(TileTrial.Cpu8Outer4)
         assertEquals(4, viewer.tileTrial.value.effective)
-        assertEquals(TileTrial.Standard, RasterMapRenderer().tileTrial.value)
+        assertEquals(TileTrial.Adaptive, RasterMapRenderer().tileTrial.value)
         viewer.setVectorInspection(false)
-        assertEquals(TileTrial.Standard, viewer.tileTrial.value)
+        assertEquals(TileTrial.Adaptive, viewer.tileTrial.value)
     }
 
     @Test fun trialCapacityCannotBeClaimedOrReleasedByAnotherPane() = kotlinx.coroutines.test.runTest {
@@ -98,11 +103,14 @@ class VectorLabStateTest {
         val renderer = RasterMapRenderer()
         if (!renderer.supportsPairedMaps) return
         renderer.compareMaps(true)
+        renderer.setTileTrial(TileTrial.Adaptive)
+        assertEquals(TileTrial.Standard, renderer.tileTrial.value)
         for (path in listOf(MapVectorPath.Cpu, MapVectorPath.Split)) {
             renderer.setVectorPath(path)
             assertEquals(MapVectorPath.Indexed, renderer.vectorPath.value)
         }
         renderer.compareMaps(false)
+        assertEquals(TileTrial.Adaptive, renderer.tileTrial.value)
         assertEquals(MapVectorPath.Cpu, renderer.vectorPath.value)
         renderer.setVectorInspection(true)
         renderer.setVectorPath(MapVectorPath.Split)

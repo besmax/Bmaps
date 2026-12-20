@@ -18,17 +18,19 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class OfflineVectorFrameTest {
-    @Test fun adaptivePreparationHandlesDenseCompletionAndReleasesPool() = runBlocking {
+    @Test fun defaultPreparationHandlesDenseCompletionAndReleasesPool() = runBlocking {
         val road = byteArrayOf(26,22,120,2,10,4,114,111,97,100,40,16,18,10,24,2,34,6,9,0,16,10,32,0)
+        val controls = TileTrialControls()
         val source = object : TileSource {
-            override suspend fun read(key: TileKey) = TileReadResult.Vector(ByteString(road), dense = true)
+            override suspend fun read(key: TileKey): TileReadResult {
+                assertEquals(TileTrial.Adaptive, controls.applied.value)
+                return TileReadResult.Vector(ByteString(road), dense = true)
+            }
             override suspend fun close() = Unit
         }
         val layers = listOf(RasterLayer("dense", TileSourceFactory { source }))
         val pyramid = TilePyramid(ZoomRange(13, 13), 100, 200, 2, 2, 512)
         val camera = mirCamera(1, 1, RasterMapConfig(pyramid), IntSize(1024, 1024), MapViewport())
-        val controls = TileTrialControls()
-        controls.requested.value = TileTrial.Adaptive
         val session = RasterTileSession.open(pyramid, layers, {})
         try {
             val frames = MirTileFrames(session, layers, { error("raster decoder called") }, trials = controls)

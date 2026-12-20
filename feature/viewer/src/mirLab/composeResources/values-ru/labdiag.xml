@@ -54,9 +54,9 @@
     <string name="lab_vector_other">Прочее</string>
     <string name="lab_vector_uploaded">Загрузка индексных буферов за кадр (байты) · %1$s</string>
     <string name="lab_adaptive_inertia">Адаптивная инерция (эксперимент)</string>
-    <string name="lab_trial_standard">Обычный режим</string>
+    <string name="lab_trial_standard">Базовый режим · 2/4</string>
     <string name="lab_trial_fixed">CPU %1$d · Запросы %2$d</string>
-    <string name="lab_trial_busy">Эксперимент занят другим экраном. Выберите обычный режим и повторите.</string>
+    <string name="lab_trial_busy">Лимит задаёт другой экран. Выберите базовый режим и повторите.</string>
     <string name="lab_trial_effective">Лимиты · CPU %1$d · Запросы %2$d</string>
-    <string name="lab_trial_adaptive">Адаптивный старт · до 4</string>
+    <string name="lab_trial_adaptive">Адаптивный старт · по умолчанию</string>
 </resources>
