@@ -418,3 +418,39 @@ Repeat the [fixed protocol](#honor-fixed-admission-trials) at `093f156b` in one 
 | Adaptive startup | 176.1 / 181.6 / 184.9 | 412.9 / 415.7 / 421.4 | 345.5 | 10/110 |
 
 Against Standard, adaptive startup reduced median batch time by 22.8%. Paired median differences were −121.0 ms (95% interval −154.8 to −94.3) for the batch and −2.1 ms (−37.1 to +27.1) for first paint. The first-paint interval includes regressions larger than 10%. Adaptive took 3.1% longer than fixed 4/4 and 10.5% longer than fixed 8/8 by median batch time. The latter exceeds the provisional 10% margin. The fraction of long gaps also rose from 7.5% to 9.1% versus Standard. These small samples support further investigation only. No fixed or adaptive mode has cleared the sustained stability gate here.
+
+### Phone adaptive startup
+
+On 2026-12-20 compare [CPH2645](motion/cph2645-startup-20261220.csv) and [SM-S9210](motion/sm-s9210-startup-20261220.csv) using the [Honor startup protocol](#honor-adaptive-startup) with the following changes.
+
+- Use the same offline high-detail CPU scene at full landscape width, 2376 × 1080 and 2340 × 1080 respectively. Both phones report SM8650 and eight online processors. Compare within each device. The wider viewport covers 21 opening tiles, versus 15 in the tablet experiment.
+- Use the isolated release harness on `093f156b` with inspection enabled in every mode. Batch timestamped paint messages in memory and flush at 2600 characters or a complete update. Individual log messages went missing on CPH2645. Exclude all pilots and the Samsung series with the original logger. The common APK SHA-256 is `60fadf079200d1bae4119cd31bd9aa1ca35804898e3e7ff41860b91aebaabb29`.
+- Check thermal status zero and record MemAvailable before each launch. Require more than 1,000,000 KiB on both phones for this trial. Samsung started below the tablet protocol's 2,000,000 KiB threshold. This screen does not enforce a memory budget or detect every transient throttle.
+- Repeat the four balanced blocks once per gesture. Launch a fresh process for every observation. Swipe from (1019, 540) by 338 px over 160 ms. For the second set, start two pointers around (1188, 540), halve separation from 450 to 225 px over 160 ms and translate the midpoint 337.5 px over 800 ms. Use the same absolute input coordinates on both phones.
+- Merge six SurfaceFlinger latency dumps sampled at 250 ms intervals. Deduplicate actual presentation timestamps in the first 700 ms from the logged Compose DOWN. Count gaps above 1.5 refresh periods (12.5 ms at 120 Hz). The first presentation after DOWN may show earlier work. Polling can affect pacing. During zoom this window excludes the last 100 ms of contact.
+- Pool the eight opens per mode. Report CPU time from the open marker to first paint return and first complete plan. Peak RSS includes the subsequent gesture. Report motion separately by gesture over four runs. Paint span measures elapsed time from the first paint start to the last paint end following DOWN. Neither CPU metric measures displayed coverage.
+
+All 64 runs had identical opening keys and a reported 8,333,333 ns period. Every swipe started three new paints and every zoom started 15. All adaptive opens started two paints before the first return and reached four overlapping paints. The fixed modes peaked at their selected CPU limits. Opening columns show inclusive Q1 / median / Q3. RSS and zoom span are medians. Gap counts pool the four windows per gesture.
+
+| Phone and mode | First paint, ms | Complete plan, ms | Peak RSS, MiB | Zoom span, ms | Long gaps on pan | Long gaps on zoom |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| CPH2645 Standard 2/4 | 158.6 / 161.0 / 163.3 | 478.8 / 493.5 / 510.7 | 323.2 | 211.2 | 38/277 (13.7%) | 46/264 (17.4%) |
+| CPH2645 Fixed 4/4 | 156.2 / 161.3 / 168.0 | 357.6 / 385.0 / 402.1 | 327.6 | 150.6 | 39/274 (14.2%) | 37/268 (13.8%) |
+| CPH2645 Fixed 8/8 | 166.9 / 173.1 / 193.0 | 330.9 / 338.4 / 358.1 | 343.9 | 112.5 | 51/263 (19.4%) | 55/248 (22.2%) |
+| CPH2645 Adaptive | 149.8 / 157.3 / 160.6 | 378.2 / 389.4 / 394.1 | 327.9 | 164.0 | 38/277 (13.7%) | 45/260 (17.3%) |
+
+| Phone and mode | First paint, ms | Complete plan, ms | Peak RSS, MiB | Zoom span, ms | Long gaps on pan | Long gaps on zoom |
+| --- | --- | --- | ---: | ---: | ---: | ---: |
+| SM-S9210 Standard 2/4 | 142.7 / 151.4 / 162.0 | 515.5 / 519.1 / 538.1 | 276.1 | 183.9 | 15/304 (4.9%) | 20/285 (7.0%) |
+| SM-S9210 Fixed 4/4 | 144.3 / 163.0 / 179.8 | 378.6 / 415.2 / 428.4 | 290.6 | 144.6 | 20/298 (6.7%) | 22/278 (7.9%) |
+| SM-S9210 Fixed 8/8 | 171.9 / 181.5 / 194.0 | 354.5 / 378.1 / 396.8 | 305.3 | 108.9 | 12/306 (3.9%) | 22/278 (7.9%) |
+| SM-S9210 Adaptive | 143.0 / 147.9 / 152.0 | 401.9 / 405.2 / 424.8 | 294.0 | 154.3 | 11/305 (3.6%) | 17/288 (5.9%) |
+
+Adaptive startup shortened median preparation of the whole scene by 21.1% on CPH2645 and 21.9% on SM-S9210 versus Standard. For each device and metric subtract Standard from Adaptive in each matched block. Take the median of those eight differences and the nearest-rank 95% percentile interval over all 65,536 ordered resamples of four blocks with replacement per gesture, keeping the gestures separate during resampling.
+
+| Phone | First paint paired delta, ms | Complete plan paired delta, ms |
+| --- | ---: | ---: |
+| CPH2645 | −3.7 [−6.0, +3.3] | −96.4 [−146.0, −79.5] |
+| SM-S9210 | −2.6 [−22.2, +8.7] | −114.2 [−149.2, −101.4] |
+
+The first-paint intervals include zero. Fixed 8/8 minimized batch and zoom times but increased RSS and delayed first paint, especially on SM-S9210. CPH2645 showed more long gaps with 8/8 during both gestures. Fixed 4/4 had a shorter zoom span than adaptive startup on both phones. The long-gap counts are descriptive, with only four runs per gesture and correlated intervals within runs. These short trials on two phones reporting the same processor cannot establish scaling across processor classes, sustained thermal stability or time to visible coverage on a saved map.
