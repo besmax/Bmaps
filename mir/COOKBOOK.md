@@ -88,6 +88,22 @@ val snapshot = state.snapshot()
 
 To interoperate with a flat scene, submit the committed snapshot through `scene.replace(listOf(snapshot))`. In an ordered tree, build a `MarkerLayer` from the state ID, marker list, visibility and opacity. Preserve selection by object ID. Avoid recreating mutable state for each frame.
 
+## Sample a styled path
+
+Run [StyledPathExampleTest](mir-core/src/commonTest/kotlin/bes/max/mir/cookbook/StyledPathExampleTest.kt) for a solid line and a numeric gradient. The following sample returns opaque purple at the midpoint.
+
+```kotlin
+val geometry = PathGeometry(listOf(ScenePoint(0.0, 0.0), ScenePoint(10.0, 5.0)))
+val blue = 0xff0000ff.toInt()
+val red = 0xffff0000.toInt()
+val style = StrokeStyle(6.0, StrokePaint.Solid(blue))
+val data = listOf(PathValues.vertices("level", doubleArrayOf(0.0, 10.0)))
+val measured = StyledPath("route", geometry, style, data)
+val paint = StrokePaint.Gradient("level", ColorRamp(0.0 to blue, 10.0 to red), 0)
+val gradient = measured.withStyle(style.copy(paint = paint))
+check(gradient.colorAt(0, .5) == 0xff800080.toInt())
+```
+
 ## Animated route and cursor
 
 Run `animateRouteAndCursor` in [SceneCookbookTest](mir-core/src/commonTest/kotlin/bes/max/mir/cookbook/SceneCookbookTest.kt). A 40-unit path and its cursor share a 400 ms clock. The base path is complete, so first initialize its reveal channel.

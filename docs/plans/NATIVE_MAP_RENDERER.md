@@ -561,6 +561,22 @@ Expose effects through reusable layers with bounded resource use.
 | M78f | Add interactive comparison tools | Support a movable divider and magnifying lens. | Verify aligned cameras, sampling and gesture ownership. | GPT-6.2 Astra High |
 | M78g | Shade elevation layers on the GPU | Update relief from elevation data and lighting parameters. | Check missing heights, tile edges and fallback output. | GPT-6.3 Astra High |
 
+#### Thematic overlay sequence
+
+Start M78d with the steps below. Use regression tests first and a separate commit per step. At each review request Opus High followed by Neon High. Evaluate their findings independently.
+
+| Step | Scope | Evidence |
+| --- | --- | --- |
+| M78d.1 | Kotlin line geometry, per-vertex and per-edge channels, color stops and restyling | Sample missing data and discontinuities. Review API and numerical behavior. |
+| M78d.2 | Native block traversal, breaks and clipping | Preserve source edge indices, fractions and distance across block boundaries. |
+| M78d.3 | Solid strokes and antialiasing | Compare caps, joins, transparent seams and frame order. |
+| M78d.4 | Gradient strokes | Compare pixels to the source sampler through clipping and camera motion. |
+| M78d.5 | Attribute-aware simplification | Bound geometric and measurement error on long tracks. |
+| M78d.6 | Selection | Review picking against presented geometry and stable source IDs. |
+| M78d.7 | Dash phase and reveal | Measure geometry reuse across animated frames. |
+| M78d.8 | Bmaps and Lab | Review synchronized measurements, frame cost and device evidence. |
+| M78d.9 | Heatmaps after M78e intermediate targets | Check normalization, density and allocation limits. |
+
 ### Stage 9. Explore perspective and terrain
 
 Keep 3D optional. Preserve flat rendering and existing coordinates.

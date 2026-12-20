@@ -20,6 +20,7 @@
 | Mir · Stage 4 | [Raster evidence](#mir-raster-evidence) | M29–M44 raster, overlays, geometry and publication checks. Owner accepted M40 for marker development with outstanding measurements. [Marker evidence](#mir-marker-evidence). |
 | Mir · Stage 5 | [Integration and stability](#mir-integration-and-stability) | Mir is the application renderer. Final migration acceptance is pending. |
 | Mir · Stages 7–7.2 | [Vector rendering and acceptance](#vector-rendering-and-acceptance) | CPU rendering ships by default. Indexed remains experimental. Stage 7.2.12 closed with the owner’s decision to retain CPU. |
+| Mir · Stage 8 | [Map graphics](#map-graphics) | In progress. Styled line data and sampling are available in Mir core. |
 | Mir · Stage 7.3 | [Motion and streaming](#motion-and-streaming) | In progress. Adaptive startup is the default across tile types. Adaptive inertia remains opt-in in Mir Lab. |
 
 This table describes the source tree. The [roadmap](ROADMAP.md) lists planned features. The [issue register](KNOWN_ISSUES.md) distinguishes reports, observed test failures and risks identified in code. The [raster layer size policy](6_CONTRACTS_AND_PACKAGE_FORMAT.md#raster-layer-size-policy) is disabled across the application. Device storage and transfer limits still apply.
@@ -165,6 +166,10 @@ Each mode used four injected two-finger gestures centered at (960, 1500), altern
 This short replay supports keeping High detail as the default. The difference in rare stalls needs more samples before drawing a general performance conclusion.
 
 **Stage 7.2 CPU reference.** After the offline edge fix (6c864437), the [same Honor gesture sequence](../benchmarks/mir/vector/edge-fixed-results.json) yielded 469 presentations in 8.131 s (57.68/s) in High detail and 470 in 8.129 s (57.82/s) in Economy. Both had a 16.63 ms p95, 33.26 ms maximum and two intervals over 25 ms. Networking was available. Camera and cache state were uncontrolled. The matched comparison below supersedes this sample for rollout.
+
+#### Map graphics
+
+**M78d.1.** The [styled path API](../mir/GUIDE.md#styled-paths) supports source sampling and style changes. Eight tests passed on JVM, iOS Simulator and Honor ROD2-W09 (D8 and JUnit on ART). Opus High and Neon High reviewed the API in sequence. Graphics submission, selection and Bmaps integration are pending.
 
 #### Motion and streaming
 

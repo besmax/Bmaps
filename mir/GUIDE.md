@@ -103,6 +103,16 @@ Use stable, nonblank layer IDs throughout the tree and globally unique object ID
 
 For infrequent changes, construct new lists and submit them together. For incremental marker edits, keep a `MarkerLayerState` per layer and put related changes in one transaction. Observe `revisions` and read the committed state once per update. `snapshot()` returns a `SceneLayer` for the existing `replace` entry point. The typed tree uses `MarkerLayer`. Choose a single owner and one submission path per update. See [batched edits](COOKBOOK.md#batched-marker-edits).
 
+## Styled paths
+
+Use [StyledPath](mir-core/src/commonMain/kotlin/bes/max/mir/StyledPath.kt) to sample a line before rendering. Keep the same object ID when changing its style. This API currently samples source edges independently of the camera. The existing `ScenePath` and `PathLayer` still render uniform colors.
+
+`PathGeometry` copies the ordered points. Pass the first vertex index of each later run as a break. For five points with a break at vertex 3, the three edges are 0–1, 1–2 and 3–4. Coincident points keep their indices. Every run needs at least two vertices.
+
+Attach any number of uniquely named channels. `PathValues.vertices` linearly interpolates the numeric value before applying the palette. `PathValues.segments` holds a value constant on each edge. For both, NaN marks a missing measurement. Either missing endpoint selects the missing color for the entire edge. Only a geometry break interrupts the line. The caller owns units, time alignment, gap policy and the choice of palette.
+
+`ColorRamp` clamps to its ends and blends premultiplied components in encoded sRGB. Supply and receive straight ARGB8. Use [the executable example](COOKBOOK.md#sample-a-styled-path) to switch paint without copying coordinates or measurements.
+
 ## Gestures
 
 Convert pointer coordinates into viewport pixels first. When a host centers and uniformly fits a viewport, subtract its letterbox offset and divide by the fit scale. Convert dp to pixels at the UI boundary.
