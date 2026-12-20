@@ -67,7 +67,7 @@ The [PR checks](https://github.com/besmax/Bmaps/pull/4/checks) report execution 
 
 ### BM-13
 
-**Closed 2026-12-19 for the measured startup regression.** The 5,477-tile package on CPH2645 originally took about seven seconds to fill at fit. The [fixed-camera comparison](../benchmarks/mir/README.md#cph2645-overview-at-fit) confirmed earlier center coverage and a 41% reduction in median time to all sampled points. Mir filters the full-resolution vector raster before crossing the native boundary. Bmaps requests smaller central pages first and retains the [overview limits](9_MAP_ENGINE.md#raster-api-and-engine-limits). The full footprint still takes about 3.7 seconds on a cold open. Other devices, sources and first-use disk cache states may differ.
+**Closed 2026-12-19 for the measured startup regression.** The 5,477-tile package on CPH2645 originally took about seven seconds to fill at fit. The [fixed-camera comparison](../benchmarks/mir/README.md#cph2645-overview-at-fit) confirmed earlier center coverage and a 41% reduction in median time to all sampled points. Mir filters the full-resolution vector raster before crossing the native boundary. Bmaps requests smaller central pages first and retains the [overview limits](9_MAP_ENGINE.md#tile-loading-and-transitions). All sampled points were covered after about 3.7 seconds on the median cold open. Other devices, sources and first-use disk cache states may differ.
 
 ### BM-05
 

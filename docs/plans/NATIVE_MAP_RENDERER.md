@@ -472,9 +472,9 @@ Each numbered step starts with regression tests and ends in a separate local com
 
 See the [streaming tile API proposal](MIR_TILE_STREAMING.md) for the Kotlin contract, examples, lifetime and TS1–TS6 delivery tests.
 
-Source review at `878c4ede`. This proposal covers three independent boundaries. The [opening trials](../../benchmarks/mir/README.md#cph2645-opening-scale-experiment) changed visible area. They leave the cost of the same view at fit unresolved. Keep the CPU reference and the existing 7.2.12 rollout gate.
+Historical audit at `878c4ede`. See [BM-13](../KNOWN_ISSUES.md#bm-13) for the later fixed-camera measurements and [rollout status](../5_IMPLEMENTATION_PLAN.md#vector-rendering-and-acceptance) for the CPU decision.
 
-| Boundary | Current evidence | Proposed ownership |
+| Boundary | Evidence at the audit revision | Proposed ownership |
 | --- | --- | --- |
 | Bmaps and Mir | The [composite](../3_MODULES.md#mir-composite-build) resolves Mir artifacts independently. Mir's Kotlin [RasterLayer](../../mir/mir-core/src/commonMain/kotlin/bes/max/mir/LayerNode.kt) accepts decoded placements. Bmaps [MirTileFrames](../../core/map-engine/src/commonMain/kotlin/bes/max/bmaps/core/mapengine/MirTileFrames.kt) still selects levels, schedules reads, groups pages and caches images. [MirZoomBlend](../../core/map-engine/src/commonMain/kotlin/bes/max/bmaps/core/mapengine/MirRenderer.kt) owns arrival fades in the adapter. | Mir should expose reusable demand, progressive coverage and texture transitions to a second Kotlin consumer. Bmaps chooses the initial camera, source, style, quality budget and application lifecycle. Keep package access, events, UI and credentials in Bmaps. Split the reusable parts of the adapters by behavior. |
 | Plane and cartography | The [native planner](../../mir/native/include/mir/raster/tile_plan.hpp) takes [TileMatrix](../../mir/native/include/mir/cartography/cartography.hpp), which combines local image grids and geographic projection. The local factory already supports partial edge tiles. | Use level-local bounds, dimensions and explicit mappings between levels for planning. Keep XYZ, wrapping policy and projection in cartography. Preserve the existing factories and header paths. Require a local image example with no CRS, provider or geographic zoom assumptions. |

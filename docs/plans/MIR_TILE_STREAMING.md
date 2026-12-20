@@ -280,7 +280,7 @@ Keep planner and coverage math in C++. Pass bounded arrays of requests and compl
 
 ## Delivery and exit tests
 
-Each step starts with failing tests and ends in its own local commit. The [BM-13 audit](NATIVE_MAP_RENDERER.md#bm-13-architecture-audit) defines provider and package compatibility. The [7.2.12 checkpoint](NATIVE_MAP_RENDERER.md#implementation-reviews) remains open.
+Each step starts with failing tests and ends in its own local commit. The [BM-13 audit](NATIVE_MAP_RENDERER.md#bm-13-architecture-audit) defines provider and package compatibility. Track the [vector rollout decision and stream migration](../5_IMPLEMENTATION_PLAN.md#vector-rendering-and-acceptance) separately.
 
 | Step | First test | Exit evidence |
 | --- | --- | --- |

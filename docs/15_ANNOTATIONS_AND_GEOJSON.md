@@ -38,7 +38,7 @@ Verification. `./gradlew :feature:viewer:testAndroidHostTest --tests '*Annotatio
 
 ## SVG marker catalog
 
-The [Mir viewer](9_MAP_ENGINE.md#experimental-mir-renderer) can draw eligible unselected place pins and prepared cluster badges on the native surface while preserving stacking order. Editors, moving objects, open callouts, other icons and unprepared images use live Compose content. Assistive navigation keeps the live controls. Changing presentation leaves the original location, saved object and cluster membership intact.
+The [Mir viewer](9_MAP_ENGINE.md#mir-renderer) can draw eligible unselected place pins and prepared cluster badges on the native surface while preserving stacking order. Editors, moving objects, open callouts, other icons and unprepared images use live Compose content. Assistive navigation keeps the live controls. Changing presentation leaves the original location, saved object and cluster membership intact.
 
 Single-marker draft placement grows the chosen icon from zero to full size over 320 ms with eased motion around its fixed geographic tip. Each changed map-tap coordinate advances a session-only `markerPlacementVersion`; `ViewerMapContent` owns the animation and passes draw-phase progress to `MovingMarkerIcon`. Style, text, camera updates and overlay recreation do not restart growth. The viewer hides the redundant vertex overlay for a marker draft, so only its actual icon and color appear; line and polygon vertex controls remain available.
 

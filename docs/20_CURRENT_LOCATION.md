@@ -26,7 +26,7 @@ Google API references: [FusedLocationProviderClient](https://developers.google.c
 
 ## Presentation and lifecycle
 
-In the [experimental Mir viewer](9_MAP_ENGINE.md#experimental-mir-renderer), location, navigation course and start symbols can use native marker artwork. Assistive navigation keeps the Compose location and start controls. The renderer does not own the location subscription.
+In the [Mir viewer](9_MAP_ENGINE.md#mir-renderer), location, navigation course and start symbols can use native marker artwork. Assistive navigation keeps the Compose location and start controls. The renderer does not own the location subscription.
 
 The widget ViewModel exposes one immutable `LocationState` and Channel-backed Center/Message events. Presentation validates coordinate ranges, accuracy, freshness, and ordering. Only fixes no older than 30 seconds and no more than 5 seconds in the future are accepted. Presentation independently checks replacement ordering: an older-than-current measurement is accepted only within three seconds and only with strictly better accuracy, except for an explicit source-conflict recovery that still requires validity and freshness. An expired current position does not prevent a fresh replacement. A once-per-second freshness check removes expired dots rather than leaving them displayed as live positions. T2 uses native uptime for phone freshness/order when available, so an epoch clock rollback does not reverse a native fix sequence. Epoch-only fallback and iOS timestamp-age mapping remain sensitive to unusual clock changes.
 
