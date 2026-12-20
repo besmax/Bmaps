@@ -468,11 +468,12 @@ but custom dispatcher confinement is a caller precondition.
 
 ## Shared tile capacity
 
-Use one experimental `TileWorkBudget` per resource pool and one client per competing loader. Source and preparation capacity are independent. Waiters rotate between clients in FIFO order within each client. Cancellation removes a waiter or returns its granted slot after the operation exits. The caller owns dispatchers, pending demand, memory limits and resource lifetime. Never nest operations on a budget. A permit covers the entire supplied block.
+Use one experimental `TileWorkBudget` per resource pool and one client per competing loader. Source and preparation capacity are independent. Waiters rotate between clients in FIFO order within each client. Cancellation removes a waiter or returns its granted slot after the operation exits. The caller owns dispatchers, pending demand, memory limits and resource lifetime. Never nest operations on a budget. A permit covers the entire supplied block. Call `resize` within the original positive ceilings. Lower targets drain naturally and higher targets wake queued callers without a new viewport.
 
 ```kotlin
 val budget = TileWorkBudget(reads = 4, painters = 2)
 val pane = budget.client()
+suspend fun reduceLoad() = budget.resize(reads = 2, painters = 1)
 suspend fun prepare(reader: suspend () -> ByteArray, decode: (ByteArray) -> Int): Int {
     val bytes = pane.read { reader() }
     return pane.prepare { decode(bytes) }

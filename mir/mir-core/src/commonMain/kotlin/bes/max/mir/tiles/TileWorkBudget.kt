@@ -25,8 +25,25 @@ import kotlinx.coroutines.withContext
  * @param painters Positive maximum simultaneous preparation calls.
  */
 class TileWorkBudget(reads: Int, painters: Int) {
+    private val lock = Mutex()
     private val sources = Gate(reads)
     private val preparation = Gate(painters)
+
+    /**
+     * Atomically change the two targets within the original positive ceilings.
+     * Decreases allow running work to drain. Increases resume eligible waiters.
+     * Neither target changes if either argument is invalid.
+     */
+    suspend fun resize(reads: Int, painters: Int) {
+        require(reads in 1..sources.maximum && painters in 1..preparation.maximum)
+        val ready = lock.withLock {
+            buildList {
+                sources.resize(reads, this)
+                preparation.resize(painters, this)
+            }
+        }
+        ready.forEach { it.ready.complete(Unit) }
+    }
 
     /** Create a scheduling identity. Keep it across viewport changes. */
     fun client(): Client = Client(this)
@@ -45,10 +62,10 @@ class TileWorkBudget(reads: Int, painters: Int) {
         var granted = false
     }
 
-    private class Gate(private val limit: Int) {
-        init { require(limit > 0) }
+    private inner class Gate(val maximum: Int) {
+        init { require(maximum > 0) }
 
-        private val lock = Mutex()
+        private var limit = maximum
         private val queues = linkedMapOf<Client, ArrayDeque<Ticket>>()
         private var last: Client? = null
         private var active = 0
@@ -83,6 +100,11 @@ class TileWorkBudget(reads: Int, painters: Int) {
                     next?.ready?.complete(Unit)
                 }
             }
+        }
+
+        fun resize(target: Int, ready: MutableList<Ticket>) {
+            limit = target
+            while (active < limit) ready.add(grant() ?: break)
         }
 
         private fun grant(): Ticket? {

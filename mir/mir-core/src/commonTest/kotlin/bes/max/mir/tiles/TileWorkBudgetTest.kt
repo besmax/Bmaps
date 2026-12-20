@@ -55,4 +55,34 @@ class TileWorkBudgetTest {
         waiting.cancelAndJoin()
         assertEquals(3, client.prepare { 3 })
     }
+
+    @Test fun liveShrinkDrainsRunningCallsAndGrowthWakesQueuedWork() = runTest {
+        val budget = TileWorkBudget(4, 3)
+        val client = budget.client()
+        val releases = List(4) { CompletableDeferred<Unit>() }
+        val started = mutableListOf<Int>()
+        val jobs = releases.mapIndexed { index, release ->
+            launch(start = CoroutineStart.UNDISPATCHED) {
+                client.prepare {
+                    started += index
+                    release.await()
+                }
+            }
+        }
+        assertEquals(listOf(0, 1, 2), started)
+        budget.resize(2, 1)
+        releases[0].complete(Unit)
+        releases[1].complete(Unit)
+        jobs.take(2).joinAll()
+        yield()
+        assertTrue(jobs[2].isActive)
+        assertEquals(listOf(0, 1, 2), started)
+        budget.resize(2, 2)
+        yield()
+        assertEquals(listOf(0, 1, 2, 3), started)
+        releases.forEach { it.complete(Unit) }
+        jobs.joinAll()
+        assertFailsWith<IllegalArgumentException> { budget.resize(4, 4) }
+        assertFailsWith<IllegalArgumentException> { budget.resize(0, 1) }
+    }
 }
