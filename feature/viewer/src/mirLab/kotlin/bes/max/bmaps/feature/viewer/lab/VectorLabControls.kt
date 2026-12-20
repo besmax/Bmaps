@@ -106,6 +106,7 @@ private fun TileTrialOption(trial: TileTrial, selected: Boolean, change: (TileTr
         RadioButton(selected, onClick = null)
         Text(when (trial) {
             TileTrial.Standard -> stringResource(Res.string.lab_trial_standard)
+            TileTrial.Feedback -> stringResource(Res.string.lab_trial_feedback)
             TileTrial.Adaptive -> stringResource(Res.string.lab_trial_adaptive)
             else -> stringResource(Res.string.lab_trial_fixed, trial.cpu, trial.outer)
         })

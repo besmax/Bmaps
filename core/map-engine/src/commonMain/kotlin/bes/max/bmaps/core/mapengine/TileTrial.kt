@@ -19,7 +19,7 @@ enum class TileTrial(val cpu: Int, val outer: Int) {
     Standard(2, 4),
     Cpu2Outer4(2, 4), Cpu4Outer4(4, 4), Cpu8Outer4(8, 4),
     Cpu2Outer8(2, 8), Cpu4Outer8(4, 8), Cpu8Outer8(8, 8),
-    Adaptive(4, 4);
+    Adaptive(4, 4), Feedback(8, 8);
 
     val effective get() = minOf(cpu, outer)
 }

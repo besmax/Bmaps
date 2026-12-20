@@ -14,6 +14,21 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class VectorLabStateTest {
+    @Test fun movingWindowsRejectMissingPacingAndResetOnReversalAndIdle() {
+        val meter = MotionWindows()
+        fun sample(ms: Long, useful: Int, frames: Int, gaps: Int = 0, mode: Int = 1) =
+            meter.sample(ms, mode, useful, frames, gaps, true)
+        assertEquals(null, sample(0, 0, 0))
+        assertEquals(false, sample(250, 4, 0)?.benefit)
+        assertEquals(false, sample(500, 7, 10)?.benefit)
+        assertEquals(true, sample(750, 12, 20)?.benefit)
+        assertEquals(true, sample(1000, 18, 30, 3)?.pressure)
+        assertEquals(null, sample(1250, 25, 40, 3, -1))
+        assertEquals(false, sample(1500, 31, 50, 3, -1)?.benefit)
+        meter.reset()
+        assertEquals(null, sample(2000, 38, 65, 3))
+    }
+
     @Test fun adaptiveStartupReservesCapacityForInteractionAndReportsTheCurrentLimit() {
         assertEquals(listOf(1, 1, 1, 2, 3, 4, 4), listOf(0, 1, 2, 3, 4, 8, 12).map(::trialCeiling))
         val viewer = RasterMapRenderer()

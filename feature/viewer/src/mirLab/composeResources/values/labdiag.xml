@@ -59,5 +59,6 @@
     <string name="lab_trial_fixed">CPU %1$d · Requests %2$d</string>
     <string name="lab_trial_busy">Another view controls the limit. Select Baseline and retry.</string>
     <string name="lab_trial_effective">Limits · CPU %1$d · Requests %2$d</string>
+    <string name="lab_trial_feedback">Motion feedback</string>
     <string name="lab_trial_adaptive">Adaptive startup · default</string>
 </resources>

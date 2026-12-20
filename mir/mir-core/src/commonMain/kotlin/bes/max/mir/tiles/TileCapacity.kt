@@ -68,4 +68,21 @@ class TilePreparationRamp(private val maximum: Int) {
         }
         return target
     }
+
+    /**
+     * Report resource changes or a completed active interval on the same serialized owner.
+     * [limit] is a hard ceiling in 0..maximum. [demand] counts active and runnable work.
+     * Set [window] only once per interval. [saturated] means work waited throughout it.
+     * Set [benefit] only for measured improvement with healthy pacing. [pressure] preempts growth.
+     * Zero pauses dispatch. Apply nonzero limits before granting more work.
+     */
+    fun feedback(demand: Int, limit: Int, window: Boolean = false, saturated: Boolean = false,
+                 benefit: Boolean = false, pressure: Boolean = false): Int {
+        require(limit in 0..maximum && demand >= 0)
+        val event = if (window) CapacityEvent.Window else CapacityEvent.Demand
+        target = checkNotNull(policy.update(0, limit, demand, event, saturated, benefit, pressure))
+        if (target == 0) covered = false
+        lastDemand = -1
+        return target
+    }
 }

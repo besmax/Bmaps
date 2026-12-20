@@ -483,6 +483,8 @@ suspend fun updateCapacity(pending: Int, useful: Boolean): Boolean {
 }
 ```
 
+For continuous feedback, keep the same ramp through idle to retain its cooldown. Feed one sample per complete active interval, for example `startup.feedback(pending, limit = 3, window = true, saturated = true, benefit = false, pressure = true)`. Apply the result before admitting work. A resource ceiling applies to that call. Reapply current ceilings on every dispatch. Missing pacing evidence cannot justify growth.
+
 Use one experimental `TileWorkBudget` per resource pool and one client per competing loader. Source and preparation capacity are independent. Waiters rotate between clients in FIFO order within each client. Cancellation removes a waiter or returns its granted slot after the operation exits. Pass the same budget to `openTileStream(owner, limits, budget) { generation -> postTick(generation) }` or `openMirRenderer(owner, limits, budget)`. Each stream gets a separate client. Pending calls keep their local slot and byte reservations. Page assembly and tile painting share preparation capacity. The original overloads use only local limits. The caller owns dispatchers, pending demand, memory limits and resource lifetime. Never nest operations on a budget. A permit covers the entire supplied block. Call `resize` within the original positive ceilings. Lower targets drain naturally and higher targets wake queued callers without a new viewport.
 
 ```kotlin

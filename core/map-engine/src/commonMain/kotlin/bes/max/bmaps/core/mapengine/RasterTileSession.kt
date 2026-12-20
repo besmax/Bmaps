@@ -36,6 +36,7 @@ internal class RasterTileSession private constructor(
     private val capture: () -> MapPresentationCapture?,
     private val validate: (ByteArray, Int) -> Boolean,
 ) {
+    val presentation get() = capture()
     val metrics get() = capture()?.tileMetrics
     val denseGrid = pyramid.tileSize == 512 && sources.values.singleOrNull() is VectorDetailSource
     private val lock = Mutex()

@@ -76,6 +76,11 @@ class MapPresentationCapture internal constructor(
     private var uploadCount = 0L
     private var uploadBytes = 0L
     private var uploadCpuNanos = 0L
+    internal var submissionCount = 0
+        private set
+    internal var slowSubmissions = 0
+        private set
+    private var previousSubmission: Long? = null
     private var submitted = 0L
     private var deferred = 0L
     private val draws = Intervals(capacity)
@@ -183,6 +188,14 @@ class MapPresentationCapture internal constructor(
 
     internal fun recordSubmission(nanos: Long = epoch.elapsedNow().inWholeNanoseconds, more: Boolean = false) {
         if (!active || !submissions.record(nanos)) return
+        previousSubmission?.let { last ->
+            val gap = nanos - last
+            if (gap in 1..250_000_000L) {
+                submissionCount++
+                if (gap > 1_500_000_000.0 / (refreshRateHz ?: 60.0)) slowSubmissions++
+            }
+        }
+        previousSubmission = nanos
         submitted++
         if (more) deferred++
     }
@@ -191,7 +204,7 @@ class MapPresentationCapture internal constructor(
         if (active) draws.record(nanos)
     }
 
-    internal fun breakSubmissionSeries() { submissions.breakSeries() }
+    internal fun breakSubmissionSeries() { previousSubmission = null; submissions.breakSeries() }
     internal fun breakComposeSeries() { draws.breakSeries() }
     internal fun breakActualSeries() { presented.breakSeries() }
     internal fun stop() {

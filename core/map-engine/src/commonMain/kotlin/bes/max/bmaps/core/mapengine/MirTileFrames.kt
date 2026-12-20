@@ -82,17 +82,28 @@ internal class MirTileFrames(
     private val refinementLock = Mutex()
     private val refined = linkedMapOf<Address, MirPixels>()
 
+    private val windows = MotionWindows()
+    private val clock = timeSource.markNow()
+    private var lastMove = -1L
+    private var direction = 0
+    private var usefulCount = 0
+    private var feedbackCapture: MapPresentationCapture? = null
     private var startupCeiling: Int? = null
     private var startup: TilePreparationRamp? = null
     private var initialPainters = 2
 
     private suspend fun applyTrial(requested: TileTrial) {
-        val adaptive = requested == TileTrial.Adaptive
-        val ceiling = if (adaptive) trialCeiling(activeTileProcessors()) else requested.effective
+        val adaptive = requested == TileTrial.Adaptive || requested == TileTrial.Feedback
+        val ceiling = when (requested) {
+            TileTrial.Feedback -> activeTileProcessors().coerceIn(2, 9) - 1
+            TileTrial.Adaptive -> trialCeiling(activeTileProcessors())
+            else -> requested.effective
+        }
         initialPainters = if (adaptive) minOf(2, ceiling) else ceiling
         val accepted = trials == null || session.selectTrial(requested, initialPainters)
         startupCeiling = ceiling.takeIf { accepted && adaptive }
         startup = null
+        windows.reset()
         trials?.painters?.value = if (accepted) initialPainters else 2
         val trial = if (accepted) requested else TileTrial.Standard
         parallelReads = trial.outer
@@ -296,7 +307,22 @@ internal class MirTileFrames(
             val previousLevel = placements.firstOrNull()?.takeIf {
                 camera.session == snapshot.session && camera.generation == snapshot.generation && camera.pyramid == snapshot.pyramid
             }?.let { it.address.level + camera.pyramid.levels.min }
-            if (previousLevel == null) startup = null
+            if (previousLevel == null) {
+                startup = null
+                windows.reset()
+                direction = 0
+            } else if (trials?.applied?.value == TileTrial.Feedback) {
+                val before = camera.viewport
+                val after = snapshot.viewport
+                val x = after.center.x - before.center.x
+                val y = after.center.y - before.center.y
+                direction = when {
+                    before.scale != after.scale -> 3 * after.scale.compareTo(before.scale)
+                    abs(x) > abs(y) -> x.compareTo(0.0)
+                    else -> 2 * y.compareTo(0.0)
+                }
+                lastMove = clock.elapsedNow().inWholeMilliseconds
+            }
             val coveredZoom = startupCeiling != null && previousLevel != null && hasZoomCoverage(snapshot)
             val previousWindow = if (previousLevel != null && camera.viewport.scale == snapshot.viewport.scale &&
                 camera.layout == snapshot.layout) camera.visibleWindow else null
@@ -403,15 +429,40 @@ internal class MirTileFrames(
 
         suspend fun refill() { if (waiting.isNotEmpty()) dispatch() }
 
+        private fun feedbackTarget(ceiling: Int, demand: Int, useful: Boolean): Int {
+            val ramp = startup ?: TilePreparationRamp(ceiling).also { startup = it }
+            val target = ramp.update(demand, useful)
+            if (demand == 0) {
+                windows.reset()
+                return initialPainters
+            }
+            if (useful) usefulCount++
+            val capture = session.presentation ?: return target
+            if (feedbackCapture !== capture) {
+                windows.reset()
+                feedbackCapture = capture
+            }
+            val ms = clock.elapsedNow().inWholeMilliseconds
+            val mode = if (ms - lastMove <= 120) direction else 0
+            val sample = windows.sample(ms, mode, usefulCount, capture.submissionCount,
+                capture.slowSubmissions, demand > target) ?: return target
+            return ramp.feedback(demand, ceiling, true, sample.saturated, sample.benefit, sample.pressure)
+        }
+
         private suspend fun dispatch(useful: Boolean = false) {
             startupCeiling?.let { ceiling ->
                 val demand = requests.size + waiting.size
-                if (demand == 0) startup = null
-                else if (useful && startup == null) startup = TilePreparationRamp(ceiling)
-                val painters = startup?.update(demand, useful) ?: initialPainters
                 val controls = requireNotNull(trials)
+                val trial = controls.applied.value
+                val painters = if (trial == TileTrial.Feedback) {
+                    feedbackTarget(ceiling, demand, useful)
+                } else {
+                    if (demand == 0) startup = null
+                    else if (useful && startup == null) startup = TilePreparationRamp(ceiling)
+                    startup?.update(demand, useful) ?: initialPainters
+                }
                 if (painters != controls.painters.value) {
-                    check(session.selectTrial(TileTrial.Adaptive, painters))
+                    check(session.selectTrial(trial, painters))
                     controls.painters.value = painters
                 }
             }

@@ -11,6 +11,20 @@ package bes.max.mir.tiles
 import kotlin.test.*
 
 class TileCapacityTest {
+    @Test fun activeFeedbackRetainsPressureAcrossIdleAndClampsBeforeDispatch() {
+        val ramp = TilePreparationRamp(8)
+        assertEquals(4, ramp.update(12, true))
+        assertEquals(2, ramp.feedback(12, 8, pressure = true))
+        assertEquals(2, ramp.update(12))
+        assertEquals(0, ramp.update(0))
+        assertEquals(1, ramp.update(12, true))
+        repeat(4) { assertEquals(1, ramp.feedback(12, 8, window = true, saturated = true, benefit = true)) }
+        assertEquals(2, ramp.feedback(12, 8, window = true, saturated = true, benefit = true))
+        assertEquals(1, ramp.feedback(12, 1))
+        assertEquals(1, ramp.update(12))
+        assertFailsWith<IllegalArgumentException> { ramp.feedback(12, 9) }
+    }
+
     @Test fun startupUsesHostCeilingDemandAndFirstUsefulCompletion() {
         assertFailsWith<IllegalArgumentException> { TilePreparationRamp(0) }
         val single = TilePreparationRamp(1)

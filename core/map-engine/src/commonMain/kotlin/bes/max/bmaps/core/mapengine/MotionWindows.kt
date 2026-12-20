@@ -1,0 +1,48 @@
+/*
+SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+Required Notice: Copyright (c) 2026 Maksim Bespalov.
+Required Notice: Bmaps — https://github.com/besmax/Bmaps
+License: https://polyformproject.org/licenses/noncommercial/1.0.0
+Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
+*/
+
+package bes.max.bmaps.core.mapengine
+
+internal data class MotionSample(val saturated: Boolean, val benefit: Boolean, val pressure: Boolean)
+
+/** A complete active interval, never a timer. Counts are cumulative within one load plan. */
+internal class MotionWindows {
+    private var start = -1L
+    private var direction = 0
+    private var completed = 0
+    private var frames = 0
+    private var gaps = 0
+    private var rate = 0.0
+    private var busy = false
+
+    fun reset() {
+        start = -1L
+        rate = 0.0
+    }
+
+    fun sample(ms: Long, mode: Int, useful: Int, submissions: Int, late: Int, saturated: Boolean): MotionSample? {
+        val duration = ms - start
+        val continuous = start >= 0 && mode == direction && duration in 0..500 &&
+            useful >= completed && submissions >= frames && late >= gaps
+        busy = busy && saturated
+        if (continuous && duration < 250) return null
+        val count = submissions - frames
+        val delayed = late - gaps
+        val pressure = continuous && count >= 4 && delayed * 5 >= count
+        val next = if (continuous && count >= 4 && delayed == 0 && busy) (useful - completed).toDouble() / duration else 0.0
+        val sample = MotionSample(busy, rate > 0.0 && next > rate * 1.05, pressure)
+        rate = next
+        start = ms
+        direction = mode
+        completed = useful
+        frames = submissions
+        gaps = late
+        busy = saturated
+        return sample.takeIf { continuous }
+    }
+}
