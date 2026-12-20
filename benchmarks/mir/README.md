@@ -405,3 +405,16 @@ Measure from the harness open timestamp to each dense paint return and the first
 | 8 / 8 | 8 | 196.9 / 206.5 / 215.1 | 368.8 / 372.5 / 383.1 | 356.1 | 12/117 |
 
 At 4/4 the paired complete delta was −127.8 ms (95% interval −130.3 to −79.2) and first paint +1.7 ms (−6.8 to +25.4). At 8/8 the deltas were −133.7 ms (−155.3 to −100.4) and +36.9 ms (+28.1 to +46.7). The 8/4 cell reaches the same cap as 4/4. Variation between these cells cautions against ranking close results. This fixture does not establish improved pacing, real saved-map latency, zoom performance or safe sustained capacity.
+
+### Honor adaptive startup
+
+Repeat the [fixed protocol](#honor-fixed-admission-trials) at `093f156b` in one fresh isolated release build. Use the [16-run crossover](motion/honor-startup-20261220.csv) for all comparisons below. Each condition occupies each position once. Do not pool the two builds. In all four adaptive traces two paints began before the first paint ended and peak overlap reached four.
+
+| Mode | First Q1 / median / Q3, ms | Complete Q1 / median / Q3, ms | Median peak RSS, MiB | Gaps over 25 ms |
+| --- | --- | --- | ---: | ---: |
+| Standard 2/4 | 173.2 / 183.7 / 193.5 | 526.3 / 538.8 / 553.8 | 338.7 | 8/106 |
+| Fixed 4/4 | 182.0 / 183.6 / 186.0 | 386.0 / 403.0 / 420.3 | 347.7 | 12/102 |
+| Fixed 8/8 | 206.9 / 218.6 / 224.4 | 371.2 / 376.2 / 378.8 | 359.6 | 8/110 |
+| Adaptive startup | 176.1 / 181.6 / 184.9 | 412.9 / 415.7 / 421.4 | 345.5 | 10/110 |
+
+Against Standard, adaptive startup reduced median batch time by 22.8%. Paired median differences were −121.0 ms (95% interval −154.8 to −94.3) for the batch and −2.1 ms (−37.1 to +27.1) for first paint. The first-paint interval includes regressions larger than 10%. Adaptive took 3.1% longer than fixed 4/4 and 10.5% longer than fixed 8/8 by median batch time. The latter exceeds the provisional 10% margin. The fraction of long gaps also rose from 7.5% to 9.1% versus Standard. These small samples support further investigation only. No fixed or adaptive mode has cleared the sustained stability gate here.

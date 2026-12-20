@@ -20,7 +20,7 @@
 | Mir · Stage 4 | [Raster evidence](#mir-raster-evidence) | M29–M44 raster, overlays, geometry and publication checks. Owner accepted M40 for marker development with outstanding measurements. [Marker evidence](#mir-marker-evidence). |
 | Mir · Stage 5 | [Integration and stability](#mir-integration-and-stability) | Mir is the application renderer. Final migration acceptance is pending. |
 | Mir · Stages 7–7.2 | [Vector rendering and acceptance](#vector-rendering-and-acceptance) | CPU rendering ships by default. Indexed remains experimental. Stage 7.2.12 closed with the owner’s decision to retain CPU. |
-| Mir · Stage 7.3 | [Motion and streaming](#motion-and-streaming) | In progress. Adaptive inertia is opt-in in Mir Lab. |
+| Mir · Stage 7.3 | [Motion and streaming](#motion-and-streaming) | In progress. Adaptive inertia and adaptive preparation at startup are opt-in in Mir Lab. |
 
 This table describes the source tree. The [roadmap](ROADMAP.md) lists planned features. The [issue register](KNOWN_ISSUES.md) distinguishes reports, observed test failures and risks identified in code. The [raster layer size policy](6_CONTRACTS_AND_PACKAGE_FORMAT.md#raster-layer-size-policy) is disabled across the application. Device storage and transfer limits still apply.
 
@@ -178,11 +178,11 @@ Focused checks on 2026-12-20 passed for `FlingTrajectoryTest` on JVM and iOS sim
 
 **7.3.7.1–3.** Mir now accepts an optional [shared budget](../mir/README.md#shared-tile-capacity) for low-level and managed streams. The Bmaps adapter can use it without adopting a second scheduler. The focused Mir run passed 23 tests each on JVM with JNI and iOS simulator. Gemini Neon High passed the integration review. Claude Opus found a dense dispatcher bypass and passed the corrected implementation after a regression test reproduced it. Android host and iOS simulator checks passed after the cap and retry fixes. The ordinary viewer retains its fixed limits.
 
-**7.3.7.4 (fixed trials).** [Mir Lab](9_MAP_ENGINE.md#mir-lab-offline-comparison) exposes independent dense preparation and request limits. The ordinary targets remain 2 and 4. The [28 Honor trials](../benchmarks/mir/README.md#honor-fixed-admission-trials) at `c5c0fdc2` isolated preparation and request limits. The fixed 4/4 setting shortened median CPU completion with little change to median first paint on this fixture. Device acceptance remains open.
+**7.3.7.4 (fixed trials).** [Mir Lab](9_MAP_ENGINE.md#vector-diagnostics-and-inspection) exposes independent dense preparation and request limits. The ordinary targets remain 2 and 4. The [28 Honor trials](../benchmarks/mir/README.md#honor-fixed-admission-trials) at `c5c0fdc2` isolated preparation and request limits. The fixed 4/4 setting shortened median CPU completion with little change to median first paint on this fixture. Device acceptance remains open.
 
 **7.3.8.1 (policy).** The isolated [C++ capacity rule](../mir/native/include/mir/tiles/capacity.hpp) passed the host CTest and follow-up reviews by Gemini Neon High and Claude Opus. A local replay used the 420 ordered paint returns in the Honor fixture to decrement 15 outstanding jobs per run. It checked the first ramp, demand clamp and idle reset only. The trace has no comparable feedback windows. No measured benefit, display time or adaptive performance can be inferred. The internal Kotlin binding passed focused JVM/JNI and iOS simulator tests including stale generations and invalid input. Sustained trials and rollout remain open.
 
-**7.3.8.2 (startup only).** [Adaptive startup](9_MAP_ENGINE.md#mir-lab-offline-comparison) is opt-in in Mir Lab. The host chooses a processor-based ceiling and feeds first useful completion to Mir. Focused JVM/JNI and iOS simulator checks covered the ramp. The simulator also exercised dense preparation and release for a subsequent session. Movement and zoom feedback, resource safeguards and rollout are pending.
+**7.3.8.2 (startup only).** [Adaptive startup](9_MAP_ENGINE.md#vector-diagnostics-and-inspection) is opt-in in Mir Lab. The host chooses a processor-based ceiling and feeds first useful completion to Mir. Focused JVM/JNI and iOS simulator checks covered the ramp. The simulator also exercised dense preparation and release for a subsequent session. The [Honor crossover](../benchmarks/mir/README.md#honor-adaptive-startup) shortened batch preparation against Standard but did not establish a first-paint or pacing advantage. Movement and zoom feedback, resource safeguards and rollout are pending.
 
 #### Vector rendering and acceptance
 
