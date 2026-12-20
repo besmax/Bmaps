@@ -10,6 +10,11 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 #include <mir/geometry/track_raster.hpp>
 
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <span>
+
 namespace mir {
 
 /// A finite numeric breakpoint paired with a straight ARGB8 color.
@@ -30,6 +35,7 @@ struct TrackGradient {
 namespace track_detail {
 
 inline bool validGradient(const TrackGradient& gradient, const TrackSnapshot& track) {
+    if (gradient.sampling != TrackSampling::edges && gradient.sampling != TrackSampling::vertices) return false;
     if (gradient.stops.size() < 2) return false;
     double previous = -std::numeric_limits<double>::infinity();
     for (auto stop : gradient.stops) {
@@ -67,6 +73,7 @@ struct GradientBrush {
         double squared = std::numeric_limits<double>::infinity();
         std::size_t visited = std::numeric_limits<std::size_t>::max();
         std::uint32_t argb{};
+        bool visible{};
     };
 
     TrackGradient gradient;
@@ -74,12 +81,12 @@ struct GradientBrush {
     double sample(const ClippedEdge& edge, double t) const {
         if (gradient.sampling == TrackSampling::edges) return gradient.values[edge.segment];
         const double a = gradient.values[edge.vertex], b = gradient.values[edge.vertex + 1];
-        if (std::isnan(a) || std::isnan(b)) return NAN;
+        if (std::isnan(a) || std::isnan(b)) return std::numeric_limits<double>::quiet_NaN();
         return std::lerp(a, b, std::lerp(edge.from.fraction, edge.to.fraction, t));
     }
 
-    void shade(Pixel& pixel, const ClippedEdge& edge, LocalPoint center) const {
-        if (pixel.visited == edge.segment) return;
+    bool shade(Pixel& pixel, const ClippedEdge& edge, LocalPoint center) const {
+        if (pixel.visited == edge.segment) return pixel.visible;
         pixel.visited = edge.segment;
         const auto d = subtract(edge.to.pixel, edge.from.pixel);
         const auto p = subtract(center, edge.from.pixel);
@@ -87,10 +94,14 @@ struct GradientBrush {
         const auto t = length2 ? std::clamp((p.x * d.x + p.y * d.y) / length2, 0., 1.) : 0.;
         const auto offset = subtract(p, scale(d, t));
         const auto squared = offset.x * offset.x + offset.y * offset.y;
-        if (squared > pixel.squared) return;
-        pixel.squared = squared;
         const auto value = sample(edge, t);
-        pixel.argb = std::isnan(value) ? gradient.missingColor : rampColor(gradient.stops, value);
+        const auto color = std::isnan(value) ? gradient.missingColor : rampColor(gradient.stops, value);
+        pixel.visible = (color >> 24) != 0;
+        if (pixel.visible && squared <= pixel.squared) {
+            pixel.squared = squared;
+            pixel.argb = color;
+        }
+        return pixel.visible;
     }
 
     std::uint32_t color(const Pixel& pixel) const { return pixel.argb; }

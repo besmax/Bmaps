@@ -283,13 +283,19 @@ struct TrackProjection {
     mir_screen_point axis;
     LocalPoint half, extent;
 
-    std::optional<LocalPoint> project(PlanePoint point) const {
+    std::optional<LocalPoint> centered(PlanePoint point) const {
         const auto p = plane.project(point);
         if (!p) return {};
-        const LocalPoint screen{half.x + (axis.x * p->x - axis.y * p->y),
-                                half.y + (axis.y * p->x + axis.x * p->y)};
+        const LocalPoint screen{axis.x * p->x - axis.y * p->y,
+                                axis.y * p->x + axis.x * p->y};
         if (!std::isfinite(screen.x) || !std::isfinite(screen.y)) return {};
         return screen;
+    }
+
+    std::optional<LocalPoint> project(PlanePoint point) const {
+        const auto local = centered(point);
+        if (!local) return {};
+        return add(*local, half);
     }
 
     bool outside(const TrackBlock& block) const {

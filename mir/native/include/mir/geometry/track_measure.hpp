@@ -10,6 +10,11 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 #include <mir/geometry/track_blocks.hpp>
 
+#include <algorithm>
+#include <cmath>
+#include <optional>
+#include <vector>
+
 namespace mir {
 
 namespace track_detail {
@@ -49,6 +54,7 @@ public:
                 const auto edge = track_detail::delta(block, j);
                 if (!edge) return {};
                 position.distance += std::hypot(edge->x, edge->y);
+                if (!std::isfinite(position.distance)) return {};
                 ++position.edges;
             }
             path.offsets_.push_back(position);
@@ -65,8 +71,9 @@ public:
     /// Prefix before the incoming edge of block i, or totals at blockCount().
     [[nodiscard]] Position offset(std::size_t i) const { return offsets_.at(i); }
 
-    /// First block whose cumulative end reaches distance, or blockCount() past the end.
+    /// First block whose cumulative end reaches distance, or blockCount() past the end or for NaN.
     [[nodiscard]] std::size_t blockAt(double distance) const {
+        if (std::isnan(distance)) return track_.blockCount();
         const auto first = offsets_.begin() + 1;
         return std::lower_bound(first, offsets_.end(), distance,
             [](Position p, double goal) { return p.distance < goal; }) - first;

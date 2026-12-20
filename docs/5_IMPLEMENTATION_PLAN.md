@@ -169,7 +169,7 @@ This short replay supports keeping High detail as the default. The difference in
 
 #### Map graphics
 
-**M78d.1.** The [styled path API](../mir/GUIDE.md#styled-paths) supports source sampling and style changes. Eight tests passed on JVM, iOS Simulator and Honor ROD2-W09 (D8 and JUnit on ART). Opus High and Neon High reviewed the API in sequence. Graphics submission, selection and Bmaps integration are pending.
+**M78d.1.** The [styled path API](../mir/GUIDE.md#styled-paths) supports source sampling and style changes. Eight tests passed on JVM, iOS Simulator and Honor ROD2-W09 (D8 and JUnit on ART). Opus High and Neon High reviewed the API in sequence. Graphics submission and Bmaps integration are pending.
 
 **M78d.2.** Native [track clipping](../mir/README.md#track-blocks) shares block measurements with reveal and preserves source locations across viewport cuts. Host CTest passed track clipping, track blocks and scene motion. The first two also passed as ARM64 executables on Honor ROD2-W09.
 
@@ -178,6 +178,8 @@ This short replay supports keeping High detail as the default. The difference in
 **M78d.4.** The CPU reference samples gradients at original edge fractions. Native host tests check fixed pixel expectations under clipping, camera translation, rotation and scaling, missing values and alpha interpolation. Kotlin and native code still run independently.
 
 **M78d.5.** Native [track simplification](../mir/README.md#track-blocks) retains source offsets and limits geometric and channel error. A synthetic straight path of 100,001 vertices reduced to fewer than 500 while retaining a one-sample peak. Real route timings remain pending.
+
+**M78d.6.** The [CPU path reference](../mir/README.md#track-blocks) records IDs during blending. Host tests cover surface and revision mismatches, rotated and simplified geometry, transparent retracing, bounded band rendering and extreme projection scales. Opus High and Neon High reviewed the implementation in sequence. Actual frame confirmation and touch tolerance in Bmaps remain pending.
 
 #### Motion and streaming
 

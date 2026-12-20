@@ -10,7 +10,11 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 #include <mir/geometry/track_measure.hpp>
 
+#include <array>
+#include <cmath>
+#include <optional>
 #include <span>
+#include <vector>
 
 namespace mir {
 
@@ -118,6 +122,7 @@ public:
     [[nodiscard]] static std::optional<TrackDetail> prepare(const MeasuredTrack& path,
             TrackTolerance tolerance, std::span<const double> values = {},
             TrackSampling sampling = TrackSampling::vertices) {
+        if (sampling != TrackSampling::vertices && sampling != TrackSampling::edges) return {};
         const auto& track = path.snapshot();
         if (!(tolerance.plane >= 0 && tolerance.value >= 0) ||
             !std::isfinite(tolerance.plane) || !std::isfinite(tolerance.value)) return {};

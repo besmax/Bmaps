@@ -10,9 +10,15 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 #include <mir/geometry/track_clip.hpp>
 
+#include <algorithm>
+#include <array>
 #include <bit>
+#include <cmath>
+#include <cstdint>
+#include <limits>
 #include <span>
 #include <unordered_map>
+#include <utility>
 
 namespace mir {
 
@@ -26,8 +32,14 @@ struct TrackTarget {
 
 namespace track_detail {
 
-inline void composite(std::uint8_t* pixel, std::uint32_t argb, int samples) {
+struct TrackIds {
+    std::span<std::uint32_t> pixels{};
+    std::uint32_t id{};
+};
+
+inline bool composite(std::uint8_t* pixel, std::uint32_t argb, int samples) {
     const auto alpha = ((argb >> 24) * samples + 32) / 64;
+    if (!alpha) return false;
     const auto channel = [alpha](unsigned src, unsigned dst) {
         return (src * alpha + dst * (255 - alpha) + 127) / 255;
     };
@@ -35,6 +47,7 @@ inline void composite(std::uint8_t* pixel, std::uint32_t argb, int samples) {
     pixel[1] = channel((argb >> 8) & 255, pixel[1]);
     pixel[2] = channel(argb & 255, pixel[2]);
     pixel[3] = channel(255, pixel[3]);
+    return true;
 }
 
 // Each subscanline intersects the convex hull of two endpoint disks in one span.
@@ -77,7 +90,7 @@ struct SolidBrush {
     };
     std::uint32_t argb;
 
-    void shade(Pixel&, const ClippedEdge&, LocalPoint) const {}
+    bool shade(Pixel&, const ClippedEdge&, LocalPoint) const { return (argb >> 24) != 0; }
     std::uint32_t color(const Pixel&) const { return argb; }
 };
 
@@ -89,11 +102,23 @@ class Coverage {
 public:
     Coverage(TrackTarget target, Brush brush) : target_(target), brush_(brush) {}
 
+    std::uint64_t bandHeight() const {
+        const auto blocksWide = (std::uint64_t(target_.width) + side - 1) / side;
+        return target_.scratchBytes / sizeof(Block) / blocksWide * side;
+    }
+
+    void reset(std::uint64_t start, std::uint64_t height) {
+        blocks_.clear();
+        overflow = false;
+        firstRow_ = start * 8;
+        lastRow_ = (start + height) * 8;
+    }
+
     void addEdge(const ClippedEdge& edge, double radius) {
         if (overflow) return;
         const auto shape = Capsule::make(edge.from.pixel, edge.to.pixel, radius);
-        const auto start = sample(std::min(shape.a.y, shape.b.y) - radius, target_.height);
-        const auto end = sample(std::max(shape.a.y, shape.b.y) + radius, target_.height);
+        const auto start = std::max(firstRow_, sample(std::min(shape.a.y, shape.b.y) - radius, target_.height));
+        const auto end = std::min(lastRow_, sample(std::max(shape.a.y, shape.b.y) + radius, target_.height));
         for (auto y = start; y < end; ++y) {
             const auto [low, high] = shape.spanAt((y + .5) / 8);
             const auto first = sample(low, target_.width), last = sample(high, target_.width);
@@ -104,14 +129,16 @@ public:
         }
     }
 
-    bool blend() const {
+    bool blend(TrackIds ids) const {
         if (overflow) return false;
         for (const auto& [key, block] : blocks_) {
             const auto base = (key / target_.width) * side * target_.width + (key % target_.width) * side;
             for (unsigned i = 0; i < block.size(); ++i) {
                 if (!block[i].mask) continue;
                 const auto index = base + (i / side) * std::size_t(target_.width) + i % side;
-                composite(target_.pixels.data() + 4 * index, brush_.color(block[i]), std::popcount(block[i].mask));
+                const bool drawn = composite(target_.pixels.data() + 4 * index,
+                                             brush_.color(block[i]), std::popcount(block[i].mask));
+                if (drawn && !ids.pixels.empty()) ids.pixels[index] = ids.id;
             }
         }
         return true;
@@ -134,7 +161,7 @@ private:
                 const auto hi = std::min(last, x * 8 + 8) - x * 8;
                 const auto bits = (1ULL << hi) - (1ULL << lo);
                 auto& pixel = block[(y % side) * side + x % side];
-                brush_.shade(pixel, edge, {x + .5, y + .5});
+                if (!brush_.shade(pixel, edge, {x + .5, y + .5})) continue;
                 pixel.mask |= bits << ((row % 8) * 8);
             }
         }
@@ -144,19 +171,31 @@ private:
     TrackTarget target_;
     Brush brush_;
     std::unordered_map<std::uint64_t, Block> blocks_;
+    std::uint64_t firstRow_{}, lastRow_ = std::uint64_t(target_.height) * 8;
     bool overflow{};
 };
 
 template<class Brush>
 bool raster(const MeasuredTrack& path, mir_camera_snapshot camera, double width,
-            Brush brush, TrackTarget target) {
-    if (!(width > 0) || !target.width || !target.height ||
+            Brush brush, TrackTarget target, TrackIds ids = {}) {
+    if (!(width > 0) || !std::isfinite(width) || !target.width || !target.height ||
         std::uint64_t(target.width) * target.height > target.pixels.size() / 4) return false;
+    if (!ids.pixels.empty() && ids.pixels.size() != std::uint64_t(target.width) * target.height) return false;
     Coverage coverage(target, brush);
     const LocalPoint viewport{double(target.width), double(target.height)};
-    const auto stats = clipTrack(path, camera, viewport, width / 2,
-        [&](const ClippedEdge& edge) { coverage.addEdge(edge, width / 2); });
-    return stats && coverage.blend();
+    const auto draw = [&](const ClippedEdge& edge) { coverage.addEdge(edge, width / 2); };
+    if (!clipTrack(path, camera, viewport, width / 2, draw)) return false;
+    if (coverage.blend(ids)) return true;
+
+    // Projection has succeeded for the full immutable path. Each subsequent band
+    // fits even if every block is touched, so it can commit independently.
+    const auto height = coverage.bandHeight();
+    if (!height) return false;
+    for (std::uint64_t y = 0; y < target.height; y += height) {
+        coverage.reset(y, height);
+        if (!clipTrack(path, camera, viewport, width / 2, draw) || !coverage.blend(ids)) return false;
+    }
+    return true;
 }
 
 } // namespace track_detail
