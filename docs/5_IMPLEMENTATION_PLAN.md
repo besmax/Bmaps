@@ -188,6 +188,8 @@ After the default changed, focused Android host and iOS simulator checks passed 
 
 **7.3.8.3–5.** The opt-in [motion feedback trial](9_MAP_ENGINE.md#tile-loading-and-transitions) sends active submission windows and useful completion rates to Mir. Focused Android host and iOS simulator checks covered pressure caps and recovery. The default retains startup adaptation. Both adaptive modes honor device pressure. After independent Gemini Neon High and Claude Opus review, focused Lab Android host and normal iOS simulator checks covered concurrent startup panes, pre-read limits, capture buffer wrap and active stalls. Android host tests also cover the upload recovery delay and shared limit display value.
 
+**7.3.8.6–7.** Gemini Neon High and Claude Opus reviewed the cumulative admission changes and follow-up. Both kept rollout open. The [Honor measurements](../benchmarks/mir/README.md#honor-motion-feedback) include a fixed 2/4/8 by 4/8 comparison and a ten-minute session on the pre-review build. The shared grant is released on load cancellation in the loader's non-cancellable cleanup and also on session close. The tested byte allowance always fits at least one bounded output. Upload backpressure uses a recovery delay. Performance on saved packages remains unverified.
+
 **7.3.9.** Android host tests cover missing neighbors during same-scale pans and returning sharp textures.
 
 **7.3.10.** Android host checks cover same-name roads, rotated extensions, collision priority and screen obstacles.

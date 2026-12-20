@@ -486,3 +486,29 @@ Medians are in milliseconds except peak RSS in MiB. Gap columns show intervals o
 The candidate extended median zoom span by 11% for JPEG and 20% for two layers. Warm reduced those differences to +3% and −8%. From DOWN to the last zoom decode the Warm medians were 159.8 vs 160.0 ms for JPEG and 158.3 vs 159.7 ms for two layers (Standard vs Adaptive). No Warm interval exceeded 25 ms. All scenes matched the expected tile keys across modes. In separate settled captures before gestures, the two modes matched pixel for pixel in the 3000 × 1680 screen region excluding 120 px at each horizontal edge.
 
 Use the common startup policy based on these short comparisons. The small samples leave uncertainty. For example, resampling eight paired Warm blocks with replacement 10,000 times (Python random seed 73, percentile interval) gives an approximate 95% interval of +1.4% to +16.3% for the JPEG zoom span change. These trials establish neither a general raster speedup nor performance on disk-backed maps or under sustained load.
+
+### Honor motion feedback
+
+On 2026-12-20 the isolated release harness ran the [Dense scene](#honor-rollout-comparison) on Honor ROD2-W09 at 3000 × 1920. All 36 SurfaceFlinger reports gave 16,666,666 ns. Build from `e5b1d55b` with the [release settings](#honor-release-replay), CPU, Day, High detail, inspection off and capture enabled at 60 Hz. The harness read packaged PBF assets without networking. Start each trial in a fresh process. Wait 1.35 s after launch. Move two contacts from radius 400 to 200 px in 20 steps over 160 ms, moving the center from (1500, 960) by +6 px per step. Lift at center x = 2100. Collect the layer timestamps after 850 ms.
+
+The [four complete blocks](motion/honor-feedback-20261220.csv) rotate the order shown by the position column. All starts used the same 15 keys. Each pinch ended with 20 draws. Intermediate work varied with event delivery. Android stopped the harness during block five. Exclude that whole block. Standard is the historical baseline. Adaptive is startup only. Feedback adds motion windows. The number after Outer caps concurrent requests.
+
+First and grid measure CPU paint return and complete frame update from the open marker. Pinch measures DOWN to the last settled update in the capture. Gaps are the per-run percentage of consecutive SurfaceFlinger presentation timestamps over 25 ms within 700 ms of DOWN. Report medians (inclusive quartiles) and maximum process VmHWM. These timings do not establish which tiles were displayed or input-to-photon latency.
+
+| Mode | First ms | Grid ms | Pinch ms | Gaps % | Peak MiB |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Standard | 166.3 (161.7–170.8) | 548.9 (545.0–555.5) | 446.0 (439.6–452.9) | 6.1 (5.3–6.8) | 310.7 |
+| Cpu2Outer4 | 156.5 (153.2–159.4) | 552.8 (533.7–572.8) | 444.9 (439.7–449.9) | 7.9 (6.0–10.3) | 307.1 |
+| Cpu4Outer4 | 168.2 (160.5–176.1) | 416.4 (407.1–434.8) | 415.7 (405.5–426.8) | 8.0 (6.6–9.5) | 311.3 |
+| Cpu8Outer4 | 181.6 (174.4–185.0) | 422.8 (420.2–431.5) | 421.9 (412.8–426.1) | 11.6 (10.3–12.9) | 312.8 |
+| Cpu2Outer8 | 153.1 (150.6–160.0) | 552.2 (545.2–557.4) | 444.3 (440.9–448.6) | 7.7 (6.1–9.5) | 310.3 |
+| Cpu4Outer8 | 166.2 (160.1–170.7) | 404.4 (390.8–421.6) | 392.0 (386.9–401.3) | 10.5 (9.4–11.3) | 323.3 |
+| Cpu8Outer8 | 182.6 (177.0–192.6) | 369.1 (361.3–372.8) | 405.0 (398.3–409.9) | 8.4 (6.0–10.7) | 329.0 |
+| Adaptive | 158.1 (156.6–159.1) | 447.5 (434.4–461.5) | 440.2 (436.4–445.5) | 9.2 (8.3–10.5) | 311.0 |
+| Feedback | 152.2 (149.4–153.6) | 431.8 (420.6–445.7) | 412.3 (390.4–435.8) | 8.0 (6.6–10.2) | 315.3 |
+
+For each comparison subtract within block. Compute 95% percentile intervals over all 256 ordered resamples of four paired differences, taking the median of each sample. Against CPU 2/4, first paint differed by +2.3 ms [−6.5, +8.1] for Adaptive and −6.1 [−7.5, −1.3] for Feedback. Against CPU 8/8, grid completion took +78.3 [45.4, 131.9] and +68.0 [39.2, 102.9] ms respectively. Against CPU 4/8, the fastest median pinch, differences were +57.4 [0.8, 66.0] and +11.7 [−3.3, 50.1] ms.
+
+The paired gap difference for Feedback versus Adaptive was +0.2 percentage points [−7.1, +3.4]. Against Standard it was +3.4 [−2.4, +6.4] for Feedback, +3.2 [3.0, 4.7] for Adaptive, +2.3 [−2.6, +7.1] for 8/8 and +4.2 [0.4, 7.4] for 4/8. Neither fastest reference established stable pacing. The grid differences exceed 10% of the fastest observed median. Four blocks leave substantial uncertainty. Keep the rollout gate open.
+
+The [sustained Feedback run](motion/honor-soak-20261220.csv) used the same pre-review build. An initial attempt stopped on an injector failure. In the complete run, repeat two opposite 900 px swipes at y 840–810 with alternating initial direction and duration 70, 100, 130 or 160 ms, returning in 100 ms. Pinch before every tenth pair starting at pair one. Return to the original pose via singleTop without restarting the process. In 600.45 s the same foreground process completed 261 pairs and 27 pinches. All thermal readings were zero. VmHWM reached 351.6 MiB. The SurfaceFlinger windows overlap and must not be summed. After a three-second rest the layer timestamps stayed unchanged over two seconds. This checks presentation idle only. The run does not establish a memory plateau, recovery under thermal throttling or sustained performance after the review changes.
