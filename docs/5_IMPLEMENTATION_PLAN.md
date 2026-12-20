@@ -173,6 +173,8 @@ This short replay supports keeping High detail as the default. The difference in
 
 **M78d.2.** Native [track clipping](../mir/README.md#track-blocks) shares block measurements with reveal and preserves source locations across viewport cuts. Host CTest passed track clipping, track blocks and scene motion. The first two also passed as ARM64 executables on Honor ROD2-W09.
 
+**M78d.3.** A native CPU reference renders antialiased solid paths into RGBA8 buffers. Host tests check translucent joins, round caps, layer order, budget rejection and pixel coverage against independent distance calculations. Production frame submission remains pending.
+
 #### Motion and streaming
 
 The [Honor baseline](../benchmarks/mir/README.md#honor-motion-baseline) motivates testing a speed-dependent release curve. Mir supplies the trajectory and Bmaps controls the [Lab experiment](9_MAP_ENGINE.md#vector-diagnostics-and-inspection). The [Honor trial](../benchmarks/mir/README.md#honor-inertia-trial) showed shorter travel after slow releases and greater variability on fast throws, including one boundary stop. The [release replay](../benchmarks/mir/README.md#honor-release-replay) checked direction, touch interruption and pinch on Honor. The [Honor](../benchmarks/mir/README.md#honor-worker-comparison) and [CPH2645](../benchmarks/mir/README.md#cph2645-worker-comparison) worker trials both found faster batch completion at eight concurrent paints, with a slower first paint and no established pacing benefit. Both used the pre-priority loader. The default gesture policy remains unchanged. See the startup decision below for current concurrency limits.
