@@ -20,7 +20,7 @@
 | Mir · Stage 4 | [Raster evidence](#mir-raster-evidence) | M29–M44 raster, overlays, geometry and publication checks. Owner accepted M40 for marker development with outstanding measurements. [Marker evidence](#mir-marker-evidence). |
 | Mir · Stage 5 | [Integration and stability](#mir-integration-and-stability) | Mir is the application renderer. Final migration acceptance is pending. |
 | Mir · Stages 7–7.2 | [Vector rendering and acceptance](#vector-rendering-and-acceptance) | CPU rendering ships by default. Indexed remains experimental. Stage 7.2.12 closed with the owner’s decision to retain CPU. |
-| Mir · Stage 7.3 | [Motion and streaming](#motion-and-streaming) | In progress. Adaptive startup is the dense-vector default. Adaptive inertia remains opt-in in Mir Lab. |
+| Mir · Stage 7.3 | [Motion and streaming](#motion-and-streaming) | In progress. Adaptive startup is the default across tile types. Adaptive inertia remains opt-in in Mir Lab. |
 
 This table describes the source tree. The [roadmap](ROADMAP.md) lists planned features. The [issue register](KNOWN_ISSUES.md) distinguishes reports, observed test failures and risks identified in code. The [raster layer size policy](6_CONTRACTS_AND_PACKAGE_FORMAT.md#raster-layer-size-policy) is disabled across the application. Device storage and transfer limits still apply.
 
@@ -185,6 +185,8 @@ Focused checks on 2026-12-20 passed for `FlingTrajectoryTest` on JVM and iOS sim
 **7.3.8.2 (startup only).** The owner selected [adaptive startup](9_MAP_ENGINE.md#tile-loading-and-transitions) as the Bmaps default for dense vector maps on 2026-12-20. The host chooses a processor-based ceiling and feeds first useful completion to Mir. Focused JVM/JNI and iOS simulator checks covered the ramp. The simulator also exercised dense preparation and release for a subsequent session. The [Honor crossover](../benchmarks/mir/README.md#honor-adaptive-startup) shortened batch preparation against Standard but did not establish a first-paint or pacing advantage. The [64 phone runs](../benchmarks/mir/README.md#phone-adaptive-startup) on CPH2645 and SM-S9210 also showed shorter batch preparation versus Standard. First-paint differences were inconclusive. Fixed 8/8 was fastest for zoom and had more long gaps on CPH2645. Movement and zoom feedback, resource safeguards, sustained testing and full Stage 7.3 acceptance remain pending.
 
 After the default changed, focused Android host and iOS simulator checks passed in normal and Lab profiles. On CPH2645 the isolated release harness with `mir.lab=false`, no inspection and no explicit worker choice reported Adaptive, two paints before the first return, peak four and a complete 21-tile plan. SM-S9210 was unavailable for this follow-up.
+
+**Raster and multi-layer startup.** The Bmaps loader now applies the same preparation rules to all tile grids. The [Honor raster comparison](../benchmarks/mir/README.md#honor-raster-startup) covers JPEG and JPEG with a translucent PNG overlay. Focused Android host and iOS simulator checks passed for the normal and Lab profiles. An additional iOS simulator comparison verified identical RGBA, opacity and placement for both layers. The initial raster trials showed longer zoom preparation. A simulator regression test caught a restart at two workers despite complete overlapping coverage. The updated loader reuses that coverage signal across all tile types. The device replay used memory-backed sources. Large saved maps and sustained load remain separate checks.
 
 #### Vector rendering and acceptance
 

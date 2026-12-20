@@ -453,7 +453,7 @@ class RasterMapRenderer internal constructor(private val tileBudget: bes.max.mir
                         viewport.collect { publish(MirTileFrame(camera(it), frame, pending = false)) }
                     } else {
                         val frames = MirTileFrames(sourceSession, layers, ::decodeMirPixels, config.availableLevels,
-                            trials = trials.takeIf { sourceSession.denseGrid })
+                            trials = trials)
                         val plans = if (sourceSession.denseGrid) {
                             combine(viewport, economy, night, lab.path, lab.active) { value, saving, dark, path, inspect ->
                                 camera(value).copy(vectorEconomy = saving, vectorNight = dark, vectorPath = path, vectorInspection = inspect)

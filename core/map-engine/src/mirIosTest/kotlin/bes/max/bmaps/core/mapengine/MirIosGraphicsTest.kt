@@ -10,6 +10,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.core.mapengine
 
+import androidx.compose.ui.unit.IntSize
 import bes.max.mir.MirIosBgfxRaster
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -20,7 +21,14 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.usePinned
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
+import kotlinx.io.bytestring.ByteString
 import org.jetbrains.skia.ColorAlphaType
 import org.jetbrains.skia.ColorType
 import org.jetbrains.skia.EncodedImageFormat
@@ -74,6 +82,85 @@ class MirIosGraphicsTest {
             testScheduler.advanceUntilIdle()
             assertTrue(acquired)
             assertTrue(host.stop("review", false))
+        }
+    }
+
+    @Test
+    fun settledZoomReusesCapacityOnlyWithinTheSameGeneration() = runTest {
+        val pyramid = TilePyramid(ZoomRange(2, 3), columns = 4, rows = 4, tileSize = 32)
+        val config = RasterMapConfig(pyramid)
+        val pixels = ByteString(image(32, 32, ByteArray(4096) { -1 }, EncodedImageFormat.PNG))
+        val ceiling = trialCeiling(activeTileProcessors())
+        for (generation in listOf(1, 2)) {
+            val controls = TileTrialControls()
+            val first = CompletableDeferred<Int>()
+            val zoom = CompletableDeferred<Int>()
+            val layers = listOf(RasterLayer("base", TileSourceFactory {
+                object : TileSource {
+                    override suspend fun read(key: TileKey): TileReadResult {
+                        val sample = if (key.level == 2) first else zoom
+                        sample.complete(controls.painters.value)
+                        return TileReadResult.Available(pixels, RasterTileFormat.PNG)
+                    }
+                    override suspend fun close() = Unit
+                }
+            }))
+            val session = RasterTileSession.open(pyramid, layers, {})
+            val layout = IntSize(128, 128)
+            val cameras = MutableStateFlow(mirCamera(1, 1, config, layout, MapViewport()))
+            val ready = CompletableDeferred<Unit>()
+            val loader = launch {
+                MirTileFrames(session, layers, ::decodeMirPixels, trials = controls).load(cameras).collect {
+                    if (!it.pending) ready.complete(Unit)
+                }
+            }
+            try {
+                ready.await()
+                assertEquals(minOf(2, ceiling), first.await())
+                cameras.value = mirCamera(1, generation, config, layout, MapViewport(scale = 2.0))
+                assertEquals(if (generation == 1) ceiling else minOf(2, ceiling), zoom.await())
+            } finally {
+                loader.cancel()
+                loader.join()
+                session.close()
+            }
+        }
+    }
+
+    @Test
+    fun adaptiveStartupPreservesJpegAndPngLayerPixelsAndOrder() = runTest {
+        val pyramid = TilePyramid(ZoomRange(1, 1), columns = 2, rows = 2, tileSize = 32)
+        val camera = mirCamera(1, 1, RasterMapConfig(pyramid), IntSize(64, 64), MapViewport())
+        fun layer(format: RasterTileFormat, encoded: EncodedImageFormat, rgba: ByteArray, opacity: Float): RasterLayer {
+            val payload = ByteString(image(32, 32, ByteArray(32 * 32 * 4) { rgba[it % 4] }, encoded))
+            return RasterLayer(format.name, TileSourceFactory {
+                object : TileSource {
+                    override suspend fun read(key: TileKey) = TileReadResult.Available(payload, format)
+                    override suspend fun close() = Unit
+                }
+            }, opacity)
+        }
+        val layers = listOf(
+            layer(RasterTileFormat.JPEG, EncodedImageFormat.JPEG, byteArrayOf(-1, 0, 0, -1), 1f),
+            layer(RasterTileFormat.PNG, EncodedImageFormat.PNG, byteArrayOf(0, 0, -1, -128), .55f),
+        )
+        suspend fun render(controls: TileTrialControls?): List<MirGraphicsQuad> {
+            val session = RasterTileSession.open(pyramid, layers, {})
+            try {
+                val frames = MirTileFrames(session, layers, ::decodeMirPixels, trials = controls)
+                return frames.load(flowOf(camera)).first { !it.pending }.frame.draws
+            } finally {
+                session.close()
+            }
+        }
+        val baseline = render(null)
+        val adaptive = render(TileTrialControls())
+        assertEquals(8, baseline.size)
+        assertEquals(baseline.size, adaptive.size)
+        baseline.zip(adaptive).forEach { (expected, actual) ->
+            assertEquals(expected.opacity, actual.opacity)
+            assertContentEquals(expected.xy, actual.xy)
+            assertContentEquals(expected.image.rgba, actual.image.rgba)
         }
     }
 

@@ -28,11 +28,13 @@ internal expect fun activeTileProcessors(): Int
 
 internal fun trialCeiling(processors: Int) = processors.coerceIn(2, 5) - 1
 
-internal class DensePool {
+internal class PreparationPool {
     private val lock = Mutex()
     private val owner = MutableStateFlow<Any?>(null)
     private val capacity = TileWorkBudget(1, 8)
     private var initialized = false
+
+    val active get() = owner.value != null
 
     fun owns(token: Any) = owner.value === token
 

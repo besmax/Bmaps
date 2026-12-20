@@ -82,6 +82,7 @@ internal class MirTileFrames(
     private val refinementLock = Mutex()
     private val refined = linkedMapOf<Address, MirPixels>()
 
+    private var startupCeiling: Int? = null
     private var startup: TilePreparationRamp? = null
     private var initialPainters = 2
 
@@ -90,7 +91,8 @@ internal class MirTileFrames(
         val ceiling = if (adaptive) trialCeiling(activeTileProcessors()) else requested.effective
         initialPainters = if (adaptive) minOf(2, ceiling) else ceiling
         val accepted = trials == null || session.selectTrial(requested, initialPainters)
-        startup = if (accepted && adaptive) TilePreparationRamp(ceiling) else null
+        startupCeiling = ceiling.takeIf { accepted && adaptive }
+        startup = null
         trials?.painters?.value = if (accepted) initialPainters else 2
         val trial = if (accepted) requested else TileTrial.Standard
         parallelReads = trial.outer
@@ -278,11 +280,24 @@ internal class MirTileFrames(
         private var refinementLevel = -1
         val pending get() = requests.isNotEmpty() || waiting.isNotEmpty() || timers.isNotEmpty()
 
+        private fun hasZoomCoverage(next: MapCameraSnapshot): Boolean {
+            if (pending || camera.viewport.scale == next.viewport.scale || camera.layout != next.layout ||
+                camera.vectorEconomy != next.vectorEconomy || camera.vectorNight != next.vectorNight ||
+                camera.vectorPath != next.vectorPath || camera.vectorInspection != next.vectorInspection) return false
+            val before = camera.visibleWindow
+            val after = next.visibleWindow
+            return before.left < after.right && before.right > after.left &&
+                before.top < after.bottom && before.bottom > after.top &&
+                placements.all { cache[it.address]?.retry?.isEmpty() == true }
+        }
+
         suspend fun replace(snapshot: MapCameraSnapshot) {
             val leavingInspection = !snapshot.vectorInspection && (!::camera.isInitialized || camera.vectorInspection)
             val previousLevel = placements.firstOrNull()?.takeIf {
                 camera.session == snapshot.session && camera.generation == snapshot.generation && camera.pyramid == snapshot.pyramid
             }?.let { it.address.level + camera.pyramid.levels.min }
+            if (previousLevel == null) startup = null
+            val coveredZoom = startupCeiling != null && previousLevel != null && hasZoomCoverage(snapshot)
             val previousWindow = if (previousLevel != null && camera.viewport.scale == snapshot.viewport.scale &&
                 camera.layout == snapshot.layout) camera.visibleWindow else null
             camera = snapshot
@@ -365,7 +380,7 @@ internal class MirTileFrames(
                     ready.send(address)
                 }
             }
-            dispatch()
+            dispatch(useful = coveredZoom)
         }
 
         private fun enqueue(address: Address) {
@@ -389,9 +404,11 @@ internal class MirTileFrames(
         suspend fun refill() { if (waiting.isNotEmpty()) dispatch() }
 
         private suspend fun dispatch(useful: Boolean = false) {
-            startup?.let { ramp ->
+            startupCeiling?.let { ceiling ->
                 val demand = requests.size + waiting.size
-                val painters = ramp.update(demand, useful).takeIf { it > 0 } ?: initialPainters
+                if (demand == 0) startup = null
+                else if (useful && startup == null) startup = TilePreparationRamp(ceiling)
+                val painters = startup?.update(demand, useful) ?: initialPainters
                 val controls = requireNotNull(trials)
                 if (painters != controls.painters.value) {
                     check(session.selectTrial(TileTrial.Adaptive, painters))

@@ -17,6 +17,58 @@ import kotlinx.io.bytestring.ByteString
 import kotlinx.io.readByteArray
 
 class RasterTileSessionTest {
+    @Test fun secondRasterSessionCannotMultiplyTheActivePreparationLimit() = runTest {
+        val owner = RasterTileSession.open(pyramid, emptyList(), {})
+        val other = RasterTileSession.open(pyramid, emptyList(), {})
+        val release = CompletableDeferred<Unit>()
+        try {
+            assertTrue(owner.selectTrial(TileTrial.Adaptive, 1))
+            assertFalse(other.selectTrial(TileTrial.Adaptive, 2))
+            val first = launch(start = CoroutineStart.UNDISPATCHED) { owner.prepare { release.await() } }
+            val waiting = async(start = CoroutineStart.UNDISPATCHED) { other.prepare { 42 } }
+            assertFalse(waiting.isCompleted)
+            release.complete(Unit)
+            first.join()
+            assertEquals(42, waiting.await())
+        } finally {
+            release.complete(Unit)
+            owner.selectTrial(TileTrial.Standard, 2)
+            owner.close()
+            other.close()
+        }
+    }
+
+    @Test fun adaptivePreparationSharesOneLimitAcrossRasterAndVectorWork() = runTest {
+        val session = RasterTileSession.open(pyramid, emptyList(), {})
+        val release = CompletableDeferred<Unit>()
+        try {
+            assertTrue(session.selectTrial(TileTrial.Adaptive, 1))
+            val painting = CompletableDeferred<Unit>()
+            val first = launch {
+                session.vectorWork(dense = true) {
+                    painting.complete(Unit)
+                    release.await()
+                }
+            }
+            painting.await()
+            val entered = CompletableDeferred<Unit>()
+            val second = launch(start = CoroutineStart.UNDISPATCHED) {
+                session.prepare { entered.complete(Unit) }
+            }
+            assertFalse(entered.isCompleted)
+            assertTrue(session.selectTrial(TileTrial.Adaptive, 2))
+            entered.await()
+            assertFalse(first.isCompleted)
+            second.join()
+            release.complete(Unit)
+            first.join()
+        } finally {
+            release.complete(Unit)
+            session.selectTrial(TileTrial.Standard, 2)
+            session.close()
+        }
+    }
+
     @Test fun sharingCapacityCannotBypassTheDenseWorkerLimit() = runTest {
         val ordinary = RasterTileSession.open(pyramid, emptyList(), {})
         val trial = RasterTileSession.open(pyramid, emptyList(), {}, budget = bes.max.mir.tiles.TileWorkBudget(8, 8))

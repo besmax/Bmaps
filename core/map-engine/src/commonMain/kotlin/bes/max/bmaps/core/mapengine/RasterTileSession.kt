@@ -31,7 +31,7 @@ internal class RasterTileSession private constructor(
     private val pyramid: TilePyramid,
     private val sources: Map<String, TileSource>,
     private val onEvent: (MapEvent) -> Unit,
-    private val denseClient: TileWorkBudget.Client,
+    private val preparationClient: TileWorkBudget.Client,
     private val client: TileWorkBudget.Client?,
     private val capture: () -> MapPresentationCapture?,
     private val validate: (ByteArray, Int) -> Boolean,
@@ -44,8 +44,10 @@ internal class RasterTileSession private constructor(
     private val readers = mutableSetOf<Job>()
     private val inspected = InspectedSources()
 
-    suspend fun <T> prepare(work: suspend () -> T): T =
-        if (client == null) work() else client.prepare(work)
+    suspend fun <T> prepare(dense: Boolean = false, work: suspend () -> T): T {
+        suspend fun admitted() = if (dense || pool.active) preparationClient.prepare(work) else work()
+        return if (client == null) admitted() else client.prepare { admitted() }
+    }
 
     private val trialOwner = Any()
 
@@ -54,7 +56,7 @@ internal class RasterTileSession private constructor(
     internal suspend fun <T> vectorWork(dense: Boolean, block: suspend CoroutineScope.() -> T): T {
         val dispatcher = if (dense && !pool.owns(trialOwner)) denseWorkers else Dispatchers.Default
         return withContext(dispatcher) {
-            prepare { if (dense) denseClient.prepare { block() } else block() }
+            prepare(dense) { block() }
         }
     }
 
@@ -160,7 +162,7 @@ internal class RasterTileSession private constructor(
     }
 
     companion object {
-        private val pool = DensePool()
+        private val pool = PreparationPool()
         private val denseWorkers = Dispatchers.Default.limitedParallelism(2)
 
         suspend fun open(pyramid: TilePyramid, layers: List<RasterLayer>, onEvent: (MapEvent) -> Unit,

@@ -454,6 +454,28 @@ class MirSessionBridgeTest {
         job.cancelAndJoin()
     }
 
+    @Test fun oneAndTwoRasterLayersUseAdaptiveAdmissionWithoutInspection() = runTest {
+        val renderer = RasterMapRenderer()
+        renderer.resize(layout)
+        val job = launch { renderer.runMir() }
+        try {
+            for (count in 1..2) {
+                val layers = List(count) { index ->
+                    testLayer("layer-$index", opacity = if (index == 0) 1f else .5f) { TileReadResult.Missing }
+                }
+                renderer.setContent(count, config, layers)
+                repeat(count) {
+                    renderer.events.first { it.generation == count && it.event is MapEvent.TileMissing }
+                }
+                assertEquals(TileTrial.Adaptive, renderer.appliedTrial.value)
+                assertFalse(renderer.lab.active.value)
+            }
+        } finally {
+            job.cancelAndJoin()
+        }
+        assertEquals(TileTrial.Standard, renderer.appliedTrial.value)
+    }
+
     @Test fun opensAndReadsOnlyVisibleNonTransparentLayers() = runTest {
         val renderer = RasterMapRenderer()
         val opened = mutableListOf<String>()

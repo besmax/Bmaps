@@ -454,3 +454,35 @@ Adaptive startup shortened median preparation of the whole scene by 21.1% on CPH
 | SM-S9210 | −2.6 [−22.2, +8.7] | −114.2 [−149.2, −101.4] |
 
 The first-paint intervals include zero. Fixed 8/8 minimized batch and zoom times but increased RSS and delayed first paint, especially on SM-S9210. CPH2645 showed more long gaps with 8/8 during both gestures. Fixed 4/4 had a shorter zoom span than adaptive startup on both phones. The long-gap counts are descriptive, with only four runs per gesture and correlated intervals within runs. These short trials on two phones reporting the same processor cannot establish scaling across processor classes, sustained thermal stability or time to visible coverage on a saved map.
+
+### Honor raster startup
+
+On 2026-12-20 compare the existing raster loader at `6370e1dd` with the adaptive candidate on Honor ROD2-W09, 3000 × 1920 at 60 Hz. In the [recorded runs](motion/honor-raster-startup-20261220.csv) Standard uses the original four outer slots with no separate raster preparation cap. Adaptive uses the [same startup rules as vector tiles](../../docs/9_MAP_ENGINE.md#tile-loading-and-transitions). This baseline differs from the two-painter vector baseline.
+
+- Use the isolated arm64 release replay with Lab and inspection off. Read the packaged Blue Marble JPEG pyramid from memory, levels 0–4, 256 px tiles. Start at (0.5, 0.53125) with requested scale 7.5. For the second scene add a PNG overlay at opacity 0.55. For local pixel coordinates x and y the straight RGB channels are x, y and x XOR y with alpha (x + y) modulo 192. Encode once before opening. The test exercises validation, decoding, compositing and presentation without storage or network latency.
+- Use four balanced blocks per gesture, one fresh process per condition in each block. Follow CSV position order. Exclude screenshot checks from timing. Check thermal status zero and more than 2,000,000 KiB available before every run. Take the peak RSS from VmHWM after motion.
+- Use the [Honor swipe](#honor-fixed-admission-trials) or move the midpoint from (1500, 960) by 600 px over 800 ms while reducing finger separation from 800 to 400 px over the first 160 ms. Count actual SurfaceFlinger gaps over 25 ms within 700 ms of logged DOWN. The zoom gesture continues beyond that window.
+- Record CPU time to first decode return, first complete plan and last complete plan before DOWN. The single layer displays 12 base tiles and refines from eight child decodes. Two layers use 24 decodes. Pan adds three or six decodes respectively. Zoom adds 24 in both cases. Span includes time between the first and last decode during camera motion, including gaps waiting for new demand. These timestamps measure CPU preparation only.
+- Compare the pilot and candidate separately. The candidate defers the native ramp until useful coverage and shares its active limit with other sessions. Both series use a single viewer. The system force-stopped the harness twice before sampling, once in each of the first two series. Rerun both positions. Exclude a portrait launch before the second series and keep the tablet in landscape throughout the recorded series.
+- Repeat zoom in eight balanced blocks (Warm) after allowing fully covered overlapping zooms to start at the demand-limited ceiling. This change only affects scale changes. Each opening still uses a fresh process. The CSV also records the last decode relative to DOWN to distinguish gesture onset from decode span.
+
+Medians are in milliseconds except peak RSS in MiB. Gap columns show intervals over 25 ms divided by observed intervals.
+
+| Series | Scene | Mode | First decode | Complete plan | Final update | Peak RSS | Zoom span | Pan gaps | Zoom gaps |
+| --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Pilot | JPEG | Standard | 66.1 | 149.4 | 284.0 | 237.9 | 84.0 | 4/152 | 0/156 |
+| Pilot | JPEG | Adaptive | 68.8 | 150.1 | 283.9 | 237.5 | 93.2 | 1/155 | 0/156 |
+| Pilot | JPEG + PNG | Standard | 62.4 | 177.2 | 177.2 | 242.1 | 89.4 | 0/156 | 0/156 |
+| Pilot | JPEG + PNG | Adaptive | 65.3 | 174.8 | 174.8 | 242.5 | 81.8 | 0/156 | 0/156 |
+| Candidate | JPEG | Standard | 61.5 | 140.7 | 274.6 | 235.5 | 83.9 | 4/152 | 0/156 |
+| Candidate | JPEG | Adaptive | 56.3 | 136.2 | 266.0 | 235.7 | 93.2 | 3/153 | 0/156 |
+| Candidate | JPEG + PNG | Standard | 54.4 | 164.4 | 164.4 | 241.2 | 81.2 | 0/156 | 0/156 |
+| Candidate | JPEG + PNG | Adaptive | 57.5 | 161.1 | 161.1 | 240.8 | 97.2 | 0/156 | 0/156 |
+| Warm | JPEG | Standard | 66.7 | 142.7 | 270.6 | 245.6 | 82.9 | — | 0/312 |
+| Warm | JPEG | Adaptive | 64.4 | 145.0 | 274.6 | 244.6 | 85.5 | — | 0/312 |
+| Warm | JPEG + PNG | Standard | 62.3 | 164.2 | 164.2 | 248.6 | 89.3 | — | 0/312 |
+| Warm | JPEG + PNG | Adaptive | 62.2 | 164.0 | 164.0 | 248.3 | 82.2 | — | 0/312 |
+
+The candidate extended median zoom span by 11% for JPEG and 20% for two layers. Warm reduced those differences to +3% and −8%. From DOWN to the last zoom decode the Warm medians were 159.8 vs 160.0 ms for JPEG and 158.3 vs 159.7 ms for two layers (Standard vs Adaptive). No Warm interval exceeded 25 ms. All scenes matched the expected tile keys across modes. In separate settled captures before gestures, the two modes matched pixel for pixel in the 3000 × 1680 screen region excluding 120 px at each horizontal edge.
+
+Use the common startup policy based on these short comparisons. The small samples leave uncertainty. For example, resampling eight paired Warm blocks with replacement 10,000 times (Python random seed 73, percentile interval) gives an approximate 95% interval of +1.4% to +16.3% for the JPEG zoom span change. These trials establish neither a general raster speedup nor performance on disk-backed maps or under sustained load.

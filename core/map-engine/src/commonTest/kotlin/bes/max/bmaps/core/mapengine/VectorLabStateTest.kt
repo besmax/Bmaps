@@ -43,7 +43,7 @@ class VectorLabStateTest {
     }
 
     @Test fun trialCapacityCannotBeClaimedOrReleasedByAnotherPane() = kotlinx.coroutines.test.runTest {
-        val pool = DensePool()
+        val pool = PreparationPool()
         val a = Any()
         val b = Any()
         assertTrue(pool.select(a, TileTrial.Cpu8Outer8))
