@@ -21,7 +21,7 @@ private const val MAX_OVERLAY_BYTES = 2 * 1024 * 1024L
 private const val MAX_RASTER_TEXTURES = 64
 private const val MAX_RASTER_UPLOAD_BYTES = 8 * 1024 * 1024L
 private const val MAX_OVERLAY_INPUTS = 100_000
-private const val MAX_PATH_POINTS = 100_000
+internal const val MAX_PATH_POINTS = 100_000
 private const val MAX_FILL_EDGE_VISITS = 1_048_576L
 internal const val MIR_STROKE_RADIUS = 1.5
 private const val FILL_OPACITY = 0.22f
@@ -265,10 +265,12 @@ private class MirGeometry(
     }
 
     fun addPath(path: MapPath) {
-        if (path.points.size !in 2..pointBudget) return
         val argb = path.color.toArgb()
         val opacity = argb.ushr(24) / 255f
         if (opacity == 0f) return
+        val texture = path.texture
+        if (texture != null && texture.matches(path) && addTexture(path, texture, opacity)) return
+        if (path.points.size !in 2..pointBudget) return
         val rgb = argb and 0xffffff
         val cached = admittedTextures[rgb] ?: texturePixels.value[rgb]
         if (cached != null) {
@@ -316,6 +318,25 @@ private class MirGeometry(
             admit(image)
             admittedTextures[rgb] = image
         }
+    }
+
+    private fun addTexture(path: MapPath, texture: MapPathTexture, opacity: Float): Boolean {
+        val b = texture.bounds
+        val corners = listOf(MapPoint(b.left, b.top), MapPoint(b.right, b.top),
+            MapPoint(b.right, b.bottom), MapPoint(b.left, b.bottom)).map { project(it) ?: return false }
+        if (!hasVisibleBounds(corners)) return true
+        val xy = FloatArray(8) { i ->
+            val corner = corners[i / 2]
+            (if (i % 2 == 0) corner.x else corner.y).toFloat()
+        }
+        if (xy.any { !(it * 2).isFinite() }) return false
+        val area = (xy[2] - xy[0]).toDouble() * (xy[7] - xy[1]) -
+            (xy[3] - xy[1]).toDouble() * (xy[6] - xy[0])
+        if (!(area > 0) || !admit(texture.image)) return false
+        val start = draws.size
+        draws.add(MirGraphicsQuad(texture.image, xy, opacity))
+        if (path.clickable) paths.add(MirDrawnPath(path, start, start, start + 1))
+        return true
     }
 
     private fun hasVisibleBounds(points: List<Pixel?>): Boolean {

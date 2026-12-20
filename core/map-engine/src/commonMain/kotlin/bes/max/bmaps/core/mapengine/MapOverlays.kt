@@ -23,4 +23,13 @@ data class MapMarker(
     val gpu: Boolean = false,
     val artwork: MapMarkerArtwork? = null,
 )
-data class MapPath(val id: String, val points: List<MapPoint>, val color: Color, val filled: Boolean = false, val zIndex: Float = 0f, val clickable: Boolean = true)
+
+data class MapPath(
+    val id: String,
+    val points: List<MapPoint>,
+    val color: Color,
+    val filled: Boolean = false,
+    val zIndex: Float = 0f,
+    val clickable: Boolean = true,
+    val texture: MapPathTexture? = null,
+)

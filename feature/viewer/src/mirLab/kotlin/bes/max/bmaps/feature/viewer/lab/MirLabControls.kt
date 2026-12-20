@@ -37,7 +37,7 @@ internal data class LabClocks(val camera: MirLabPlayback, val animationMillis: L
 }
 
 internal fun LabOptions.choose(value: MirLabPreset) = copy(
-    preset = value, cluster = value == MirLabPreset.CLUSTERS,
+    preset = value, cursorOnly = false, cluster = value == MirLabPreset.CLUSTERS,
     mode = if (value == MirLabPreset.SHOWCASE) MapMarkerMode.Hybrid else mode,
     animated = value in setOf(MirLabPreset.CLUSTERS, MirLabPreset.SHOWCASE, MirLabPreset.HYBRID_SELECTION, MirLabPreset.ANIMATED_CARDS, MirLabPreset.TRACK),
 )
@@ -70,6 +70,14 @@ internal fun LabControls(options: LabOptions, bundled: Boolean, update: (LabOpti
         LabPicker(options.preset, MirLabPreset.entries, { stringResource(labels.getValue(it)) }) {
             update(options.choose(it))
         }
+        if (options.preset == MirLabPreset.TRACK) {
+            LabToggle(Res.string.lab_gradient, options.gradient) {
+                update(options.copy(gradient = !options.gradient))
+            }
+            LabToggle(Res.string.lab_cursor_only, options.cursorOnly) {
+                update(options.copy(cursorOnly = !options.cursorOnly, cluster = false))
+            }
+        }
         LabPicker(options.density, MirLabDensity.entries, { it.count.toString() }) { update(options.copy(density = it)) }
         LabPicker(options.mode, MapMarkerMode.entries, { stringResource(labModeLabel(it)) }) {
             update(options.copy(mode = it))
@@ -89,7 +97,7 @@ internal fun LabControls(options: LabOptions, bundled: Boolean, update: (LabOpti
                 update(options.copy(motion = it, animated = true))
             }
         }
-        LabToggle(Res.string.lab_clusters, options.cluster) { update(options.copy(cluster = !options.cluster)) }
+        if (!options.cursorOnly) LabToggle(Res.string.lab_clusters, options.cluster) { update(options.copy(cluster = !options.cluster)) }
         if (options.cluster) {
             LabPicker(options.expansion, ClusterExpansionMode.entries, { mode ->
                 stringResource(when (mode) {

@@ -214,7 +214,8 @@ internal fun LabWorkspace(session: LabSession, state: LabWorkspaceState) {
                 TextButton({ credits = true }) { Text(stringResource(Res.string.lab_credits)) }
             }
             LabControls(options, session.bundled) {
-                if (options.preset != it.preset || options.density != it.density || options.cluster != it.cluster) {
+                if (options.preset != it.preset || options.density != it.density || options.cluster != it.cluster ||
+                    options.cursorOnly != it.cursorOnly) {
                     host = host.copy(playback = host.playback.copy(selectedId = null, expandedId = null))
                 }
                 options = it
@@ -366,7 +367,7 @@ private fun LabPane(session: LabSession, pane: Pane, scaleLimits: ClosedFloating
     val renderer = paneSession.renderer
     val snapshot by renderer.camera.collectAsStateWithLifecycle()
     val unit = LocalDensity.current.density
-    var spider by remember(scene, options.cluster, options.expansion, host.viewport, snapshot?.layout) {
+    var spider by remember(scene, options.cluster, options.cursorOnly, options.expansion, host.viewport, snapshot?.layout) {
         mutableStateOf<LabSpider?>(null)
     }
     val touch by rememberUpdatedState({ spider = null; onTouch() })

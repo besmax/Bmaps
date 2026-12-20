@@ -98,7 +98,12 @@ internal fun mirHitPath(overlays: MirOverlayFrame, pixel: Offset, tolerance: Flo
     val strokeMargin = (tolerance.toDouble() - MIR_STROKE_RADIUS).coerceAtLeast(0.0)
     for (drawn in overlays.paths.asReversed()) {
         for (index in drawn.first until drawn.end) {
-            val xy = overlays.frame.draws[index].xy
+            val draw = overlays.frame.draws[index]
+            if (draw.image === drawn.path.texture?.image) {
+                if (draw.hitPathTexture(pixel, tolerance)) return drawn.path
+                continue
+            }
+            val xy = draw.xy
             val margin = if (index >= drawn.strokeStart) strokeMargin else 0.0
             if (hitTriangle(xy, 0, 2, 4, pixel, margin) || hitTriangle(xy, 0, 4, 6, pixel, margin)) return drawn.path
         }

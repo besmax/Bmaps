@@ -67,6 +67,8 @@ internal data class LabOptions(
     val cluster: Boolean = false,
     val stats: Boolean = false,
     val vectors: Boolean = false,
+    val gradient: Boolean = false,
+    val cursorOnly: Boolean = false,
     val expansion: ClusterExpansionMode = ClusterExpansionMode.AUTO,
     val lod: ClusterLod? = null,
 )
@@ -118,7 +120,8 @@ internal fun LabLayer(
     val positionTime = if (scene.preset == MirLabPreset.TRACK) elapsed else 0L
     val textureTime = if (scene.preset == MirLabPreset.HYBRID_SELECTION) elapsed else 0L
     val admission = labLayerAdmission(scene.preset, bulk, editing = vertices != null)
-    val cluster = options.cluster && admission == LabLayerAdmission.Viewport
+    val cursorOnly = options.cursorOnly && scene.preset == MirLabPreset.TRACK && vertices == null
+    val cluster = !cursorOnly && options.cluster && admission == LabLayerAdmission.Viewport
     val queryScene = remember(scene, admission, cluster) {
         if (cluster) scene else labLayerQueryScene(scene, admission)
     }
@@ -131,8 +134,9 @@ internal fun LabLayer(
         val track = scene.preset == MirLabPreset.TRACK
         clusteredObjects(scene, window, size, time.selectedId, (56 * unit).roundToInt(),
             LAB_SCENE_MARKER_LIMIT - if (track) 1 else 0) { clusterFailed = true }
-    } else remember(queryScene, vertices, window, size, bulk, positionTime) {
+    } else remember(queryScene, vertices, window, size, bulk, positionTime, cursorOnly) {
         when {
+            cursorOnly -> scene.cursorFrame(positionTime, window)
             vertices != null -> MirLabVisible(vertices.map {
                 MirLabObject(it.id, it.position, MirLabKind.EDIT_HANDLE, 0.0, null, null)
             }, emptyMap(), vertices.size, 0)
@@ -194,9 +198,11 @@ internal fun LabLayer(
         targets.publish(visible)
         presentation = nextPresentation.copy(poses = poses)
     }
-    val paths = remember(scene, vertices) {
+    val texture = rememberLabGradient(scene.route, options.useGradient() && vertices == null)
+    val paths = remember(scene, vertices, texture) {
         if (scene.preset == MirLabPreset.TRACK || scene.preset == MirLabPreset.EDITING)
-            listOf(MapPath("route", vertices?.map { it.position } ?: scene.route, Color(0xffffb536), clickable = false)) else emptyList()
+            listOf(MapPath("route", texture?.points ?: vertices?.map { it.position } ?: scene.route, Color(0xffffb536),
+                clickable = false, texture = texture)) else emptyList()
     }
     var stats by remember(layer) { mutableStateOf(MapMarkerStats(0, 0, 0, 0, 0, false)) }
     val activate: (Int) -> Unit = remember(targets) {
@@ -234,11 +240,11 @@ internal fun LabLayer(
                 Modifier.padding(10.dp, 5.dp), color = Color.White, style = MaterialTheme.typography.labelLarge)
         }
         if (clusterFailed) Text(stringResource(Res.string.lab_cluster_error), color = MaterialTheme.colorScheme.error)
-        if (admission != LabLayerAdmission.None || reportBadgeFallback) {
+        if (!cursorOnly && (admission != LabLayerAdmission.None || reportBadgeFallback)) {
             LabLayerAdmissionLabel(admission, stats, visible.omitted, queryScene.objectCount, scene.objectCount, reportBadgeFallback)
         }
         if (options.stats) {
-            MirLabDiagnostics(labLayerDiagnosticStats(stats, queryScene.objectCount, visible.visibleCount, bulk, vertices?.size),
+            MirLabDiagnostics(labLayerDiagnosticStats(stats, if (cursorOnly) 1 else queryScene.objectCount, visible.visibleCount, bulk, vertices?.size),
                 visible.omitted, tiles, renderer = renderer)
         }
     }

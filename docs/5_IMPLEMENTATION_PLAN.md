@@ -169,7 +169,7 @@ This short replay supports keeping High detail as the default. The difference in
 
 #### Map graphics
 
-**M78d.1.** The [styled path API](../mir/GUIDE.md#styled-paths) supports source sampling and style changes. Eight tests passed on JVM, iOS Simulator and Honor ROD2-W09 (D8 and JUnit on ART). Opus High and Neon High reviewed the API in sequence. Graphics submission and Bmaps integration are pending.
+**M78d.1.** The [styled path API](../mir/GUIDE.md#styled-paths) supports source sampling and style changes. Eight tests passed on JVM, iOS Simulator and Honor ROD2-W09 (D8 and JUnit on ART). Opus High and Neon High reviewed the API in sequence. The first consumer is the Lab preview below.
 
 **M78d.2.** Native [track clipping](../mir/README.md#track-blocks) shares block measurements with reveal and preserves source locations across viewport cuts. Host CTest passed track clipping, track blocks and scene motion. The first two also passed as ARM64 executables on Honor ROD2-W09.
 
@@ -179,11 +179,11 @@ This short replay supports keeping High detail as the default. The difference in
 
 **M78d.5.** Native [track simplification](../mir/README.md#track-blocks) retains source offsets and limits geometric and channel error. A synthetic straight path of 100,001 vertices reduced to fewer than 500 while retaining a one-sample peak. Real route timings remain pending.
 
-**M78d.6.** The [CPU path reference](../mir/README.md#track-blocks) records IDs during blending. Host tests cover surface and revision mismatches, rotated and simplified geometry, transparent retracing, bounded band rendering and extreme projection scales. Opus High and Neon High reviewed the implementation in sequence. Actual frame confirmation and touch tolerance in Bmaps remain pending.
+**M78d.6.** The [CPU path reference](../mir/README.md#track-blocks) records IDs during blending. Host tests cover surface and revision mismatches, rotated and simplified geometry, transparent retracing, bounded band rendering and extreme projection scales. Opus High and Neon High reviewed the implementation in sequence. Bmaps still needs confirmation against a presented frame.
 
-**M78d.7.** The CPU reference reuses projected edges for solid-color dash phase and reveal. Four ARM64 tests passed on Honor, including pick gaps. The [phase measurement](../benchmarks/mir/README.md#track-phase-on-honor) isolates a synthetic path. Bmaps frame cost remains unmeasured.
+**M78d.7.** The CPU reference reuses projected edges for solid-color dash phase and reveal. Four ARM64 tests passed on Honor, including pick gaps. The [phase measurement](../benchmarks/mir/README.md#track-phase-on-honor) isolates a synthetic path. Animated dash submission in Bmaps remains pending.
 
-**M78d.8 in progress.** [Styled path textures](../mir/GUIDE.md#styled-paths) now use the native CPU reference through JNI and Kotlin/Native. The two raster tests and four sampler tests passed on JVM with JNI checking and on iOS Simulator. Bmaps and Lab integration remain pending.
+**M78d.8 in progress.** The opt-in [Lab preview](9_MAP_ENGINE.md#track-gradient-preview) renders [styled paths](../mir/GUIDE.md#styled-paths) through JNI and Kotlin/Native. Opus High and Neon High reviewed the animation and integration in sequence. Focused checks passed on host CTest (16), Android host (78), JVM with JNI checking (7) and iOS Simulator (7). The Honor tablet ran six sampler and raster tests on ART before the Kotlin output budget check. An isolated ARM64 release updated without test-only installation. The route and cursor aligned visually in GPU and Canvas captures during replay and at rest. [Short presentation traces](../benchmarks/mir/README.md#honor-gradient-replay) include unexplained gaps. Real activity metrics, scale-independent rendering, sustained performance and product acceptance remain open.
 
 #### Motion and streaming
 

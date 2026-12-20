@@ -159,6 +159,12 @@ The lab compares marker presentation policies. Native uses GPU artwork, Compose 
 
 Check the final packages with `python3 -B scripts/check_mir_lab_assets.py --expect lab --require-ui <apk> <app>` and the standard build with `--expect normal`. Run `python3 -B scripts/check_mir_lab_archive.py <archive> --build <number>` on macOS before distribution export. Check the actual distribution signature and TestFlight status separately. The normal check rejects Lab media, diagnostic tables, Lab keys in shared Compose tables and known Lab code markers in DEX and iOS binaries. If package verification fails, the iOS helper moves the rejected bundle to a separate `unverified-*` directory beside the product and reports its location. Marker scanning supplements the source set checks and cannot prove that all optimized diagnostic code is absent.
 
+### Track gradient preview
+
+Select **Track**, then **Distance gradient**. The Lab computes cumulative distance in the normalized map plane and maps it from blue through teal to orange. **Cursor only** hides synthetic route markers in both panes. Pause object animation to compare the same cursor position. Camera replay is independent. The benchmark defaults keep both controls off.
+
+The preview prepares one [Mir texture](../mir/GUIDE.md#styled-paths) off the UI thread for a single open run. The padded image fits within 640×640 texels. Its map bounds move with the camera, so magnification also scales line width and exposes the texture resolution. The normal stroke is the fallback during preparation, on geometry changes and when the texture cannot be admitted after marker reservations. A prepared quad consumes one draw and shares the overlay texture budget. Clickable textured paths use filtered alpha in the projected quad. The Lab fixture itself keeps the route nonclickable.
+
 ### From Mir Lab to standalone Mir
 
 | Explore in Mir Lab | Reproduce in a small standalone scene |
