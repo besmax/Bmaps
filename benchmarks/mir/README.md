@@ -355,3 +355,18 @@ Hold controls stayed within 4 px. At 4000 px/s current ranged from 711 to 764 px
 The [24 traces](motion/honor-release-20261220.csv) use the same Dense fixture and experimental trajectory as the [inertia trial](#honor-inertia-trial), with scale doubled to 40/3 so the center can travel 3600 px in either direction. A temporary harness logged Compose positions and event uptime, release velocity and camera state. Each entry in `samplesMsX` gives milliseconds since DOWN and horizontal displacement in pixels, including UP. `driftPx` measures signed total travel from the last DOWN at the starting scale. The two profiles are separate injections with nominally identical timing.
 
 Cases 0–5 alternate 320 px swipes over 80 ms. In case 5 the old estimator reported +141 px/s for a leftward swipe. Its recorded points are a regression test. The experimental estimator gave the correct direction in all six repeats, with absolute speeds 3951–4000 px/s and extra travel 1171–1200 px. Cases 6–8 start another gesture 120 ms after UP. Hold still for 20 steps of about 8 ms, reverse 240 px, or expand the finger separation from 400 to 800 px around screen center. The second DOWN stopped the fling, the reverse produced negative velocity, and the pinch doubled scale without horizontal drift. Cases 9–11 repeat the slower releases. These synthetic checks do not establish owner preference.
+
+### Honor worker comparison
+
+On 2026-12-20 run the [Dense fixture](#honor-rollout-comparison) on Honor ROD2-W09 at 3000 × 1920 and 60 Hz. Use the isolated release harness at the [release replay](#honor-release-replay) pose, CPU High, no inspection, default gestures, before the queue and progressive zoom changes. Set the dense paint dispatcher limit to N and the outer read semaphore to max(4, N) in the harness only. Restart the process for each trial, retaining OS caches. Run each gesture in four balanced blocks with limits in order 2/4/12/8, 4/8/2/12, 8/12/4/2 and 12/2/8/4. The [32 runs](motion/honor-workers-20261220.csv) include all trials.
+
+Use monotonic log timestamps around each dense decode and paint call. Peak counts overlapping calls, including any preemption. Measure from the harness open marker to the first paint end and to the first settled plan of 15 tiles. Neither timestamp confirms display. After settling, inject a 600 px horizontal swipe over 160 ms, or move two pointers right by 6 px every 8 ms for 800 ms while reducing their separation from 800 to 400 px over the first 160 ms. During the zoom, measure the span from first paint start to last paint end for the 12 replacement tiles. During pan only 3–6 paints start and at most three overlap. The last pan at limit 12 ended capture during the last three paints, so its span is blank.
+
+| Limit | Peak at open | First paint end, ms | Settled plan, ms | Zoom paint span, ms |
+| ---: | ---: | ---: | ---: | ---: |
+| 2 | 2 | 129.5 | 500.0 | 182.6 |
+| 4 | 4 | 147.6 | 370.6 | 133.6 |
+| 8 | 8 | 155.8 | 333.4 | 100.9 |
+| 12 | 8 | 171.9 | 330.8 | 103.2 |
+
+Times are medians over eight opens or four zooms per limit. Count actual SurfaceView presentations from SurfaceFlinger in the first 700 ms after the Compose DOWN log. Each run had 39–40 frames and zero or one interval above 25 ms. The first presentation can contain earlier work. These short captures cannot establish input latency or sustained pacing. A higher limit helped completion while delaying the first paint. Twelve did not achieve more concurrency than eight. This single tablet experiment changes two limits together and excludes MBTiles I/O, sustained thermal load and peak memory measurements.

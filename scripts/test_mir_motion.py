@@ -59,3 +59,17 @@ class MotionBaselineTest(unittest.TestCase):
                 elif r["mode"] in ("tap", "pinch"):
                     self.assertLess(abs(float(r["driftPx"])), 1)
                     self.assertAlmostEqual(float(r["zoomRatio"]), 2 if r["mode"] == "pinch" else 1, places=3)
+
+    def test_worker_trial_covers_balanced_blocks(self):
+        path = Path(__file__).resolve().parents[1] / "benchmarks/mir/motion/honor-workers-20261220.csv"
+        with path.open() as stream:
+            rows = list(csv.DictReader(stream))
+        for key in ("block", "position"):
+            self.assertCountEqual(product(("pan", "zoom"), range(1, 5), (2, 4, 8, 12)),
+                                  [(r["gesture"], int(r[key]), int(r["limit"])) for r in rows])
+        for r in rows:
+            self.assertTrue(0 < int(r["peak"]) <= int(r["limit"]))
+            self.assertGreater(float(r["settledMs"]), 0)
+            self.assertGreater(int(r["frames"]), int(r["over25ms"]))
+            self.assertTrue(0 < float(r["firstPaintEndMs"]) <= float(r["settledMs"]))
+            self.assertTrue(0 < int(r["movingPeak"]) <= int(r["limit"]))
