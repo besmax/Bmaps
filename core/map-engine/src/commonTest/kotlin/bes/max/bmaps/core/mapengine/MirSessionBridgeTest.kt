@@ -25,6 +25,52 @@ class MirSessionBridgeTest {
         floatArrayOf(left, top, right, top, right, bottom, left, bottom), opacity,
     )
 
+    @Test fun reversingPartialZoomRestoresSharpPixelsWithoutASecondFade() {
+        val initial = mirCamera(1, 1, zoomConfig, layout, MapViewport())
+        val zoomed = mirCamera(1, 1, zoomConfig, layout, MapViewport(scale = 2.0))
+        val old = quad(0f, 0f, 256f, 256f, 1f)
+        val detail = quad(-128f, -128f, 128f, 128f, 1f)
+        val blend = MirZoomBlend()
+        val base = MirTileFrame(initial, MirGraphicsFrame(256, 256, listOf(old)), false)
+        blend.update(base)
+        blend.update(MirTileFrame(zoomed, base.frame.copy(draws = listOf(detail)), true))
+        blend.advance(30_000_000)
+        assertSame(old.image, blend.project(zoomed)!!.backdrop.single().image)
+        blend.update(base)
+        assertSame(base.frame, blend.project(initial))
+        assertFalse(blend.animating)
+    }
+
+    @Test fun opaqueZoomRevealsReadyDetailWithoutUncoveringMissingNeighbors() {
+        val initial = mirCamera(1, 1, zoomConfig, layout, MapViewport())
+        val zoomed = mirCamera(1, 1, zoomConfig, layout, MapViewport(scale = 2.0))
+        val old = quad(0f, 0f, 256f, 256f, 1f)
+        val left = quad(-128f, -128f, 128f, 128f, 1f)
+        val right = quad(128f, -128f, 384f, 128f, 1f)
+        val transition = MirTileTransition()
+        val blend = MirZoomBlend()
+        fun show(camera: MapCameraSnapshot, pending: Boolean, vararg tiles: MirGraphicsQuad) {
+            val update = MirTileFrame(camera, MirGraphicsFrame(256, 256, tiles.toList()), pending)
+            blend.update(transition.grid(update, camera), camera)
+        }
+        show(initial, false, old)
+        show(zoomed, true, left)
+        blend.advance(60_000_000)
+        val partial = assertNotNull(blend.project(zoomed))
+        assertSame(old.image, partial.backdrop.single().image)
+        assertTrue(partial.outgoing.isEmpty())
+        assertSame(left.image, partial.draws.single().image)
+        assertTrue(partial.draws.single().opacity in .4f.. .8f)
+        show(zoomed, false, left, right)
+        blend.advance(60_000_000)
+        val ready = assertNotNull(blend.project(zoomed))
+        assertEquals(1f, ready.draws.first().opacity)
+        assertTrue(ready.draws.last().opacity < 1f)
+        blend.advance(60_000_000)
+        assertTrue(blend.project(zoomed)!!.backdrop.isEmpty())
+        assertFalse(blend.animating)
+    }
+
     @Test fun arrivingTilesFadeIndependentlyAndReuseTheirUploads() {
         val camera = mirCamera(1, 1, zoomConfig, layout, MapViewport())
         val left = quad(0f, 0f, 128f, 256f, 1f)

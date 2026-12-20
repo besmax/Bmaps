@@ -72,6 +72,27 @@ internal fun MirGraphicsFrame.reproject(previous: MapWindow, next: MapWindow): M
     })
 }
 
+private fun MirTileFrame.changedGrid(next: MirTileFrame): Boolean {
+    if (next.frame.draws.isEmpty()) return next.pending
+    if (camera.vectorNight != next.camera.vectorNight) return true
+    fun MirTileFrame.span(): Double {
+        val xy = frame.draws.first().xy
+        return (xy[2] - xy[0]) * (camera.visibleWindow.right - camera.visibleWindow.left)
+    }
+    val ratio = span() / next.span()
+    return ratio !in 0.75..1.5 || next.frame.draws.any { draw ->
+        draw.image.preview != null && frame.draws.any { it.image === draw.image.preview }
+    }
+}
+
+internal fun MirTileFrame.canReveal(next: MirTileFrame): Boolean {
+    fun MirTileFrame.plain() = camera.vectorPath == MapVectorPath.Cpu && !camera.vectorInspection &&
+        frame.draws.isNotEmpty() && frame.draws.all { it.opacity == 1f && it.image.opaque &&
+            (it.xy[4] != it.xy[6] || it.xy[5] != it.xy[7]) }
+    return camera.viewport.scale != next.camera.viewport.scale && camera.vectorNight == next.camera.vectorNight &&
+        camera.vectorEconomy == next.camera.vectorEconomy && plain() && next.plain() && changedGrid(next)
+}
+
 /** One settled grid and one incoming grid, always projected from their original cameras. */
 internal class MirZoomBlend(private val fadeTiles: Boolean = true) {
     private val arrivals = mutableMapOf<MirPixels, Long>()
@@ -80,6 +101,7 @@ internal class MirZoomBlend(private val fadeTiles: Boolean = true) {
     private var stable: MirTileFrame? = null
     private var incoming: MirTileFrame? = null
     private var outgoing: MirTileFrame? = null
+    private var underlay: MirTileFrame? = null
     private var elapsed = 0L
     private val replacing get() = outgoing != null && incoming?.pending == false
     val animating get() = replacing || arrivals.isNotEmpty()
@@ -88,7 +110,10 @@ internal class MirZoomBlend(private val fadeTiles: Boolean = true) {
         val old = stable
         val previousFrame = incoming
         incoming = next
-        if (!next.opaque() || old == null || !old.opaque()) {
+        val progressive = fadeTiles && old != null && (next.pending || underlay === old) &&
+            old.canReveal(next)
+        underlay = old.takeIf { progressive }
+        if (progressive || !next.opaque() || old == null || !old.opaque()) {
             outgoing = null
         } else if (old.changedGrid(next)) {
             val previous = outgoing
@@ -103,7 +128,8 @@ internal class MirZoomBlend(private val fadeTiles: Boolean = true) {
             // A reversed pinch returned to the grid we were holding.
             outgoing = null
         }
-        updateArrivals(previousFrame, next, pendingCamera == source)
+        updateArrivals(previousFrame, next, progressive || pendingCamera == source)
+        if (!next.pending && arrivals.isEmpty()) underlay = null
         pendingCamera = source.takeIf { next.pending }
         if (!next.pending) {
             stable = next.takeIf { it.frame.draws.isNotEmpty() }
@@ -151,6 +177,7 @@ internal class MirZoomBlend(private val fadeTiles: Boolean = true) {
             val age = entry.value + delta
             if (age >= DURATION) iterator.remove() else entry.setValue(age)
         }
+        if (arrivals.isEmpty() && incoming?.pending == false) underlay = null
         if (!replacing) return
         elapsed += delta
         if (elapsed >= DURATION) outgoing = null
@@ -165,6 +192,7 @@ internal class MirZoomBlend(private val fadeTiles: Boolean = true) {
     private fun composite(camera: MapCameraSnapshot): MirGraphicsFrame? {
         val next = incoming ?: return null
         val projected = next.at(camera).withArrivals()
+        underlay?.let { return projected.copy(backdrop = it.at(camera).draws, rasterEnd = projected.draws.size) }
         val wide = overview
         val widening = camera.viewport.scale < next.camera.viewport.scale
         val detailScale = stable?.camera?.viewport?.scale ?: next.camera.viewport.scale
@@ -193,19 +221,6 @@ internal class MirZoomBlend(private val fadeTiles: Boolean = true) {
         if (camera.visibleWindow == target.visibleWindow) frame else frame.reproject(camera.visibleWindow, target.visibleWindow)
 
     private fun MirTileFrame.opaque() = frame.draws.all { it.opacity == 1f && it.image.opaque }
-
-    private fun MirTileFrame.changedGrid(next: MirTileFrame): Boolean {
-        if (next.frame.draws.isEmpty()) return next.pending
-        if (camera.vectorNight != next.camera.vectorNight) return true
-        fun MirTileFrame.span(): Double {
-            val xy = frame.draws.first().xy
-            return (xy[2] - xy[0]) * (camera.visibleWindow.right - camera.visibleWindow.left)
-        }
-        val ratio = span() / next.span()
-        return ratio !in 0.75..1.5 || next.frame.draws.any { draw ->
-            draw.image.preview != null && frame.draws.any { it.image === draw.image.preview }
-        }
-    }
 
     private companion object {
         const val MAX_OVERVIEW_MAGNIFICATION = 32.0

@@ -90,7 +90,10 @@ internal class MirButtonZoom(private val nextFrameNanos: suspend () -> Long) {
     }
 }
 
-internal class MirTileTransition(private val clock: TimeSource = TimeSource.Monotonic) {
+internal class MirTileTransition(
+    private val clock: TimeSource = TimeSource.Monotonic,
+    private val singleLayer: Boolean = true,
+) {
     private var displayed: MirTileFrame? = null
     val names get() = displayed?.names.orEmpty()
     val inspected get() = displayed?.inspected.orEmpty()
@@ -98,6 +101,11 @@ internal class MirTileTransition(private val clock: TimeSource = TimeSource.Mono
     private var panStarted: TimeMark? = null
 
     fun grid(update: MirTileFrame, snapshot: MapCameraSnapshot): MirTileFrame {
+        val previous = displayed
+        if (singleLayer && update.pending && previous != null && !previous.pending && previous.canReveal(update)) {
+            // Keep the settled labels until the new grid owns the whole viewport.
+            return update.copy(names = emptyList(), inspected = emptyList())
+        }
         val selected = frame(update, snapshot)
         // The blend retains only texture grids. Inspection data belongs to the displayed frame.
         return if (selected === update.frame) update.copy(names = emptyList(), inspected = emptyList())
@@ -398,7 +406,7 @@ class RasterMapRenderer {
                         }
                     }
                 }
-                val transition = MirTileTransition()
+                val transition = MirTileTransition(singleLayer = layers.size == 1)
                 var fading: Job? = null
                 fun present(snapshot: MapCameraSnapshot) {
                     if (!active()) return
