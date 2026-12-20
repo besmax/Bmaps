@@ -15,6 +15,28 @@ import kotlin.test.assertNull
 
 class MapPresentationProfilerTest {
     @Test
+    fun successfulUploadsAndDeferredRefinementAreNotDisplayEvidence() {
+        val capture = MapPresentationCapture(null)
+        capture.recordUpload(1024, 17)
+        capture.recordUpload(512, 3)
+        capture.recordSubmission(10_000_000, more = true)
+        capture.breakSubmissionSeries()
+        capture.recordSubmission(90_000_000, more = false)
+        capture.stop()
+        capture.recordUpload(256, 1)
+        capture.recordSubmission(100_000_000, more = true)
+        val profile = capture.snapshot()
+        assertEquals(2L, profile.uploads.count)
+        assertEquals(1536L, profile.uploads.rgbaBytes)
+        assertEquals(20L, profile.uploads.cpuNanos)
+        assertEquals(2L, profile.uploads.submissions)
+        assertEquals(1L, profile.uploads.deferred)
+        assertNull(profile.actualPresentation)
+        assertNull(profile.inputToPresentation)
+        assertNull(profile.submission)
+    }
+
+    @Test
     fun paneAndCaptureLifetimesKeepMeasurementsIndependent() {
         val left = RasterMapRenderer()
         val right = RasterMapRenderer()

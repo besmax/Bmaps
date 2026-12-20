@@ -191,9 +191,12 @@ private class MirRasterView(context: Context, private val unavailable: () -> Uni
         val timed = if (lab.active.value) kotlin.time.TimeSource.Monotonic.markNow() else null
         MirAndroidNative.indexedSplit(owner, lab.path.value == MapVectorPath.Split)
         val rendered = slots.render(staged, upload = { slot, pixels ->
-            result = MirAndroidNative.upload(owner, slot, pixels.width, pixels.height, pixels.rgba)
-            if (result == AndroidMirStatus.OK) pixels.indexed?.let { MirAndroidNative.indexedUpload(owner, slot, it) }
-            result == AndroidMirStatus.OK
+            val ok = capture.measureUpload(pixels.rgba.size) {
+                result = MirAndroidNative.upload(owner, slot, pixels.width, pixels.height, pixels.rgba)
+                result == AndroidMirStatus.OK
+            }
+            if (ok) pixels.indexed?.let { MirAndroidNative.indexedUpload(owner, slot, it) }
+            ok
         }, submit = { indices ->
             val vertices = vertexBuffer.pack(staged)
             val trace = capture != null && Trace.isEnabled()
@@ -224,8 +227,8 @@ private class MirRasterView(context: Context, private val unavailable: () -> Uni
             }
         }
         delayedFrames = 0
-        capture?.recordSubmission()
         val more = slots.canAdvance(frame, staged)
+        capture?.recordSubmission(more = more)
         submitted = if (more) staged else frame
         if (more) postOnAnimation {
             if (latest === frame && !released && sessionState.canRender) submitLatest()

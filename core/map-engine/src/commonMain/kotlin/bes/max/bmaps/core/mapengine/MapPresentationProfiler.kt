@@ -29,6 +29,22 @@ data class MapPresentationTiming(
     val missedDeadlinePercent: Double?,
 )
 
+data class MapUploadProfile(
+    val count: Long = 0,
+    val rgbaBytes: Long = 0,
+    val cpuNanos: Long = 0,
+    val submissions: Long = 0,
+    val deferred: Long = 0,
+)
+
+internal inline fun MapPresentationCapture?.measureUpload(bytes: Int, upload: () -> Boolean): Boolean {
+    if (this == null) return upload()
+    val start = TimeSource.Monotonic.markNow()
+    val ok = upload()
+    if (ok) recordUpload(bytes, start.elapsedNow().inWholeNanoseconds)
+    return ok
+}
+
 data class MapPresentationProfile(
     val refreshRateHz: Double?,
     val actualPresentation: MapPresentationTiming?,
@@ -36,6 +52,7 @@ data class MapPresentationProfile(
     val composeEstimate: MapPresentationTiming?,
     val inputToPresentation: MapPresentationTiming?,
     val tiles: TileProfile = TileProfile(),
+    val uploads: MapUploadProfile = MapUploadProfile(),
 )
 
 private const val PROFILE_WINDOW_SIZE = 16_384
@@ -56,6 +73,11 @@ class MapPresentationCapture internal constructor(
     private val epoch = TimeSource.Monotonic.markNow()
     private val presented = Intervals(capacity)
     private val submissions = Intervals(capacity)
+    private var uploadCount = 0L
+    private var uploadBytes = 0L
+    private var uploadCpuNanos = 0L
+    private var submitted = 0L
+    private var deferred = 0L
     private val draws = Intervals(capacity)
     private val latency = Samples(capacity)
     private var actualSource: MapPresentationSource? = null
@@ -152,8 +174,17 @@ class MapPresentationCapture internal constructor(
         return true
     }
 
-    internal fun recordSubmission(nanos: Long = epoch.elapsedNow().inWholeNanoseconds) {
-        if (active) submissions.record(nanos)
+    internal fun recordUpload(bytes: Int, nanos: Long) {
+        if (!active) return
+        uploadCount++
+        uploadBytes += bytes
+        uploadCpuNanos += nanos
+    }
+
+    internal fun recordSubmission(nanos: Long = epoch.elapsedNow().inWholeNanoseconds, more: Boolean = false) {
+        if (!active || !submissions.record(nanos)) return
+        submitted++
+        if (more) deferred++
     }
 
     internal fun recordComposeDraw(nanos: Long = epoch.elapsedNow().inWholeNanoseconds) {
@@ -180,6 +211,7 @@ class MapPresentationCapture internal constructor(
             submission = submissions.samples.timing(MapPresentationSource.MirSubmission),
             composeEstimate = draws.samples.timing(MapPresentationSource.ComposeDrawEstimate),
             tiles = tileMetrics.snapshot(),
+            uploads = MapUploadProfile(uploadCount, uploadBytes, uploadCpuNanos, submitted, deferred),
             inputToPresentation = source?.let { latency.timing(it) },
         )
     }
