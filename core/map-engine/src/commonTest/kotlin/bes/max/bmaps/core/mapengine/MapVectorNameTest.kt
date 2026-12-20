@@ -31,6 +31,16 @@ class MapVectorNameTest {
     }
 
     @Test
+    fun unrelatedRoadWithTheSameNameCannotStealThePreviousAnchor() {
+        fun road(y: Double) = fragment(.2).copy(point = MapPoint(.5, y),
+            path = listOf(MapPoint(.3, y), MapPoint(.7, y)))
+        val retained = road(.6)
+        val placed = mutableListOf<MapVectorName>()
+        vectorNameDraws(listOf(road(.4), retained), camera, listOf(retained), placed::add) { image }
+        assertTrue(kotlin.math.abs(placed.single().point.y - .6) < .001)
+    }
+
+    @Test
     fun offscreenRoadsLeaveTheMeasurementBudgetForVisibleRoads() {
         val road = fragment(.2)
         val hidden = List(32) { road.copy(text = "road $it", point = MapPoint(.1,.1),

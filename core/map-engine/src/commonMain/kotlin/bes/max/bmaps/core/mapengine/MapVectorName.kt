@@ -117,6 +117,22 @@ internal class NameTextures(private val create: (String) -> MirPixels?) {
     }
 }
 
+private fun MapVectorName.containsAnchor(anchor: Offset, camera: MapCameraSnapshot): Boolean {
+    var start = camera.screenPosition(path.first())
+    for (index in 1 until path.size) {
+        val end = camera.screenPosition(path[index])
+        val segment = end - start
+        val lengthSquared = segment.getDistanceSquared()
+        if (lengthSquared > .0001f) {
+            val delta = anchor - start
+            val t = ((delta.x * segment.x + delta.y * segment.y) / lengthSquared).coerceIn(0f, 1f)
+            if ((anchor - (start + segment * t)).getDistanceSquared() <= 16f) return true
+        }
+        start = end
+    }
+    return false
+}
+
 private fun MapVectorName.matches(old: MapVectorName, camera: MapCameraSnapshot): Boolean =
     source == old.source && text == old.text && road == old.road &&
         (camera.screenPosition(old.point) - camera.screenPosition(point)).getDistanceSquared() <= 16f
@@ -140,7 +156,8 @@ internal fun vectorNameDraws(
     val candidates = connectedNames(names, camera).map { name ->
         val old = previous.firstOrNull {
             if (name.path.isEmpty()) name.matches(it, camera)
-            else it.road && it.text == name.text && it.source == name.source
+            else it.road && it.text == name.text && it.source == name.source &&
+                name.containsAnchor(camera.screenPosition(it.point), camera)
         }
         name to old
     }.sortedWith(compareByDescending<Pair<MapVectorName, MapVectorName?>> { it.first.priority }
