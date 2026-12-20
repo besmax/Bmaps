@@ -43,3 +43,19 @@ class MotionBaselineTest(unittest.TestCase):
             extra = float(row["extraPx"])
             self.assertTrue(-320 < extra <= 1480)
             self.assertEqual("edge" if extra == 1480 else "free", row["stop"])
+
+    def test_release_replay_includes_touch_reversal_and_pinch(self):
+        path = Path(__file__).resolve().parents[1] / "benchmarks/mir/motion/honor-release-20261220.csv"
+        with path.open() as stream:
+            rows = list(csv.DictReader(stream))
+        self.assertCountEqual(product(("before", "after"), range(12)),
+                              [(r["profile"], int(r["case"])) for r in rows])
+        for r in rows:
+            self.assertGreater(int(r["upMs"]), 0)
+            if r["profile"] == "after":
+                self.assertGreater(float(r["speedPxS"]) * int(r["dx"]), 0)
+                if r["mode"] == "reverse":
+                    self.assertLess(float(r["secondSpeedPxS"]), 0)
+                elif r["mode"] in ("tap", "pinch"):
+                    self.assertLess(abs(float(r["driftPx"])), 1)
+                    self.assertAlmostEqual(float(r["zoomRatio"]), 2 if r["mode"] == "pinch" else 1, places=3)

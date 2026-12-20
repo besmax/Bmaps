@@ -18,6 +18,48 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class MirGestureTest {
+    @Test fun delayedFirstMoveOnHonorDoesNotReverseALeftSwipe() {
+        val motion = MirReleaseMotion(0)
+        motion.sample(49, Offset(-62.7764f, 0f), true)
+        motion.sample(66, Offset(-260.8379f, 0f), true)
+        motion.sample(80, Offset(-320f, 0f), true)
+        assertEquals(Offset(-4000f, 0f), motion.release(82, 8000f))
+    }
+
+    @Test fun coalescedFastSwipesUseTheMovementIntervalWithoutDuplicateUp() {
+        for (sign in listOf(1f, -1f)) {
+            val motion = MirReleaseMotion(1000)
+            for ((ms, x) in listOf(26 to 112f, 43 to 176f, 61 to 244.8945f, 81 to 320f)) {
+                motion.sample(1000L + ms, Offset(sign * x, 0f), true)
+            }
+            assertEquals(sign * 3950.617f, motion.release(1082, 8000f).x, .1f)
+            assertEquals(sign * 3000f, motion.release(1082, 3000f).x)
+            assertEquals(Offset.Zero, motion.release(1241, 8000f))
+        }
+    }
+
+    @Test fun reversalDiscardsOutwardMomentumAndPinchCannotLaunchAPan() {
+        val motion = MirReleaseMotion(0)
+        motion.sample(20, Offset(80f, 0f), true)
+        motion.sample(40, Offset(160f, 0f), true)
+        motion.sample(60, Offset(120f, 0f), true)
+        motion.sample(80, Offset(80f, 0f), true)
+        assertEquals(Offset(-2000f, 0f), motion.release(81, 8000f))
+        motion.sample(90, Offset(78f, 0f), false)
+        motion.sample(100, Offset(75f, 0f), true)
+        assertEquals(Offset.Zero, motion.release(101, 8000f))
+        motion.sample(120, Offset(55f, 0f), true)
+        assertEquals(Offset(-1000f, 0f), motion.release(121, 8000f))
+    }
+
+    @Test fun stationaryTailAndDuplicateTimestampsDoNotCreateAFling() {
+        val motion = MirReleaseMotion(0)
+        motion.sample(30, Offset(120f, 0f), true)
+        motion.sample(30, Offset(125f, 0f), true)
+        motion.sample(70, Offset(125f, 0f), true)
+        assertEquals(Offset.Zero, motion.release(80, 8000f))
+    }
+
     @Test fun experimentalReleaseUsesDensityAndPreservesDiagonalDirection() = runTest {
         for (density in listOf(1f, 2.5f)) for (hz in listOf(60, 120)) {
             var now = 0L

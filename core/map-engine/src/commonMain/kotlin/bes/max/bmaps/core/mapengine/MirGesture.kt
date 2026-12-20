@@ -208,3 +208,48 @@ internal fun MapCameraSnapshot.withViewport(next: MapViewport): MapCameraSnapsho
         x(visibleWindow.left), y(visibleWindow.top), x(visibleWindow.right), y(visibleWindow.bottom),
     ))
 }
+
+internal class MirReleaseMotion(downMillis: Long) {
+    private val times = LongArray(32)
+    private val points = LongArray(32)
+    private var start = 0
+    private var count = 0
+    private var lastMove = downMillis
+
+    init { sample(downMillis, Offset.Zero, true) }
+
+    fun sample(time: Long, point: Offset, single: Boolean) {
+        if (!single) {
+            count = 0
+            return
+        }
+        if (count > 0) {
+            val end = (start + count - 1) % times.size
+            val previous = Offset(points[end])
+            if (point == previous || time < times[end]) return
+            val delta = point - previous
+            val direction = previous - Offset(points[start])
+            if (delta.x * direction.x + delta.y * direction.y < 0 || time - times[end] > 96) {
+                start = end
+                count = if (time - times[end] > 96) 0 else 1
+            }
+            if (time == times[end]) count--
+        }
+        while (count > 0 && (count == times.size || time - times[start] > 96)) {
+            start = (start + 1) % times.size
+            count--
+        }
+        val index = (start + count++) % times.size
+        times[index] = time
+        points[index] = point.packedValue
+        lastMove = time
+    }
+
+    fun release(upMillis: Long, limit: Float): Offset {
+        val span = lastMove - times[start]
+        if (count < 2 || span < 8 || upMillis - lastMove !in 0L..40L) return Offset.Zero
+        val delta = Offset(points[(start + count - 1) % times.size]) - Offset(points[start])
+        val speed = delta * (1000f / span)
+        return Offset(speed.x.coerceIn(-limit, limit), speed.y.coerceIn(-limit, limit))
+    }
+}

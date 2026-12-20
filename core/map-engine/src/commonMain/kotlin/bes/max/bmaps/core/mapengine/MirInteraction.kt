@@ -177,9 +177,11 @@ internal fun mirInteractionModifier(
                 gestureStart()
                 val revision = controller.inputRevision
                 val twist = MirTwist()
-                val tracker = VelocityTracker()
+                val adaptive = controller.adaptiveInertia.value
+                val motion = if (adaptive) MirReleaseMotion(down.uptimeMillis) else null
+                val tracker = if (adaptive) null else VelocityTracker()
                 var travel = Offset.Zero
-                tracker.addPosition(down.uptimeMillis, travel)
+                tracker?.addPosition(down.uptimeMillis, travel)
                 var handedOff = false
                 var transforming = false
                 var held = false
@@ -209,15 +211,17 @@ internal fun mirInteractionModifier(
                                 controller.inputRevision == revision
                             ) {
                                 val speed = if (transforming) {
-                                    tracker.addPosition(primary.uptimeMillis, travel)
                                     val limit = viewConfiguration.maximumFlingVelocity
-                                    val velocity = tracker.calculateVelocity(Velocity(limit, limit))
-                                    Offset(velocity.x, velocity.y)
+                                    motion?.release(primary.uptimeMillis, limit) ?: run {
+                                        checkNotNull(tracker).addPosition(primary.uptimeMillis, travel)
+                                        val velocity = tracker.calculateVelocity(Velocity(limit, limit))
+                                        Offset(velocity.x, velocity.y)
+                                    }
                                 } else Offset.Zero
                                 fling = launch(start = CoroutineStart.UNDISPATCHED) {
                                     mirGestureFling(frame, interactions, speed, { withFrameNanos { it } },
                                         { controller.inputRevision == revision },
-                                        adaptiveDensity = density.density.takeIf { controller.adaptiveInertia.value },
+                                        adaptiveDensity = density.density.takeIf { adaptive },
                                         move = publish)
                                 }
                                 handedOff = true
@@ -237,7 +241,8 @@ internal fun mirInteractionModifier(
                         if (previous == Offset.Unspecified || current == Offset.Unspecified) continue
                         // Integrate shared-pointer deltas so finger changes cannot inject velocity.
                         travel += current - previous
-                        tracker.addPosition(primary.uptimeMillis, travel)
+                        tracker?.addPosition(primary.uptimeMillis, travel)
+                        motion?.sample(primary.uptimeMillis, travel, event.changes.size == 1)
                         val rotation = if (interactions.rotation) twist.delta(event.calculateRotation()) else 0f
                         val next = mirGestureViewport(frame, interactions, previous, current, event.calculateZoom(), rotation)
                         if (next != frame.viewport) {
