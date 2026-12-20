@@ -8,4 +8,29 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.core.mapengine
 
+import android.app.ActivityManager
+import android.os.PowerManager
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
+
+@Composable
+internal actual fun deviceLoadProbe(): () -> DeviceLoad {
+    val context = LocalContext.current.applicationContext
+    return remember(context) {
+        val power = context.getSystemService(PowerManager::class.java)
+        val activity = context.getSystemService(ActivityManager::class.java)
+        val memory = ActivityManager.MemoryInfo()
+        val sample = {
+            val low = runCatching { activity?.getMemoryInfo(memory); memory.lowMemory }.getOrDefault(false)
+            DeviceLoad(
+                hot = runCatching { (power?.currentThermalStatus ?: 0) >= PowerManager.THERMAL_STATUS_SEVERE }.getOrDefault(false),
+                powerSave = runCatching { power?.isPowerSaveMode == true }.getOrDefault(false),
+                lowMemory = low,
+            )
+        }
+        sample
+    }
+}
+
 internal actual fun activeTileProcessors(): Int = Runtime.getRuntime().availableProcessors()

@@ -76,6 +76,8 @@ class MapPresentationCapture internal constructor(
     private var uploadCount = 0L
     private var uploadBytes = 0L
     private var uploadCpuNanos = 0L
+    internal var uploadPending = false
+        private set
     internal var submissionCount = 0
         private set
     internal var slowSubmissions = 0
@@ -197,6 +199,7 @@ class MapPresentationCapture internal constructor(
         }
         previousSubmission = nanos
         submitted++
+        uploadPending = more
         if (more) deferred++
     }
 
@@ -204,7 +207,7 @@ class MapPresentationCapture internal constructor(
         if (active) draws.record(nanos)
     }
 
-    internal fun breakSubmissionSeries() { previousSubmission = null; submissions.breakSeries() }
+    internal fun breakSubmissionSeries() { uploadPending = false; previousSubmission = null; submissions.breakSeries() }
     internal fun breakComposeSeries() { draws.breakSeries() }
     internal fun breakActualSeries() { presented.breakSeries() }
     internal fun stop() {

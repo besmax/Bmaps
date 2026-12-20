@@ -186,7 +186,7 @@ Focused checks on 2026-12-20 passed for `FlingTrajectoryTest` on JVM and iOS sim
 
 After the default changed, focused Android host and iOS simulator checks passed in normal and Lab profiles. On CPH2645 the isolated release harness with `mir.lab=false`, no inspection and no explicit worker choice reported Adaptive, two paints before the first return, peak four and a complete 21-tile plan. SM-S9210 was unavailable for this follow-up.
 
-**7.3.8.3.** The opt-in [motion feedback trial](9_MAP_ENGINE.md#tile-loading-and-transitions) sends active submission windows and useful completion rates to Mir. The production selection remains unchanged.
+**7.3.8.3–5.** The opt-in [motion feedback trial](9_MAP_ENGINE.md#tile-loading-and-transitions) sends active submission windows and useful completion rates to Mir. Focused Android host and iOS simulator checks covered pressure caps and recovery. The production selection remains unchanged.
 
 **Raster and multi-layer startup.** The Bmaps loader now applies the same preparation rules to all tile grids. The [Honor raster comparison](../benchmarks/mir/README.md#honor-raster-startup) covers JPEG and JPEG with a translucent PNG overlay. Focused Android host and iOS simulator checks passed for the normal and Lab profiles. An additional iOS simulator comparison verified identical RGBA, opacity and placement for both layers. The initial raster trials showed longer zoom preparation. A simulator regression test caught a restart at two workers despite complete overlapping coverage. The updated loader reuses that coverage signal across all tile types. The device replay used memory-backed sources. Large saved maps and sustained load remain separate checks.
 

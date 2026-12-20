@@ -178,6 +178,11 @@ class RasterMapRenderer internal constructor(private val tileBudget: bes.max.mir
     }
 
     private val trials = TileTrialControls()
+    internal fun bindLoadProbe(probe: () -> DeviceLoad): () -> Unit {
+        trials.probe = probe
+        return { if (trials.probe === probe) trials.probe = { DeviceLoad() } }
+    }
+
     val tileTrial = trials.requested.asStateFlow()
     val appliedPainters = trials.painters.asStateFlow()
     val appliedTrial = trials.applied.asStateFlow()

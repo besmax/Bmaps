@@ -46,3 +46,27 @@ internal class MotionWindows {
         return sample.takeIf { continuous }
     }
 }
+
+internal data class DeviceLoad(val hot: Boolean = false, val powerSave: Boolean = false, val lowMemory: Boolean = false)
+
+@androidx.compose.runtime.Composable
+internal expect fun deviceLoadProbe(): () -> DeviceLoad
+
+internal class FeedbackBudget(private val probe: () -> DeviceLoad) {
+    private var checkedAt = -1L
+    private var load = DeviceLoad()
+
+    fun limit(ms: Long, ceiling: Int, bytes: Long, headroom: Long, waiting: Boolean): Int {
+        require(bytes > 0 && headroom >= bytes)
+        if (checkedAt < 0 || ms - checkedAt >= 500) {
+            load = probe()
+            checkedAt = ms
+        }
+        val resources = when {
+            load.hot || load.lowMemory || waiting -> 1
+            load.powerSave -> 2
+            else -> ceiling
+        }
+        return minOf(resources.toLong(), ceiling.toLong(), headroom / bytes).toInt()
+    }
+}

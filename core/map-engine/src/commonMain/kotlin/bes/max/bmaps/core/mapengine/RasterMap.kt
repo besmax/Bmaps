@@ -87,6 +87,10 @@ private fun RasterMapContent(
 ) {
     val state by renderer.state.collectAsStateWithLifecycle()
     val capture by renderer.presentationCapture.collectAsStateWithLifecycle()
+    val loadProbe = deviceLoadProbe()
+    DisposableEffect(renderer, loadProbe) {
+        onDispose(renderer.bindLoadProbe(loadProbe))
+    }
     val frameClock = rememberCoroutineScope().coroutineContext[MonotonicFrameClock]
     DisposableEffect(renderer, frameClock) {
         val unbind = frameClock?.let(renderer::bindFrameClock)

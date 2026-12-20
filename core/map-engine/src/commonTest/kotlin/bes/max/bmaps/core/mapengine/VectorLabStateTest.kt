@@ -14,6 +14,28 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class VectorLabStateTest {
+    @Test fun feedbackBudgetBoundsWorkBeforeAdmissionAndPollsOnlyUnderDemand() {
+        var signals = DeviceLoad()
+        var probes = 0
+        val budget = FeedbackBudget { probes++; signals }
+        fun limit(ms: Long, bytes: Long = 1024L * 1024, waiting: Boolean = false) =
+            budget.limit(ms, 8, bytes, 6L * 1024 * 1024, waiting)
+        assertEquals(0, probes)
+        assertEquals(6, limit(0))
+        assertEquals(4, limit(100, 1280L * 1024))
+        assertEquals(1, limit(101, waiting = true))
+        assertEquals(1, probes)
+        signals = DeviceLoad(powerSave = true)
+        assertEquals(2, limit(500))
+        signals = DeviceLoad(hot = true)
+        assertEquals(1, limit(1000))
+        signals = DeviceLoad(lowMemory = true)
+        assertEquals(1, limit(1500))
+        signals = DeviceLoad()
+        assertEquals(6, limit(2000))
+        assertEquals(1, budget.limit(2001, 1, 256, 4096, false))
+    }
+
     @Test fun movingWindowsRejectMissingPacingAndResetOnReversalAndIdle() {
         val meter = MotionWindows()
         fun sample(ms: Long, useful: Int, frames: Int, gaps: Int = 0, mode: Int = 1) =

@@ -59,6 +59,7 @@ internal class PreparationPool {
 }
 
 internal class TileTrialControls {
+    var probe: () -> DeviceLoad = { DeviceLoad() }
     val requested = MutableStateFlow(TileTrial.Adaptive)
     val applied = MutableStateFlow(TileTrial.Standard)
     val painters = MutableStateFlow(2)

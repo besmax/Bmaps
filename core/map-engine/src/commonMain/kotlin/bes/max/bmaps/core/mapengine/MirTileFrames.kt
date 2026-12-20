@@ -82,6 +82,8 @@ internal class MirTileFrames(
     private val refinementLock = Mutex()
     private val refined = linkedMapOf<Address, MirPixels>()
 
+    private val resources = FeedbackBudget { trials?.probe?.invoke() ?: DeviceLoad() }
+    private var requestLimit = 8
     private val windows = MotionWindows()
     private val clock = timeSource.markNow()
     private var lastMove = -1L
@@ -107,6 +109,7 @@ internal class MirTileFrames(
         trials?.painters?.value = if (accepted) initialPainters else 2
         val trial = if (accepted) requested else TileTrial.Standard
         parallelReads = trial.outer
+        requestLimit = parallelReads
         outer.resize(parallelReads, 1)
         trials?.applied?.value = trial
         trials?.busy?.value = !accepted
@@ -437,16 +440,25 @@ internal class MirTileFrames(
                 return initialPainters
             }
             if (useful) usefulCount++
-            val capture = session.presentation ?: return target
+            val capture = session.presentation
             if (feedbackCapture !== capture) {
                 windows.reset()
                 feedbackCapture = capture
             }
             val ms = clock.elapsedNow().inWholeMilliseconds
             val mode = if (ms - lastMove <= 120) direction else 0
-            val sample = windows.sample(ms, mode, usefulCount, capture.submissionCount,
-                capture.slowSubmissions, demand > target) ?: return target
-            return ramp.feedback(demand, ceiling, true, sample.saturated, sample.benefit, sample.pressure)
+            val sample = capture?.let {
+                windows.sample(ms, mode, usefulCount, it.submissionCount, it.slowSubmissions, demand > target)
+            }
+            // Reserve one full output per active request, including cancelled work until drain.
+            val edge = camera.pyramid.tileSize.toLong()
+            val output = edge * edge * (if (session.denseGrid) 5 else 4)
+            val bytes = minOf(output, FRAME_BYTES.toLong())
+            val headroom = minOf(8L * 1024 * 1024, (cacheLimit - FRAME_BYTES).toLong())
+            val limit = resources.limit(ms, ceiling, bytes, headroom, capture?.uploadPending == true)
+            requestLimit = minOf(parallelReads, limit)
+            return ramp.feedback(demand, limit, sample != null, sample?.saturated == true,
+                sample?.benefit == true, sample?.pressure == true)
         }
 
         private suspend fun dispatch(useful: Boolean = false) {
@@ -468,7 +480,7 @@ internal class MirTileFrames(
             }
             val size = camera.pyramid.tileSize
             // The owner retires each cancelled reservation only after the worker has exited.
-            while (requests.size + draining.size < parallelReads) {
+            while (requests.size + draining.size < requestLimit) {
                 val next = waiting.indexOfFirst { it !in draining }
                 if (next < 0) return
                 val address = waiting.removeAt(next)

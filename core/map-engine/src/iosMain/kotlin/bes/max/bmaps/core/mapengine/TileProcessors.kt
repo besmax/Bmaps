@@ -8,4 +8,17 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.core.mapengine
 
+import platform.Foundation.NSProcessInfo
+import platform.Foundation.thermalState
+import platform.Foundation.lowPowerModeEnabled
+import platform.Foundation.NSProcessInfoThermalState.*
+
+@androidx.compose.runtime.Composable
+internal actual fun deviceLoadProbe(): () -> DeviceLoad = {
+    val info = NSProcessInfo.processInfo
+    val state = info.thermalState
+    DeviceLoad(hot = state == NSProcessInfoThermalStateSerious || state == NSProcessInfoThermalStateCritical,
+        powerSave = info.lowPowerModeEnabled)
+}
+
 internal actual fun activeTileProcessors(): Int = platform.Foundation.NSProcessInfo.processInfo.activeProcessorCount.toInt()
