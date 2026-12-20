@@ -20,6 +20,8 @@ class PathValues private constructor(val name: String, data: DoubleArray, privat
         require(values.none { it.isInfinite() }) { "Infinite sample in channel $name" }
     }
 
+    internal fun copySamples(): DoubleArray = values.copyOf()
+
     internal fun fits(geometry: PathGeometry): Boolean =
         values.size == if (perVertex) geometry.vertexCount else geometry.segmentCount
 

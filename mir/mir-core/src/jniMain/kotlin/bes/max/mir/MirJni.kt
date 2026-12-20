@@ -11,6 +11,10 @@ package bes.max.mir
 internal object MirJni {
     init { System.loadLibrary("mir") }
 
+    external fun trackRender(
+        xy: DoubleArray, runs: IntArray, values: DoubleArray, stops: DoubleArray, color: Int,
+        scale: Double, angle: Double, stroke: Double, width: Int, height: Int, output: ByteArray,
+    ): Boolean
     external fun tileCapacity(state: IntArray, limit: Int, demand: Int, event: Int, flags: Int): Int
     external fun tilePlan(input: DoubleArray, output: DoubleArray, budget: IntArray): Int
     external fun create(): Long

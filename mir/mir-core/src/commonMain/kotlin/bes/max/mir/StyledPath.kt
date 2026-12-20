@@ -41,6 +41,8 @@ class StyledPath private constructor(
 
     init { require(id.isNotBlank()) { "Blank path ID" } }
 
+    internal fun samples(): DoubleArray = selected?.copySamples() ?: doubleArrayOf()
+
     /** Returns whether a gradient can reference [name] on this path. */
     fun hasChannel(name: String): Boolean = name in channels
 

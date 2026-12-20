@@ -90,6 +90,8 @@ To interoperate with a flat scene, submit the committed snapshot through `scene.
 
 ## Sample a styled path
 
+[StyledPathRasterTest](mir-core/src/nativeClusterTest/kotlin/bes/max/mir/StyledPathRasterTest.kt) renders both gradient modes and a rotated solid stroke. It compares native pixels with `colorAt` on JVM with JNI and iOS Simulator.
+
 Run [StyledPathExampleTest](mir-core/src/commonTest/kotlin/bes/max/mir/cookbook/StyledPathExampleTest.kt) for a solid line and a numeric gradient. The following sample returns opaque purple at the midpoint.
 
 ```kotlin

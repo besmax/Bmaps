@@ -175,13 +175,15 @@ This short replay supports keeping High detail as the default. The difference in
 
 **M78d.3.** A native CPU reference renders antialiased solid paths into RGBA8 buffers. Host tests check translucent joins, round caps, layer order, budget rejection and pixel coverage against independent distance calculations. Production frame submission remains pending.
 
-**M78d.4.** The CPU reference samples gradients at original edge fractions. Native host tests check fixed pixel expectations under clipping, camera translation, rotation and scaling, missing values and alpha interpolation. Kotlin and native code still run independently.
+**M78d.4.** The CPU reference samples gradients at original edge fractions. Native host tests check fixed pixel expectations under clipping, camera translation, rotation and scaling, missing values and alpha interpolation. See M78d.8 for Kotlin integration.
 
 **M78d.5.** Native [track simplification](../mir/README.md#track-blocks) retains source offsets and limits geometric and channel error. A synthetic straight path of 100,001 vertices reduced to fewer than 500 while retaining a one-sample peak. Real route timings remain pending.
 
 **M78d.6.** The [CPU path reference](../mir/README.md#track-blocks) records IDs during blending. Host tests cover surface and revision mismatches, rotated and simplified geometry, transparent retracing, bounded band rendering and extreme projection scales. Opus High and Neon High reviewed the implementation in sequence. Actual frame confirmation and touch tolerance in Bmaps remain pending.
 
 **M78d.7.** The CPU reference reuses projected edges for solid-color dash phase and reveal. Four ARM64 tests passed on Honor, including pick gaps. The [phase measurement](../benchmarks/mir/README.md#track-phase-on-honor) isolates a synthetic path. Bmaps frame cost remains unmeasured.
+
+**M78d.8 in progress.** [Styled path textures](../mir/GUIDE.md#styled-paths) now use the native CPU reference through JNI and Kotlin/Native. The two raster tests and four sampler tests passed on JVM with JNI checking and on iOS Simulator. Bmaps and Lab integration remain pending.
 
 #### Motion and streaming
 

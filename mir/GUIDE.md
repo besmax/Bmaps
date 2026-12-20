@@ -113,6 +113,8 @@ Attach any number of uniquely named channels. `PathValues.vertices` linearly int
 
 `ColorRamp` clamps to its ends and blends premultiplied components in encoded sRGB. Supply and receive straight ARGB8. Use [the executable example](COOKBOOK.md#sample-a-styled-path) to switch paint without copying coordinates or measurements.
 
+Call [rasterize](mir-core/src/commonMain/kotlin/bes/max/mir/PathRaster.kt) with a `SceneViewport` to produce a premultiplied RGBA8 texture through native code. This synchronous reference allocates a viewport-sized image and rebuilds track blocks. Use a bounded viewport off the UI thread, retain unchanged textures and handle a null result. Android and JVM use JNI. The iOS implementation uses the same [C entry point](native/include/mir/geometry/track.h) through Kotlin/Native.
+
 ## Gestures
 
 Convert pointer coordinates into viewport pixels first. When a host centers and uniformly fits a viewport, subtract its letterbox offset and divide by the fit scale. Convert dp to pixels at the UI boundary.
