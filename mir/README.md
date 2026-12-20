@@ -385,7 +385,9 @@ Append split-plane points to [TrackBlocks](native/include/mir/geometry/track_blo
 
 Prepare a `MeasuredTrack` once per snapshot. [clipTrack](native/include/mir/geometry/track_clip.hpp) emits visible centerline edges with original vertex and edge indices, interpolation fractions and cumulative plane distances. The edge index includes zero-length edges but excludes breaks. A break preserves cumulative distance. The [clipping example](native/tests/geometry/track_clip_test.cpp) covers rotation, padding, breaks and an incoming edge from a culled block.
 
-[rasterTrack](native/include/mir/geometry/track_raster.hpp) is the CPU reference for round strokes. Draw into caller-owned premultiplied RGBA8 pixels in layer order. The [solid stroke example](native/tests/geometry/track_raster_test.cpp) shows source-over with translucent strokes. Each call unions 8×8 sample masks across the path before blending. The default 16 MiB mask budget covers 8,192 touched 16×16 blocks, excluding dictionary overhead. Failure leaves the target unchanged.
+[rasterTrack](native/include/mir/geometry/track_raster.hpp) is the CPU reference for round strokes. Draw into caller-owned premultiplied RGBA8 pixels in layer order. The [solid stroke example](native/tests/geometry/track_raster_test.cpp) shows source-over with translucent strokes. Each call unions 8×8 sample masks across the path before blending. The default 16 MiB mask budget covers 8,192 touched 16×16 blocks for solid color, excluding dictionary overhead. Failure leaves the target unchanged.
+
+For a [gradient](native/include/mir/geometry/track_gradient.hpp), pass borrowed stops and source values as in the [camera example](native/tests/geometry/track_gradient_test.cpp). Sampling follows the [styled path](GUIDE.md#styled-paths) rules. At overlaps the nearest contributing edge to the pixel center supplies the color. Later edges win ties. Per-pixel distance and color count against the mask budget.
 
 Use the [motion sample](GRAPHICS.md#marker-image-clipping) with `track` in place of `clips`.
 
