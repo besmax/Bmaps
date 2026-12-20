@@ -516,6 +516,40 @@ Keep CPU as the default. Compare motion independently of tile availability. Mir 
 | 7.3.9–11 | Replace coverage progressively, stabilize labels and integrate shared streaming | Exercise reversals, transparency, selection and raster and vector sources without competing schedulers |
 | 7.3.12 | Repeat mobile trials and review rollout | Compare frame intervals, input latency, coverage and memory. Require owner acceptance |
 
+#### Adaptive parallelism
+
+The following steps refine 7.3.6–8. Keep the [shipping adapter](../9_MAP_ENGINE.md#tile-loading-and-transitions) and [independent stream](../../mir/README.md#streaming-tiles) distinct until the [TS6 parity gate](MIR_TILE_STREAMING.md#delivery-and-exit-tests). Neither adapter should enqueue the same demand twice.
+
+**7.3.6.1. Queue audit at `ce1cadb8`.**
+
+| Path | Admission and lifetime | Constraint on changes |
+| --- | --- | --- |
+| [Bmaps demand](../../core/map-engine/src/commonMain/kotlin/bes/max/bmaps/core/mapengine/MirTileFrames.kt) | One load plan consumes conflated camera changes and job-tagged completions. A retry delay occupies a request slot before acquiring a read permit. Refinement shares the semaphore and counts against capacity separately from visible demand. | Preserve viewport priority and job identity. Early removal on cancellation permits duplicate reads after A → B → A even though the semaphore still limits physical work. Fix this before collecting baselines. Refill on completion and limit increase. |
+| [Bmaps preparation](../../core/map-engine/src/commonMain/kotlin/bes/max/bmaps/core/mapengine/RasterTileSession.kt) | Source access, dense paint and raster validation run inside an outer read. Dense paint uses a process-wide dispatcher. Ordinary raster decode runs later in the outer task. Session close drains readers. | A per-pane limit must not multiply shared capacity. Keep source pacing and parent locks. Count inspection reuse separately. Never hold a CPU slot across I/O or wait for child work holding the same slot. |
+| [Mir streaming](../../mir/mir-core/src/commonMain/kotlin/bes/max/mir/tiles/TileWork.kt) | Confined owner pumps bounded demand. Reads and paints have separate caps. Packing spends painter slots and scratch. A failed reservation can block the queue head or skip a cell until reconciliation. Cancellation releases reservations in worker completion. | Preserve `TileLimits`, drain and owner confinement. The [built-in MVT painter](../../mir/mir-core/src/commonMain/kotlin/bes/max/mir/tiles/MirTileSource.kt) reserves 128 MiB scratch per attempt. An eight-way target cannot override byte limits. |
+| [Presentation](../../mir/mir-core/src/commonMain/kotlin/bes/max/mir/graphics/TextureSlotCache.kt) | Preview choice, uploads and optional fallback share frame limits. Bmaps [profiling](../../core/map-engine/src/commonMain/kotlin/bes/max/bmaps/core/mapengine/MapPresentationProfiler.kt) separates submission, Compose and actual presentations. | Bound completed output awaiting upload. Never infer display time from a CPU completion or an uncorrelated presentation. |
+
+**Admission rules after review.**
+
+- The host owns one shared Mir budget per process. Each pane registers demand and unregisters on drain. Until TS6, the Bmaps adapter retains its queue. A permit gate supplies capacity to both adapters without duplicating their queues. Keep separate I/O and CPU reservations. Include basic mesh, raster decode, dense paint and assembly. Replace the fixed dispatcher only at cutover. [MBTiles](../../core/mbtiles/src/commonMain/kotlin/bes/max/bmaps/core/mbtiles/MbTiles.kt) already uses IO and a per-handle mutex.
+- Keep cancelled addresses reserved through physical completion. Resume current demand on release, including a returning address. Separate retry timers from active slots. Cancel and join refinement on replacement. Scan a bounded waiting window for affordable work, preserve skipped demand, and reconsider blocked cells on budget change. Use fair rotation across views. Never raise a declared memory ceiling. Mir has no default `maxWorkingBytes`. Eight built-in MVT paints alone would reserve 1 GiB.
+- Serialize coarse aggregate snapshots on one budget owner. Pass values to a pure C++ function, with explicit policy state owned by Kotlin. Stop ticks on idle, discard stale epochs and release ownership after the last pane drains. Bound awaiting-upload bytes by reserved headroom within the decoded budget. Keep frame upload limits independent.
+- Start low for first coverage. On first useful completion allow a demand-bounded ramp before the regular feedback interval. Use a previously stable target for a short zoom burst. Treat observed peak eight as a device observation. Record CPU count and dispatcher configuration independently.
+
+**Proposed delivery.** Mir owns reusable admission and a deterministic C++ policy. Kotlin applies the targets at dispatch. The host supplies source limits, lifecycle, power preferences and optional platform signals. Keep tuning internal until validated.
+
+| Step | First checks and delivery |
+| --- | --- |
+| 7.3.6.2 | Track bounded queue, source and preparation measurements with monotonic time. Separate cancellation, retries, missing input and cache reuse. |
+| 7.3.6.3 | Separate actual display, submission and upload pressure. Ignore idle intervals, stale generations and missing samples. |
+| 7.3.7.1–3 | Add shared admission, live limit changes and raster/vector integration. Test shrink without cancelling useful work, starvation, pressure, close and multiple views. |
+| 7.3.7.4 | Expose fixed and adaptive trials, effective limits and reasons in Lab. Keep ordinary defaults. |
+| 7.3.8.1–3 | Replay the controller with synthetic and recorded demand. Test first coverage, movement and rest with hysteresis. Increase only under sustained demand and measured benefit. |
+| 7.3.8.4–5 | Apply hard memory, upload, thermal and power constraints before granting work. Handle unavailable platform signals and recovery without idle polling. |
+| 7.3.8.6–7 | Compare fixed 2/4/8 and adaptive on matched scenes, test 10–15 minute sessions and iOS simulator functionality. Keep physical performance claims device-specific. |
+
+Provisional gates per device are first paint within 10% of fixed two and batch and zoom times within 10% of the fastest stable fixed run. Also compare displayed coverage, frame gaps, input latency, peak memory, cancellation and image quality. Require idle shutdown. The [fixed trials](../../benchmarks/mir/README.md#cph2645-worker-comparison) used the pre-priority loader. Only 2 versus 4 held the outer limit fixed among the successive increases. Before tuning, record the post-fix instrumented commit and repeat there with CPU 2/4/8 crossed with outer 4/8, including saved maps and peak RSS. Count a run as stable only within host memory limits, without thermal throttling or regression in the fraction of active gaps over 1.5 refresh periods versus the shipping baseline. Use matched blocks, report quartiles and a 95% interval for paired differences. Inconclusive intervals keep the gate open. Use separate low-overhead presentation captures. iOS simulator checks cover functionality only. Defer disk persistence and changes to defaults until owner acceptance.
+
 ### Stage 8. Extend map graphics
 
 Expose effects through reusable layers with bounded resource use.
@@ -567,7 +601,7 @@ Apply the M61.1 criteria to a representative workload before resuming M62. If th
 
 ## Implementation reviews
 
-At each checkpoint, an independent review with fresh context is recommended. Review the cumulative diff covering all commits since the preceding checkpoint, starting at M01 for the first review. These checkpoints add no delivery commits and imply no extra external CLI reviews.
+At each checkpoint, an independent review with fresh context is recommended. Review the cumulative diff covering all commits since the preceding checkpoint, starting at M01 for the first review. These checkpoints add no delivery commits. For [adaptive parallelism](#adaptive-parallelism), use Gemini Neon High and Claude Opus independently after 7.3.6.1 (ownership), 7.3.7.3 (cancellation and resources), 7.3.8.1 (controller stability) and 7.3.8.7 (acceptance).
 
 Record missing required evidence as pending and keep the gate open. Resolve review findings or obtain explicit acceptance under the plan’s [exception policy](#verification-and-decision-criteria). Owner evidence and approval requirements still apply.
 
