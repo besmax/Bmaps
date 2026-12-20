@@ -18,7 +18,7 @@ import kotlinx.coroutines.flow.updateAndGet
 internal const val MAX_QUADS = 10_000
 private const val MAX_OVERLAY_TEXTURES = 16
 private const val MAX_OVERLAY_BYTES = 2 * 1024 * 1024L
-private const val MAX_RASTER_TEXTURES = 64
+internal const val MAX_RASTER_TEXTURES = 64
 private const val MAX_RASTER_UPLOAD_BYTES = 8 * 1024 * 1024L
 private const val MAX_OVERLAY_INPUTS = 100_000
 private const val MAX_PATH_POINTS = 100_000

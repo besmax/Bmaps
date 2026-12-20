@@ -187,7 +187,7 @@ private class MirRasterView(context: Context, private val unavailable: () -> Uni
         val expected = if (paired) comparisonPane(full) else full
         if (frame.width != expected.width || frame.height != expected.height) return
         var result = AndroidMirStatus.OK
-        val staged = slots.stage(frame)
+        val staged = slots.stageTiles(frame)
         val timed = if (lab.active.value) kotlin.time.TimeSource.Monotonic.markNow() else null
         MirAndroidNative.indexedSplit(owner, lab.path.value == MapVectorPath.Split)
         val rendered = slots.render(staged, upload = { slot, pixels ->
