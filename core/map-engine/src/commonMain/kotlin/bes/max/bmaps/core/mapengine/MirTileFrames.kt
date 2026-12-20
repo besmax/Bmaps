@@ -83,7 +83,8 @@ internal class MirTileFrames(
     private val refined = linkedMapOf<Address, MirPixels>()
 
     private val resources = FeedbackBudget { trials?.probe?.invoke() ?: DeviceLoad() }
-    private var requestLimit = 8
+    private var requestLimit = parallelReads
+    private var idle = false
     private val windows = MotionWindows()
     private val clock = timeSource.markNow()
     private var lastMove = -1L
@@ -103,6 +104,8 @@ internal class MirTileFrames(
         }
         initialPainters = if (adaptive) minOf(2, ceiling) else ceiling
         val accepted = trials == null || session.selectTrial(requested, initialPainters)
+        if (!accepted) session.selectTrial(TileTrial.Standard, 2)
+        idle = false
         startupCeiling = ceiling.takeIf { accepted && adaptive }
         startup = null
         windows.reset()
@@ -110,6 +113,7 @@ internal class MirTileFrames(
         val trial = if (accepted) requested else TileTrial.Standard
         parallelReads = trial.outer
         requestLimit = parallelReads
+        trials?.requests?.value = requestLimit
         outer.resize(parallelReads, 1)
         trials?.applied?.value = trial
         trials?.busy?.value = !accepted
@@ -140,8 +144,10 @@ internal class MirTileFrames(
                     while (updatesOpen || plan.pending) {
                         val changed = select<Boolean> {
                             if (changes != null) changes.onReceive { trial ->
-                                applyTrial(trial)
-                                plan.refill()
+                                if (trial != trials?.applied?.value || trials.busy.value) {
+                                    applyTrial(trial)
+                                    plan.refill()
+                                }
                                 false
                             }
                             completed.onReceive { plan.complete(it) }
@@ -409,7 +415,7 @@ internal class MirTileFrames(
                     ready.send(address)
                 }
             }
-            dispatch(useful = coveredZoom)
+            dispatch(covered = coveredZoom)
         }
 
         private fun enqueue(address: Address) {
@@ -432,9 +438,9 @@ internal class MirTileFrames(
 
         suspend fun refill() { if (waiting.isNotEmpty()) dispatch() }
 
-        private fun feedbackTarget(ceiling: Int, demand: Int, useful: Boolean): Int {
+        private fun feedbackTarget(ceiling: Int, demand: Int, useful: Boolean, covered: Boolean, limit: Int): Int {
             val ramp = startup ?: TilePreparationRamp(ceiling).also { startup = it }
-            val target = ramp.update(demand, useful)
+            val target = minOf(limit, ramp.update(demand, useful || covered))
             if (demand == 0) {
                 windows.reset()
                 return initialPainters
@@ -447,35 +453,50 @@ internal class MirTileFrames(
             }
             val ms = clock.elapsedNow().inWholeMilliseconds
             val mode = if (ms - lastMove <= 120) direction else 0
-            val sample = capture?.let {
-                windows.sample(ms, mode, usefulCount, it.submissionCount, it.slowSubmissions, demand > target)
+            val sample = capture?.pacing?.let {
+                windows.sample(ms, mode, usefulCount, it.count, it.slow, demand > target)
             }
+            return ramp.feedback(demand, limit, sample != null, sample?.saturated == true,
+                sample?.benefit == true, sample?.pressure == true)
+        }
+
+        private fun resourceLimit(): Int {
+            val ms = clock.elapsedNow().inWholeMilliseconds
             // Reserve one full output per active request, including cancelled work until drain.
             val edge = camera.pyramid.tileSize.toLong()
             val output = edge * edge * (if (session.denseGrid) 5 else 4)
             val bytes = minOf(output, FRAME_BYTES.toLong())
             val headroom = minOf(8L * 1024 * 1024, (cacheLimit - FRAME_BYTES).toLong())
-            val limit = resources.limit(ms, ceiling, bytes, headroom, capture?.uploadPending == true)
-            requestLimit = minOf(parallelReads, limit)
-            return ramp.feedback(demand, limit, sample != null, sample?.saturated == true,
-                sample?.benefit == true, sample?.pressure == true)
+            return resources.limit(ms, parallelReads, bytes, headroom, session.presentation?.pacing?.pending == true)
         }
 
-        private suspend fun dispatch(useful: Boolean = false) {
+        private suspend fun dispatch(useful: Boolean = false, covered: Boolean = false) {
             startupCeiling?.let { ceiling ->
                 val demand = requests.size + waiting.size
                 val controls = requireNotNull(trials)
                 val trial = controls.applied.value
-                val painters = if (trial == TileTrial.Feedback) {
-                    feedbackTarget(ceiling, demand, useful)
+                val nextIdle = demand == 0 && draining.isEmpty()
+                if (demand > 0) {
+                    val available = resourceLimit()
+                    if (available != requestLimit) {
+                        requestLimit = available
+                        controls.requests.value = available
+                        outer.resize(available, 1)
+                    }
+                }
+                val limit = minOf(ceiling, requestLimit)
+                val target = if (trial == TileTrial.Feedback) {
+                    feedbackTarget(ceiling, demand, useful, covered, limit)
                 } else {
                     if (demand == 0) startup = null
-                    else if (useful && startup == null) startup = TilePreparationRamp(ceiling)
-                    startup?.update(demand, useful) ?: initialPainters
+                    else if ((useful || covered) && startup == null) startup = TilePreparationRamp(ceiling)
+                    startup?.update(demand, useful || covered) ?: initialPainters
                 }
-                if (painters != controls.painters.value) {
-                    check(session.selectTrial(trial, painters))
+                val painters = minOf(limit, target)
+                if (painters != controls.painters.value || idle != nextIdle) {
+                    check(session.selectTrial(trial, painters, nextIdle))
                     controls.painters.value = painters
+                    idle = nextIdle
                 }
             }
             val size = camera.pyramid.tileSize

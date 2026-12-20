@@ -52,7 +52,8 @@ internal class RasterTileSession private constructor(
 
     private val trialOwner = Any()
 
-    suspend fun selectTrial(trial: TileTrial, painters: Int) = pool.select(trialOwner, trial, painters)
+    suspend fun selectTrial(trial: TileTrial, painters: Int, idle: Boolean = false) =
+        pool.select(trialOwner, trial, painters, idle)
 
     internal suspend fun <T> vectorWork(dense: Boolean, block: suspend CoroutineScope.() -> T): T {
         val dispatcher = if (dense && !pool.owns(trialOwner)) denseWorkers else Dispatchers.Default
@@ -156,6 +157,7 @@ internal class RasterTileSession private constructor(
             val active = lock.withLock { if (closed) return@withContext; closed = true; readers.toList() }
             active.forEach { it.cancel() }
             active.joinAll()
+            if (pool.owns(trialOwner)) selectTrial(TileTrial.Standard, 2)
             sources.values.forEach {
                 try { it.close() } catch (_: Exception) { onEvent(MapEvent.Unavailable(MapUnavailableReason.SOURCE_CLEANUP)) }
             }

@@ -89,9 +89,9 @@ private fun VectorLabSettings(renderer: RasterMapRenderer, onClose: () -> Unit, 
 private fun TileTrials(renderer: RasterMapRenderer) {
     val selected by renderer.tileTrial.collectAsStateWithLifecycle()
     val painters by renderer.appliedPainters.collectAsStateWithLifecycle()
-    val applied by renderer.appliedTrial.collectAsStateWithLifecycle()
+    val requests by renderer.appliedRequests.collectAsStateWithLifecycle()
     val busy by renderer.trialBusy.collectAsStateWithLifecycle()
-    Text(stringResource(Res.string.lab_trial_effective, painters, applied.outer))
+    Text(stringResource(Res.string.lab_trial_effective, painters, requests))
     if (busy) Text(stringResource(Res.string.lab_trial_busy))
     Column(Modifier.selectableGroup()) {
         for (trial in TileTrial.entries) TileTrialOption(trial, trial == selected, renderer::setTileTrial)

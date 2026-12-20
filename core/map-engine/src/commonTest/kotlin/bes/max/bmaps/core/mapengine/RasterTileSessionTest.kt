@@ -23,7 +23,8 @@ class RasterTileSessionTest {
         val release = CompletableDeferred<Unit>()
         try {
             assertTrue(owner.selectTrial(TileTrial.Adaptive, 1))
-            assertFalse(other.selectTrial(TileTrial.Adaptive, 2))
+            assertTrue(other.selectTrial(TileTrial.Adaptive, 2))
+            assertFalse(other.selectTrial(TileTrial.Cpu4Outer8, 4))
             val first = launch(start = CoroutineStart.UNDISPATCHED) { owner.prepare { release.await() } }
             val waiting = async(start = CoroutineStart.UNDISPATCHED) { other.prepare { 42 } }
             assertFalse(waiting.isCompleted)

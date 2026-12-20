@@ -30,24 +30,33 @@ internal fun trialCeiling(processors: Int) = processors.coerceIn(2, 5) - 1
 
 internal class PreparationPool {
     private val lock = Mutex()
-    private val owner = MutableStateFlow<Any?>(null)
+    private data class Grant(val trial: TileTrial, val painters: Int, val idle: Boolean)
+    private val grants = MutableStateFlow<Map<Any, Grant>>(emptyMap())
     private val capacity = TileWorkBudget(1, 8)
     private var initialized = false
 
-    val active get() = owner.value != null
-
-    fun owns(token: Any) = owner.value === token
-
-    suspend fun select(token: Any, trial: TileTrial, painters: Int = trial.effective): Boolean = lock.withLock {
-        require(painters in 1..trial.effective)
-        if (owner.value != null && !owns(token)) return@withLock trial == TileTrial.Standard
-        withContext(NonCancellable) {
-            capacity.resize(1, painters)
-            initialized = true
-            owner.value = token.takeUnless { trial == TileTrial.Standard }
-        }
-        true
+    val active get() = grants.value.isNotEmpty()
+    val limit get() = grants.value.values.let { current ->
+        current.minOfOrNull { if (it.idle) Int.MAX_VALUE else it.painters }?.takeUnless { it == Int.MAX_VALUE }
+            ?: current.minOfOrNull { it.painters } ?: 2
     }
+
+    fun owns(token: Any) = token in grants.value
+
+    suspend fun select(token: Any, trial: TileTrial, painters: Int = trial.effective, idle: Boolean = false): Boolean =
+        lock.withLock {
+            require(painters in 1..trial.effective)
+            val others = grants.value - token
+            if (trial != TileTrial.Standard && others.isNotEmpty() &&
+                (trial != TileTrial.Adaptive || others.values.any { it.trial != TileTrial.Adaptive })) return@withLock false
+            withContext(NonCancellable) {
+                val before = limit
+                grants.value = if (trial == TileTrial.Standard) others else others + (token to Grant(trial, painters, idle))
+                if (!initialized || limit != before) capacity.resize(1, limit)
+                initialized = true
+            }
+            true
+        }
 
     suspend fun client(): TileWorkBudget.Client = lock.withLock {
         if (!initialized) {
@@ -59,9 +68,11 @@ internal class PreparationPool {
 }
 
 internal class TileTrialControls {
+    @kotlin.concurrent.Volatile
     var probe: () -> DeviceLoad = { DeviceLoad() }
     val requested = MutableStateFlow(TileTrial.Adaptive)
     val applied = MutableStateFlow(TileTrial.Standard)
+    val requests = MutableStateFlow(4)
     val painters = MutableStateFlow(2)
     val busy = MutableStateFlow(false)
 }

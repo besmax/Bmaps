@@ -14,6 +14,26 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class VectorLabStateTest {
+    @Test fun adaptivePanesShareOnePoolAndReleaseIndependently() = kotlinx.coroutines.test.runTest {
+        val pool = PreparationPool()
+        val a = Any()
+        val b = Any()
+        assertTrue(pool.select(a, TileTrial.Adaptive, 2))
+        assertTrue(pool.select(b, TileTrial.Adaptive, 4))
+        assertTrue(pool.owns(a) && pool.owns(b))
+        assertEquals(2, pool.limit)
+        assertTrue(pool.select(a, TileTrial.Adaptive, 2, idle = true))
+        assertEquals(4, pool.limit)
+        assertTrue(pool.select(a, TileTrial.Adaptive, 1))
+        assertEquals(1, pool.limit)
+        assertEquals(false, pool.select(b, TileTrial.Feedback))
+        pool.select(a, TileTrial.Standard)
+        assertTrue(pool.owns(b))
+        assertTrue(pool.select(b, TileTrial.Feedback))
+        pool.select(b, TileTrial.Standard)
+        assertEquals(false, pool.active)
+    }
+
     @Test fun feedbackBudgetBoundsWorkBeforeAdmissionAndPollsOnlyUnderDemand() {
         var signals = DeviceLoad()
         var probes = 0

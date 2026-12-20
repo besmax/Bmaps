@@ -20,11 +20,11 @@ internal actual fun deviceLoadProbe(): () -> DeviceLoad {
     return remember(context) {
         val power = context.getSystemService(PowerManager::class.java)
         val activity = context.getSystemService(ActivityManager::class.java)
-        val memory = ActivityManager.MemoryInfo()
         val sample = {
+            val memory = ActivityManager.MemoryInfo()
             val low = runCatching { activity?.getMemoryInfo(memory); memory.lowMemory }.getOrDefault(false)
             DeviceLoad(
-                hot = runCatching { (power?.currentThermalStatus ?: 0) >= PowerManager.THERMAL_STATUS_SEVERE }.getOrDefault(false),
+                hot = android.os.Build.VERSION.SDK_INT >= 29 && runCatching { (power?.currentThermalStatus ?: 0) >= PowerManager.THERMAL_STATUS_SEVERE }.getOrDefault(false),
                 powerSave = runCatching { power?.isPowerSaveMode == true }.getOrDefault(false),
                 lowMemory = low,
             )

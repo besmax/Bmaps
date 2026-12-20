@@ -91,6 +91,27 @@ class MirTileFramesTest {
     }
 
     @Test
+    fun hotDeviceLimitsStartupBeforeAnyRead() = runTest {
+        val pyramid = TilePyramid(ZoomRange(3, 3), 0, 0, 8, 1, 16)
+        val trials = TileTrialControls().apply { probe = { DeviceLoad(hot = true) } }
+        val started = Channel<Unit>(Channel.UNLIMITED)
+        val layers = listOf(layer("image") { started.send(Unit); awaitCancellation() })
+        val session = RasterTileSession.open(pyramid, layers, {})
+        val frames = MirTileFrames(session, layers, { null }, trials = trials)
+        val job = launch { frames.load(MutableStateFlow(camera(pyramid, IntSize(128, 16)))).collect() }
+        try {
+            started.receive()
+            runCurrent()
+            assertEquals(1, trials.requests.value)
+            assertTrue(started.tryReceive().isFailure)
+            assertEquals(1, trials.painters.value)
+        } finally {
+            job.cancelAndJoin()
+            session.close()
+        }
+    }
+
+    @Test
     fun changingOuterLimitFillsVisibleDemandWithoutCameraInputAndReleasesOnCancellation() = runTest {
         val pyramid = TilePyramid(ZoomRange(3, 3), 0, 0, 8, 1, 16)
         val trials = TileTrialControls().apply { requested.value = TileTrial.Standard }

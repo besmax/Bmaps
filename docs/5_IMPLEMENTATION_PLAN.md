@@ -186,7 +186,7 @@ Focused checks on 2026-12-20 passed for `FlingTrajectoryTest` on JVM and iOS sim
 
 After the default changed, focused Android host and iOS simulator checks passed in normal and Lab profiles. On CPH2645 the isolated release harness with `mir.lab=false`, no inspection and no explicit worker choice reported Adaptive, two paints before the first return, peak four and a complete 21-tile plan. SM-S9210 was unavailable for this follow-up.
 
-**7.3.8.3–5.** The opt-in [motion feedback trial](9_MAP_ENGINE.md#tile-loading-and-transitions) sends active submission windows and useful completion rates to Mir. Focused Android host and iOS simulator checks covered pressure caps and recovery. The production selection remains unchanged.
+**7.3.8.3–5.** The opt-in [motion feedback trial](9_MAP_ENGINE.md#tile-loading-and-transitions) sends active submission windows and useful completion rates to Mir. Focused Android host and iOS simulator checks covered pressure caps and recovery. The default retains startup adaptation. Both adaptive modes honor device pressure. After independent Gemini Neon High and Claude Opus review, focused Lab Android host and normal iOS simulator checks covered concurrent startup panes, pre-read limits, capture buffer wrap and active stalls.
 
 **7.3.9.** Android host tests cover missing neighbors during same-scale pans and returning sharp textures.
 

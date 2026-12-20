@@ -14,6 +14,18 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
 class MapPresentationProfilerTest {
+    @Test fun activeStallsCountEvenAfterBufferWrapAndIdleBreaksTheSeries() {
+        val capture = MapPresentationCapture(60.0, capacity = 2)
+        repeat(5) { capture.recordSubmission(1L + it * 16_000_000L) }
+        capture.recordSubmission(400_000_000L, more = true)
+        assertEquals(5, capture.pacing.count)
+        assertEquals(1, capture.pacing.slow)
+        capture.breakSubmissionSeries()
+        capture.recordSubmission(1_000_000_000L)
+        assertEquals(5, capture.pacing.count)
+        assertEquals(false, capture.pacing.pending)
+    }
+
     @Test
     fun successfulUploadsAndDeferredRefinementAreNotDisplayEvidence() {
         val capture = MapPresentationCapture(null)

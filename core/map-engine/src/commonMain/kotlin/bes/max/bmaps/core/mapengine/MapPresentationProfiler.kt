@@ -76,11 +76,9 @@ class MapPresentationCapture internal constructor(
     private var uploadCount = 0L
     private var uploadBytes = 0L
     private var uploadCpuNanos = 0L
-    internal var uploadPending = false
-        private set
-    internal var submissionCount = 0
-        private set
-    internal var slowSubmissions = 0
+    internal data class Pacing(val count: Int = 0, val slow: Int = 0, val pending: Boolean = false)
+    @kotlin.concurrent.Volatile
+    internal var pacing = Pacing()
         private set
     private var previousSubmission: Long? = null
     private var submitted = 0L
@@ -190,16 +188,11 @@ class MapPresentationCapture internal constructor(
 
     internal fun recordSubmission(nanos: Long = epoch.elapsedNow().inWholeNanoseconds, more: Boolean = false) {
         if (!active || !submissions.record(nanos)) return
-        previousSubmission?.let { last ->
-            val gap = nanos - last
-            if (gap in 1..250_000_000L) {
-                submissionCount++
-                if (gap > 1_500_000_000.0 / (refreshRateHz ?: 60.0)) slowSubmissions++
-            }
-        }
+        val gap = previousSubmission?.let { nanos - it }
+        val slow = gap != null && gap > 1_500_000_000.0 / (refreshRateHz ?: 60.0)
+        pacing = Pacing(pacing.count + if (gap != null) 1 else 0, pacing.slow + if (slow) 1 else 0, more)
         previousSubmission = nanos
         submitted++
-        uploadPending = more
         if (more) deferred++
     }
 
@@ -207,7 +200,7 @@ class MapPresentationCapture internal constructor(
         if (active) draws.record(nanos)
     }
 
-    internal fun breakSubmissionSeries() { uploadPending = false; previousSubmission = null; submissions.breakSeries() }
+    internal fun breakSubmissionSeries() { pacing = pacing.copy(pending = false); previousSubmission = null; submissions.breakSeries() }
     internal fun breakComposeSeries() { draws.breakSeries() }
     internal fun breakActualSeries() { presented.breakSeries() }
     internal fun stop() {
