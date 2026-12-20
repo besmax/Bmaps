@@ -90,6 +90,36 @@ class MirTileFramesTest {
     }
 
     @Test
+    fun queuedReadsFollowTheLeadingHalfWithoutRestartingVisibleWork() = runTest {
+        val pyramid = TilePyramid(ZoomRange(4, 4), 0, 0, 16, 1, 16)
+        val started = Channel<Long>(Channel.UNLIMITED)
+        fun view(left: Int) = camera(pyramid, IntSize(128, 16),
+            MapWindow(left / 16.0, 0.0, (left + 8) / 16.0, 1.0))
+        for (direction in listOf(1, -1)) {
+            val release = List(16) { CompletableDeferred<Unit>() }
+            val source = layer("base") { key ->
+                started.send(key.column)
+                release[key.column.toInt()].await()
+                available(key.column.toInt())
+            }
+            val cameras = MutableStateFlow(view(4))
+            val observed = Channel<MirTileFrame>(Channel.UNLIMITED)
+            withFrames(pyramid, listOf(source)) { frames, _ ->
+                val load = launch { frames.load(cameras).collect { observed.send(it) } }
+                try {
+                    assertEquals(setOf(6L, 7L, 8L, 9L), List(4) { started.receive() }.toSet())
+                    cameras.value = view(4 + direction)
+                    observed.nextFrame { it.camera == cameras.value }
+                    release[if (direction == 1) 7 else 8].complete(Unit)
+                    assertEquals(if (direction == 1) 10L else 5L, started.receive())
+                } finally {
+                    load.cancelAndJoin()
+                }
+            }
+        }
+    }
+
+    @Test
     fun failedSourceTileLeavesNeighborsVisibleAndRecoversOnRetry() = runTest {
         val pyramid = TilePyramid(ZoomRange(13, 13), 100, 200, 7, 8, 256)
         val clock = kotlin.time.TestTimeSource()

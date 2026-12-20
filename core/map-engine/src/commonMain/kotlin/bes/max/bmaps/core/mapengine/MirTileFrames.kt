@@ -72,7 +72,8 @@ internal class MirTileFrames(
     private val levels = availableLevels?.toSet()
     private val cacheLimit = if (session.denseGrid) 32 * 1024 * 1024 else 2 * FRAME_BYTES
     private val frameLock = Mutex()
-    private val reads = Semaphore(4)
+    private val parallelReads = 4
+    private val reads = Semaphore(parallelReads)
     private val cache = linkedMapOf<Address, TileImage.Available>()
     private var cachedBytes = 0
     private val refinementLock = Mutex()
@@ -219,6 +220,7 @@ internal class MirTileFrames(
 
     private inner class LoadPlan(private val scope: CoroutineScope, private val completed: Channel<TileCompletion>) {
         private val requests = mutableMapOf<Address, Job>()
+        private val waiting = ArrayDeque<Address>()
         private val missing = mutableSetOf<Address>()
         private val failures = mutableMapOf<Address, TileFailure>()
         private lateinit var camera: MapCameraSnapshot
@@ -231,6 +233,8 @@ internal class MirTileFrames(
             val previousLevel = placements.firstOrNull()?.takeIf {
                 camera.session == snapshot.session && camera.generation == snapshot.generation && camera.pyramid == snapshot.pyramid
             }?.let { it.address.level + camera.pyramid.levels.min }
+            val previousWindow = if (previousLevel != null && camera.viewport.scale == snapshot.viewport.scale &&
+                camera.layout == snapshot.layout) camera.visibleWindow else null
             camera = snapshot
             placements = plan(snapshot, previousLevel)
             val range = snapshot.pyramid.levels
@@ -260,40 +264,54 @@ internal class MirTileFrames(
             missing.retainAll(wanted)
             failures.keys.retainAll(wanted)
             for (address in wanted) cache.remove(address)?.let { cache[address] = it }
-            // One plan shares the same stride across layers. Only reorder dispatch.
-            val priority = if (placements.firstOrNull()?.address?.stride == 1) wanted else {
-                placements.sortedBy {
-                    val dx = it.xy[0] + it.xy[4] - snapshot.layout.width
-                    val dy = it.xy[1] + it.xy[5] - snapshot.layout.height
-                    dx * dx + dy * dy
-                }.mapTo(mutableSetOf()) { it.address }
+            // Keep active reads. Reorder only visible work that has not started yet.
+            waiting.clear()
+            val window = snapshot.visibleWindow
+            fun focus(low: Double, high: Double, before: Double?) =
+                .5 + if (before == null || high <= low) 0.0 else
+                    ((low - before) / (high - low)).coerceIn(-.25, .25)
+            val moving = previousWindow?.takeIf { previousLevel == placements.firstOrNull()?.address?.level?.plus(range.min) }
+            val x = snapshot.layout.width * focus(window.left, window.right, moving?.left)
+            val y = snapshot.layout.height * focus(window.top, window.bottom, moving?.top)
+            val queued = placements.filter { tile ->
+                val key = tile.address
+                key !in requests && key !in missing && cache[key]?.retry?.isEmpty() != true
+            }.sortedBy {
+                val dx = (it.xy[0] + it.xy[4]) * .5 - x
+                val dy = (it.xy[1] + it.xy[5]) * .5 - y
+                dx * dx + dy * dy
             }
-            for (address in priority) {
+            for (tile in queued) if (tile.address !in failures) waiting.addLast(tile.address)
+            for (tile in queued) if (tile.address in failures) waiting.addLast(tile.address)
+            dispatch()
+        }
+
+        private fun dispatch() {
+            val size = camera.pyramid.tileSize
+            while (waiting.isNotEmpty() && requests.size < parallelReads) {
+                val address = waiting.removeFirst()
                 val cached = cache[address]
-                if (cached?.retry?.isEmpty() == true) continue
-                if (address !in missing && address !in requests) {
-                    val failure = failures[address]
-                    val wait = if (failure == null) Duration.ZERO else {
-                        val backoff = retryBackoff.getOrNull(failure.count - 1) ?: continue
-                        backoff - failure.completedAt.elapsedNow()
-                    }
-                    // A viewport change arms one retry. A failed completion never reschedules itself.
-                    requests[address] = scope.launch {
-                        val job = coroutineContext.job
-                        delay(wait)
-                        val result = try {
-                            reads.withPermit {
-                                withContext(Dispatchers.Default) {
-                                    if (address.stride > 1) overview(address, snapshot.pyramid.tileSize, cached)
-                                    else read(address, snapshot.pyramid.tileSize)
-                                }
+                val failure = failures[address]
+                val wait = if (failure == null) Duration.ZERO else {
+                    val backoff = retryBackoff.getOrNull(failure.count - 1) ?: continue
+                    backoff - failure.completedAt.elapsedNow()
+                }
+                // A viewport change arms one retry. A failed completion never reschedules itself.
+                requests[address] = scope.launch {
+                    val job = coroutineContext.job
+                    delay(wait)
+                    val result = try {
+                        reads.withPermit {
+                            withContext(Dispatchers.Default) {
+                                if (address.stride > 1) overview(address, size, cached)
+                                else read(address, size)
                             }
-                        } catch (cancelled: CancellationException) {
-                            if (isActive) completed.send(TileCompletion(address, job, TileImage.Failed))
-                            throw cancelled
                         }
-                        completed.send(TileCompletion(address, job, result))
+                    } catch (cancelled: CancellationException) {
+                        if (isActive) completed.send(TileCompletion(address, job, TileImage.Failed))
+                        throw cancelled
                     }
+                    completed.send(TileCompletion(address, job, result))
                 }
             }
         }
@@ -314,6 +332,7 @@ internal class MirTileFrames(
                     failures[result.address] = TileFailure(count + 1, timeSource.markNow())
                 }
             }
+            dispatch()
             return true
         }
 
