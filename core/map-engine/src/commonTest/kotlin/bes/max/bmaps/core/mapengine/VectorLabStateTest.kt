@@ -14,6 +14,18 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class VectorLabStateTest {
+    @Test fun adaptiveInertiaOnlyAppliesDuringInspectionOnTheSelectedRenderer() {
+        val lab = RasterMapRenderer()
+        lab.setAdaptiveInertia(true)
+        assertEquals(false, lab.adaptiveInertia.value)
+        lab.setVectorInspection(true)
+        lab.setAdaptiveInertia(true)
+        assertTrue(lab.adaptiveInertia.value)
+        assertEquals(false, RasterMapRenderer().adaptiveInertia.value)
+        lab.setVectorInspection(false)
+        assertEquals(false, lab.adaptiveInertia.value)
+    }
+
     @Test fun inspectionBudgetKeepsRecentMetadataWithoutEvictingTilePixels() {
         val retained = mutableListOf(8, 5, 6, 4)
         trimInspections(retained.indices, 10L, { retained[it] }) { retained[it] = 0 }

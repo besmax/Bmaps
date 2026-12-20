@@ -18,6 +18,27 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class MirGestureTest {
+    @Test fun experimentalReleaseUsesDensityAndPreservesDiagonalDirection() = runTest {
+        for (density in listOf(1f, 2.5f)) for (hz in listOf(60, 120)) {
+            var now = 0L
+            var last = camera.viewport
+            mirGestureFling(camera, enabled, Offset(240f, -320f) * density,
+                { now += 1_000_000_000L / hz; now }, { true }, adaptiveDensity = density) { last = it }
+            assertEquals(18.0, (0.5 - last.center.x) * 1600 / density, 0.001)
+            assertEquals(-24.0, (0.5 - last.center.y) * 1600 / density, 0.001)
+        }
+    }
+
+    @Test fun experimentalReleaseStopsWhenAnotherCommandOwnsTheCamera() = runTest {
+        var now = 0L
+        var moves = 0
+        kotlin.test.assertFailsWith<kotlinx.coroutines.CancellationException> {
+            mirGestureFling(camera, enabled, Offset(900f, 0f),
+                { now += 16_000_000L; now }, { moves == 0 }, adaptiveDensity = 2f) { moves++ }
+        }
+        assertEquals(1, moves)
+    }
+
     @Test fun accidentalTwistsStayNorthAndCommandsRetireMomentum() {
         val twist = MirTwist()
         repeat(5) { assertEquals(0f, twist.delta(.5f)) }

@@ -20,6 +20,7 @@
 | Mir · Stage 4 | [Raster evidence](#mir-raster-evidence) | M29–M44 raster, overlays, geometry and publication checks. Owner accepted M40 for marker development with outstanding measurements. [Marker evidence](#mir-marker-evidence). |
 | Mir · Stage 5 | [Integration and stability](#mir-integration-and-stability) | Mir is the application renderer. Final migration acceptance is pending. |
 | Mir · Stages 7–7.2 | [Vector rendering and acceptance](#vector-rendering-and-acceptance) | CPU rendering ships by default. Indexed remains experimental. Stage 7.2.12 closed with the owner’s decision to retain CPU. |
+| Mir · Stage 7.3 | [Motion and streaming](#motion-and-streaming) | In progress. Adaptive inertia is opt-in in Mir Lab. |
 
 This table describes the source tree. The [roadmap](ROADMAP.md) lists planned features. The [issue register](KNOWN_ISSUES.md) distinguishes reports, observed test failures and risks identified in code. The [raster layer size policy](6_CONTRACTS_AND_PACKAGE_FORMAT.md#raster-layer-size-policy) is disabled across the application. Device storage and transfer limits still apply.
 
@@ -164,6 +165,12 @@ Each mode used four injected two-finger gestures centered at (960, 1500), altern
 This short replay supports keeping High detail as the default. The difference in rare stalls needs more samples before drawing a general performance conclusion.
 
 **Stage 7.2 CPU reference.** After the offline edge fix (6c864437), the [same Honor gesture sequence](../benchmarks/mir/vector/edge-fixed-results.json) yielded 469 presentations in 8.131 s (57.68/s) in High detail and 470 in 8.129 s (57.82/s) in Economy. Both had a 16.63 ms p95, 33.26 ms maximum and two intervals over 25 ms. Networking was available. Camera and cache state were uncontrolled. The matched comparison below supersedes this sample for rollout.
+
+#### Motion and streaming
+
+The [Honor baseline](../benchmarks/mir/README.md#honor-motion-baseline) motivates testing a speed-dependent release curve. Mir supplies the trajectory and Bmaps controls the [Lab experiment](9_MAP_ENGINE.md#vector-diagnostics-and-inspection). The default gesture policy and tile scheduler are unchanged.
+
+Focused checks on 2026-12-20 passed for `FlingTrajectoryTest` on JVM and iOS simulator, `MirGestureTest` and `VectorLabStateTest` on Android host and iOS simulator, and `VectorLabDisplayTest` on Android host. Replaying actual event timing, checking interruption and pinch on devices, measuring presentation and coverage, and owner evaluation remain open in [Stage 7.3](plans/NATIVE_MAP_RENDERER.md#stage-73-motion-and-tile-streaming).
 
 #### Vector rendering and acceptance
 

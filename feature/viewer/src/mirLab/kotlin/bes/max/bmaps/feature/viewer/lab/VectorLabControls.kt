@@ -71,6 +71,7 @@ private fun VectorLabSettings(renderer: RasterMapRenderer, onClose: () -> Unit, 
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 VectorPathOptions(path, renderer::setVectorPath)
+                InertiaOption(renderer)
                 VectorCategoryList(categories, renderer::setVectorCategoryVisible)
                 HorizontalDivider()
                 VectorLabMetrics(renderer)
@@ -80,6 +81,20 @@ private fun VectorLabSettings(renderer: RasterMapRenderer, onClose: () -> Unit, 
         confirmButton = { TextButton(onClick = onClose) { Text(stringResource(Res.string.lab_done)) } },
         dismissButton = { TextButton(onClick = onExit) { Text(stringResource(Res.string.lab_vector_exit)) } },
     )
+}
+
+@Composable
+private fun InertiaOption(renderer: RasterMapRenderer) {
+    val adaptive by renderer.adaptiveInertia.collectAsStateWithLifecycle()
+    Row(
+        Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            .toggleable(adaptive, role = Role.Switch, onValueChange = renderer::setAdaptiveInertia),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Switch(checked = adaptive, onCheckedChange = null)
+        Text(stringResource(Res.string.lab_adaptive_inertia))
+    }
 }
 
 @Composable

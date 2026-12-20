@@ -54,4 +54,5 @@
     <string name="lab_vector_shopping">Shopping</string>
     <string name="lab_vector_other">Other</string>
     <string name="lab_vector_uploaded">Indexed bytes uploaded this frame · %1$s</string>
+    <string name="lab_adaptive_inertia">Experimental adaptive inertia</string>
 </resources>

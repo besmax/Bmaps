@@ -178,6 +178,7 @@ class RasterMapRenderer {
         if (!enabled && lab.paired.value) return
         if (enabled && presentationCapture.value == null) labCapture = startPresentationProfiling()
         if (!enabled) {
+            setAdaptiveInertia(false)
             labCapture?.let { stopPresentationProfiling(it) }
             labCapture = null
         }
@@ -219,6 +220,12 @@ class RasterMapRenderer {
     private val eventChannel = Channel<RasterRendererEvent>(64, BufferOverflow.DROP_OLDEST)
     val events = eventChannel.receiveAsFlow()
     val controller = RasterMapController()
+    val adaptiveInertia = controller.adaptiveInertia.asStateFlow()
+
+    fun setAdaptiveInertia(enabled: Boolean) {
+        controller.adaptiveInertia.value = enabled && lab.active.value
+    }
+
     private val mutablePresentationCapture = MutableStateFlow<MapPresentationCapture?>(null)
     val presentationCapture = mutablePresentationCapture.asStateFlow()
     private var stoppedPresentationProfile: MapPresentationProfile? = null

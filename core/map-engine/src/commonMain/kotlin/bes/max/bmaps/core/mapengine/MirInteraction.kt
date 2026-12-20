@@ -216,7 +216,9 @@ internal fun mirInteractionModifier(
                                 } else Offset.Zero
                                 fling = launch(start = CoroutineStart.UNDISPATCHED) {
                                     mirGestureFling(frame, interactions, speed, { withFrameNanos { it } },
-                                        { controller.inputRevision == revision }, publish)
+                                        { controller.inputRevision == revision },
+                                        adaptiveDensity = density.density.takeIf { controller.adaptiveInertia.value },
+                                        move = publish)
                                 }
                                 handedOff = true
                             }

@@ -15,6 +15,15 @@ def source(module, filename):
 
 
 class VectorLabIntegrationTest(unittest.TestCase):
+    def test_inertia_switch_is_localized_and_lab_only(self):
+        lab = source("feature/viewer/src/mirLab", "VectorLabControls.kt")
+        self.assertIn("renderer::setAdaptiveInertia", lab)
+        self.assertIn("renderer.adaptiveInertia.collectAsStateWithLifecycle()", lab)
+        self.assertNotIn("setAdaptiveInertia", source("feature/viewer/src/noLab", "VectorLabControls.kt"))
+        for locale in ("values", "values-ru"):
+            strings = ROOT / "feature/viewer/src/mirLab/composeResources" / locale / "labdiag.xml"
+            self.assertIn('name="lab_adaptive_inertia"', strings.read_text())
+
     def test_saved_controls_wrap_inside_the_side_buttons(self):
         saved = source("feature/viewer/src/commonMain", "ViewerScreen.kt")
         controls = saved.split("activeLayers.supportsVectorDetail()", 1)[1].split("ViewerMapControls(", 1)[0]

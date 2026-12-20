@@ -53,4 +53,5 @@
     <string name="lab_vector_shopping">Магазины</string>
     <string name="lab_vector_other">Прочее</string>
     <string name="lab_vector_uploaded">Загрузка индексных буферов за кадр (байты) · %1$s</string>
+    <string name="lab_adaptive_inertia">Адаптивная инерция (эксперимент)</string>
 </resources>
