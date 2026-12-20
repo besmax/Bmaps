@@ -15,9 +15,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /** Open a managed renderer on the confined owner thread. Only one presenter may consume ticks. */
-fun openMirRenderer(owner: CoroutineScope, limits: TileLimits): MirResult<MirRenderer> {
+fun openMirRenderer(owner: CoroutineScope, limits: TileLimits): MirResult<MirRenderer> =
+    openMirRenderer(owner, limits, null)
+
+/** Open a managed renderer with an optional shared [budget] alongside the per-view [limits]. */
+fun openMirRenderer(owner: CoroutineScope, limits: TileLimits, budget: TileWorkBudget?): MirResult<MirRenderer> {
     val ticks = Channel<Long>(Channel.CONFLATED)
-    return when (val result = openTileStream(owner, limits) { ticks.trySend(it) }) {
+    return when (val result = openTileStream(owner, limits, budget) { ticks.trySend(it) }) {
         is MirResult.Err -> result
         is MirResult.Ok -> MirResult.Ok(MirRenderer(result.value as OwnerStream, ticks))
     }

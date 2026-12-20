@@ -161,7 +161,9 @@ internal class MirTileTransition(
     }
 }
 
-class RasterMapRenderer {
+class RasterMapRenderer internal constructor(private val tileBudget: bes.max.mir.tiles.TileWorkBudget?) {
+    constructor() : this(null)
+
     val usesMir: Boolean get() = true
     internal val lab = MapVectorLab()
     val supportsPairedMaps get() = supportsVectorPair
@@ -363,7 +365,7 @@ class RasterMapRenderer {
         }
         var tiles: RasterTileSession? = null
         try {
-            val sourceSession = RasterTileSession.open(config.pyramid, layers, ::emit, capture = { presentationCapture.value })
+            val sourceSession = RasterTileSession.open(config.pyramid, layers, ::emit, budget = tileBudget, capture = { presentationCapture.value })
             tiles = sourceSession
             move(retainedViewport.centerInside(config.pyramid.content))
             coroutineScope {

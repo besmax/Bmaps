@@ -528,7 +528,8 @@ class MirTileFramesTest {
             attempts.send(Unit)
             TileReadResult.Failed(TileReadFailure.TIMEOUT)
         })
-        withFrames(pyramid, layers, timeSource = testScheduler.timeSource) { frames, _ ->
+        val capture = MapPresentationCapture(null)
+        withFrames(pyramid, layers, timeSource = testScheduler.timeSource, capture = capture) { frames, _ ->
             val load = launch { frames.load(cameras).collect { observed.send(it) } }
             try {
                 attempts.receive()
@@ -538,11 +539,13 @@ class MirTileFramesTest {
                     val moved = camera(pyramid, layout, MapWindow(offset, 0.0, 1.0 + offset, 1.0))
                     cameras.value = moved
                     assertTrue(observed.nextFrame { it.camera == moved }.pending)
+                    assertEquals(index.toLong(), capture.snapshot().tiles.retries)
                     advanceTimeBy(backoffMs - 1)
                     runCurrent()
                     assertTrue(attempts.tryReceive().isFailure)
                     advanceTimeBy(1)
                     attempts.receive()
+                    assertEquals(index + 1L, capture.snapshot().tiles.retries)
                     observed.nextFrame { it.camera == moved && !it.pending }
                 }
 

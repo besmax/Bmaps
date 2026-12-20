@@ -26,6 +26,7 @@ internal class TileWork(
     private val scope: CoroutineScope,
     private val limits: TileLimits,
     private val changed: () -> Unit,
+    private val client: TileWorkBudget.Client?,
 ) {
     private val thread = tileThread()
     private val packing = mutableMapOf<Page, Job>()
@@ -126,6 +127,10 @@ internal class TileWork(
         return Attempt(cell, paint, temp, amount)
     }
 
+    private suspend fun <T> prepare(work: suspend () -> T): T = withContext(Dispatchers.Default) {
+        if (client == null) work() else client.prepare(work)
+    }
+
     private fun pack() {
         for (page in dirtyPages.toList()) {
             if (packing.size + active.values.count { it.paint } >= limits.maxPainters) return
@@ -138,7 +143,7 @@ internal class TileWork(
             packing[page] = scope.launch(start = CoroutineStart.UNDISPATCHED) {
                 try {
                     yield()
-                    val image = withContext(Dispatchers.Default) { page.assemble(parts) }
+                    val image = prepare { page.assemble(parts) }
                     ensureActive()
                     page.ready = image
                     page.members = parts.size
@@ -230,7 +235,8 @@ internal class TileWork(
     }
 
     private suspend fun read(layer: TileLayer, key: Input) {
-        val result = layer.reader.read(key.address, layer.cost.maxReadBytes)
+        suspend fun fetch() = layer.reader.read(key.address, layer.cost.maxReadBytes)
+        val result = if (client == null) fetch() else client.read { fetch() }
         currentCoroutineContext().ensureActive()
         when (result) {
             is MirResult.Err -> errors[key] = result.reason
@@ -247,7 +253,7 @@ internal class TileWork(
 
     private suspend fun paint(layer: TileLayer, cell: Cell, data: ByteArray) {
         val target = cell.target
-        val result = withContext(Dispatchers.Default) { layer.painter.paint(target, data) }
+        val result = prepare { layer.painter.paint(target, data) }
         currentCoroutineContext().ensureActive()
         val image = (result as? MirResult.Ok)?.value
         if (image == null || image.width != target.outputWidth || image.height != target.outputHeight ||

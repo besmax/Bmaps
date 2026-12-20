@@ -10,12 +10,65 @@ package bes.max.bmaps.core.mapengine
 
 import kotlin.test.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.test.runTest
 import kotlinx.io.buffered
 import kotlinx.io.bytestring.ByteString
 import kotlinx.io.readByteArray
 
 class RasterTileSessionTest {
+    @Test fun sharingCapacityCannotBypassTheDenseWorkerLimit() = runTest {
+        val ordinary = RasterTileSession.open(pyramid, emptyList(), {})
+        val trial = RasterTileSession.open(pyramid, emptyList(), {}, budget = bes.max.mir.tiles.TileWorkBudget(8, 8))
+        try {
+            val dispatcher = ordinary.vectorWork(dense = true) { coroutineContext[kotlin.coroutines.ContinuationInterceptor] }
+            val active = kotlinx.coroutines.flow.MutableStateFlow(0)
+            val work = List(8) {
+                async {
+                    trial.vectorWork(dense = true) {
+                        val count = active.updateAndGet { it + 1 }
+                        try {
+                            assertTrue(count <= 2)
+                            assertSame(dispatcher, coroutineContext[kotlin.coroutines.ContinuationInterceptor])
+                        } finally {
+                            active.updateAndGet { it - 1 }
+                        }
+                    }
+                }
+            }
+            work.awaitAll()
+        } finally {
+            ordinary.close()
+            trial.close()
+        }
+    }
+
+    @Test fun closingSessionWithdrawsQueuedSourceFromSharedAdmission() = runTest {
+        val budget = bes.max.mir.tiles.TileWorkBudget(1, 1)
+        var calls = 0
+        val source = object : TileSource {
+            override suspend fun read(key: TileKey): TileReadResult {
+                calls++
+                return TileReadResult.Missing
+            }
+            override suspend fun close() = Unit
+        }
+        val session = RasterTileSession.open(pyramid, listOf(RasterLayer("a", TileSourceFactory { source })), {},
+            budget = budget)
+        val holder = launch(start = CoroutineStart.UNDISPATCHED) { budget.client().read { awaitCancellation() } }
+        try {
+            val read = launch(start = CoroutineStart.UNDISPATCHED) { session.readBytes("a", 0, 0, 0) }
+            yield()
+            assertEquals(0, calls)
+            session.close()
+            assertTrue(read.isCancelled)
+        } finally {
+            holder.cancelAndJoin()
+            session.close()
+        }
+        assertEquals(0, calls)
+    }
+
     @Test fun tileCaptureCountsOutcomesAndFreezesOnStop() = runTest {
         val renderer = RasterMapRenderer()
         val capture = renderer.startPresentationProfiling()

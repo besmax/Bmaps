@@ -87,7 +87,8 @@ internal class MirTileFrames(
                 val updates = Channel<MapCameraSnapshot>(Channel.CONFLATED)
                 val completed = Channel<TileCompletion>()
                 val drained = Channel<Address>(parallelReads)
-                val plan = LoadPlan(this, completed, drained)
+                val retry = Channel<Address>()
+                val plan = LoadPlan(this, completed, drained, retry)
                 launch {
                     cameras.collect { updates.send(it) }
                     updates.close()
@@ -98,6 +99,7 @@ internal class MirTileFrames(
                     val changed = select<Boolean> {
                         completed.onReceive { plan.complete(it) }
                         drained.onReceive { plan.release(it) }
+                        retry.onReceive { plan.retry(it); false }
                         if (updatesOpen) updates.onReceiveCatching { update ->
                             val snapshot = update.getOrNull()
                             if (snapshot == null) {
@@ -212,9 +214,11 @@ internal class MirTileFrames(
                 currentCoroutineContext().ensureActive()
                 return null
             }
-            for (row in 0 until size) {
-                val offset = ((y * size + row) * side + x * size) * 4
-                child.image.rgba.copyInto(rgba, offset, row * rowBytes, (row + 1) * rowBytes)
+            session.prepare {
+                for (row in 0 until size) {
+                    val offset = ((y * size + row) * side + x * size) * 4
+                    child.image.rgba.copyInto(rgba, offset, row * rowBytes, (row + 1) * rowBytes)
+                }
             }
         }
         return MirPixels(side, side, rgba, preview)
@@ -224,7 +228,9 @@ internal class MirTileFrames(
         private val scope: CoroutineScope,
         private val completed: Channel<TileCompletion>,
         private val drained: Channel<Address>,
+        private val ready: Channel<Address>,
     ) {
+        private val timers = mutableMapOf<Address, Job>()
         private val draining = mutableSetOf<Address>()
         private val requests = mutableMapOf<Address, Job>()
         private val waiting = ArrayDeque<Address>()
@@ -235,7 +241,7 @@ internal class MirTileFrames(
         private lateinit var camera: MapCameraSnapshot
         private var placements = emptyList<Placement>()
         private var refinementLevel = -1
-        val pending get() = requests.isNotEmpty() || waiting.isNotEmpty()
+        val pending get() = requests.isNotEmpty() || waiting.isNotEmpty() || timers.isNotEmpty()
 
         suspend fun replace(snapshot: MapCameraSnapshot) {
             val leavingInspection = !snapshot.vectorInspection && (!::camera.isInitialized || camera.vectorInspection)
@@ -275,6 +281,14 @@ internal class MirTileFrames(
             }
             missing.retainAll(wanted)
             failures.keys.retainAll(wanted)
+            val delayed = timers.entries.iterator()
+            while (delayed.hasNext()) {
+                val timer = delayed.next()
+                if (timer.key !in wanted) {
+                    timer.value.cancel()
+                    delayed.remove()
+                }
+            }
             val capture = session.metrics
             if (probe !== capture) queuedAt.clear()
             probe = capture
@@ -298,15 +312,35 @@ internal class MirTileFrames(
             val y = snapshot.layout.height * focus(window.top, window.bottom, moving?.top)
             val queued = placements.filter { tile ->
                 val key = tile.address
-                key !in requests && key !in missing && cache[key]?.retry?.isEmpty() != true
+                key !in requests && key !in timers && key !in missing && cache[key]?.retry?.isEmpty() != true
             }.sortedBy {
                 val dx = (it.xy[0] + it.xy[4]) * .5 - x
                 val dy = (it.xy[1] + it.xy[5]) * .5 - y
                 dx * dx + dy * dy
             }
-            if (capture != null) for (tile in queued) queuedAt.getOrPut(tile.address) { timeSource.markNow() }
-            for (tile in queued) if (tile.address !in failures) waiting.addLast(tile.address)
-            for (tile in queued) if (tile.address in failures) waiting.addLast(tile.address)
+            for (tile in queued) if (tile.address !in failures) enqueue(tile.address)
+            for (tile in queued) {
+                val address = tile.address
+                val failure = failures[address] ?: continue
+                val backoff = retryBackoff.getOrNull(failure.count - 1) ?: continue
+                val wait = backoff - failure.completedAt.elapsedNow()
+                if (wait <= Duration.ZERO) enqueue(address)
+                else timers[address] = scope.launch {
+                    delay(wait)
+                    ready.send(address)
+                }
+            }
+            dispatch()
+        }
+
+        private fun enqueue(address: Address) {
+            if (probe != null) queuedAt.getOrPut(address) { timeSource.markNow() }
+            waiting.addLast(address)
+        }
+
+        fun retry(address: Address) {
+            timers.remove(address)
+            enqueue(address)
             dispatch()
         }
 
@@ -326,16 +360,9 @@ internal class MirTileFrames(
                 val address = waiting.removeAt(next)
                 val cached = cache[address]
                 val queued = queuedAt.remove(address)
-                val failure = failures[address]
-                val wait = if (failure == null) Duration.ZERO else {
-                    val backoff = retryBackoff.getOrNull(failure.count - 1) ?: continue
-                    backoff - failure.completedAt.elapsedNow()
-                }
-                if (queued != null) probe?.dispatched(queued.elapsedNow().inWholeNanoseconds, failure != null)
-                // A viewport change arms one retry. A failed completion never reschedules itself.
+                if (queued != null) probe?.dispatched(queued.elapsedNow().inWholeNanoseconds, address in failures)
                 requests[address] = scope.launch {
                     val job = coroutineContext.job
-                    delay(wait)
                     val result = try {
                         reads.withPermit {
                             withContext(Dispatchers.Default) {
@@ -416,7 +443,7 @@ internal class MirTileFrames(
                 if (!flatten && layers.size == 1 && layers.first().opacity == 1f && mesh.size <= 1024) {
                     return TileImage.Available(vectorBase, vector = true, batch = VectorTileBatch(mesh), names = mesh.names)
                 }
-                val image = session.metrics.measurePreparation { mesh.offlinePixels() } ?: return TileImage.Failed
+                val image = session.prepare { session.metrics.measurePreparation { mesh.offlinePixels() } } ?: return TileImage.Failed
                 return TileImage.Available(image, vector = true, names = mesh.names)
             }
             is RasterTileBytes.Available -> result.bytes
@@ -425,7 +452,7 @@ internal class MirTileFrames(
         }
         currentCoroutineContext().ensureActive()
         val image = try {
-            session.metrics.measurePreparation { decode(bytes) }
+            session.prepare { session.metrics.measurePreparation { decode(bytes) } }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
@@ -455,24 +482,26 @@ internal class MirTileFrames(
                 TileImage.Missing -> continue
                 is TileImage.Available -> {
                     present = true
-                    val input = result.image.rgba
-                    currentCoroutineContext().ensureActive()
-                    if (result.image.width == edge && result.image.height == edge) {
-                        for (y in 0 until edge) {
-                            val target = ((row * edge + y) * width + column * edge) * 4
-                            input.copyInto(pixels, target, y * edge * 4, (y + 1) * edge * 4)
-                        }
-                        continue
-                    }
-                    for (y in 0 until edge) for (x in 0 until edge) {
-                        val target = ((row * edge + y) * width + column * edge + x) * 4
-                        val origin = (y * size + x) * step * 4
-                        for (channel in 0..3) {
-                            var sum = 0
-                            for (dy in 0 until step) for (dx in 0 until step) {
-                                sum += input[origin + (dy * size + dx) * 4 + channel].toInt() and 255
+                    session.prepare {
+                        val input = result.image.rgba
+                        currentCoroutineContext().ensureActive()
+                        if (result.image.width == edge && result.image.height == edge) {
+                            for (y in 0 until edge) {
+                                val target = ((row * edge + y) * width + column * edge) * 4
+                                input.copyInto(pixels, target, y * edge * 4, (y + 1) * edge * 4)
                             }
-                            pixels[target + channel] = ((sum + step * step / 2) / (step * step)).toByte()
+                            return@prepare
+                        }
+                        for (y in 0 until edge) for (x in 0 until edge) {
+                            val target = ((row * edge + y) * width + column * edge + x) * 4
+                            val origin = (y * size + x) * step * 4
+                            for (channel in 0..3) {
+                                var sum = 0
+                                for (dy in 0 until step) for (dx in 0 until step) {
+                                    sum += input[origin + (dy * size + dx) * 4 + channel].toInt() and 255
+                                }
+                                pixels[target + channel] = ((sum + step * step / 2) / (step * step)).toByte()
+                            }
                         }
                     }
                 }

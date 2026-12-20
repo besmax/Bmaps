@@ -31,6 +31,40 @@ internal suspend fun TileStream.settled(): TileFrame {
 }
 
 class TileStreamLifetimeTest {
+    @Test fun streamSharesReadAndPaintAdmissionWithOtherClients() = runTest {
+        val budget = TileWorkBudget(1, 1)
+        val other = budget.client()
+        val blockRead = CompletableDeferred<Unit>()
+        val blockPaint = CompletableDeferred<Unit>()
+        val read = CompletableDeferred<Unit>()
+        val painted = CompletableDeferred<Unit>()
+        val source = drawing.copy(
+            reader = TileReader { _, _ -> read.complete(Unit); MirResult.Ok(byteArrayOf(1)) },
+            painter = TilePainter { target, bytes -> painted.complete(Unit); solid.paint(target, bytes) },
+        )
+        val stream = openTileStream(backgroundScope, limits, budget) {}.ok()
+        val first = launch(start = CoroutineStart.UNDISPATCHED) { other.read { blockRead.await() } }
+        val second = launch(start = CoroutineStart.UNDISPATCHED) { other.prepare { blockPaint.await() } }
+        try {
+            stream.replace(listOf(source)).ok()
+            stream.update(small, 1).ok()
+            testScheduler.runCurrent()
+            assertFalse(read.isCompleted)
+            blockRead.complete(Unit)
+            read.await()
+            testScheduler.runCurrent()
+            assertFalse(painted.isCompleted)
+            blockPaint.complete(Unit)
+            val frame = stream.settled()
+            assertTrue(painted.isCompleted)
+            stream.finish(frame, TileSubmission.Submitted).ok()
+        } finally {
+            first.cancelAndJoin()
+            second.cancelAndJoin()
+            stream.close().ok()
+        }
+    }
+
     @Test fun replaceDrainsAndDoesNotReviveRetiredReader() = runTest {
         val started = CompletableDeferred<Unit>()
         var retired = false

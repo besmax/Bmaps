@@ -74,6 +74,18 @@ fun openTileStream(
     owner: CoroutineScope,
     limits: TileLimits,
     requestFrame: (surfaceGeneration: Long) -> Unit,
+): MirResult<TileStream> = openTileStream(owner, limits, null, requestFrame)
+
+/**
+ * Open a stream with optional shared worker admission in addition to [limits].
+ * Supply the same [budget] to competing views. Local byte reservations remain
+ * charged while waiting. The owner and borrow rules of [TileStream] still apply.
+ */
+fun openTileStream(
+    owner: CoroutineScope,
+    limits: TileLimits,
+    budget: TileWorkBudget?,
+    requestFrame: (surfaceGeneration: Long) -> Unit,
 ): MirResult<TileStream> = with(limits) {
     when {
         owner.coroutineContext[ContinuationInterceptor] in listOf(null, Dispatchers.Default, Dispatchers.Unconfined) ->
@@ -83,6 +95,6 @@ fun openTileStream(
             maxDraws !in 1..10000 || maxImages !in 1..64 || maxUploadBytes <= 0 ||
             maxVisibleBytes <= 0 || maxEncodedBytes <= 0 || maxDecodedBytes <= 0 || maxWorkingBytes <= 0 ->
             MirResult.Err(MirError.InvalidArgument)
-        else -> MirResult.Ok(OwnerStream(owner, limits, requestFrame))
+        else -> MirResult.Ok(OwnerStream(owner, limits, requestFrame, budget?.client()))
     }
 }

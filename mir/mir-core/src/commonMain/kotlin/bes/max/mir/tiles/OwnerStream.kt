@@ -28,11 +28,12 @@ internal class OwnerStream(
     owner: CoroutineScope,
     private val limits: TileLimits,
     private val request: (Long) -> Unit,
+    client: TileWorkBudget.Client?,
 ) : TileStream {
     private val presentation = TilePresentation(limits)
     private val thread = tileThread()
     private val lifetime = SupervisorJob(owner.coroutineContext[Job])
-    private val work = TileWork(CoroutineScope(owner.coroutineContext + lifetime), limits, ::wake)
+    private val work = TileWork(CoroutineScope(owner.coroutineContext + lifetime), limits, ::wake, client)
     private var layers = emptyList<TileLayer>()
     private var order = emptyList<TilePlacement>()
     private var view: SceneViewport? = null
