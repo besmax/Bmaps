@@ -444,7 +444,7 @@ They appear after all demanded members settle. Missing members stay transparent 
 ones can be retried independently. The [image tests](mir-core/src/nativeClusterTest/kotlin/bes/max/mir/tiles/TileStreamImageTest.kt)
 exercise a 33 by 34 tile overview, a thin stroke and partial page recovery.
 
-One fully opaque layer fades arriving opaque images from 12% over 120 ms. Submitted
+One fully opaque layer fades arriving opaque images from 12% over 120 ms using smoothstep. Custom adapters can use `tileArrivalOpacity(elapsedNanos)` on the same frame clock. Submitted
 transitions request another tick. Dropped submissions do not advance the display loop.
 Compatible settled opaque content can remain behind incoming cells within the frame
 and decoded budgets. Transparent or stacked layers switch without fading. A lost

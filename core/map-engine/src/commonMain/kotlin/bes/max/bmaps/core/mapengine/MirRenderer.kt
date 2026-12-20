@@ -9,6 +9,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 package bes.max.bmaps.core.mapengine
 
 import androidx.compose.ui.unit.IntSize
+import bes.max.mir.tiles.tileArrivalOpacity
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
@@ -216,8 +217,7 @@ internal class MirZoomBlend(private val fadeTiles: Boolean = true) {
         if (arrivals.isEmpty()) return this
         return copy(draws = draws.map { draw ->
             val age = arrivals[draw.image] ?: return@map draw
-            val t = age.toFloat() / DURATION
-            draw.copy(opacity = INITIAL_OPACITY + (1f - INITIAL_OPACITY) * t * t * (3f - 2f * t))
+            draw.copy(opacity = tileArrivalOpacity(age))
         })
     }
 
@@ -230,7 +230,6 @@ internal class MirZoomBlend(private val fadeTiles: Boolean = true) {
 
     private companion object {
         const val MAX_OVERVIEW_MAGNIFICATION = 32.0
-        const val INITIAL_OPACITY = .12f
         const val DURATION = 120_000_000L
     }
 }
