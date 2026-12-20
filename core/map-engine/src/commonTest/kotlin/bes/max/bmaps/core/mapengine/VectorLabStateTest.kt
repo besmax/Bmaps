@@ -14,6 +14,18 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class VectorLabStateTest {
+    @Test fun uploadPressureNeedsAQuietIntervalAndReportsItsReason() {
+        val budget = FeedbackBudget { DeviceLoad() }
+        fun limit(ms: Long, pending: Boolean) = budget.limit(ms, 8, 1024, 4096, pending)
+        assertEquals(1, limit(0, true))
+        assertEquals(1, limit(16, false))
+        assertEquals(1, limit(32, true))
+        assertEquals(1, limit(270, false))
+        assertEquals(TileConstraint.Upload, budget.reason)
+        assertEquals(4, limit(282, false))
+        assertEquals(TileConstraint.Output, budget.reason)
+    }
+
     @Test fun adaptivePanesShareOnePoolAndReleaseIndependently() = kotlinx.coroutines.test.runTest {
         val pool = PreparationPool()
         val a = Any()
@@ -26,9 +38,11 @@ class VectorLabStateTest {
         assertEquals(4, pool.limit)
         assertTrue(pool.select(a, TileTrial.Adaptive, 1))
         assertEquals(1, pool.limit)
+        assertEquals(1, pool.effective.value)
         assertEquals(false, pool.select(b, TileTrial.Feedback))
         pool.select(a, TileTrial.Standard)
         assertTrue(pool.owns(b))
+        assertEquals(4, pool.effective.value)
         assertTrue(pool.select(b, TileTrial.Feedback))
         pool.select(b, TileTrial.Standard)
         assertEquals(false, pool.active)

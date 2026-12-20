@@ -113,6 +113,7 @@ internal class MirTileFrames(
         val trial = if (accepted) requested else TileTrial.Standard
         parallelReads = trial.outer
         requestLimit = parallelReads
+        trials?.constraint?.value = null
         trials?.requests?.value = requestLimit
         outer.resize(parallelReads, 1)
         trials?.applied?.value = trial
@@ -144,7 +145,7 @@ internal class MirTileFrames(
                     while (updatesOpen || plan.pending) {
                         val changed = select<Boolean> {
                             if (changes != null) changes.onReceive { trial ->
-                                if (trial != trials?.applied?.value || trials.busy.value) {
+                                if (trial != trials.applied.value || trials.busy.value) {
                                     applyTrial(trial)
                                     plan.refill()
                                 }
@@ -478,6 +479,7 @@ internal class MirTileFrames(
                 val nextIdle = demand == 0 && draining.isEmpty()
                 if (demand > 0) {
                     val available = resourceLimit()
+                    controls.constraint.value = resources.reason
                     if (available != requestLimit) {
                         requestLimit = available
                         controls.requests.value = available

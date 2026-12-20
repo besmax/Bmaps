@@ -35,6 +35,7 @@ internal class PreparationPool {
     private val capacity = TileWorkBudget(1, 8)
     private var initialized = false
 
+    val effective = MutableStateFlow(2)
     val active get() = grants.value.isNotEmpty()
     val limit get() = grants.value.values.let { current ->
         current.minOfOrNull { if (it.idle) Int.MAX_VALUE else it.painters }?.takeUnless { it == Int.MAX_VALUE }
@@ -53,6 +54,7 @@ internal class PreparationPool {
                 val before = limit
                 grants.value = if (trial == TileTrial.Standard) others else others + (token to Grant(trial, painters, idle))
                 if (!initialized || limit != before) capacity.resize(1, limit)
+                effective.value = limit
                 initialized = true
             }
             true
@@ -72,6 +74,7 @@ internal class TileTrialControls {
     var probe: () -> DeviceLoad = { DeviceLoad() }
     val requested = MutableStateFlow(TileTrial.Adaptive)
     val applied = MutableStateFlow(TileTrial.Standard)
+    val constraint = MutableStateFlow<TileConstraint?>(null)
     val requests = MutableStateFlow(4)
     val painters = MutableStateFlow(2)
     val busy = MutableStateFlow(false)

@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import bes.max.bmaps.core.mapengine.TileConstraint
 import bes.max.bmaps.core.mapengine.TileTrial
 import bes.max.bmaps.core.mapengine.MapVectorPath
 import bes.max.bmaps.core.mapengine.RasterMapRenderer
@@ -91,7 +92,18 @@ private fun TileTrials(renderer: RasterMapRenderer) {
     val painters by renderer.appliedPainters.collectAsStateWithLifecycle()
     val requests by renderer.appliedRequests.collectAsStateWithLifecycle()
     val busy by renderer.trialBusy.collectAsStateWithLifecycle()
-    Text(stringResource(Res.string.lab_trial_effective, painters, requests))
+    val pool by renderer.poolLimit.collectAsStateWithLifecycle()
+    val constraint by renderer.tileConstraint.collectAsStateWithLifecycle()
+    Text(stringResource(Res.string.lab_trial_effective, minOf(pool, painters), requests))
+    val reason = when (constraint) {
+        TileConstraint.Heat -> Res.string.lab_limit_heat
+        TileConstraint.Memory -> Res.string.lab_limit_memory
+        TileConstraint.Upload -> Res.string.lab_limit_upload
+        TileConstraint.Power -> Res.string.lab_limit_power
+        TileConstraint.Output -> Res.string.lab_limit_output
+        null -> if (pool < painters) Res.string.lab_limit_shared else null
+    }
+    if (reason != null) Text(stringResource(reason))
     if (busy) Text(stringResource(Res.string.lab_trial_busy))
     Column(Modifier.selectableGroup()) {
         for (trial in TileTrial.entries) TileTrialOption(trial, trial == selected, renderer::setTileTrial)

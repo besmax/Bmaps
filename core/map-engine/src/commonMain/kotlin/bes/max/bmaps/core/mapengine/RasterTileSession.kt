@@ -166,6 +166,7 @@ internal class RasterTileSession private constructor(
 
     companion object {
         private val pool = PreparationPool()
+        internal val poolLimit get() = pool.effective
         private val denseWorkers = Dispatchers.Default.limitedParallelism(2)
 
         suspend fun open(pyramid: TilePyramid, layers: List<RasterLayer>, onEvent: (MapEvent) -> Unit,

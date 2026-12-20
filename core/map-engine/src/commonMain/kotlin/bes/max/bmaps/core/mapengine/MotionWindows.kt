@@ -52,7 +52,12 @@ internal data class DeviceLoad(val hot: Boolean = false, val powerSave: Boolean 
 @androidx.compose.runtime.Composable
 internal expect fun deviceLoadProbe(): () -> DeviceLoad
 
+enum class TileConstraint { Heat, Memory, Upload, Power, Output }
+
 internal class FeedbackBudget(private val probe: () -> DeviceLoad) {
+    var reason: TileConstraint? = null
+        private set
+    private var lastUpload = -250L
     private var checkedAt = -1L
     private var load = DeviceLoad()
 
@@ -62,11 +67,20 @@ internal class FeedbackBudget(private val probe: () -> DeviceLoad) {
             load = probe()
             checkedAt = ms
         }
-        val resources = when {
-            load.hot || load.lowMemory || waiting -> 1
-            load.powerSave -> 2
-            else -> ceiling
+        if (waiting) lastUpload = ms
+        val slots = minOf(ceiling.toLong(), headroom / bytes).toInt()
+        reason = when {
+            load.hot -> TileConstraint.Heat
+            load.lowMemory -> TileConstraint.Memory
+            ms - lastUpload < 250 -> TileConstraint.Upload
+            load.powerSave && slots > 2 -> TileConstraint.Power
+            slots < ceiling -> TileConstraint.Output
+            else -> null
         }
-        return minOf(resources.toLong(), ceiling.toLong(), headroom / bytes).toInt()
+        return when (reason) {
+            TileConstraint.Heat, TileConstraint.Memory, TileConstraint.Upload -> 1
+            TileConstraint.Power -> 2
+            else -> slots
+        }
     }
 }

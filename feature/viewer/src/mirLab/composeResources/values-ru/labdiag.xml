@@ -57,6 +57,12 @@
     <string name="lab_trial_standard">Базовый режим · 2/4</string>
     <string name="lab_trial_fixed">CPU %1$d · Запросы %2$d</string>
     <string name="lab_trial_busy">Лимит задаёт другой экран. Выберите базовый режим и повторите.</string>
+    <string name="lab_limit_heat">Нагрев устройства</string>
+    <string name="lab_limit_memory">Мало памяти</string>
+    <string name="lab_limit_upload">Ожидание загрузки текстур</string>
+    <string name="lab_limit_power">Энергосбережение</string>
+    <string name="lab_limit_output">Бюджет памяти тайлов</string>
+    <string name="lab_limit_shared">Общий лимит нескольких карт</string>
     <string name="lab_trial_effective">Лимиты · CPU %1$d · Запросы %2$d</string>
     <string name="lab_trial_feedback">Обратная связь при движении</string>
     <string name="lab_trial_adaptive">Адаптивный старт · по умолчанию</string>
