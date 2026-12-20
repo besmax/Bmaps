@@ -370,3 +370,20 @@ Use monotonic log timestamps around each dense decode and paint call. Peak count
 | 12 | 8 | 171.9 | 330.8 | 103.2 |
 
 Times are medians over eight opens or four zooms per limit. Count actual SurfaceView presentations from SurfaceFlinger in the first 700 ms after the Compose DOWN log. Each run had 39–40 frames and zero or one interval above 25 ms. The first presentation can contain earlier work. These short captures cannot establish input latency or sustained pacing. A higher limit helped completion while delaying the first paint. Twelve did not achieve more concurrency than eight. This single tablet experiment changes two limits together and excludes MBTiles I/O, sustained thermal load and peak memory measurements.
+
+### CPH2645 worker comparison
+
+Repeat the [Honor comparison](#honor-worker-comparison) on 2026-12-20 with the same pre-priority loader and whole-grid transition at `082ce62a`. The [32 phone trials](motion/cph2645-workers-20261220.csv) use the same local Dense assets and worker settings. Center a 1688 × 1080 map on the 2376 × 1080 landscape display. Scale the gesture coordinates relative to the map by 1080/1920. Pan 338 px over 160 ms, or move 337.5 px over 800 ms while reducing finger separation from 450 to 225 px over the first 160 ms.
+
+SurfaceFlinger reported a period of 8,333,333 ns. A pilot that read the presentation history only after motion lost the beginning of the swipe. Discard that pilot and merge five overlapping latency dumps per run, polling every 280 ms and deduplicating actual presentation timestamps. Use the same 700 ms window from Compose DOWN as on Honor. Report gaps above 12.5 ms (1.5 refresh periods) alongside the 25 ms counts. Polling can affect timing. Compare worker limits within each device.
+
+All 32 opens matched the 15 Honor tile keys. All 16 zooms matched the 12 replacement keys. Pan started three or six new paints. Each limit has eight opens and four zooms. Times are medians in milliseconds. Gap counts pool the four zoom windows.
+
+| Limit | Peak at open and zoom | First paint end | Settled plan | Zoom paint span | Zoom gaps >12.5 ms | Zoom gaps >25 ms |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 2 | 2 | 114.4 | 363.2 | 174.5 | 21/286 | 0 |
+| 4 | 4 | 122.7 | 279.9 | 129.7 | 14/292 | 1 |
+| 8 | 8 | 128.7 | 261.9 | 89.9 | 22/286 | 1 |
+| 12 | 8 | 152.4 | 262.2 | 90.4 | 21/286 | 2 |
+
+Eight reduced time to a settled plan by 28% and zoom paint span by 49% relative to two, at the cost of 14 ms to the first paint end. Twelve again peaked at eight. Four had fewer gaps over 12.5 ms during zoom in this small sample. The data support testing eight as a ceiling. They do not establish smoother motion, validate dynamic switching or measure visible completion on a saved map. Check the sample matrix with `python3 -B -m unittest discover -s scripts -p test_mir_motion.py`.

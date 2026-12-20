@@ -61,7 +61,12 @@ class MotionBaselineTest(unittest.TestCase):
                     self.assertAlmostEqual(float(r["zoomRatio"]), 2 if r["mode"] == "pinch" else 1, places=3)
 
     def test_worker_trial_covers_balanced_blocks(self):
-        path = Path(__file__).resolve().parents[1] / "benchmarks/mir/motion/honor-workers-20261220.csv"
+        for device in ("honor", "cph2645"):
+            with self.subTest(device=device):
+                self.check_workers(device)
+
+    def check_workers(self, device):
+        path = Path(__file__).resolve().parents[1] / f"benchmarks/mir/motion/{device}-workers-20261220.csv"
         with path.open() as stream:
             rows = list(csv.DictReader(stream))
         for key in ("block", "position"):
@@ -73,3 +78,11 @@ class MotionBaselineTest(unittest.TestCase):
             self.assertGreater(int(r["frames"]), int(r["over25ms"]))
             self.assertTrue(0 < float(r["firstPaintEndMs"]) <= float(r["settledMs"]))
             self.assertTrue(0 < int(r["movingPeak"]) <= int(r["limit"]))
+            if r["gesture"] == "zoom":
+                self.assertEqual(12, int(r["movingPaints"]))
+                self.assertGreater(float(r["movingPaintSpanMs"]), 0)
+            if device == "cph2645":
+                self.assertEqual(8333333, int(r["periodNs"]))
+                self.assertLessEqual(int(r["over25ms"]), int(r["over12_5ms"]))
+                self.assertLess(int(r["over12_5ms"]), int(r["frames"]))
+                self.assertTrue(0 <= float(r["firstFrameMs"]) < float(r["lastFrameMs"]) < 700)
