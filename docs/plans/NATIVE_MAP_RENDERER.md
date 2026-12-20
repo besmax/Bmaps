@@ -504,6 +504,18 @@ Source review at `878c4ede`. This proposal covers three independent boundaries. 
 
 **Review scope.** Gemini Neon High and Claude Opus reviewed the proposal and selected source excerpts at `878c4ede`. The checks above remain proposed. This review does not satisfy the implementation checkpoint or mobile acceptance.
 
+### Stage 7.3. Motion and tile streaming
+
+Keep CPU as the default. Compare motion independently of tile availability. Mir owns reusable trajectories, scheduling and presentation. Bmaps owns input integration, application limits and network policy.
+
+| Steps | Work | Evidence before proceeding |
+| --- | --- | --- |
+| 7.3.1–2 | Establish the [motion baseline](../../benchmarks/mir/README.md#honor-motion-baseline) and capture reproducible input | Separate nominal timing from actual events, record both directions and stationary release, then replay interruptions and pinch |
+| 7.3.3–5 | Add Lab controls, compare current and nonlinear inertia, and tune release handling | Independent frame schedules, finger changes, tap interruption, bounds and owner comparison before changing defaults |
+| 7.3.6–8 | Measure input to display, prioritize current and predicted coverage, then adapt preparation | Bound memory and work, cancel displaced reads and verify that already sharp content stays sharp |
+| 7.3.9–11 | Replace coverage progressively, stabilize labels and integrate shared streaming | Exercise reversals, transparency, selection and raster and vector sources without competing schedulers |
+| 7.3.12 | Repeat mobile trials and review rollout | Compare frame intervals, input latency, coverage and memory. Require owner acceptance |
+
 ### Stage 8. Extend map graphics
 
 Expose effects through reusable layers with bounded resource use.

@@ -319,3 +319,20 @@ python3 -B -m unittest discover -s feature/viewer/src/mirLabTest/python -p 'test
 ./gradlew --offline --console=plain --max-workers=4 -Pmir.lab=false :core:map-engine:testAndroidHostTest --tests '*MirTileFramesTest' --tests '*MirLayerParityTest' :core:map-engine:iosSimulatorArm64Test --tests '*OfflineVectorFrameTest' --continue --tests '*MirIosGraphicsTest'
 python3 -B -m unittest discover -s scripts -p 'test_mir_vector*.py'
 ```
+
+### Honor motion baseline
+
+The [40 horizontal swipes](motion/honor-20261220.csv) were recorded on 2026-12-20 on Honor ROD2-W09 at 3000 × 1920, 400 dpi and 60 Hz. Compare the Stage 7.2 [Honor APK](#honor-rollout-comparison) on Dense High CPU with Yandex Maps 32.1.3 on a stationary city map away from the location indicator. The apps show different content. This comparison concerns displacement only.
+
+For each app run two blocks, numbered 2 and 3. Use the pinch-v1 injector's single touchscreen pointer with zero radius. Start at (1500 − dx/2, 800), move horizontally by +320 then −320 px for each case. Schedule equal MOVE increments at absolute 8 ms offsets over 320 ms with a 160 ms hold, then 800, 320, 160 and 80 ms with immediate UP. Restore the Bmaps starting camera before each swipe. On the reference map alternate direction without resetting. Exclude pilots with independent camera movement and repeat interrupted instrumentation. Nominal speed is displacement divided by requested duration. Actual MOVE timing can bunch, particularly at the start of short swipes.
+
+Record 5 s at 1200 × 768 and 16 Mbit/s. Estimate horizontal shifts between successive grayscale frames using normalized template correlation in four horizontal strips over the central map (11–89% width and 24–68% height). Match the central half of each strip within ±4 vertical pixels, take the median horizontal offset and scale by 2.5. Sum signed offsets in the swipe direction. Subtract 320 px for extra travel. The tail estimate runs from crossing 315 px to first reaching within 5 px of final travel, with a zero floor. It does not measure UP latency. minMatch records the minimum median correlation. The hold control showed up to 6 px residual travel.
+
+| Nominal px/s | Bmaps median extra px | Reference median extra px |
+| ---: | ---: | ---: |
+| 400 | 78 | 18 |
+| 1000 | 188 | 75 |
+| 2000 | 376 | 299 |
+| 4000 | 777 | 1188 |
+
+At 4000 px/s Bmaps ranged from 715 to 1123 px. Keep this spread visible when evaluating velocity estimation. These small samples on one device motivate a candidate curve. They cannot establish a universal model or the reference app's internal implementation.
