@@ -11,9 +11,14 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 #include <mir/geometry/track_detail.hpp>
 #include <mir/geometry/track_raster.hpp>
 
+#include <cmath>
+#include <optional>
+#include <vector>
+
 namespace mir {
 
-/// Dash and gap lengths in physical pixels, or both zero for a continuous line.
+/// Dash and gap lengths in pixels along the original projected path. Simplified chords
+/// compress these intervals. Set both lengths to zero for a continuous line.
 /// Positive offset advances dashes in source order. Reveal is the visible fraction
 /// of the original cumulative path length. The fragment limit bounds work per traversal.
 struct TrackPhase {
@@ -37,6 +42,9 @@ public:
         return prepareEdges(detail.path(), &detail, camera, viewport, width, edgeLimit);
     }
 
+    /// Camera used for clipping. Rebuild whenever the projection changes.
+    [[nodiscard]] mir_camera_snapshot camera() const { return camera_; }
+
     /// Number of projected edges reused by every animation frame.
     [[nodiscard]] std::size_t edgeCount() const { return edges_.size(); }
 
@@ -44,15 +52,15 @@ private:
     friend class TrackFrame;
     friend bool rasterTrack(const TrackAnimation&, TrackPhase, std::uint32_t, TrackTarget);
 
-    TrackAnimation(LocalPoint viewport, double width, double scale, double length)
-        : viewport_(viewport), width_(width), scale_(scale), length_(length) {}
+    TrackAnimation(LocalPoint viewport, double width, mir_camera_snapshot camera, double length)
+        : viewport_(viewport), width_(width), camera_(camera), length_(length) {}
 
     static std::optional<TrackAnimation> prepareEdges(const MeasuredTrack& path, const TrackDetail* detail,
             mir_camera_snapshot camera, LocalPoint viewport, double width, std::size_t edgeLimit) {
-        if (!(width > 0)) return {};
+        if (!(width > 0) || !std::isfinite(width)) return {};
         const auto count = path.snapshot().pointCount();
         const auto length = detail && count ? detail->source(count - 1).distance : path.length();
-        TrackAnimation result(viewport, width, camera.pixels_per_unit, length);
+        TrackAnimation result(viewport, width, camera, length);
         bool overflow = false;
         const auto stats = clipTrack(path, camera, viewport, width / 2, [&](ClippedEdge edge) {
             if (result.edges_.size() == edgeLimit) {
@@ -88,16 +96,18 @@ private:
         for (const auto& edge : edges_) {
             const double start = edge.from.distance, span = edge.to.distance - start;
             if (start >= tip && phase.reveal < 1) break;
-            const double end = span > 0 ? std::min(1., (tip - start) / span) : 1.;
+            const double end = phase.reveal < 1 && span > 0 ? std::min(1., (tip - start) / span) : 1.;
             if (solid) {
                 if (!phase.fragmentLimit) return false;
                 --phase.fragmentLimit;
                 emit(ClippedEdge{edge.segment, edge.vertex, edge.from, at(edge, end)});
                 continue;
             }
-            const double pixels = span * scale_;
-            if (!(pixels > 0) || !std::isfinite(pixels) || !std::isfinite(start * scale_)) return false;
-            double offset = std::fmod(std::fmod(start * scale_, period) - std::fmod(phase.offset, period), period);
+            const double scale = camera_.pixels_per_unit;
+            const double pixels = span > 0 ? span * scale :
+                std::hypot(edge.to.pixel.x - edge.from.pixel.x, edge.to.pixel.y - edge.from.pixel.y);
+            if (!(pixels > 0) || !std::isfinite(pixels) || !std::isfinite(start * scale)) return false;
+            double offset = std::fmod(std::fmod(start * scale, period) - std::fmod(phase.offset, period), period);
             if (offset < 0) offset += period;
             for (double x = -offset; x < end * pixels;) {
                 const double to = std::min(end, (x + phase.dash) / pixels);
@@ -120,7 +130,9 @@ private:
     }
 
     LocalPoint viewport_;
-    double width_, scale_, length_;
+    double width_;
+    mir_camera_snapshot camera_;
+    double length_;
     std::vector<ClippedEdge> edges_;
 };
 
