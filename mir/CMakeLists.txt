@@ -45,6 +45,7 @@ endif()
 
 target_sources(mir_core PRIVATE
     native/src/raster/tile_plan.cpp
+    native/src/tiles/capacity.cpp
     native/src/tiles/plan.cpp
     native/src/core/mir.cpp
     native/src/camera/plane.cpp
@@ -171,6 +172,7 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
         set_tests_properties(mir_session_contract_${action} PROPERTIES TIMEOUT 20)
     endforeach()
     mir_test(raster tile_plan_test)
+    mir_test(tiles capacity_test)
     mir_test(raster tile_border_test)
     mir_test(core abi_test c)
     target_compile_features(mir_abi_test PRIVATE c_std_11)
