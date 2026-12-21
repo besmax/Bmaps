@@ -26,14 +26,15 @@ import kotlin.math.abs
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
-internal fun viewerImmersiveGesture(immersive: Boolean, onToggle: () -> Unit): Modifier {
+internal fun viewerImmersiveGesture(immersive: Boolean, onToggle: () -> Unit, tiltEnabled: Boolean = false): Modifier {
     val toggle by rememberUpdatedState(onToggle)
     val actionLabel = stringResource(
         if (immersive) Res.string.viewer_show_controls else Res.string.viewer_hide_controls
     )
     return Modifier.semantics {
         customActions = listOf(CustomAccessibilityAction(actionLabel) { toggle(); true })
-    }.pointerInput(Unit) {
+    }.pointerInput(tiltEnabled) {
+        val required = if (tiltEnabled) 3 else 2
         val distance = maxOf(48.dp.toPx(), viewConfiguration.touchSlop * 3)
         val separationTolerance = viewConfiguration.touchSlop * 2
         awaitEachGesture {
@@ -49,23 +50,19 @@ internal fun viewerImmersiveGesture(immersive: Boolean, onToggle: () -> Unit): M
                 } else if (!rejected) {
                     val start = origins
                     when {
-                        fingers.size > 2 -> rejected = true
-                        start != null && (fingers.size != 2 || fingers.any { it.id !in start }) -> rejected = true
-                        fingers.size == 2 && start == null -> origins = fingers.associate { it.id to it.position }
-                        fingers.size == 2 && start != null -> {
-                            val first = fingers[0].position - start.getValue(fingers[0].id)
-                            val second = fingers[1].position - start.getValue(fingers[1].id)
-                            if ((first - second).getDistance() > separationTolerance ||
-                                abs(first.x) > distance || abs(second.x) > distance
-                            ) {
-                                rejected = true
-                            } else if (abs(first.y) >= distance && abs(second.y) >= distance &&
-                                first.y * second.y > 0 &&
-                                abs(first.x) < abs(first.y) / 2 && abs(second.x) < abs(second.y) / 2
-                            ) {
-                                triggered = true
-                                event.changes.forEach { it.consume() }
-                                toggle()
+                        fingers.size > required -> rejected = true
+                        start != null && (fingers.size != required || fingers.any { it.id !in start }) -> rejected = true
+                        fingers.size == required && start == null -> origins = fingers.associate { it.id to it.position }
+                        fingers.size == required && start != null -> {
+                            val deltas = fingers.map { it.position - start.getValue(it.id) }
+                            when (immersiveSwipe(tiltEnabled, deltas, distance, separationTolerance)) {
+                                SwipeDecision.Wait -> Unit
+                                SwipeDecision.Reject -> rejected = true
+                                SwipeDecision.Toggle -> {
+                                    triggered = true
+                                    event.changes.forEach { it.consume() }
+                                    toggle()
+                                }
                             }
                         }
                     }
@@ -73,4 +70,20 @@ internal fun viewerImmersiveGesture(immersive: Boolean, onToggle: () -> Unit): M
             } while (event.changes.any { it.pressed })
         }
     }
+}
+
+internal enum class SwipeDecision { Wait, Reject, Toggle }
+
+internal fun immersiveSwipe(
+    tiltEnabled: Boolean, motion: List<Offset>, distance: Float, separationTolerance: Float,
+): SwipeDecision {
+    if (motion.size != (if (tiltEnabled) 3 else 2)) return SwipeDecision.Reject
+    for (i in motion.indices) {
+        if (abs(motion[i].x) > distance) return SwipeDecision.Reject
+        for (j in 0 until i) {
+            if ((motion[i] - motion[j]).getDistance() > separationTolerance) return SwipeDecision.Reject
+        }
+    }
+    return if (motion.all { abs(it.y) >= distance && it.y * motion.first().y > 0 && abs(it.x) < abs(it.y) / 2 })
+        SwipeDecision.Toggle else SwipeDecision.Wait
 }

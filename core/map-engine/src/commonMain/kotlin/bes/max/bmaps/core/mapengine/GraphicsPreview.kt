@@ -49,7 +49,7 @@ internal class GraphicsPreview(private val mode: MapGraphicsMode, private val x:
             val view = PerspectiveView(frame.width, frame.height, pitch)
             if (mode == MapGraphicsMode.Perspective && pitch == 0) return null
             val staged = cache.stageTiles(frame)
-            val background = frame.draws.firstOrNull()?.image?.takeIf {
+            val background = staged.draws.firstOrNull()?.image?.takeIf {
                 frame.rasterStart > 0 && it.width == 1 && it.height == 1 && it.opaque
             }
             val content = if (background == null) staged else staged.copy(
@@ -60,7 +60,10 @@ internal class GraphicsPreview(private val mode: MapGraphicsMode, private val x:
                 val rendered = if (background == null) result else {
                     val rgb = background.rgba
                     fun byte(i: Int) = rgb[i].toInt() and 255
-                    result.withSurfaceBackground(0xff000000.toInt() or (byte(0) shl 16) or (byte(1) shl 8) or byte(2))
+                    val color = 0xff000000.toInt() or (byte(0) shl 16) or (byte(1) shl 8) or byte(2)
+                    val overlays = frame.draws.size - frame.rasterEnd
+                    val split = if (surface == null && overlays > 0) content.draws.size - overlays else null
+                    result.withSurfaceBackground(color, split)
                 }
                 val handle = MapGraphicsHandle(mode, x, y, frame.width, frame.height, view, surface)
                 return CompositionPreview.Admission(rendered, rendered, handle, staged)

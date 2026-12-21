@@ -27,7 +27,10 @@ data class MapCameraSnapshot(
     val vectorPath: MapVectorPath = MapVectorPath.Cpu,
     val vectorInspection: Boolean = false,
     val pitch: Int = 0,
-)
+) {
+    internal val perspective = if (pitch > 0 && layout.width > 0 && layout.height > 0)
+        bes.max.mir.graphics.PerspectiveView(layout.width, layout.height, pitch) else null
+}
 
 internal fun cameraDestination(snapshot: MapCameraSnapshot, viewport: MapViewport): MapViewport? {
     if (!viewport.rotation.isFinite() || !snapshot.zoomEnabled || !viewport.center.isValid || !viewport.scale.isFinite() || viewport.scale <= 0) return null

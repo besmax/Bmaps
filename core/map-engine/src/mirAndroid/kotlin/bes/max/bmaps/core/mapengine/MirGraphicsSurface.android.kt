@@ -23,11 +23,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 
+actual val supportsMapTilt: Boolean = mirAndroidDriver != bes.max.mir.recovery.RendererImplementation.Direct
 internal actual val supportsVectorPair = mirAndroidDriver != bes.max.mir.recovery.RendererImplementation.Direct
 
 @Composable
 internal actual fun MirGraphicsSurface(
-    session: Long?, frame: MirGraphicsFrame?, capture: MapPresentationCapture?, modifier: Modifier, lab: MapVectorLab, unavailable: () -> Unit,
+    session: Long?, frame: MirGraphicsFrame?, capture: MapPresentationCapture?, modifier: Modifier, lab: MapVectorLab, preview: LabGraphicsPreview?, unavailable: () -> Unit,
 ) {
     val currentUnavailable = rememberUpdatedState(unavailable)
     AndroidView(
@@ -36,6 +37,7 @@ internal actual fun MirGraphicsSurface(
         onRelease = MirRasterView::release,
         update = {
             it.lab = lab
+            it.preview = preview
             it.observe(capture)
             it.update(session, frame)
         },
@@ -116,6 +118,7 @@ private class MirRasterView(context: Context, private val unavailable: () -> Uni
     }
 
     lateinit var lab: MapVectorLab
+    var preview: LabGraphicsPreview? = null
     private var confirmed: Any? = null
 
     private fun releaseConfirmation() {
@@ -187,7 +190,7 @@ private class MirRasterView(context: Context, private val unavailable: () -> Uni
         val expected = if (paired) comparisonPane(full) else full
         if (frame.width != expected.width || frame.height != expected.height) return
         var result = AndroidMirStatus.OK
-        val source = lab.preview.value?.takeIf { supportsVectorPair }?.admit(frame, slots)
+        val source = preview?.takeIf { supportsVectorPair }?.admit(frame, slots)
         val timed = if (lab.active.value) kotlin.time.TimeSource.Monotonic.markNow() else null
         MirAndroidNative.indexedSplit(owner, lab.path.value == MapVectorPath.Split)
         val staged = source.submitPreview(frame, slots) { staged, composed ->

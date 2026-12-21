@@ -62,4 +62,5 @@
     <string name="lab_graphics_terrain">3D-рельеф</string>
     <string name="lab_graphics_city">Здания</string>
     <string name="lab_graphics_flight">Пролёт</string>
+    <string name="lab_tilt">Наклон двумя пальцами</string>
 </resources>

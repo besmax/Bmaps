@@ -28,6 +28,7 @@ class DataStoreUserPreferences(private val dataStore: DataStore<Preferences>) : 
     override val preferences: Flow<UserPreferences> = dataStore.data.map { stored ->
         UserPreferences(
             offlineMapRotation = stored[OfflineMapRotationKey] ?: false,
+            offlineMapTilt = stored[OfflineMapTiltKey] ?: false,
             markerColor = stored[MarkerColorKey] ?: defaults.markerColor,
             markerIcon = stored[MarkerIconKey] ?: defaults.markerIcon,
             theme = ThemePreference.entries.firstOrNull { it.name == stored[ThemeKey] } ?: ThemePreference.SYSTEM,
@@ -40,6 +41,9 @@ class DataStoreUserPreferences(private val dataStore: DataStore<Preferences>) : 
 
     override suspend fun setOfflineMapRotation(enabled: Boolean) {
         dataStore.edit { it[OfflineMapRotationKey] = enabled }
+    }
+    override suspend fun setOfflineMapTilt(enabled: Boolean) {
+        dataStore.edit { it[OfflineMapTiltKey] = enabled }
     }
 
     override suspend fun setMarkerStyle(color: String, icon: String) {
@@ -78,6 +82,7 @@ class DataStoreUserPreferences(private val dataStore: DataStore<Preferences>) : 
     private companion object {
         val defaults = UserPreferences()
         val OfflineMapRotationKey = booleanPreferencesKey("offline_map_rotation")
+        val OfflineMapTiltKey = booleanPreferencesKey("offline_map_tilt")
         val MarkerColorKey = stringPreferencesKey("marker_color")
         val MarkerIconKey = stringPreferencesKey("marker_icon")
         val CoordinateFormatKey = stringPreferencesKey("coordinate_format")

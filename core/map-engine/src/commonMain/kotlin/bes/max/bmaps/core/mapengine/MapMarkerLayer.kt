@@ -136,7 +136,7 @@ class MapMarkerLayer(val composeOverscanPx: Int = 0) {
         val margin = maxOf(MIR_PIN_SIZE, composeOverscanPx, artMargin)
         // The central square stays inside the viewport at any rotation, including the artwork margin.
         val inset = (minOf(camera.layout.width, camera.layout.height) * 0.35 - artMargin).coerceAtLeast(0.0)
-        val interior = if (camera.viewport.rotation == 0.0) {
+        val interior = if (camera.viewport.rotation == 0.0 && camera.pitch == 0) {
             MapWindow(window.left + artMargin * dx, window.top + artMargin * dy,
                 window.right - artMargin * dx, window.bottom - artMargin * dy)
         } else {
@@ -186,7 +186,7 @@ class MapMarkerLayer(val composeOverscanPx: Int = 0) {
     private fun inView(entry: Entry, native: Boolean, camera: MapCameraSnapshot, dx: Double, dy: Double): Boolean {
         val window = camera.visibleWindow
         val marker = entry.marker
-        if (camera.viewport.rotation != 0.0) {
+        if (camera.viewport.rotation != 0.0 || camera.pitch != 0) {
             val anchor = camera.screenPosition(marker.position)
             val w = camera.layout.width
             val h = camera.layout.height

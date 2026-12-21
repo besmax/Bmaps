@@ -46,11 +46,12 @@ internal class MirFrameGeometry(private val draws: List<MirGraphicsQuad>) : MirI
     override fun opacity(index: Int) = draws[index].opacity
 }
 
+actual val supportsMapTilt: Boolean = true
 internal actual val supportsVectorPair = false
 
 @Composable
 internal actual fun MirGraphicsSurface(
-    session: Long?, frame: MirGraphicsFrame?, capture: MapPresentationCapture?, modifier: Modifier, lab: MapVectorLab, unavailable: () -> Unit,
+    session: Long?, frame: MirGraphicsFrame?, capture: MapPresentationCapture?, modifier: Modifier, lab: MapVectorLab, preview: LabGraphicsPreview?, unavailable: () -> Unit,
 ) {
     val onUnavailable = rememberUpdatedState(unavailable)
     UIKitView(
@@ -59,6 +60,7 @@ internal actual fun MirGraphicsSurface(
         properties = UIKitInteropProperties(interactionMode = null),
         update = {
             it.lab = lab
+            it.preview = preview
             it.observe(capture)
             it.update(session, frame)
         },
@@ -113,6 +115,7 @@ private class MirMetalRasterView(private val unavailable: () -> Unit) : UIView(f
     }
 
     lateinit var lab: MapVectorLab
+    var preview: LabGraphicsPreview? = null
     private var confirmed: Any? = null
 
     private fun releaseConfirmation() {
@@ -199,7 +202,7 @@ private class MirMetalRasterView(private val unavailable: () -> Unit) : UIView(f
                         MirSurfaceStart.Failed -> return stopSurface(failed = true)
                     }
                 }
-                val source = lab.preview.value?.admit(frame, cache)
+                val source = preview?.admit(frame, cache)
                 val staged = source.submitPreview(frame, cache, ::render) ?: return stopSurface(failed = true)
                 lab.confirm(frame, staged, source)
                 confirmed = frame.identity

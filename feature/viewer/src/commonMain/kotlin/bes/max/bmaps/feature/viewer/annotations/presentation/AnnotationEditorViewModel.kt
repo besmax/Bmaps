@@ -174,8 +174,7 @@ class AnnotationEditorViewModel(
                 clusterMembers = if (switchingRenderer) it.clusterMembers else emptyList()) }
         }
         display.value = AnnotationDisplay(pyramid, current, density)
-        val previousRotation = previous.camera?.viewport?.rotation ?: 0.0
-        if (current != null && (current.viewport.rotation != 0.0 || previousRotation != 0.0 || previous.camera == null)) {
+        if (current != null && (current.transformed || previous.camera?.transformed != false)) {
             updateBounds(current.pyramid, current.coverageWindow)
         }
     }
@@ -268,7 +267,7 @@ class AnnotationEditorViewModel(
             }
             is MapEvent.ViewportChanged -> {
                 val camera = display.value.camera
-                val window = if (camera != null && camera.viewport.rotation != 0.0) camera.coverageWindow
+                val window = if (camera != null && camera.transformed) camera.coverageWindow
                     else event.visibleWindow ?: return
                 updateBounds(pyramid, window)
             }
@@ -856,3 +855,5 @@ class AnnotationEditorViewModel(
         }
     }
 }
+
+private val MapCameraSnapshot.transformed get() = pitch != 0 || viewport.rotation != 0.0

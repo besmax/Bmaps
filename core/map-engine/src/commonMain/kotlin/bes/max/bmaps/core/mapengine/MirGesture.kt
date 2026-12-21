@@ -76,10 +76,15 @@ internal fun mirGestureViewport(
 
     val before = MirGestureRotation(viewport.rotation)
     val after = if (angle == viewport.rotation) before else MirGestureRotation(angle)
-    val x = previous.x - width / 2.0
-    val y = previous.y - height / 2.0
-    val dx = destination.x - width / 2.0
-    val dy = destination.y - height / 2.0
+    val view = camera.perspective
+    fun ground(pixel: Offset) = view?.ground(bes.max.mir.ScenePoint(pixel.x.toDouble(),pixel.y.toDouble()))
+    val from = ground(previous)
+    val to = ground(destination)
+    if (view != null && (from == null || to == null)) return viewport
+    val x = (from?.x ?: previous.x.toDouble()) - width / 2.0
+    val y = (from?.y ?: previous.y.toDouble()) - height / 2.0
+    val dx = (to?.x ?: destination.x.toDouble()) - width / 2.0
+    val dy = (to?.y ?: destination.y.toDouble()) - height / 2.0
     val ratio = viewport.scale / scale
     val window = camera.visibleWindow
     val elastic = interactions.elasticOverscroll && interactions.pan &&
@@ -167,7 +172,8 @@ private suspend fun animateRelease(
             step
         }
         val next = if (frame.viewport.center in camera.pyramid.content) {
-            mirGestureViewport(frame, hard, Offset.Zero, delta, 1f)
+            val pivot = if (frame.pitch == 0) Offset.Zero else Offset(frame.layout.width*.5f,frame.layout.height*.5f)
+            mirGestureViewport(frame, hard, pivot, pivot + delta, 1f)
         } else {
             val t = ((now - begin) / 220_000_000.0).coerceIn(0.0, 1.0)
             val weight = (1 - t) * (1 - t) * (1 - t)

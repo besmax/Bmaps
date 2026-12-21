@@ -35,13 +35,18 @@ internal fun mirScreenPosition(camera: MapCameraSnapshot, point: MapPoint): Offs
     val window = camera.visibleWindow
     val px = (point.x - window.left) / (window.right - window.left) * camera.layout.width
     val py = (point.y - window.top) / (window.bottom - window.top) * camera.layout.height
-    if (camera.viewport.rotation == 0.0) return Offset(px.toFloat(), py.toFloat())
+    if (camera.viewport.rotation == 0.0 && camera.pitch == 0) return Offset(px.toFloat(), py.toFloat())
     val cx = camera.layout.width / 2.0
     val cy = camera.layout.height / 2.0
     val x = px - cx
     val y = py - cy
     val rotation = MirGestureRotation(camera.viewport.rotation)
-    return Offset((cx + rotation.c * x - rotation.s * y).toFloat(), (cy + rotation.s * x + rotation.c * y).toFloat())
+    val rx = cx + rotation.c * x - rotation.s * y
+    val ry = cy + rotation.s * x + rotation.c * y
+    val view = camera.perspective ?: return Offset(rx.toFloat(), ry.toFloat())
+    if (!rx.isFinite() || !ry.isFinite()) return Offset(-1e7f, -1e7f)
+    val hit = view.project(bes.max.mir.ScenePoint(rx, ry)) ?: return Offset(-1e7f, -1e7f)
+    return Offset(hit.x.toFloat(), hit.y.toFloat())
 }
 
 internal fun mirTapPosition(camera: MapCameraSnapshot, pixel: Offset): MapPoint? {
@@ -166,6 +171,7 @@ internal fun mirInteractionModifier(
     onTap: (MapPoint) -> Unit,
     sizes: Map<String, IntSize>,
     submitted: (MirGraphicsFrame) -> Boolean,
+    onPitch: ((Int) -> Unit)? = null,
 ): Modifier {
     val density = LocalDensity.current
     val touchRadius = if (interactions.expandMirPinTargets) with(density) { 24.dp.toPx() } else 0f
@@ -186,7 +192,8 @@ internal fun mirInteractionModifier(
     val longPress by rememberUpdatedState(onLongPress)
     val pan by rememberUpdatedState(onPan)
     val currentScene by rememberUpdatedState(presentation)
-    return Modifier.pointerInput(camera.session, camera.generation, camera.layout, interactions) {
+    val changePitch by rememberUpdatedState(onPitch)
+    return Modifier.pointerInput(camera.session, camera.generation, camera.layout, interactions, onPitch != null) {
         coroutineScope {
             var fling: Job? = null
             awaitEachGesture {
@@ -200,6 +207,7 @@ internal fun mirInteractionModifier(
                 gestureStart()
                 val revision = controller.inputRevision
                 val twist = MirTwist()
+                val tilt = onPitch?.let { MapTiltGesture(viewConfiguration.touchSlop, size.height, frame.pitch) }
                 val adaptive = controller.adaptiveInertia.value
                 val motion = if (adaptive) MirReleaseMotion(down.uptimeMillis) else null
                 val tracker = if (adaptive) null else VelocityTracker()
@@ -211,7 +219,8 @@ internal fun mirInteractionModifier(
                 var remaining = viewConfiguration.longPressTimeoutMillis
                 try {
                     while (true) {
-                        val event = if (transforming || held) awaitPointerEvent() else withTimeoutOrNull(remaining) { awaitPointerEvent() }
+                        val event = if (transforming || held) awaitPointerEvent()
+                            else withTimeoutOrNull(remaining) { awaitPointerEvent() }
                         if (controller.inputRevision != revision) break
                         if (event == null) {
                             held = true
@@ -219,6 +228,11 @@ internal fun mirInteractionModifier(
                             continue
                         }
                         if (event.changes.any { it.isConsumed }) break
+                        if (tilt != null && tilt.intercept(event) { changePitch?.invoke(it) }) {
+                            if (tilt.waiting) held = true else transforming = true
+                            if (event.changes.none { it.pressed }) break
+                            continue
+                        }
                         val primary = event.changes.first()
                         if (event.changes.none { it.pressed }) {
                             val angle = frame.viewport.rotation

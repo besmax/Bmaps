@@ -52,8 +52,12 @@ internal fun MapCameraSnapshot.contentPoint(x: Double, y: Double): MapPoint? {
     val rotation = MirGestureRotation(viewport.rotation)
     val cx = layout.width / 2.0
     val cy = layout.height / 2.0
-    val px = cx + rotation.inverseX(x - cx, y - cy)
-    val py = cy + rotation.inverseY(x - cx, y - cy)
+    if (!x.isFinite() || !y.isFinite()) return null
+    val ground = perspective?.let { it.ground(bes.max.mir.ScenePoint(x,y)) ?: return null }
+    val dx = (ground?.x ?: x) - cx
+    val dy = (ground?.y ?: y) - cy
+    val px = cx + rotation.inverseX(dx, dy)
+    val py = cy + rotation.inverseY(dx, dy)
     return with(visibleWindow) {
         MapPoint(left + (right-left) * px / layout.width, top + (bottom-top) * py / layout.height)
             .takeIf { it in pyramid.content }

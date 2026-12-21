@@ -62,4 +62,5 @@
     <string name="lab_graphics_terrain">Terrain</string>
     <string name="lab_graphics_city">Buildings</string>
     <string name="lab_graphics_flight">Flyover</string>
+    <string name="lab_tilt">Two-finger tilt</string>
 </resources>

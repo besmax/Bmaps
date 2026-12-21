@@ -165,6 +165,7 @@ class RasterMapRenderer internal constructor(private val tileBudget: bes.max.mir
     constructor() : this(null)
 
     val usesMir: Boolean get() = true
+    internal val viewerPitch = MutableStateFlow(0)
     internal val lab = MapVectorLab()
     val supportsPairedMaps get() = supportsVectorPair
     val acceptedGraphics = lab.acceptedGraphics.asStateFlow()
@@ -172,6 +173,7 @@ class RasterMapRenderer internal constructor(private val tileBudget: bes.max.mir
 
     fun compareMaps(enabled: Boolean) {
         if (enabled && !supportsPairedMaps) return
+        if (enabled) viewerPitch.value = 0
         lab.paired.value = enabled
         if (enabled) trials.requested.value = TileTrial.Standard
         setVectorInspection(enabled)
@@ -373,7 +375,10 @@ class RasterMapRenderer internal constructor(private val tileBudget: bes.max.mir
         fun emit(event: MapEvent) {
             if (active()) eventChannel.trySend(RasterRendererEvent(scene.generation, event))
         }
-        fun camera(value: MapViewport) = mirCamera(session, scene.generation, config, bounds, value)
+        fun camera(value: MapViewport) = mirCamera(session, scene.generation, config, bounds, value).let {
+            val pitch = viewerPitch.value
+            if (pitch == 0) it else it.copy(pitch = pitch)
+        }
         val layers = scene.layers.drawableLayers()
         val blend = MirZoomBlend(fadeTiles = layers.size == 1)
         fun move(value: MapViewport, notify: Boolean = true) {
@@ -398,6 +403,11 @@ class RasterMapRenderer internal constructor(private val tileBudget: bes.max.mir
             tiles = sourceSession
             move(retainedViewport.centerInside(config.pyramid.content))
             coroutineScope {
+                val tilt = launch {
+                    viewerPitch.collect { pitch ->
+                        if (mutableCamera.value?.pitch != pitch) move(viewport.value, notify = false)
+                    }
+                }
                 val commands = launch {
                     val zoom = MirButtonZoom(::nextFrameNanos)
                     var animation: Job? = null
@@ -476,12 +486,15 @@ class RasterMapRenderer internal constructor(private val tileBudget: bes.max.mir
                                 camera(value).copy(vectorEconomy = saving, vectorNight = dark, vectorPath = path, vectorInspection = inspect)
                             }
                         } else viewport.map(::camera)
-                        val angles = lab.preview.map { (it as? GraphicsPreview)?.pitch ?: 0 }.distinctUntilChanged()
+                        val angles = combine(viewerPitch, lab.preview) { pitch, preview ->
+                            (preview as? GraphicsPreview)?.pitch ?: pitch
+                        }.distinctUntilChanged()
                         frames.loadRefined(plans.combine(angles) { snapshot, pitch ->
-                            if (pitch == 0) snapshot else snapshot.copy(pitch = pitch)
+                            if (pitch == snapshot.pitch) snapshot else snapshot.copy(pitch = pitch)
                         }).collect { publish(it) }
                     }
                 } finally {
+                    tilt.cancel()
                     commands.cancel()
                 }
             }
