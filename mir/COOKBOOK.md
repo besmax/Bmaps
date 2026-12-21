@@ -294,7 +294,7 @@ val city = surface?.decorate {
 }
 ```
 
-Mir shades walls using a fixed directional light and shares the primary depth buffer with the terrain. The optional projected roof shadow assumes a horizontal receiver at the base. It can cut through a slope, so the Lab city leaves it disabled. Split concave footprints before extrusion. Terrain picking ignores solids.
+Mir shades walls using a fixed directional light and shares the primary depth buffer with the terrain. The optional projected roof shadow assumes a horizontal receiver at the base. It uses a small elevation bias and leaves receiver depth intact. It can cut through a slope, so the Lab city leaves it disabled. Split concave footprints before extrusion. Terrain picking ignores solids.
 
 Use one distance profile for drawing and playback. In this example the input uses the frame's pre-tilt pixel coordinates.
 

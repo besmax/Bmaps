@@ -232,7 +232,7 @@ This short replay supports keeping High detail as the default. The difference in
 
 **M78k.** In Mir Lab choose Map only, Flyover and Replay. A 16-second replay moves the shared map center along a synthetic route, adjusting scale with altitude and preserving north up. Touch or Stop interrupts playback. The primary pane draws the altitude ribbon. The flat pane remains a reference. Missing heights, reversals, late ticks and invalid projections have focused regression tests.
 
-**Focused verification.** The [Android emulator comparison](../benchmarks/mir/README.md#stage-9-perspective-checks) checked zero tilt, buildings and interruption. Twenty native tests passed in both Debug and Release. Five Mir tests passed on JVM and iOS Simulator. Bmaps passed 12 map-engine tests on both hosts, 272 viewer tests on Android host and one targeted viewer replay test on iOS Simulator. The isolated Lab APK updated Honor without test-only installation. The locked screen prevented a hardware replay.
+**Focused verification.** Sequential Opus High and Neon High reviews covered the projection, mesh and complete 3D pipeline. The [Android emulator comparison](../benchmarks/mir/README.md#stage-9-perspective-checks) checked zero tilt, buildings and interruption. Twenty-one native tests passed in both Debug and Release. Five Mir tests passed on JVM and iOS Simulator. Bmaps passed 12 map-engine tests on both hosts, 272 viewer tests on Android host and one targeted viewer replay test on iOS Simulator. The isolated Lab APK updated Honor without test-only installation. The locked screen prevented a hardware replay.
 
 #### Motion and streaming
 

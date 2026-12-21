@@ -34,11 +34,16 @@ int terrainFrame(uint64_t owner, const mir_bgfx_plan* plan, const mir_raster_qua
     const auto vertices = uint32_t((size-5)/7);
     const auto at = [&](uint32_t i) { return words + 5 + i*7; };
     const auto value = [](int32_t bits) { return std::bit_cast<float>(bits); };
+    const auto shadow = [&](uint32_t i) { return (uint32_t(at(i)[6]) >> 24) < 255; };
+    const auto sameBatch = [&](uint32_t i, uint32_t j) {
+        return draws[at(i)[0]].slot == draws[at(j)[0]].slot && shadow(i) == shadow(j);
+    };
     uint32_t batches = 0;
     for (uint32_t i = 0; i < vertices; ++i) {
         const auto p = at(i);
         if (size_t(p[0]) >= count || (i%3 && p[0] != at(i-1)[0])) return MIR_BGFX_INVALID;
-        if (!i || draws[p[0]].slot != draws[at(i-1)[0]].slot) ++batches;
+        if (i%3 && shadow(i) != shadow(i-1)) return MIR_BGFX_INVALID;
+        if (!i || !sameBatch(i,i-1)) ++batches;
         for (int j = 1; j <= 3; ++j) if (!(std::abs(value(p[j])) <= 16777216)) return MIR_BGFX_INVALID;
         for (int j = 4; j <= 5; ++j) if (!(value(p[j]) >= 0 && value(p[j]) <= 1)) return MIR_BGFX_INVALID;
     }
@@ -58,18 +63,20 @@ int terrainFrame(uint64_t owner, const mir_bgfx_plan* plan, const mir_raster_qua
         const auto slot = draw.slot;
         const auto channel = [&](int shift) { return uint8_t(((uint32_t(p[6]) >> shift & 255)*draw.opacity+127)/255); };
         mir::reference::Vertex vertex{value(p[1])*2/window.width-1, 1-value(p[2])*2/window.height,
-            value(p[3])*2/window.height, value(p[4]), value(p[5]), channel(16), channel(8), channel(0), channel(24)};
+            value(p[3])*2/window.height + (shadow(i) ? .0002f : 0.f), value(p[4]), value(p[5]), channel(16), channel(8), channel(0), channel(24)};
         if (atlas >> slot & 1u) {
             vertex.scale = -1;
             vertex.minU = .5f / slots[slot].width;
             vertex.minV = .5f / slots[slot].height;
         }
         std::memcpy(buffer.data+i*sizeof(vertex), &vertex, sizeof(vertex));
-        if (i+1 < vertices && draws[at(i+1)[0]].slot == slot) continue;
+        if (i+1 < vertices && sameBatch(i,i+1)) continue;
         bgfx::setVertexBuffer(0, &buffer, start, i+1-start);
         start = i+1;
         bgfx::setTexture(0, resources.sampler, slots[slot].handle);
-        bgfx::setState(mir::raster::drawState | BGFX_STATE_WRITE_Z | BGFX_STATE_DEPTH_TEST_LEQUAL);
+        // Lift the silhouette by a fraction of a pixel and leave receiver depth intact.
+        const auto depth = shadow(i) ? 0 : BGFX_STATE_WRITE_Z;
+        bgfx::setState(mir::raster::drawState | depth | BGFX_STATE_DEPTH_TEST_LEQUAL);
         bgfx::submit(0, resources.program);
     }
     record(window, *plan);
