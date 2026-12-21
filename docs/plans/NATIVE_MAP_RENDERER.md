@@ -649,6 +649,28 @@ Keep 3D optional. Preserve flat rendering and existing coordinates.
 | M78j | Render buildings and lighting | Extrude building footprints and evaluate shadows. | Check depth ordering and mobile resource budgets. | GPT-6.3 Astra High |
 | M78k | Animate three-dimensional tracks | Display altitude profiles and support camera flyovers. | Replay missing heights, abrupt turns and interruption. | GPT-6.2 Astra High |
 
+#### M78h. Perspective over a plane
+
+Start with an opt-in Mir Lab view of a flat, textured plane. Keep the existing flat camera commands, C ABI and zero-pitch rendering path intact. Bmaps owns the UI, provider policy and conversion from geographic units. Mir owns projection, coverage geometry, clipping and surface queries.
+
+**Camera.** Prototype a separate projection setting with pitch in degrees from the top-down view. Use a fixed vertical field of view of 45 degrees for the experiment. Keep the ground target at the viewport center. Preserve the horizontal scale through that target. Vertical distances there foreshorten with pitch. Derive camera distance from scale and viewport height. A single immutable frame snapshot binds the pose, projection, physical viewport and surface generation. A pitch or viewport change invalidates projected geometry and picking even if the flat pose stays unchanged.
+
+**Interaction.** Transform world coordinates relative to the target using the split tile and fraction representation in double precision. Apply the existing clockwise map rotation before pitch and invert in reverse order. Require a positive viewport measured in physical pixels. Use absolute pixels from the top left for Kotlin surface queries. Preserve center-relative pixel offsets for native camera calls and gesture anchors. Resolve them against the matching viewport generation. Intersect the screen ray with the ground. Return no hit for parallel rays, points behind the eye or beyond the visible depth range. During a gesture, solve for the target that keeps the original ground hit under the new finger centroid. Negating a screen offset is valid only for the flat transform. Compute the new target by subtracting the new ground offset from the old hit. Solve simultaneous changes in one candidate state with the final scale, bearing, pitch, field of view and viewport. Discard the batch if any command fails.
+
+**Frame identity.** Prefer the last confirmed presentation for picking. Where the host supports submission only, report that weaker guarantee explicitly. Keep the matching projection, viewport and hit geometry together. Ignore rejected frames and retire stale generations on resize or surface replacement. Follow the [frame confirmation contract](../../mir/GRAPHICS.md#frame-identity-and-confirmation).
+
+**Coverage and drawing.** Try a 0–55 degree pitch range in Lab. At 55 degrees with a 45 degree vertical field of view, the top ray still points 12.5 degrees below the horizon. Keep this experimental range out of the public API. Scale near and far distances with camera distance. Use one finite depth interval for ground queries, footprint clipping and GPU clipping. Clip before enumerating tiles. For wrapping sources, retain unwrapped placements and deduplicate requests by canonical source key. Clip to the source extent on non-wrapping axes before narrowing to floats. Use local projected texel size for detail and prioritize coarse coverage before spending the existing shared budget on refinement. Retain source tile bounds and UVs for previous coverage, reproject them with the current snapshot and keep overlays in paint order. Draw coplanar opaque coverage from coarse to fine with depth testing and writes disabled. Preserve explicit layer order and avoid blending translucent parent and child coverage twice. Pass camera-relative geometry through bgfx with homogeneous clipping and perspective-correct texture interpolation. In Bmaps, replace the flat reprojection and first-quad width heuristic in `MirRenderer` for tilted frames. Compare source levels and coverage identities directly. Project marker anchors onto the map while keeping icons and HUD controls in screen pixels.
+
+| Step | Scope | First failing checks |
+| --- | --- | --- |
+| M78h.1 | Native projection and ground intersection | Flat parity, independent tilted landmarks, rotations, extreme tile origins, horizon rejection and round trips. |
+| M78h.2 | Snapshot and anchor commands | Combined pan, pinch, rotation and tilt, resize, rejected batches and stale frame selection. |
+| M78h.3 | Visible footprint and retained coverage | Bounded requests near the horizon, partial arrivals, camera reversals and wrap crossings. |
+| M78h.4 | bgfx plane and interaction | Checkerboard seams across triangle diagonals, clipping, marker alignment and taps after rejected frames. |
+| M78h.5 | Mir Lab and acceptance | Compare zero pitch with the flat renderer and replay rapid zoom and tilt on Honor. Measure frame times, memory and coverage. Verify simulator correctness separately. |
+
+Review projection and gesture contracts before exposing Kotlin or C entry points. Keep the M78k review for the complete 3D pipeline. M78i will need actual height samples for mesh vertices and ray intersections. M78g normal maps alone cannot recover absolute elevation.
+
 ### Stage 10. Extract Mir (M79–M80)
 
 | ID | Commit subject | Scope | Check or exit evidence | Recommended model |
