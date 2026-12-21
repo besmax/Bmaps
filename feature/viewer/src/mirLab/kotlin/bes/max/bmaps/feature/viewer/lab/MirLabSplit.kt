@@ -428,16 +428,20 @@ private fun LabPane(session: LabSession, pane: Pane, handle: MutableState<Offset
                 val previous = if (!moving && !multi) down.position else event.calculateCentroid(false)
                 val current = event.calculateCentroid(true)
                 if (previous != Offset.Unspecified && current != Offset.Unspecified) {
-                    val view = active?.view.takeUnless { pane.canvasPreview }
-                    fun flat(point: Offset): Offset? {
-                        if (view == null) return point
-                        val pixel = ScenePoint(point.x.toDouble(), point.y.toDouble())
-                        val hit = active?.surface?.pick(pixel) ?: view.ground(pixel) ?: return null
-                        return Offset(hit.x.toFloat(), hit.y.toFloat())
+                    val submitted = accepted?.takeIf {
+                        !pane.canvasPreview && it.mode == mode && it.width == size.width && it.height == size.height
                     }
-                    val from = flat(previous)
-                    val to = flat(current)
-                    if (from != null && to != null) move(from, to - from, event.calculateZoom())
+                    val view = submitted?.view
+                    if (view == null) {
+                        move(previous, current - previous, event.calculateZoom())
+                    } else {
+                        fun Offset.pixel() = ScenePoint(x.toDouble(), y.toDouble())
+                        fun ScenePoint.offset() = Offset(x.toFloat(), y.toFloat())
+                        val anchors = submitted.surface?.anchors(previous.pixel(), current.pixel())
+                        val from = anchors?.first ?: view.ground(previous.pixel())
+                        val to = anchors?.second ?: view.ground(current.pixel())
+                        if (from != null && to != null) move(from.offset(), to.offset()-from.offset(), event.calculateZoom())
+                    }
                     moving = true
                 }
                 event.changes.forEach { it.consume() }

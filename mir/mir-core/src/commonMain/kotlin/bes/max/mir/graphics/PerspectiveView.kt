@@ -45,6 +45,14 @@ class PerspectiveView(val width: Int, val height: Int, val pitch: Int) {
         return pixel((screen.x - width * .5) * depth, (y * depth + elevation * sine) / cosine)
     }
 
+    internal class Ray(val x: Double, val y: Double, val z: Double, val dx: Double, val dy: Double, val dz: Double)
+
+    internal fun ray(screen: ScenePoint): Ray {
+        val y = screen.y - height*.5
+        return Ray(width*.5, height*.5 + focal*sine, focal*cosine, screen.x - width*.5,
+            y*cosine - focal*sine, -y*sine - focal*cosine)
+    }
+
     private fun pixel(x: Double, y: Double) =
         if (x.isFinite() && y.isFinite()) ScenePoint(x + width * .5, y + height * .5) else null
 

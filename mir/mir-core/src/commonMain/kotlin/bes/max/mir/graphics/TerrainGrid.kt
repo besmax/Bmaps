@@ -112,8 +112,8 @@ internal class TerrainMesh(private val view: PerspectiveView, vertices: Int) {
         words[cursor++] = x.toBits()
         words[cursor++] = y.toBits()
         words[cursor++] = z.toBits()
-        words[cursor++] = u.toBits()
-        words[cursor++] = v.toBits()
+        words[cursor++] = u.coerceIn(0f,1f).toBits()
+        words[cursor++] = v.coerceIn(0f,1f).toBits()
         words[cursor++] = color
     }
 
@@ -129,11 +129,18 @@ class TerrainSurface internal constructor(private val view: PerspectiveView, fra
 
     /** Finds the nearest terrain triangle under [screen], returning its pre-tilt pixel location. */
     fun pick(screen: ScenePoint): ScenePoint? {
-        val a = view.ground(screen) ?: return null
-        val b = view.ground(screen, 1.0) ?: return null
-        val dx = b.x - a.x
-        val dy = b.y - a.y
-        var best = Double.NEGATIVE_INFINITY
+        return intersect(screen)?.first
+    }
+
+    /** Resolves [from] and [to] on the same elevation plane under the old gesture centroid. */
+    fun anchors(from: ScenePoint, to: ScenePoint): Pair<ScenePoint, ScenePoint>? {
+        val (point, elevation) = intersect(from) ?: return null
+        return point to (view.ground(to, elevation) ?: return null)
+    }
+
+    private fun intersect(screen: ScenePoint): Pair<ScenePoint, Double>? {
+        val ray = view.ray(screen)
+        var best = Double.POSITIVE_INFINITY
         var result: ScenePoint? = null
         for (i in 5 until words.size step 21) {
             fun value(j: Int) = Float.fromBits(words[i+j]).toDouble()
@@ -143,11 +150,11 @@ class TerrainSurface internal constructor(private val view: PerspectiveView, fra
             val w = value(8)-x
             val h = value(16)-y
             val upper = value(9) == y
-            val sx = (if (upper) value(10)-z else value(17)-value(10)) / w
-            val sy = (if (upper) value(17)-value(10) else value(10)-z) / h
-            val hit = (z + sx*(a.x-x) + sy*(a.y-y)) / (1 - sx*dx - sy*dy)
-            if (!hit.isFinite() || hit <= best) continue
-            val point = view.ground(screen, hit) ?: continue
+            val sx = (if (upper) value(10)-z else value(10)-value(17)) / w
+            val sy = (if (upper) value(17)-value(10) else value(17)-z) / h
+            val hit = (z - ray.z + sx*(ray.x-x) + sy*(ray.y-y)) / (ray.dz - sx*ray.dx - sy*ray.dy)
+            if (hit !in .0625..4.0 || hit >= best) continue
+            val point = ScenePoint(ray.x + hit*ray.dx, ray.y + hit*ray.dy)
             val u = (point.x-x)/w
             val v = (point.y-y)/h
             if (u !in -1e-7..1.0000001 || v !in -1e-7..1.0000001) continue
@@ -155,6 +162,6 @@ class TerrainSurface internal constructor(private val view: PerspectiveView, fra
             best = hit
             result = point
         }
-        return result
+        return result?.let { it to (ray.z + best*ray.dz) }
     }
 }

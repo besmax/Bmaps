@@ -281,3 +281,5 @@ val surface = grid.drape(frame, view, ScenePoint(0.0, 0.0), ScenePoint(600.0, 40
 ```
 
 Submit `surface.composition` directly when available. Resolve terrain taps with `surface.pick(pixel)` on the submitted surface. Keep draws in paint order. Rectangles must be axis-aligned. Each shared tile edge splits every overlapping grid, including coarse fallback coverage. A missing sample uses zero. Preparation declines frames above 512 rectangles or 49,152 transient vertices. The host can fall back to ordinary raster rendering.
+
+For terrain panning, use `surface.anchors(previous, current)` on each submitted frame. Both locations use the elevation under the previous centroid. A missed ray allows the host to fall back to the plane for both locations together.
