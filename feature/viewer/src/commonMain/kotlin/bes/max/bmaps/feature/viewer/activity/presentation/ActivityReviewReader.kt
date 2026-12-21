@@ -81,6 +81,16 @@ class ActivityReviewReader(private val activities: ActivityRepository) {
                 ActivityEventKind.TELEMETRY_GAP
             )
         }.map { it.time.epochMillis }.sorted()
+        val positions = ReviewPositionBuffer()
+        var after = 0L
+        while (true) {
+            currentCoroutineContext().ensureActive()
+            val page = activities.positions(id, ActivityPositionQuery(after)).valueOrThrow()
+            page.items.forEach(positions::add)
+            after = page.nextSequence ?: break
+        }
+        val sampled = positions.snapshot()
+        val times = sampled.map { it.time }.distinct().sorted()
         val series = linkedMapOf<String, ReviewSeriesBuffer>()
         var cursor: TelemetryCursor? = null
         var maximumSpeed: Double? = null
@@ -132,20 +142,12 @@ class ActivityReviewReader(private val activities: ActivityRepository) {
                         ).joinToString(" · "),
                         when (sample.measurement) {
                             is SpeedMeasurement -> "km/h"; is HeartRateMeasurement -> "bpm"; else -> "m"
-                        }, breaks
+                        }, breaks, times
                     )
                 }
                 buffer.add(sample, measurement.third)
             }
             cursor = page.next ?: break
-        }
-        val positions = ReviewPositionBuffer()
-        var after = 0L
-        while (true) {
-            currentCoroutineContext().ensureActive()
-            val page = activities.positions(id, ActivityPositionQuery(after)).valueOrThrow()
-            page.items.forEach(positions::add)
-            after = page.nextSequence ?: break
         }
         if (activities.get(id).valueOrThrow().revision != record.revision) throw ReviewFailure(
             ActivityFailure.RevisionConflict
@@ -164,7 +166,6 @@ class ActivityReviewReader(private val activities: ActivityRepository) {
             maxOf(toTime, it.time.epochMillis)
         }
         val statistics = record.statistics
-        val sampled = positions.snapshot()
         val lines = sampled.groupBy { it.segment }.map { (segment, points) ->
             TrackLine(
                 segment,
@@ -233,8 +234,9 @@ internal class ReviewPositionBuffer {
 
 internal class ReviewSeriesBuffer(
     private val id: String, private val metric: StringResource,
-    private val source: String, private val unit: String, private val breaks: List<Long>
+    private val source: String, private val unit: String, private val breaks: List<Long>, times: List<Long> = emptyList()
 ) {
+    private val aligned = TrackMeasurements(times)
     private var points = mutableListOf<ChartPoint>()
     private var count = 0L
     private var sum = 0.0
@@ -259,7 +261,7 @@ internal class ReviewSeriesBuffer(
         ) {
             run++
         }
-        points += ChartPoint(sample.id, time.epochMillis, value, run)
+        points += ChartPoint(sample.id, time.epochMillis, value, run).also(aligned::add)
         count++; sum += value; minimum = minOf(minimum, value); maximum = maxOf(maximum, value)
         previous = time
         if (points.size > 1200) {
@@ -277,7 +279,7 @@ internal class ReviewSeriesBuffer(
 
     fun snapshot() = ReviewSeries(
         id, metric, source, unit, points.toImmutableList(), count,
-        reviewNumber(minimum), reviewNumber(maximum), reviewNumber(sum / count)
+        reviewNumber(minimum), reviewNumber(maximum), reviewNumber(sum / count), aligned.snapshot()
     )
 }
 

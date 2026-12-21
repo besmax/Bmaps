@@ -113,10 +113,10 @@ private class MirMetalRasterView(private val unavailable: () -> Unit) : UIView(f
     }
 
     lateinit var lab: MapVectorLab
-    private var confirmed: MirGraphicsFrame? = null
+    private var confirmed: Any? = null
 
     private fun releaseConfirmation() {
-        confirmed?.let { lab.detach(it) }
+        confirmed?.let { lab.detachToken(it) }
         confirmed = null
     }
 
@@ -202,7 +202,7 @@ private class MirMetalRasterView(private val unavailable: () -> Unit) : UIView(f
                 val staged = cache.stageTiles(frame)
                 if (!render(staged)) return stopSurface(failed = true)
                 lab.confirm(frame, staged)
-                confirmed = frame.takeIf { lab.active.value }
+                confirmed = frame.identity
                 val more = cache.canAdvance(frame, staged)
                 capture?.recordSubmission(more = more)
                 submitted = if (more) staged else frame

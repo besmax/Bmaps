@@ -127,7 +127,19 @@ class ReviewViewModel(private val reader: ActivityReviewReader, private val acti
     fun fitted() { mutableState.update { it.copy(fitPending = false) } }
     fun panel(expanded: Boolean) { mutableState.update { it.copy(panelExpanded = expanded) } }
     fun eventList(show: Boolean) { mutableState.update { it.copy(eventList = show) } }
-    fun series(index: Int) { if (index in state.value.series.indices) mutableState.update { it.copy(selectedSeries = index) } }
+    fun series(index: Int) {
+        if (index in state.value.series.indices) mutableState.update {
+            it.copy(selectedSeries = index, trackColor = if (it.trackColor == TrackColor.Grade &&
+                it.series[index].metric != Res.string.history_elevation) TrackColor.Measurement else it.trackColor)
+        }
+    }
+
+    internal fun color(mode: TrackColor) {
+        mutableState.update {
+            if (mode == TrackColor.Grade && it.series.getOrNull(it.selectedSeries)?.metric != Res.string.history_elevation) it
+            else it.copy(trackColor = mode)
+        }
+    }
     fun selectTime(time: Long, sampleId: String? = null) {
         val id = state.value.activityId ?: return
         if (time < 0) return

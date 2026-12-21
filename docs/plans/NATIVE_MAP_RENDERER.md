@@ -561,6 +561,22 @@ Expose effects through reusable layers with bounded resource use.
 | M78f | Add interactive comparison tools | Support a movable divider and magnifying lens. | Verify aligned cameras, sampling and gesture ownership. | GPT-6.2 Astra High |
 | M78g | Shade elevation layers on the GPU | Update relief from elevation data and lighting parameters. | Check missing heights, tile edges and fallback output. | GPT-6.3 Astra High |
 
+#### Thematic overlay sequence
+
+Start M78d with the steps below. Use regression tests first and a separate commit per step. At each review request Opus High followed by Neon High. Evaluate their findings independently.
+
+| Step | Scope | Evidence |
+| --- | --- | --- |
+| M78d.1 | Kotlin line geometry, per-vertex and per-edge channels, color stops and restyling | Sample missing data and discontinuities. Review API and numerical behavior. |
+| M78d.2 | Native block traversal, breaks and clipping | Preserve source edge indices, fractions and distance across block boundaries. |
+| M78d.3 | Solid strokes and antialiasing | Compare caps, joins, transparent seams and frame order. |
+| M78d.4 | Gradient strokes | Compare pixels to the source sampler through clipping and camera motion. |
+| M78d.5 | Attribute-aware simplification | Bound geometric and measurement error on long tracks. |
+| M78d.6 | Selection | Review picking against presented geometry and stable source IDs. |
+| M78d.7 | Dash phase and reveal | Measure geometry reuse across animated frames. |
+| M78d.8 | Bmaps and Lab | Review synchronized measurements, frame cost and device evidence. |
+| M78d.9 | Heatmaps after M78e intermediate targets | Check normalization, density and allocation limits. |
+
 ### Stage 9. Explore perspective and terrain
 
 Keep 3D optional. Preserve flat rendering and existing coordinates.
@@ -748,3 +764,4 @@ Record a defect here only when its resolution affects later design choices or pr
 - BM-13. Preserve the fitted camera and vector stroke sampling. Filter in native code and prioritize smaller central pages without adding persistent preview data.
 - 7.2.12. Retain the CPU default with owner approval. Indexed regressed on Honor High and still needs raster fallback. Keep it opt-in for further experiments.
 - 7.3.8.2. The owner selected adaptive startup for dense vectors after the [phone comparison](../../benchmarks/mir/README.md#phone-adaptive-startup). Apply the same admission policy across tile types after the [raster check](../../benchmarks/mir/README.md#honor-raster-startup). Keep the 2/4 vector baseline for A/B and leave eight-way preparation in Lab.
+- M78d.8. Chart reduction removes measurements needed for track colors. Align the selected display times during raw telemetry reading and keep independent edge values at run boundaries.

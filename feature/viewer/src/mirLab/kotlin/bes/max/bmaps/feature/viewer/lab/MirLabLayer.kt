@@ -46,6 +46,11 @@ import bes.max.bmaps.core.mapengine.MapMarkerLayer
 import bes.max.bmaps.core.mapengine.MapMarkerMode
 import bes.max.bmaps.core.mapengine.MapMarkerStats
 import bes.max.bmaps.core.mapengine.MapPath
+import bes.max.bmaps.core.mapengine.MapStroke
+import bes.max.mir.graphics.ScreenStroke
+import androidx.compose.runtime.collectAsState
+import bmaps.feature.viewer.generated.resources.lab_adaptive
+import bmaps.feature.viewer.generated.resources.lab_fallback
 import bes.max.bmaps.core.mapengine.MapWindow
 import bes.max.bmaps.core.mapengine.RasterMap
 import bes.max.bmaps.core.mapengine.RasterMapRenderer
@@ -67,13 +72,25 @@ internal data class LabOptions(
     val cluster: Boolean = false,
     val stats: Boolean = false,
     val vectors: Boolean = false,
+    val gradient: Boolean = false,
+    val dashes: Boolean = false,
+    val simplify: Boolean = true,
+    val stressMarkers: Boolean = false,
+    val trackSize: LabTrackSize = LabTrackSize.ORIGINAL,
     val expansion: ClusterExpansionMode = ClusterExpansionMode.AUTO,
     val lod: ClusterLod? = null,
 )
 
 internal fun LabOptions.showVectors(bundled: Boolean) = bundled && vectors
 
-internal fun LabOptions.liveScene() = MirLabScene(41, preset, density, animatePositions = false)
+internal fun LabOptions.withStressMarkers(enabled: Boolean) = copy(stressMarkers = enabled, cluster = false)
+
+/** Without a preview track, build the full catalog for standalone scene queries. */
+internal fun LabOptions.liveScene(track: LabTrack? = null) = MirLabScene(
+    41, preset, density, track?.points ?: MirLabScene.DEFAULT_ROUTE, animatePositions = false,
+    sourceGeometry = track?.geometry?.takeIf { preset == MirLabPreset.TRACK },
+    cursorOnly = track != null && !stressMarkers,
+)
 
 internal fun LabOptions.useBulk() = mode != MapMarkerMode.Compose && !cluster &&
     (preset == MirLabPreset.DENSE_POINTS || preset == MirLabPreset.SHOWCASE)
@@ -96,11 +113,11 @@ internal fun labLayerAdmission(preset: MirLabPreset, bulk: Boolean, editing: Boo
 internal fun labLayerQueryScene(scene: MirLabScene, admission: LabLayerAdmission): MirLabScene =
     if (admission.markerLimit == null || scene.objectCount <= MirLabDensity.N1K.count) scene
     // Both panes reuse the same deterministic ID prefix, including through a pause or camera move.
-    else MirLabScene(scene.seed, scene.preset, MirLabDensity.N1K, scene.route, scene.animatePositions)
+    else MirLabScene(scene.seed, scene.preset, MirLabDensity.N1K, scene.route, scene.animatePositions, sourceGeometry = scene.sourceGeometry)
 
 @Composable
 internal fun LabLayer(
-    renderer: RasterMapRenderer, scene: MirLabScene, artwork: MirLabNativeArt?, options: LabOptions,
+    renderer: RasterMapRenderer, scene: MirLabScene, stroke: ScreenStroke?, artwork: MirLabNativeArt?, options: LabOptions,
     time: MirLabPlayback, draft: MirLabEdit?, tiles: Int, select: (Int) -> Unit, expand: (LabGroup) -> Unit,
     gestures: Modifier, canvasPreview: Boolean, vectorTiles: List<bes.max.bmaps.core.mapengine.MapVectorTile>,
 ) {
@@ -118,7 +135,8 @@ internal fun LabLayer(
     val positionTime = if (scene.preset == MirLabPreset.TRACK) elapsed else 0L
     val textureTime = if (scene.preset == MirLabPreset.HYBRID_SELECTION) elapsed else 0L
     val admission = labLayerAdmission(scene.preset, bulk, editing = vertices != null)
-    val cluster = options.cluster && admission == LabLayerAdmission.Viewport
+    val cursorOnly = !options.stressMarkers && scene.preset == MirLabPreset.TRACK && vertices == null
+    val cluster = !cursorOnly && options.cluster && admission == LabLayerAdmission.Viewport
     val queryScene = remember(scene, admission, cluster) {
         if (cluster) scene else labLayerQueryScene(scene, admission)
     }
@@ -131,8 +149,9 @@ internal fun LabLayer(
         val track = scene.preset == MirLabPreset.TRACK
         clusteredObjects(scene, window, size, time.selectedId, (56 * unit).roundToInt(),
             LAB_SCENE_MARKER_LIMIT - if (track) 1 else 0) { clusterFailed = true }
-    } else remember(queryScene, vertices, window, size, bulk, positionTime) {
+    } else remember(queryScene, vertices, window, size, bulk, positionTime, cursorOnly) {
         when {
+            cursorOnly -> scene.cursorFrame(positionTime, window)
             vertices != null -> MirLabVisible(vertices.map {
                 MirLabObject(it.id, it.position, MirLabKind.EDIT_HANDLE, 0.0, null, null)
             }, emptyMap(), vertices.size, 0)
@@ -194,9 +213,14 @@ internal fun LabLayer(
         targets.publish(visible)
         presentation = nextPresentation.copy(poses = poses)
     }
-    val paths = remember(scene, vertices) {
+    val measured = remember(scene, stroke, options.simplify) {
+        stroke?.let { MapStroke(it, scene.route, options.simplify) }
+    }
+    val offset = options.dashOffset(elapsed)
+    val paths = remember(scene, vertices, measured, offset) {
         if (scene.preset == MirLabPreset.TRACK || scene.preset == MirLabPreset.EDITING)
-            listOf(MapPath("route", vertices?.map { it.position } ?: scene.route, Color(0xffffb536), clickable = false)) else emptyList()
+            listOf(MapPath("route", vertices?.map { it.position } ?: scene.route, Color(0xffffb536),
+                clickable = false, stroke = measured, dashOffsetPx = offset)) else emptyList()
     }
     var stats by remember(layer) { mutableStateOf(MapMarkerStats(0, 0, 0, 0, 0, false)) }
     val activate: (Int) -> Unit = remember(targets) {
@@ -233,12 +257,26 @@ internal fun LabLayer(
                 if (canvasPreview) " · Canvas" else " · GPU",
                 Modifier.padding(10.dp, 5.dp), color = Color.White, style = MaterialTheme.typography.labelLarge)
         }
+        if (measured != null && stroke != null) {
+            val info by measured.diagnostics.collectAsState()
+            if (info.fallback || info.reduced || options.stats) {
+                val label = when {
+                    info.fallback -> stringResource(Res.string.lab_fallback)
+                    info.reduced -> stringResource(Res.string.lab_adaptive)
+                    else -> ""
+                }
+                Surface(color = Color(0xDB11272C), shape = MaterialTheme.shapes.medium) {
+                    Text("${stroke.path.geometry.vertexCount} → ${info.edges} · ${info.micros} μs $label",
+                        Modifier.padding(8.dp), color = Color.White, style = MaterialTheme.typography.labelLarge)
+                }
+            }
+        }
         if (clusterFailed) Text(stringResource(Res.string.lab_cluster_error), color = MaterialTheme.colorScheme.error)
-        if (admission != LabLayerAdmission.None || reportBadgeFallback) {
+        if (!cursorOnly && (admission != LabLayerAdmission.None || reportBadgeFallback)) {
             LabLayerAdmissionLabel(admission, stats, visible.omitted, queryScene.objectCount, scene.objectCount, reportBadgeFallback)
         }
         if (options.stats) {
-            MirLabDiagnostics(labLayerDiagnosticStats(stats, queryScene.objectCount, visible.visibleCount, bulk, vertices?.size),
+            MirLabDiagnostics(labLayerDiagnosticStats(stats, if (cursorOnly) 1 else queryScene.objectCount, visible.visibleCount, bulk, vertices?.size),
                 visible.omitted, tiles, renderer = renderer)
         }
     }
@@ -340,7 +378,11 @@ internal class LabLayerMarkerStyle(private val artwork: MirLabNativeArt?, privat
         val anchor = if (icon == "dot" || icon == "cluster" || icon == "photo" || icon == "gps" || editStar) MapMarkerAnchor.CENTER
             else MapMarkerAnchor.BOTTOM_CENTER
         return MapMarker(item.id.toString(), item.position, icon, Color(0xff00a890), count?.toString().orEmpty(), anchor,
-            zIndex = if (showcase && item.kind != MirLabKind.POINT) 5f else 0f, gpu = native, artwork = art)
+            zIndex = when {
+                item.kind == MirLabKind.TRACK_CURSOR -> 10f
+                showcase && item.kind != MirLabKind.POINT -> 5f
+                else -> 0f
+            }, gpu = native, artwork = art)
     }
 }
 

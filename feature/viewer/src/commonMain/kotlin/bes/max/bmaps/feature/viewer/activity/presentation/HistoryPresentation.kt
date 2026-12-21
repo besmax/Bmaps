@@ -30,11 +30,13 @@ internal data class ReviewPoint(val id: String, val time: Long, val coordinate: 
 internal data class ChartPoint(val id: String, val time: Long, val value: Double, val run: Int)
 @Immutable
 internal data class ReviewSeries(val id: String, val metric: StringResource, val source: String, val unit: String,
-    val points: ImmutableList<ChartPoint>, val count: Long, val minimum: String, val maximum: String, val mean: String)
+    val points: ImmutableList<ChartPoint>, val count: Long, val minimum: String, val maximum: String, val mean: String,
+    val measurements: ImmutableList<ChartPoint?> = persistentListOf())
 @Immutable
 internal data class ReviewEvent(val id: String, val time: Long, val label: StringResource, val relatedSampleId: String?)
 @Immutable
 internal data class ReviewState(
+    val trackColor: TrackColor = TrackColor.Plain,
     val revision: Long = 0, val date: String = "", val profile: StringResource? = null, val packageId: String? = null,
     val averageSpeed: String? = null, val maximumSpeed: String? = null,
     val actionsMenu: Boolean = false, val renaming: Boolean = false, val draftName: String = "", val deleting: Boolean = false, val deleted: Boolean = false,

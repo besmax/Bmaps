@@ -52,7 +52,7 @@ internal val labBenchmarkWorkloads: List<LabOptions> = buildList {
     stage(MirLabPreset.ANIMATED_CARDS)
     stage(MirLabPreset.PHOTOS)
     stage(MirLabPreset.CLUSTERS, MirLabDensity.N100K)
-    stage(MirLabPreset.TRACK)
+    add(LabOptions(density = MirLabDensity.N100).choose(MirLabPreset.TRACK).withStressMarkers(true))
     stage(MirLabPreset.HYBRID_SELECTION)
     stage(MirLabPreset.EDITING)
     stage(MirLabPreset.SHOWCASE, MirLabDensity.N100K)

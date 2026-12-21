@@ -37,7 +37,7 @@ internal data class LabClocks(val camera: MirLabPlayback, val animationMillis: L
 }
 
 internal fun LabOptions.choose(value: MirLabPreset) = copy(
-    preset = value, cluster = value == MirLabPreset.CLUSTERS,
+    preset = value, stressMarkers = false, cluster = value == MirLabPreset.CLUSTERS,
     mode = if (value == MirLabPreset.SHOWCASE) MapMarkerMode.Hybrid else mode,
     animated = value in setOf(MirLabPreset.CLUSTERS, MirLabPreset.SHOWCASE, MirLabPreset.HYBRID_SELECTION, MirLabPreset.ANIMATED_CARDS, MirLabPreset.TRACK),
 )
@@ -70,7 +70,26 @@ internal fun LabControls(options: LabOptions, bundled: Boolean, update: (LabOpti
         LabPicker(options.preset, MirLabPreset.entries, { stringResource(labels.getValue(it)) }) {
             update(options.choose(it))
         }
-        LabPicker(options.density, MirLabDensity.entries, { it.count.toString() }) { update(options.copy(density = it)) }
+        if (options.preset == MirLabPreset.TRACK) {
+            LabToggle(Res.string.lab_gradient, options.gradient) {
+                update(options.copy(gradient = !options.gradient))
+            }
+            LabToggle(Res.string.lab_dashes, options.dashes) { update(options.copy(dashes = !options.dashes)) }
+            LabToggle(Res.string.lab_adaptive, options.simplify) { update(options.copy(simplify = !options.simplify)) }
+            LabPicker(options.trackSize, LabTrackSize.entries, {
+                stringResource(Res.string.lab_track_vertices, it.vertices)
+            }) { update(options.copy(trackSize = it)) }
+            LabToggle(Res.string.lab_stress_markers, options.stressMarkers) {
+                update(options.withStressMarkers(!options.stressMarkers))
+            }
+        }
+        val showMarkers = options.preset != MirLabPreset.TRACK || options.stressMarkers
+        if (showMarkers) {
+            LabPicker(options.density, MirLabDensity.entries, {
+                if (options.preset == MirLabPreset.TRACK) stringResource(Res.string.lab_track_markers, it.count - 1)
+                else it.count.toString()
+            }) { update(options.copy(density = it)) }
+        }
         LabPicker(options.mode, MapMarkerMode.entries, { stringResource(labModeLabel(it)) }) {
             update(options.copy(mode = it))
         }
@@ -89,7 +108,7 @@ internal fun LabControls(options: LabOptions, bundled: Boolean, update: (LabOpti
                 update(options.copy(motion = it, animated = true))
             }
         }
-        LabToggle(Res.string.lab_clusters, options.cluster) { update(options.copy(cluster = !options.cluster)) }
+        if (showMarkers) LabToggle(Res.string.lab_clusters, options.cluster) { update(options.copy(cluster = !options.cluster)) }
         if (options.cluster) {
             LabPicker(options.expansion, ClusterExpansionMode.entries, { mode ->
                 stringResource(when (mode) {

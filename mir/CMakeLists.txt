@@ -29,7 +29,8 @@ target_include_directories(mir_graphics INTERFACE "${CMAKE_CURRENT_SOURCE_DIR}/n
 option(MIR_HOST_JNI "Build JNI bindings for host JVM tests" OFF)
 if(ANDROID OR MIR_HOST_JNI)
     add_library(mir_core SHARED)
-    target_sources(mir_core PRIVATE native/src/platform/android/android_jni.cpp)
+    target_sources(mir_core PRIVATE native/src/platform/android/android_jni.cpp
+                                    native/src/platform/android/track_jni.cpp)
     set_target_properties(mir_core PROPERTIES OUTPUT_NAME mir)
     if(ANDROID)
         target_link_options(mir_core PRIVATE "-Wl,-z,max-page-size=16384")
@@ -48,6 +49,8 @@ target_sources(mir_core PRIVATE
     native/src/tiles/capacity.cpp
     native/src/tiles/plan.cpp
     native/src/core/mir.cpp
+    native/src/geometry/track_api.cpp
+    native/src/geometry/track_index.cpp
     native/src/camera/plane.cpp
     native/src/cartography/cartography.cpp
     native/src/markers/clusters.cpp
@@ -202,8 +205,13 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     mir_test(samples polygon_sample_test)
     target_compile_options(mir_polygon_sample_test PRIVATE -UNDEBUG)
     target_sources(mir_polygon_sample_test PRIVATE native/src/samples/polygon_sample.cpp)
-    mir_test(geometry track_blocks_test)
-    target_compile_options(mir_track_blocks_test PRIVATE -UNDEBUG)
+    foreach(track_test IN ITEMS track_blocks_test track_clip_test track_raster_test
+                                track_coverage_test track_gradient_test track_detail_test track_missing_test
+                                track_pick_test track_frame_test track_overlap_test track_scale_test
+                                track_animation_test track_index_test track_api_test track_phase_frame_test)
+        mir_test(geometry ${track_test})
+        target_compile_options(mir_${track_test} PRIVATE -UNDEBUG)
+    endforeach()
     mir_test(samples track_sample_test)
     target_compile_options(mir_track_sample_test PRIVATE -UNDEBUG)
     target_sources(mir_track_sample_test PRIVATE native/src/samples/track_sample.cpp)

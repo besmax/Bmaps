@@ -572,3 +572,30 @@ Use JDK 21, `MIR_JNI_DIR` pointing to the host Mir JNI library directory and a b
     --tests '*VectorLabStateTest' --continue
 python3 -B scripts/check_mir_kdoc.py
 ```
+
+## Track phase on Honor
+
+[track_phase.cpp](graphics/track_phase.cpp) measures the CPU reference on a synthetic straight path of 100,001 points. Compile with Android NDK 28.2.13676358 `aarch64-linux-android30-clang++ -std=c++20 -O2 -static-libstdc++ -Imir/native/include -Imir/native/src benchmarks/mir/graphics/track_phase.cpp mir/native/src/camera/plane.cpp mir/native/src/camera/camera.cpp -o track_phase` and run the executable on the device.
+
+One Honor ROD2-W09 run took 6.501 ms to simplify the measured path and 0.027 ms to project nine visible edges at 1920×1080. After ten warmup frames, 120 offset updates took 0.249 ms median and 0.338 ms P95 using nearest rank. The stroke was six pixels wide with a 20 px dash and 12 px gap. Timings exclude target clearing, texture upload, application work and presentation. Curved routes, camera movement, sustained load and end-to-end frame pacing remain unmeasured.
+
+### Honor gradient replay
+
+These historical results cover the single-texture gradient preview. The current [screen-width stroke](../../docs/9_MAP_ENGINE.md#track-gradient-preview) needs a separate baseline.
+
+[Raw SurfaceFlinger samples](motion/honor-track-phase-20261220.csv) come from two separate cold starts of an isolated ARM64 release Lab on ROD2-W09. Use the bundled map, Track, paused object animation, the five-vertex route, Stress markers off, Split and Replay. Enable Distance gradient only for the second run. After three seconds request `dumpsys SurfaceFlinger --latency` for the primary SurfaceView BLAST layer. Both panes share the camera. The right pane draws a Canvas preview and has no separate timestamp series.
+
+Each 127-row buffer also includes setup and idle time. For a descriptive comparison take successive differences of the actual presentation column after the final gap over one second. The plain line yielded 87 intervals over 1.746 s and the gradient yielded 88 over 1.730 s. Both had 16.631 ms median and nearest-rank P95 and three intervals above 25 ms. The longest gaps were 282.730 and 249.468 ms respectively. The windows are short and lack input timestamps. These gaps need attribution before drawing conclusions about smoothness, dropped frames or gradient overhead.
+
+### Honor screen strokes
+
+[Valid presentation samples](motion/honor-screen-strokes-20261221.csv) cover one isolated ARM64 release Lab session at f2a3fd0d on Honor ROD2-W09. Use Blue Marble, Track, one GPU pane, the initial camera, adaptive detail and an animated cursor without stress pins. Capture the following modes in order, waiting five seconds after each change. Read SurfaceFlinger latency for the BLAST SurfaceView, excluding zero and pending timestamps. Compute successive differences of actual presentations within each mode.
+
+| Mode | Input vertices | Style | Intervals | Median ms | P95 ms | Above 25 ms |
+| --- | ---: | --- | ---: | ---: | ---: | ---: |
+| dashed | 1,000,000 | Moving gradient dashes | 125 | 16.631 | 16.631 | 0 |
+| ramp | 1,000,000 | Continuous gradient | 125 | 16.631 | 16.631 | 0 |
+| solid | 1,000,000 | Yellow | 125 | 16.631 | 16.631 | 0 |
+| original | 5 | Yellow | 125 | 16.631 | 16.631 | 0 |
+
+These short windows cover about two seconds each at a fixed camera. They exclude preparation and do not measure gesture latency, sustained frame pacing, or saved activities. Split captures showed the gradient dashes and cursor in corresponding positions on GPU and Canvas. A separate zoom check before the final activity clock fix showed 1,875 clipped chords at overview and 1,687 after zoom. Requesting exact detail exceeded the budget and triggered the labeled adaptive retry.

@@ -325,4 +325,8 @@
     <string name="viewer_vector_economy">Economy</string>
     <string name="viewer_vector_detail">High detail</string>
     <string name="viewer_vector_night">Night</string>
+    <string name="history_track_color">Color track by chart</string>
+    <string name="history_track_grade">Grade</string>
+    <string name="history_track_scale">Blue → green → red · %1$s to %2$s %3$s · Gray for missing data</string>
+    <string name="history_track_legend">Colored recording · purple planned route</string>
 </resources>

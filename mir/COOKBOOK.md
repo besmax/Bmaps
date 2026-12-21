@@ -88,6 +88,43 @@ val snapshot = state.snapshot()
 
 To interoperate with a flat scene, submit the committed snapshot through `scene.replace(listOf(snapshot))`. In an ordered tree, build a `MarkerLayer` from the state ID, marker list, visibility and opacity. Preserve selection by object ID. Avoid recreating mutable state for each frame.
 
+## Sample a styled path
+
+[StyledPathRasterTest](mir-core/src/nativeClusterTest/kotlin/bes/max/mir/StyledPathRasterTest.kt) renders both gradient modes and a rotated solid stroke. It compares native pixels with `colorAt` on JVM with JNI and iOS Simulator.
+
+Run [StyledPathExampleTest](mir-core/src/commonTest/kotlin/bes/max/mir/cookbook/StyledPathExampleTest.kt) for a solid line and a numeric gradient. The following sample returns opaque purple at the midpoint.
+
+```kotlin
+val geometry = PathGeometry(listOf(ScenePoint(0.0, 0.0), ScenePoint(10.0, 5.0)))
+val blue = 0xff0000ff.toInt()
+val red = 0xffff0000.toInt()
+val style = StrokeStyle(6.0, StrokePaint.Solid(blue))
+val data = listOf(PathValues.vertices("level", doubleArrayOf(0.0, 10.0)))
+val measured = StyledPath("route", geometry, style, data)
+val paint = StrokePaint.Gradient("level", ColorRamp(0.0 to blue, 10.0 to red), 0)
+val gradient = measured.withStyle(style.copy(paint = paint))
+check(gradient.colorAt(0, .5) == 0xff800080.toInt())
+```
+
+[ScreenStrokeTest](mir-core/src/nativeClusterTest/kotlin/bes/max/mir/ScreenStrokeTest.kt) exercises clipping, rotation, shared textures and phase updates. With native bindings and the variables above, build the stroke on a worker and keep the projection while the camera stays still.
+
+```kotlin
+val opaque = StrokePaint.Gradient("level", ColorRamp(0.0 to blue, 10.0 to red), blue)
+val stroke = bes.max.mir.graphics.ScreenStroke(measured.withStyle(style.copy(paint = opaque)))
+val view = SceneViewport(Camera(5.0, 2.5, 10.0, 0.0), 200, 150)
+val projection = checkNotNull(stroke.project(view))
+val frame = checkNotNull(projection.draws(100, offsetPx = 4.0))
+```
+
+For a native-backed zoom query, use a conservative bound of 100 pixels per unit and a half-pixel tolerance. [PathDetailTest](mir-core/src/nativeClusterTest/kotlin/bes/max/mir/PathDetailTest.kt) also checks missing values, peaks and clipping candidates.
+
+```kotlin
+val line = PathGeometry.packed(doubleArrayOf(0.0, 0.0, 1.0, .001, 2.0, 0.0))
+val detail = PathDetail(line)
+val pairs = detail.edges(ScenePoint(-1.0, -1.0), ScenePoint(3.0, 1.0), .5 / 100, 8)
+check(pairs.contentEquals(intArrayOf(0, 2)))
+```
+
 ## Animated route and cursor
 
 Run `animateRouteAndCursor` in [SceneCookbookTest](mir-core/src/commonTest/kotlin/bes/max/mir/cookbook/SceneCookbookTest.kt). A 40-unit path and its cursor share a 400 ms clock. The base path is complete, so first initialize its reveal channel.

@@ -30,8 +30,6 @@ import bes.max.bmaps.core.sharing.rememberNativeDocuments
 import bes.max.bmaps.core.ui.components.MapIconButton
 import bes.max.bmaps.core.ui.components.MapIcons
 import bes.max.bmaps.domain.mapbuilder.model.PackageId
-import bes.max.bmaps.feature.viewer.activity.presentation.TrackMapLayer
-import bes.max.bmaps.feature.viewer.activity.presentation.TrackState
 import bes.max.bmaps.feature.viewer.activity.presentation.*
 import bes.max.bmaps.feature.viewer.map.presentation.ViewerViewModel
 import bmaps.feature.viewer.generated.resources.*
@@ -85,10 +83,7 @@ fun ActivityDetailsScreen(activityId: String, onBack: () -> Unit, packageId: Pac
         state.selectedPosition?.let { map.centerLocation(GeographicCoordinate(it.latitude, it.longitude)) }
     }
     DisposableEffect(map) { onDispose { map.cancelLocationMove() } }
-    val paths = remember(state.recorded, state.planned, mapState.annotationPyramid) {
-        TrackMapLayer.paths(TrackState(planned = state.planned, recorded = state.recorded), mapState.annotationPyramid)
-            .map { it.copy(clickable = it.id.startsWith("track:recorded:")) }
-    }
+    val paths = rememberReviewPaths(state, mapState.annotationPyramid)
     val markerLabel = stringResource(Res.string.history_selected_position)
     val markers = remember(state.selectedPosition, mapState.annotationPyramid, markerLabel, mapState.vectorOnly) {
         state.selectedPosition?.let { coordinate ->
@@ -129,11 +124,11 @@ fun ActivityDetailsScreen(activityId: String, onBack: () -> Unit, packageId: Pac
                 }
                 if (maxWidth > maxHeight && maxWidth >= 700.dp) Row(Modifier.fillMaxSize()) {
                     mapContent(Modifier.weight(1f).fillMaxHeight())
-                    ActivityDetailsContent(state, review::series, review::selectTime, review::eventList, review::exportOptions,
+                    ActivityDetailsContent(state, review::series, review::selectTime, review::eventList, review::exportOptions, review::color,
                         Modifier.width(360.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(16.dp))
                 } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
                     mapContent(Modifier.fillMaxWidth().height(300.dp))
-                    ActivityDetailsContent(state, review::series, review::selectTime, review::eventList, review::exportOptions,
+                    ActivityDetailsContent(state, review::series, review::selectTime, review::eventList, review::exportOptions, review::color,
                         Modifier.fillMaxWidth().padding(16.dp))
                 }
             }
@@ -157,7 +152,7 @@ private fun ActivityDetailsMap(renderer: RasterMapRenderer, paths: List<MapPath>
             CurrentLocationMarker(marker.label)
         }
         Column(Modifier.align(Alignment.TopStart).padding(12.dp).padding(end = 64.dp)) {
-            Text(stringResource(Res.string.history_map_legend), style = MaterialTheme.typography.labelSmall)
+            Text(stringResource(if (paths.any { it.stroke != null }) Res.string.history_track_legend else Res.string.history_map_legend), style = MaterialTheme.typography.labelSmall)
             if (vectorOnly) Text(stringResource(Res.string.history_neutral_map), style = MaterialTheme.typography.labelSmall)
             (error ?: warning)?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
             if (error != null) TextButton(onRetry) { Text(stringResource(Res.string.viewer_retry)) }
@@ -172,7 +167,7 @@ private fun ActivityDetailsMap(renderer: RasterMapRenderer, paths: List<MapPath>
 
 @Composable
 private fun ActivityDetailsContent(state: ReviewState, onSeries: (Int) -> Unit, onSelect: (Long, String?) -> Unit,
-    onEvents: (Boolean) -> Unit, onExport: (Boolean) -> Unit, modifier: Modifier) {
+    onEvents: (Boolean) -> Unit, onExport: (Boolean) -> Unit, onColor: (TrackColor) -> Unit, modifier: Modifier) {
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(state.name.ifBlank { stringResource(Res.string.track_unnamed) }, style = MaterialTheme.typography.headlineSmall)
         state.profile?.let { Text(stringResource(it)) }
@@ -183,7 +178,7 @@ private fun ActivityDetailsContent(state: ReviewState, onSeries: (Int) -> Unit, 
         Text(stringResource(Res.string.history_maximum_speed, state.maximumSpeed ?: "—"))
         ActivityHeartRateList(state.series)
         Text(stringResource(Res.string.history_telemetry), style = MaterialTheme.typography.titleLarge)
-        ReviewTelemetry(state, onSeries, onSelect, onEvents, onExport)
+        ReviewTelemetry(state, onSeries, onSelect, onEvents, onExport, onColor)
     }
 }
 

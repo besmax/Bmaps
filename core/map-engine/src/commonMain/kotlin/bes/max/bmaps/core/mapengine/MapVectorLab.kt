@@ -33,20 +33,27 @@ internal class MapVectorLab {
     val selection = MutableStateFlow<MapVectorFeature?>(null)
     val stats = MutableStateFlow(MapVectorStats())
     val hit = MutableStateFlow<VectorHit?>(null)
-    private var submittedSource: MirGraphicsFrame? = null
-    private var displayed: MirGraphicsFrame? = null
-    fun detach(frame: MirGraphicsFrame?) {
-        if (frame != null && frame === submittedSource) clear()
+    private val submittedSource = MutableStateFlow<Any?>(null)
+    @kotlin.concurrent.Volatile private var displayed: MirGraphicsFrame? = null
+    fun wasSubmitted(frame: MirGraphicsFrame) = submittedSource.value === frame.identity
+
+    fun detach(frame: MirGraphicsFrame?) = detachToken(frame?.identity)
+
+    fun detachToken(token: Any?) {
+        if (token != null && submittedSource.compareAndSet(token, null)) clearInspection()
     }
 
     fun confirm(source: MirGraphicsFrame, staged: MirGraphicsFrame) {
-        if (!active.value) return
-        submittedSource = source
-        displayed = staged
+        displayed = staged.takeIf { active.value }
+        submittedSource.value = source.identity
     }
 
     fun clear() {
-        submittedSource = null
+        submittedSource.value = null
+        clearInspection()
+    }
+
+    private fun clearInspection() {
         displayed = null
         stats.value = MapVectorStats()
         dismiss()
@@ -58,7 +65,7 @@ internal class MapVectorLab {
     }
 
     fun tap(scene: MirPresentation, frame: MirGraphicsFrame, point: MapPoint, pois: List<PlacedVectorPoi>): Boolean {
-        if (!active.value || frame !== submittedSource) return false
+        if (!active.value || !wasSubmitted(frame)) return false
         val current = displayed ?: return false
         val selected = queryDisplayed(scene, current, point, pois, hit.value) ?: return false
         hit.value = selected
@@ -88,7 +95,7 @@ internal class MapVectorLab {
         if (!enabled) {
             path.value = MapVectorPath.Cpu
             hidden.value = emptySet()
-            clear()
+            clearInspection()
         }
     }
 }

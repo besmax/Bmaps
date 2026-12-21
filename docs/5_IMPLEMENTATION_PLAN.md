@@ -20,6 +20,7 @@
 | Mir · Stage 4 | [Raster evidence](#mir-raster-evidence) | M29–M44 raster, overlays, geometry and publication checks. Owner accepted M40 for marker development with outstanding measurements. [Marker evidence](#mir-marker-evidence). |
 | Mir · Stage 5 | [Integration and stability](#mir-integration-and-stability) | Mir is the application renderer. Final migration acceptance is pending. |
 | Mir · Stages 7–7.2 | [Vector rendering and acceptance](#vector-rendering-and-acceptance) | CPU rendering ships by default. Indexed remains experimental. Stage 7.2.12 closed with the owner’s decision to retain CPU. |
+| Mir · Stage 8 | [Map graphics](#map-graphics) | In progress. Line and track implementation is complete through M78d.8. Heatmaps and M78e–M78g remain open. |
 | Mir · Stage 7.3 | [Motion and streaming](#motion-and-streaming) | In progress. Adaptive startup is the default across tile types. Adaptive inertia remains opt-in in Mir Lab. |
 
 This table describes the source tree. The [roadmap](ROADMAP.md) lists planned features. The [issue register](KNOWN_ISSUES.md) distinguishes reports, observed test failures and risks identified in code. The [raster layer size policy](6_CONTRACTS_AND_PACKAGE_FORMAT.md#raster-layer-size-policy) is disabled across the application. Device storage and transfer limits still apply.
@@ -165,6 +166,28 @@ Each mode used four injected two-finger gestures centered at (960, 1500), altern
 This short replay supports keeping High detail as the default. The difference in rare stalls needs more samples before drawing a general performance conclusion.
 
 **Stage 7.2 CPU reference.** After the offline edge fix (6c864437), the [same Honor gesture sequence](../benchmarks/mir/vector/edge-fixed-results.json) yielded 469 presentations in 8.131 s (57.68/s) in High detail and 470 in 8.129 s (57.82/s) in Economy. Both had a 16.63 ms p95, 33.26 ms maximum and two intervals over 25 ms. Networking was available. Camera and cache state were uncontrolled. The matched comparison below supersedes this sample for rollout.
+
+#### Map graphics
+
+**M78d.1.** The [styled path API](../mir/GUIDE.md#styled-paths) supports source sampling and style changes. Eight tests passed on JVM, iOS Simulator and Honor ROD2-W09 (D8 and JUnit on ART). Opus High and Neon High reviewed the API in sequence. The first consumer is the Lab preview below.
+
+**M78d.2.** Native [track clipping](../mir/README.md#track-blocks) shares block measurements with reveal and preserves source locations across viewport cuts. Host CTest passed track clipping, track blocks and scene motion. The first two also passed as ARM64 executables on Honor ROD2-W09.
+
+**M78d.3.** A native CPU reference renders antialiased solid paths into RGBA8 buffers. Host tests check translucent joins, round caps, layer order, budget rejection and pixel coverage against independent distance calculations. Production frame submission remains pending.
+
+**M78d.4.** The CPU reference samples gradients at original edge fractions. Native host tests check fixed pixel expectations under clipping, camera translation, rotation and scaling, missing values and alpha interpolation. See M78d.8 for Kotlin integration.
+
+**M78d.5.** Native [track simplification](../mir/README.md#track-blocks) retains source offsets and limits geometric and channel error. A synthetic straight path of 100,001 vertices reduced to fewer than 500 while retaining a one-sample peak. Real route timings remain pending.
+
+**M78d.6.** The [CPU path reference](../mir/README.md#track-blocks) records IDs during blending. Host tests cover surface and revision mismatches, rotated and simplified geometry, transparent retracing, bounded band rendering and extreme projection scales. Opus High and Neon High reviewed the implementation in sequence. Bmaps checks successful submission for interactive strokes. Physical presentation remains unverified.
+
+**M78d.7.** The CPU reference reuses projected edges for solid-color dash phase and reveal. Four ARM64 tests passed on Honor, including pick gaps. The [phase measurement](../benchmarks/mir/README.md#track-phase-on-honor) isolates a synthetic path. See M78d.8 for animated submission in Lab.
+
+**M78d.8 initial texture preview.** The opt-in [Lab preview](9_MAP_ENGINE.md#track-gradient-preview) renders [styled paths](../mir/GUIDE.md#styled-paths) through JNI and Kotlin/Native. Opus High and Neon High reviewed the animation and integration in sequence. Focused checks passed on host CTest (16), Android host (78), JVM with JNI checking (7) and iOS Simulator (7). The Honor tablet ran six sampler and raster tests on ART before the Kotlin output budget check. An isolated ARM64 release updated without test-only installation. The route and cursor aligned visually in GPU and Canvas captures during replay and at rest. [Short presentation traces](../benchmarks/mir/README.md#honor-gradient-replay) include unexplained gaps. The independent vertex and marker controls passed the viewer suites on Android host and iOS Simulator (258 each). Honor showed a clean default, a million-input preview in plain and gradient modes, and the cursor above ordinary stress pins in both panes. Opus High and Neon High reviewed this change in sequence. The editing preset excludes the gradient by design and by test.
+
+**M78d.8 screen strokes.** The current [Lab track](9_MAP_ENGINE.md#track-gradient-preview) uses camera-dependent detail over the full input, a shared gradient atlas and animated dashes. Opus High and Neon High reviewed indexing, projection and Bmaps integration in sequence. The [Honor screen stroke comparison](../benchmarks/mir/README.md#honor-screen-strokes) covers four short fixed-camera windows. The owner reported no visual issues in the phone preview. Sustained performance and gesture latency remain follow-up measurements.
+
+**M78d.8 activity review.** [Recorded paths](22_TRACK_MODE_AND_TELEMETRY.md#811-activity-browsing-review-and-sharing) support opt-in measurement colors and grade. Tests cover alignment, ambiguous timestamps, gaps, accumulated grade distance, clipping and part identity. After sequential Opus High and Neon High reviews, the engine and viewer suites passed on Android host in both build profiles and on iOS Simulator with Lab enabled. The phone preview does not establish acceptance with saved activities. Visual checks and timings on real recordings remain open.
 
 #### Motion and streaming
 

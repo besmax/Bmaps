@@ -23,6 +23,10 @@
     <string name="lab_hybrid">Hybrid pins</string>
     <string name="lab_photos">Photo groups</string>
     <string name="lab_clusters">Clusters</string>
+    <string name="lab_gradient">Distance gradient</string>
+    <string name="lab_stress_markers">Stress markers</string>
+    <string name="lab_track_vertices">Vertices · %1$d</string>
+    <string name="lab_track_markers">Markers · %1$d</string>
     <string name="lab_track">Track</string>
     <string name="lab_edit">Edit route</string>
     <string name="lab_motion">Animate</string>
@@ -44,4 +48,7 @@
     <string name="lab_mode_hybrid">Hybrid markers</string>
     <string name="lab_pane_mode">Mir · %1$s</string>
     <string name="lab_vectors">Vector grid</string>
+    <string name="lab_dashes">Moving dashes</string>
+    <string name="lab_adaptive">Adaptive detail</string>
+    <string name="lab_fallback">Fallback line</string>
 </resources>

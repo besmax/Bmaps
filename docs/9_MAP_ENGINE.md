@@ -159,6 +159,18 @@ The lab compares marker presentation policies. Native uses GPU artwork, Compose 
 
 Check the final packages with `python3 -B scripts/check_mir_lab_assets.py --expect lab --require-ui <apk> <app>` and the standard build with `--expect normal`. Run `python3 -B scripts/check_mir_lab_archive.py <archive> --build <number>` on macOS before distribution export. Check the actual distribution signature and TestFlight status separately. The normal check rejects Lab media, diagnostic tables, Lab keys in shared Compose tables and known Lab code markers in DEX and iOS binaries. If package verification fails, the iOS helper moves the rejected bundle to a separate `unverified-*` directory beside the product and reports its location. Marker scanning supplements the source set checks and cannot prove that all optimized diagnostic code is absent.
 
+### Track gradient preview
+
+In Mir Lab, open **All markers ▾** and select **Track**. The five-point route opens with a moving cursor. **Distance gradient** maps cumulative distance in the normalized map plane from blue through teal to orange. Pause object animation to compare the same cursor position. Camera replay is independent.
+
+**Vertices** selects 5, 10,000, 100,000 or 1,000,000 input points independently of marker density. The synthetic runs add increasingly fine bends along four legs. A worker measures the whole run and builds a [Mir stroke](../mir/GUIDE.md#styled-paths). Both panes share the source, index, cursor path and coverage texture. The cursor follows source index and the gradient follows cumulative distance. Each pane projects visible edges at its own camera scale, with a seven-pixel stroke. **Moving dashes** advances the pattern by 32 pixels per second of object playback. It reuses the camera projection.
+
+**Adaptive detail** permits 0.35 px geometric error and 0.001 normalized distance error at source index fractions. Turn it off to request every visible source edge. If candidates exceed one third of the remaining quad budget, Mir retries with adaptive detail. With diagnostics enabled, the counter shows input vertices, clipped chords before dash subdivision and projection time in microseconds. It excludes preparation, dash emission, upload and presentation. A forced adaptive retry or fallback is labeled even with diagnostics off. During preparation or when admission fails, Bmaps can use a solid preview with 256 intervals per leg. This approximation can diverge from the cursor at high zoom. A full overlay budget can omit the line entirely.
+
+Enable **Stress markers** to place synthetic pins along the route. **Markers** excludes the cursor. The viewport and clustering limits still apply. The cursor has higher drawing priority than ordinary pins in the same rendering pass. Turning the switch off also disables clustering. The automated Track workload retains the original route, 99 pins and one cursor with the gradient off.
+
+Each painted piece consumes a strip and two round ends using one atlas per style. The Lab fixture keeps the route nonclickable. Interactive recorded strokes test the submitted strip centerlines and cap radii, preserving the path ID. A pending GPU frame cannot activate a new stroke. Submission is distinct from physical presentation. Canvas uses its current geometry. Older single-texture overlays still pick by filtered alpha.
+
 ### From Mir Lab to standalone Mir
 
 | Explore in Mir Lab | Reproduce in a small standalone scene |

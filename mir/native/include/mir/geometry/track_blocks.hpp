@@ -278,13 +278,45 @@ struct TrackPrefix {
     std::optional<PlanePoint> endpoint;
 };
 
-// Emit clockwise triangles in top-left viewport pixels. Discard output on projection failure.
-template<class Emit>
-[[nodiscard]] std::optional<TrackStrokeStats> strokePrefix(const TrackSnapshot& track, TrackPrefix prefix,
-        mir_camera_snapshot camera, LocalPoint viewport, double width, Emit&& emit) {
+struct TrackProjection {
+    PlaneTransform plane;
+    mir_screen_point axis;
+    LocalPoint half, extent;
+
+    std::optional<LocalPoint> centered(PlanePoint point) const {
+        const auto p = plane.project(point);
+        if (!p) return {};
+        const LocalPoint screen{axis.x * p->x - axis.y * p->y,
+                                axis.y * p->x + axis.x * p->y};
+        if (!std::isfinite(screen.x) || !std::isfinite(screen.y)) return {};
+        return screen;
+    }
+
+    std::optional<LocalPoint> project(PlanePoint point) const {
+        const auto local = centered(point);
+        if (!local) return {};
+        return add(*local, half);
+    }
+
+    bool outside(const TrackBlock& block) const {
+        const auto low = plane.project(block.low), high = plane.project(block.high);
+        const auto& origin = plane.origin;
+        const double scale = plane.pixelsPerTile;
+        const bool beyond = low ? low->x > extent.x || low->y > extent.y :
+            track_detail::separated(block.low.x, origin.x, scale, extent.x) ||
+            track_detail::separated(block.low.y, origin.y, scale, extent.y);
+        const bool before = high ? high->x < -extent.x || high->y < -extent.y :
+            track_detail::separated(origin.x, block.high.x, scale, extent.x) ||
+            track_detail::separated(origin.y, block.high.y, scale, extent.y);
+        return beyond || before;
+    }
+};
+
+inline std::optional<TrackProjection> projection(mir_camera_snapshot camera, LocalPoint viewport,
+                                                  double padding) {
     auto valid = [](double size) { return size > 0 && size <= std::numeric_limits<float>::max(); };
     mir_screen_point zero{};
-    if (!valid(viewport.x) || !valid(viewport.y) || !valid(width) ||
+    if (!valid(viewport.x) || !valid(viewport.y) || !(padding >= 0 && padding <= std::numeric_limits<float>::max()) ||
         mir_camera_project(&camera, camera.center, &zero) != MIR_OK) return {};
 
     const auto& center = camera.center;
@@ -296,17 +328,24 @@ template<class Emit>
     mir_screen_point axis{};
     if (mir_camera_project(&camera, {1, 0, 0, 0}, &axis) != MIR_OK) return {};
     const auto half = track_detail::scale(viewport, .5);
+    const auto padded = add(half, {padding, padding});
+    const LocalPoint extent{padded.x * std::abs(axis.x) + padded.y * std::abs(axis.y),
+                            padded.y * std::abs(axis.x) + padded.x * std::abs(axis.y)};
+    return TrackProjection{plane, axis, half, extent};
+}
+
+// Emit clockwise triangles in top-left viewport pixels. Discard output on projection failure.
+template<class Emit>
+[[nodiscard]] std::optional<TrackStrokeStats> strokePrefix(const TrackSnapshot& track, TrackPrefix prefix,
+        mir_camera_snapshot camera, LocalPoint viewport, double width, Emit&& emit) {
+    if (!(width > 0 && width <= std::numeric_limits<float>::max())) return {};
     const double radius = width / 2;
-    const LocalPoint extent{half.x * std::abs(axis.x) + half.y * std::abs(axis.y) + radius,
-                            half.y * std::abs(axis.x) + half.x * std::abs(axis.y) + radius};
+    const auto view = projection(camera, viewport, radius);
+    if (!view) return {};
     track_detail::Stroke stroke(viewport, radius, emit);
     auto push = [&](PlanePoint point) {
-        const auto p = plane.project(point);
-        if (!p) return false;
-        const LocalPoint screen{half.x + (axis.x * p->x - axis.y * p->y),
-                                half.y + (axis.y * p->x + axis.x * p->y)};
-        if (!std::isfinite(screen.x) || !std::isfinite(screen.y)) return false;
-        return stroke.push(screen);
+        const auto screen = view->project(point);
+        return screen && stroke.push(*screen);
     };
 
     bool resume = true;
@@ -314,16 +353,7 @@ template<class Emit>
         const auto first = i * TrackBlock::capacity;
         if (first > prefix.points || (first == prefix.points && !prefix.endpoint)) break;
         const auto& block = *track.block(i);
-        const auto low = plane.project(block.low), high = plane.project(block.high);
-        const auto& origin = plane.origin;
-        const double scale = plane.pixelsPerTile;
-        const bool beyond = low ? low->x > extent.x || low->y > extent.y :
-            track_detail::separated(block.low.x, origin.x, scale, extent.x) ||
-            track_detail::separated(block.low.y, origin.y, scale, extent.y);
-        const bool before = high ? high->x < -extent.x || high->y < -extent.y :
-            track_detail::separated(origin.x, block.high.x, scale, extent.x) ||
-            track_detail::separated(origin.y, block.high.y, scale, extent.y);
-        if (beyond || before) {
+        if (view->outside(block)) {
             ++stroke.stats.blocksCulled;
             stroke.finish();
             resume = true;

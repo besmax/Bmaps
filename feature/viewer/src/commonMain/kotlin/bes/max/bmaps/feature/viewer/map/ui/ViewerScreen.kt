@@ -42,6 +42,7 @@ import bes.max.bmaps.core.mapengine.withNavigationArtwork
 import bes.max.bmaps.feature.viewer.activity.presentation.ReviewViewModel
 import bes.max.bmaps.feature.viewer.activity.presentation.ActivityReviewEffect
 import bes.max.bmaps.feature.viewer.activity.ui.ReviewPanel
+import bes.max.bmaps.feature.viewer.activity.ui.rememberReviewPaths
 import bes.max.bmaps.feature.viewer.activity.ui.ReviewDialogs
 import bes.max.bmaps.core.ui.components.MapIconButton
 import androidx.compose.ui.unit.dp
@@ -223,10 +224,7 @@ fun ViewerScreen(
     LaunchedEffect(reviewState.selectedPosition) {
         reviewState.selectedPosition?.let { model.centerLocation(GeographicCoordinate(it.latitude, it.longitude)) }
     }
-    val reviewPaths = remember(reviewState.planned, reviewState.recorded, state.annotationPyramid) {
-        TrackMapLayer.paths(TrackState(planned = reviewState.planned, recorded = reviewState.recorded), state.annotationPyramid)
-            .map { it.copy(clickable = it.id.startsWith("track:recorded:")) }
-    }
+    val reviewPaths = rememberReviewPaths(reviewState, state.annotationPyramid)
     val objectRoutesVisible = annotationState.layers.any { it.kind == AnnotationKind.LINE && it.visible }
     val objectPaths = remember(objectState.mapLines, objectState.selection, state.annotationPyramid) {
         val lines = (objectState.mapLines + objectState.selection?.lines.orEmpty()).distinctBy { it.id }
@@ -372,7 +370,7 @@ fun ViewerScreen(
                 objectActions = objectActions,
             )
             if (activityId != null) ReviewPanel(reviewState, review::panel, review::series, review::selectTime,
-                review::eventList, review::exportOptions, review::retry,
+                review::eventList, review::exportOptions, review::retry, review::color,
                 Modifier.align(if (maxWidth > maxHeight && reviewState.panelExpanded) Alignment.CenterStart else Alignment.BottomStart)
                     .safeDrawingPadding().padding(start = 16.dp, end = 80.dp, bottom = 16.dp)
                     .heightIn(max = maxHeight * 0.6f))
