@@ -103,7 +103,9 @@ internal fun MirTileFrame.canReveal(next: MirTileFrame): Boolean {
 internal class MirZoomBlend(private val fadeTiles: Boolean = true) {
     private val arrivals = mutableMapOf<MirPixels, Long>()
     private var pendingCamera: MapCameraSnapshot? = null
+    private var fadeOrigin: MapCameraSnapshot? = null
     private var overview: MirTileFrame? = null
+    private var localOverview: MirTileFrame? = null
     private var stable: MirTileFrame? = null
     private var incoming: MirTileFrame? = null
     private var outgoing: MirTileFrame? = null
@@ -118,7 +120,8 @@ internal class MirZoomBlend(private val fadeTiles: Boolean = true) {
         incoming = next
         val progressive = fadeTiles && old != null && (next.pending || underlay === old) &&
             old.canReveal(next)
-        underlay = old.takeIf { progressive }
+        val continuingFade = !next.pending && old?.camera == next.camera && arrivals.isNotEmpty()
+        if (!continuingFade) underlay = old.takeIf { progressive }
         if (progressive || !next.opaque() || old == null || !old.opaque()) {
             outgoing = null
         } else if (old.changedGrid(next)) {
@@ -136,22 +139,49 @@ internal class MirZoomBlend(private val fadeTiles: Boolean = true) {
         }
         updateArrivals(previousFrame, next, progressive || pendingCamera == source)
         if (!next.pending && arrivals.isEmpty()) underlay = null
+        if (!continuingFade && arrivals.isNotEmpty() && underlay == null && old?.camera == next.camera &&
+            overview?.camera == next.camera && old.opaque()) underlay = old
         pendingCamera = source.takeIf { next.pending }
         if (!next.pending) {
+            if (!continuingFade) fadeOrigin = old?.camera
             stable = next.takeIf { it.frame.draws.isNotEmpty() }
-            val wide = overview
             if (stable == null || !next.opaque()) {
                 overview = null
-            } else if (wide == null || wide.camera.vectorNight != next.camera.vectorNight ||
-                next.camera.viewport.scale <= wide.camera.viewport.scale ||
-                next.camera.viewport.scale > wide.camera.viewport.scale * MAX_OVERVIEW_MAGNIFICATION ||
-                !wide.camera.visibleWindow.containsCenter(next.camera.viewport.center)) {
-                val previews = next.frame.draws.map { draw ->
-                    draw.image.preview?.let { draw.copy(image = it) } ?: draw
-                }
-                overview = next.copy(frame = next.frame.copy(draws = previews)).takeIf { it.opaque() }
+                localOverview = null
+            } else if (overview == null || arrivals.isEmpty()) {
+                // Capture the first complete view even if a gesture interrupts its startup fade.
+                rememberOverview(next, fadeOrigin)
             }
         }
+    }
+
+    private fun rememberOverview(next: MirTileFrame, last: MapCameraSnapshot?) {
+        val wide = overview
+        val scale = next.camera.viewport.scale
+        val center = next.camera.viewport.center
+        val continuous = last != null && scale <= last.viewport.scale * MAX_OVERVIEW_MAGNIFICATION &&
+            last.visibleWindow.containsCenter(center)
+        if (wide == null || wide.camera.vectorNight != next.camera.vectorNight ||
+            scale <= wide.camera.viewport.scale || !wide.camera.visibleWindow.containsCenter(center) ||
+            !continuous && !wide.usableAt(scale)) {
+            overview = next.previews()
+            localOverview = null
+        } else if (!wide.usableAt(scale)) {
+            // Keep the return to fit available without stretching a world tile across a street.
+            val local = localOverview
+            if (local == null || scale <= local.camera.viewport.scale || !local.usableAt(scale) ||
+                !local.camera.visibleWindow.containsCenter(center)) localOverview = next.previews()
+        }
+    }
+
+    private fun MirTileFrame.usableAt(scale: Double) =
+        scale <= camera.viewport.scale * MAX_OVERVIEW_MAGNIFICATION
+
+    private fun MirTileFrame.previews(): MirTileFrame? {
+        val previews = frame.draws.map { draw ->
+            draw.image.preview?.let { draw.copy(image = it) } ?: draw
+        }
+        return copy(frame = frame.copy(draws = previews)).takeIf { it.opaque() }
     }
 
     private fun updateArrivals(previous: MirTileFrame?, next: MirTileFrame, samePlan: Boolean) {
@@ -178,13 +208,17 @@ internal class MirZoomBlend(private val fadeTiles: Boolean = true) {
 
     fun advance(nanos: Long) {
         val delta = nanos.coerceIn(0L, DURATION)
+        val fading = arrivals.isNotEmpty()
         val iterator = arrivals.entries.iterator()
         while (iterator.hasNext()) {
             val entry = iterator.next()
             val age = entry.value + delta
             if (age >= DURATION) iterator.remove() else entry.setValue(age)
         }
-        if (arrivals.isEmpty() && incoming?.pending == false) underlay = null
+        if (fading && arrivals.isEmpty() && incoming?.pending == false) {
+            stable?.let { rememberOverview(it, fadeOrigin) }
+            underlay = null
+        }
         if (!replacing) return
         elapsed += delta
         if (elapsed >= DURATION) outgoing = null
@@ -199,18 +233,46 @@ internal class MirZoomBlend(private val fadeTiles: Boolean = true) {
     private fun composite(camera: MapCameraSnapshot): MirGraphicsFrame? {
         val next = incoming ?: return null
         val projected = next.at(camera).withArrivals()
-        underlay?.let { return projected.copy(backdrop = it.at(camera).draws, rasterEnd = projected.draws.size) }
-        val wide = overview
-        val widening = camera.viewport.scale < next.camera.viewport.scale
-        val detailScale = stable?.camera?.viewport?.scale ?: next.camera.viewport.scale
-        val current = if (wide != null && next.opaque() && (next.pending || widening || arrivals.isNotEmpty()) &&
-            wide.camera.viewport.scale < detailScale) {
-            projected.copy(backdrop = wide.at(camera).draws, rasterEnd = projected.draws.size)
-        } else projected
+        val sharp = underlay
+        val scale = camera.viewport.scale
+        val wide = overview?.takeIf { it.usableAt(scale) } ?: localOverview?.takeIf { it.usableAt(scale) }
+        val reference = sharp ?: stable ?: next
+        val exposed = camera.exposesMoreThan(reference.camera)
+        val showWide = wide != null && next.opaque() && wide.camera.viewport.scale < reference.camera.viewport.scale &&
+            (exposed || sharp == null && (next.pending || arrivals.isNotEmpty()))
+        val background = if (showWide) wide.at(camera).draws else emptyList()
+        val detail = sharp?.at(camera)?.draws.orEmpty()
+        val backdrop = projected.backdropTiles(background, detail)
+        val current = if (backdrop.isEmpty()) projected else
+            projected.copy(backdrop = backdrop, rasterEnd = projected.draws.size)
         val old = outgoing ?: return current
         val fraction = elapsed.toFloat() / DURATION
         val alpha = 1f - fraction * fraction * (3f - 2f * fraction)
         return current.copy(rasterEnd = current.draws.size, outgoing = old.at(camera).draws.map { it.copy(opacity = alpha) })
+    }
+
+    private fun MirGraphicsFrame.backdropTiles(
+        background: List<MirGraphicsQuad>,
+        detail: List<MirGraphicsQuad>,
+    ): List<MirGraphicsQuad> {
+        if (background.isEmpty()) return detail
+        if (detail.isEmpty()) return background
+        // Reserve the theme slot and prioritize broad coverage over detail when three grids compete.
+        if (draws.size + background.size + detail.size < MAX_RASTER_TEXTURES) return background + detail
+        val images = draws.mapTo(mutableSetOf()) { it.image }
+        background.mapTo(images) { it.image }
+        return background + detail.filter { draw ->
+            draw.image in images || images.size < MAX_RASTER_TEXTURES - 1 && images.add(draw.image)
+        }
+    }
+
+    private fun MapCameraSnapshot.exposesMoreThan(previous: MapCameraSnapshot): Boolean {
+        if (viewport == previous.viewport) return false
+        val before = previous.coverageWindow
+        val after = coverageWindow
+        val content = pyramid.content
+        return max(after.left, content.left) < before.left || min(after.right, content.right) > before.right ||
+            max(after.top, content.top) < before.top || min(after.bottom, content.bottom) > before.bottom
     }
 
     private fun MirGraphicsFrame.withArrivals(): MirGraphicsFrame {

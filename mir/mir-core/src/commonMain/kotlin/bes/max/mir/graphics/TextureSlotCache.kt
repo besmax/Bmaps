@@ -34,18 +34,46 @@ class TextureSlotCache {
      * Supply a valid raster range within the draw list. If mandatory draws still exceed the
      * limits, [render] rejects the submission. Stage the original again when [canAdvance] is true.
      */
-    fun stage(frame: GraphicsFrame): GraphicsFrame {
-        val current = selectPages(frame)
-        val faded = fade(current)
-        if (frame.backdrop.isEmpty() || faded.draws.size + frame.backdrop.size > MAX_QUADS) return faded
+    fun stage(frame: GraphicsFrame): GraphicsFrame = stage(frame, partial = false)
+
+    /**
+     * Stages [frame] like [stage], admitting independent opaque backdrop tiles in draw order.
+     * Skips a tile that cannot fit the remaining upload, image or draw budget and continues
+     * with later tiles. A backdrop with any translucent draw keeps atomic admission.
+     * Pass the original frame and the result to [canAdvance] after a successful [render].
+     */
+    fun stageTiles(frame: GraphicsFrame): GraphicsFrame = stage(frame, partial = true)
+
+    private fun stage(frame: GraphicsFrame, partial: Boolean): GraphicsFrame {
+        val faded = fade(selectPages(frame))
+        if (frame.backdrop.isEmpty() || faded.draws.size >= MAX_QUADS) return faded
+        val independent = partial && frame.backdrop.all { it.opacity == 1f && it.image.opaque }
         val resident = slots.filterNotNullTo(mutableSetOf())
         val images = faded.draws.mapTo(mutableSetOf()) { it.image }
-        frame.backdrop.mapTo(images) { it.image }
-        if (images.size > SLOT_COUNT || images.sumOf { if (it in resident) 0 else it.rgba.size } > UPLOAD_BUDGET) return faded
+        fun cost(image: TextureImage) = if (image in resident) 0L else image.rgba.size.toLong()
+        var bytes = UPLOAD_BUDGET - images.sumOf(::cost)
+        val accepted = mutableListOf<TexturedQuad>()
+        for (draw in frame.backdrop) {
+            if (faded.draws.size + accepted.size >= MAX_QUADS) {
+                if (!independent) return faded
+                break
+            }
+            if (draw.image !in images) {
+                val charge = cost(draw.image)
+                if (images.size >= SLOT_COUNT || charge > bytes) {
+                    if (!independent) return faded
+                    continue
+                }
+                images.add(draw.image)
+                bytes -= charge
+            }
+            accepted.add(draw)
+        }
+        if (accepted.isEmpty()) return faded
         return faded.copy(
-            draws = faded.draws.toMutableList().apply { addAll(frame.rasterStart, frame.backdrop) },
-            rasterStart = frame.rasterStart + frame.backdrop.size,
-            rasterEnd = frame.rasterEnd + frame.backdrop.size,
+            draws = faded.draws.toMutableList().apply { addAll(frame.rasterStart, accepted) },
+            rasterStart = frame.rasterStart + accepted.size,
+            rasterEnd = frame.rasterEnd + accepted.size,
         )
     }
 

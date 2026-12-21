@@ -326,6 +326,8 @@ Plan the viewport with explicit source levels and coverage. Keep the revision an
 
 For each layer, draw the ready tile or cover disjoint pieces with cached descendants and ancestors. Transparent texels count as covered. Extend tile borders with available neighbors before filtering. Interpolate premultiplied samples within one layer, apply its opacity once and draw layers in order. The bgfx probe uses a single primary surface and fixed texture slots.
 
+For independent opaque fallback tiles, use `TextureSlotCache.stageTiles(frame)` and order the backdrop by coverage priority. Mandatory draws and admitted outgoing images keep their slots. A tile that cannot fit leaves room for later tiles, including resident ones. Use `stage(frame)` for atomic backdrops. Both methods keep translucent backdrops together. The [executable example](mir-core/src/commonTest/kotlin/bes/max/mir/graphics/TileBackdropTest.kt) covers both limits and render submission.
+
 The host gate exercises delayed completion and cache pressure. The mobile raster probe uses a fixed set of textures and exercises sampling, composition and camera motion. It does not measure continuous tile streaming.
 
 After [exporting the fixtures](#raster-comparison-fixtures), run the focused replay from the repository root.
