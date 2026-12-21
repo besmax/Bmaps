@@ -159,7 +159,7 @@ Use Single for performance observations. The scripted run requests ten workloads
 
 The lab compares marker presentation policies. Native uses GPU artwork, Compose uses live marker content, and Hybrid mixes them. Expanded content or Compose badges can make the effective mode Hybrid. Inspect the reported mode and admission counts for each pane. Ordinary maps retain their own [saved object hierarchy](15_ANNOTATIONS_AND_GEOJSON.md#compact-map-object-clustering) and have no renderer selector.
 
-Check the final packages with `python3 -B scripts/check_mir_lab_assets.py --expect lab --require-ui <apk> <app>` and the standard build with `--expect normal`. Run `python3 -B scripts/check_mir_lab_archive.py <archive> --build <number>` on macOS before distribution export. Check the actual distribution signature and TestFlight status separately. The normal check rejects Lab media, diagnostic tables, Lab keys in shared Compose tables and known Lab code markers in DEX and iOS binaries. If package verification fails, the iOS helper moves the rejected bundle to a separate `unverified-*` directory beside the product and reports its location. Marker scanning supplements the source set checks and cannot prove that all optimized diagnostic code is absent.
+Check the final packages with `python3 -B scripts/check_mir_lab_assets.py --expect lab --require-ui <apk> <app>` and the standard build with `--expect normal`. For a Lab archive, run `python3 -B scripts/check_mir_lab_archive.py <archive> --build <number>` on macOS before distribution export. That script requires Lab media. For a normal archive, check the app under `Products/Applications` and the exported app under `Payload` with `--expect normal`. Verify the identifier, version, build number, notices, privacy manifest, entitlements, signature and matching arm64 dSYM separately. Check the actual distribution signature and TestFlight status separately. The normal check rejects Lab media, diagnostic tables, Lab keys in shared Compose tables and known Lab code markers in DEX and iOS binaries. If package verification fails, the iOS helper moves the rejected bundle to a separate `unverified-*` directory beside the product and reports its location. Marker scanning supplements the source set checks and cannot prove that all optimized diagnostic code is absent.
 
 ### Composition preview
 
@@ -167,7 +167,7 @@ Open Mir Lab, select **Map only** (Только карта), enable **Compositio
 
 Canvas receives the original frame. It draws the retained backdrop before the current raster range and the outgoing fade after that range, below the overlays. It does not own a native slot cache. The GPU pane applies its own residency and upload limits. The two panes can expose uncovered edges together during zoom-out.
 
-In **Map only**, the effects menu next to the preset replaces Composition. All five modes are diagnostic. The tablet sample uses synthetic data and keeps the normal viewer unchanged.
+In **Map only**, choosing an effect next to the preset switches off Composition and resets the two-finger tilt toggle. The nine diagnostic effects use the same camera as the flat reference pane.
 
 | Mode | Primary bgfx pane | Canvas pane |
 | --- | --- | --- |
@@ -176,6 +176,12 @@ In **Map only**, the effects menu next to the preset replaces Composition. All f
 | Divider | Drag the line to reveal the tinted map | Original map |
 | Lens | Drag the ring to magnify the tinted map 2× | Original map |
 | Relief | Drag from inside the two-tile patch to change light direction and altitude | CPU shading with the same light |
+| Perspective | Tilt the raster plane | Flat map |
+| Terrain | Drape the raster over synthetic heights | Flat map |
+| Buildings | Show lit extrusions over terrain | Flat map |
+| Flyover | Replay the altitude profile and interrupt with a touch | Flat map following the camera |
+
+For the last four effects, use the 0–55° slider or enable **Two-finger tilt**. Enabling the gesture with effects off selects Perspective at zero pitch. The [offline viewer](13_LIBRARY_AND_OFFLINE_VIEWER.md#offline-immersive-mode) has its own setting. The online constructor has no tilt control.
 
 Both comparison inputs use the same camera and map. Only a successfully submitted preview can capture a control gesture. The rest of the map still pans. The relief patch contains a deliberate central gap spanning the tile edge. The light changes without re-uploading normals.
 
