@@ -33,5 +33,7 @@ sealed interface StrokePaint {
  * @property paint Uniform color or named channel mapping.
  */
 data class StrokeStyle(val widthPx: Double, val paint: StrokePaint) {
+    internal val brush by lazy { bes.max.mir.graphics.StrokeBrush(this) }
+
     init { require(widthPx.isFinite() && widthPx > 0) { "Invalid stroke width $widthPx" } }
 }

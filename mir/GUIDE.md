@@ -115,6 +115,8 @@ Attach any number of uniquely named channels. `PathValues.vertices` linearly int
 
 `ColorRamp` clamps to its ends and blends premultiplied components in encoded sRGB. Supply and receive straight ARGB8. Use [the executable example](COOKBOOK.md#sample-a-styled-path) to switch paint without copying coordinates or measurements.
 
+For camera-dependent geometry, prepare [ScreenStroke](mir-core/src/commonMain/kotlin/bes/max/mir/graphics/ScreenStroke.kt) per continuous run on a worker. Share one style instance to share the coverage atlas. Use opaque colors, widths of 1–12 physical pixels and a solid paint or a vertex gradient with samples in the ramp domain. A 253-sample ramp approximates the palette. Missing edges use a separate color. Each visible piece consumes three textured quads with round ends. Reproject on camera or surface changes and retain the result for dash animation. Dash distances use original arc length at horizontal scale. A nonuniform projection stretches them with direction. Round caps shorten visible gaps. Handle a null projection or draw list by retrying or using a simpler representation.
+
 Call [rasterize](mir-core/src/commonMain/kotlin/bes/max/mir/PathRaster.kt) with a `SceneViewport` to produce a premultiplied RGBA8 texture through native code. This synchronous reference allocates a viewport-sized image and rebuilds track blocks. Run off the UI thread, retain unchanged textures and handle a null result. The default 16 MiB output limit is separate from coverage scratch space. Pass a smaller `maxBytes` for constrained uploads. Android and JVM use JNI. The iOS implementation uses the same [C entry point](native/include/mir/geometry/track.h) through Kotlin/Native.
 
 ## Gestures

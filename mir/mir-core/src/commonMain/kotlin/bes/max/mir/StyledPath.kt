@@ -35,7 +35,7 @@ class StyledPath private constructor(
         }
     }
 
-    private val selected = (style.paint as? StrokePaint.Gradient)?.let { paint ->
+    internal val selected = (style.paint as? StrokePaint.Gradient)?.let { paint ->
         requireNotNull(channels[paint.channel]) { "Missing channel ${paint.channel} on path $id" }
     }
 

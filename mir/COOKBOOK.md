@@ -106,6 +106,16 @@ val gradient = measured.withStyle(style.copy(paint = paint))
 check(gradient.colorAt(0, .5) == 0xff800080.toInt())
 ```
 
+[ScreenStrokeTest](mir-core/src/nativeClusterTest/kotlin/bes/max/mir/ScreenStrokeTest.kt) exercises clipping, rotation, shared textures and phase updates. With native bindings and the variables above, build the stroke on a worker and keep the projection while the camera stays still.
+
+```kotlin
+val opaque = StrokePaint.Gradient("level", ColorRamp(0.0 to blue, 10.0 to red), blue)
+val stroke = bes.max.mir.graphics.ScreenStroke(measured.withStyle(style.copy(paint = opaque)))
+val view = SceneViewport(Camera(5.0, 2.5, 10.0, 0.0), 200, 150)
+val projection = checkNotNull(stroke.project(view))
+val frame = checkNotNull(projection.draws(100, offsetPx = 4.0))
+```
+
 For a native-backed zoom query, use a conservative bound of 100 pixels per unit and a half-pixel tolerance. [PathDetailTest](mir-core/src/nativeClusterTest/kotlin/bes/max/mir/PathDetailTest.kt) also checks missing values, peaks and clipping candidates.
 
 ```kotlin
