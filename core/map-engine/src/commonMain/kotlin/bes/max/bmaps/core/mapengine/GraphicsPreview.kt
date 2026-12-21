@@ -33,6 +33,7 @@ fun MapGraphicsMode.control(width: Int, height: Int, x: Float, y: Float): MapCom
 internal class GraphicsPreview(private val mode: MapGraphicsMode, private val x: Float, private val y: Float, val pitch: Int = 0,
     private val area: MapWindow? = null) :
     LabGraphicsPreview {
+    val elevatedSurface get() = mode.tilted && mode != MapGraphicsMode.Perspective
     @kotlin.concurrent.Volatile private var placement: Pair<Any, MapWindow>? = null
 
     fun bind(frame: MirGraphicsFrame, window: MapWindow) {

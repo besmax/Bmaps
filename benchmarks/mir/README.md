@@ -642,3 +642,15 @@ A separate terrain exercise repeated four cycles of two zoom-in taps, a pan, a t
 In a separate three-cycle recording (1500 × 960 at 7 Mbit/s), all 203 encoded frames retained bright map content in the central 1440 × 580 crop at (30, 260). Minimum per-frame peak luma was 207. The recording cannot exclude a missed frame or a partial gap. At minimum zoom and 55 degrees the original background quad tilted with the raster and exposed the blue bgfx clear color. The subsequent fix uses the theme color for the viewport clear and excludes the background from the mesh.
 
 After the fix, the isolated ARM64 release on ROD2-W09 showed a uniform background outside the finite map at minimum zoom and 55 degrees in the terrain preview. Injected two-pointer swipes changed the plane pitch from 0 to 55 degrees and back. A pinch increased scale at zero pitch. The ordinary viewer used a local MBTiles copy of the bundled Blue Marble tiles. The two-finger immersive gesture worked with tilt disabled. With tilt enabled, two fingers changed the angle and successive three-finger downward swipes hid and restored controls in both the viewer and Lab. The Honor control center intercepted upward three-finger swipes. The viewer preference survived an APK update and disabling it returned the map to zero pitch. These are functional checks of injected touch sequences.
+
+**Tilt detail comparison.** On Honor ROD2-W09 at 3000 × 1920, install the isolated ARM64 release, open Blue Marble in the single raster-only pane and reset the camera. Capture the flat scene, then select Perspective at 55 degrees. Capture again after one zoom-in and after zooming back. Wait three seconds per capture. Compare the RGB rectangle 3000 × 1220 at (0, 500) to exclude the status bar and controls. The flat pixels matched the control at `140166ff`. The refined tilted frame was identical after zooming back.
+
+For the tilted frame, measure the RMS magnitude of one-pixel forward differences in 8-bit grayscale, excluding the last row and column of each crop. This indicates local contrast at a fixed pose. It does not measure source accuracy, aliasing or smoothness.
+
+| Crop at 55 degrees | Control | Adaptive detail |
+| --- | ---: | ---: |
+| 1200 × 200 at (900, 650) | 19.675 | 23.819 |
+| 1800 × 250 at (600, 910) | 6.591 | 9.998 |
+| 2300 × 400 at (350, 1240) | 2.684 | 6.764 |
+
+A single process PSS sample after the zoom round trip increased from 256 to 303 MiB. The existing page and upload caps still apply. More of the page budget is used at high pitch. In a separate five-cycle check on the final build, PSS started at 293 MiB, reached 305, 310, 313, 311 and 314 MiB after successive zoom round trips, then fell to 290 MiB. Thermal status remained zero. The initial and final tilted crops matched each other and the adaptive comparison. These local raster measurements do not establish online traffic or sustained memory use.

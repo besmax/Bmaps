@@ -487,10 +487,12 @@ class RasterMapRenderer internal constructor(private val tileBudget: bes.max.mir
                             }
                         } else viewport.map(::camera)
                         val angles = combine(viewerPitch, lab.preview) { pitch, preview ->
-                            (preview as? GraphicsPreview)?.pitch ?: pitch
+                            val graphics = preview as? GraphicsPreview
+                            (graphics?.pitch ?: pitch) to (graphics?.elevatedSurface == true)
                         }.distinctUntilChanged()
-                        frames.loadRefined(plans.combine(angles) { snapshot, pitch ->
-                            if (pitch == snapshot.pitch) snapshot else snapshot.copy(pitch = pitch)
+                        frames.loadRefined(plans.combine(angles) { snapshot, (pitch, elevated) ->
+                            if (pitch == snapshot.pitch && !elevated) snapshot
+                            else snapshot.copy(pitch = pitch, elevatedSurface = elevated)
                         }).collect { publish(it) }
                     }
                 } finally {
