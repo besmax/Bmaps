@@ -577,6 +577,66 @@ Start M78d with the steps below. Use regression tests first and a separate commi
 | M78d.8 | Bmaps and Lab | Review synchronized measurements, frame cost and device evidence. |
 | M78d.9 | Heatmaps after M78e intermediate targets | Check normalization, density and allocation limits. |
 
+#### M78e. Layer composition
+
+This is a design proposal. Keep effects opt-in. Preserve [layer ordering and inherited opacity](../../mir/GUIDE.md#layers). Today `LayerSnapshot` flattens groups, `SceneFrame` holds projected items and `GraphicsFrame` holds ordered quads. Bmaps builds quads directly. Neither flat list can reconstruct isolation boundaries.
+
+**Public surface**
+
+Prototype one optional composition value on `LayerGroup` with isolation implied by presence, composite opacity, an optional alpha mask and a blend mode. For example, the candidate call is `LayerGroup("routes", children, composition = LayerComposition(opacity = 0.5))`. A null composition preserves the existing path. Keep existing opacity as the inherited child multiplier. With two overlapping opaque children, inherited 0.5 yields 0.75 overlap alpha. Isolated composite opacity 0.5 yields 0.5 throughout.
+
+At each isolated boundary apply the incoming ancestor multiplier and composite opacity once to the result. Inside, start with the node’s own inherited opacity. An ordinary parent at 0.5 around an isolated group at composite opacity 0.5 thus yields 0.25 for overlapping opaque children with unit local opacity. Recurse at nested boundaries. Hidden groups still validate all descendant IDs.
+
+Use named shadow and glow settings only after the primitives have working examples. Avoid public render passes, shader handles and mutable resource graphs. Check constructor and copy compatibility before exposing the API. Bmaps owns theme choice, palettes and application controls.
+
+**Frame preparation**
+
+Validate the tree atomically and retain ordered group boundaries alongside projected content. Compile a common bounded plan from scene items or explicit groups of low-level draws. Preserve stable object IDs and paint order. Carry boundaries through `MirScene.frame` and `SceneTimeline.sample`. Compute bounds after projection, clustering and animated poses. Make `MirSceneCanvas` split runs at these boundaries and refuse isolation across independently composed custom markers until supported.
+
+For the first low-level integration, isolate contiguous post-raster overlays only. Preserve membership through tile staging, preview substitution, outgoing coverage and vector insertion. Keep a parallel internal list of nested half-open ranges for `GraphicsFrame`. Validate that each range lies in the overlay suffix and reject crossing ranges. Remap ranges as part of staging and insertion, including empty groups. Never infer membership from quad equality or keep raw offsets into an unstaged frame. Reject unsupported ordering of native and Compose content before rendering. Keep the existing flat path for scenes without effects.
+
+**Rendering**
+
+Use a small CPU pixel reference for tests. Use bgfx on the existing graphics owner thread for production. Draw a group into transparent, tightly bounded premultiplied RGBA8, with its own local origin and clip. Expand for sampling and blur before intersecting with the visible output. Work in encoded sRGB to match Mir textures. Apply the mask to the flattened content, derive shadow or glow from its masked alpha, composite decoration behind content, then scale all components by composite opacity once. Start with source-over. For multiply and screen, use an explicit destination sample and separate output, including transparent destinations. Never sample an active attachment.
+
+When a root blend needs destination pixels, draw the base into a sampleable pane-sized texture from the start. Alternate between distinct targets for successive blends, preserving untouched pixels outside each group. Present the final result once. Keep direct output for ordinary source-over scenes. Consider a fixed-function optimization only after transparent pixel parity tests. Separate recording from the coordinator’s final frame advance. Use one advance for the entire accepted submission. Respect backbuffer orientation and scissor conventions on each backend.
+
+**Resources and failure**
+
+Preflight checked dimensions, bytes, views, framebuffers, transient vertices, samplers and draw calls across all passes of the active submission. Keep the current primary-only restriction of the raster submission path. Do not treat paired panes as independent windows.
+
+Use independent pane-local bounds and targets for the first paired implementation. Test a group crossing the split. Allocate auxiliary view IDs outside all reserved window and pane IDs. Use explicit view order and sequential draws within each view. Translate vertex coordinates, sampling and scissors by the same integer target origin, rounding fractional bounds outward. Keep indexed content outside isolated groups until its placement and scissor helpers accept that transform.
+
+Reserve separate temporary targets without evicting visible tiles or borrowing the upload allowance. Charge retained, in-flight and retiring resources against the shared graphics budget. Pool by compatible format and extent within one device generation. Invalidate bindings on resize, detach and loss. Consult native capacity before staging and revalidate the reservation on the owner thread. Validate framebuffer handles and all allocations before issuing any draw. Test failure after transient allocation. Release reservations on every abort. Keep retired targets charged until backend completion or a documented safe reuse boundary, independent of the current raster upload counter reset at `bgfx::frame()`. Derive initial caps from device measurements.
+
+As a lower bound, a 3000 × 1920 RGBA8 target costs 23,040,000 bytes. Two full targets require about 44 MiB before masks, alignment or retirement. Include these allocations in admission alongside uploaded textures. Test consecutive resizes with pending work. A fixed delay of one or more frames does not establish completion.
+
+A rejected plan cannot present a partial group. Omit optional decoration first. Never drop a required mask. Report unsupported operations and allocation failure to the caller. Use an explicitly equivalent fallback or reject the update with the previous compatible frame and hit state intact. After surface or generation loss invalidate stale picks and request a replacement. A successful upload can change slot residency even when submission fails. Re-stage from immutable source data before retrying.
+
+**Pixel contract**
+
+Convert straight scene image samples to premultiplied form once. For source S and destination D, source-over is `S + D × (1 − Sa)` for all four components. Mask coverage scales all four source components. Compare per-pass RGBA8 results against the reference, specifying rounding and sampling tolerances before implementing a backend. For multiply and screen, with straight colors s and d and blend function B, the output RGB is `Srgb × (1 − Da) + Drgb × (1 − Sa) + Sa × Da × B(s,d)`, where Srgb and Drgb denote premultiplied components. Use `B(s,d) = s × d` for multiply and `B(s,d) = s + d − s × d` for screen. Use zero for a straight color when its alpha is zero. Keep source-over alpha. Test hidden RGB at zero alpha and fractional coverage at pixel centers.
+
+**Full-map transitions**
+
+Before M78e.6 extend the overlay-only planner to complete staged map outputs, including indexed placement, marker expansion and scissoring. Share the existing 64 image slots and 8 MiB upload allowance across both themes. Render common overlays once above the transition. Drive both maps from the same camera, coverage and clock. Start only with compatible coverage. If a pair cannot fit, keep the current complete theme until a complete replacement is ready. Test progressive previews and outgoing fades near the slot limit. Keep a single interaction owner throughout.
+
+**Interaction**
+
+A mask is a local coverage source without independent selection. Evaluate coverage at the same transformed pixel for rendering and picking. Ignore transparent contributions and decorative halos. Retain the source ID through clipping and transitions. Bind hit data to the accepted frame and surface generation. Use the same mask transform and sampling rule in both paths. Start with CPU-readable alpha images to avoid GPU readback. Submission alone does not prove display time.
+
+| Step | Deliverable | First tests and review evidence |
+| --- | --- | --- |
+| M78e.1 | Pixel reference and isolated groups | Overlap, nested opacity, zero alpha, ordering, identity bypass and rounding. Review group semantics before public API changes. |
+| M78e.2 | Bounded pass planning and bgfx intermediate targets | Oversized bounds, view collisions, pending destruction, two panes, resize, context loss and failure before submission. Compare captures with the reference. |
+| M78e.3 | Alpha masks and layer blends | Rotated fractional masks, transparent backdrops, chained blends over raster and indexed draws in single, split and paired views, picking and rejected frames. |
+| M78e.4 | Vector icons | Reuse marker artwork, atlas residency and hit masks. Check density, tint, rotation and cache invalidation. |
+| M78e.5 | Shadows and glow | Separable blur, bounded sampling margins, seam checks and deterministic degradation. |
+| M78e.6 | Theme transitions | Interpolate two aligned premultiplied outputs with complementary weights. Check missing coverage, interrupted transitions, stable selection and peak memory. |
+| M78e.7 | Standalone examples and Bmaps Lab | Compare unchanged scenes, CPU reference and bgfx, including sustained motion, memory pressure and recovery. Document support and fallback per backend. |
+
+Run Opus High followed by Neon High at design and critical implementation reviews. Start each step with failing tests. Follow M78e with M78d.9, then M78f and M78g. Reuse bounded targets for density accumulation and comparison only after validating their format, precision and lifetime requirements. Keep future depth attachments out of the 2D API.
+
 ### Stage 9. Explore perspective and terrain
 
 Keep 3D optional. Preserve flat rendering and existing coordinates.
