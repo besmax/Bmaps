@@ -288,3 +288,9 @@ The [Metal comparison](../benchmarks/mir/graphics/raster-transitions.png) shows 
 ## Native dense replay
 
 Use the [clip probe](#marker-image-clipping) launch commands with `shared` or `unique` instead of `clips`. The native replay animates a 100 × 100 grid, with its first circle offset for centroid measurement. The images use generated 8 × 8 pixels. The unique path admits two atlas pages per frame. Slots stay assigned until teardown, so this workload does not test GPU fence reuse. Capture `M41h` from MirM27 on Android or simulator console output. Filter to zero missing and zero uploads for warm frame statistics. Measure paused alignment in surface pixels after subtracting the surface origin.
+
+## Isolated overlays
+
+The primary bgfx coordinator accepts up to eight intervals in preorder. Paired panes use separate targets. Children render before their parent in sequential views after the reserved window IDs. One frame advance follows the final pane. Ordinary frames bypass this path.
+
+Targets use premultiplied RGBA8 and integer bounds rounded outwards in pane pixels. The device pool rounds capacity up in 64-pixel blocks and binds a fresh view for each use. A 64 MiB intermediate partition and 128 MiB raster partition bound color storage independently of the 8 MiB upload allowance. The pool keeps up to 32 targets charged until device shutdown. Command order permits reuse of a fitting target without retiring it. An incompatible size can exhaust this pool even if no target is currently bound. A rejected frame must retain the previous interaction snapshot and retry from original draws. Resize on Noop recreates the device and requires texture reload.

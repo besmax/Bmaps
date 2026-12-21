@@ -24,6 +24,19 @@ typedef struct mir_raster_quad {
     uint8_t opacity;
 } mir_raster_quad;
 
+/** Half-open draw interval in preorder. Children must fit their parent.
+ * Opacity scales the flattened premultiplied group once, from 0 to 255. */
+typedef struct mir_bgfx_group {
+    uint32_t first, end, opacity;
+} mir_bgfx_group;
+
+/** Submit up to eight isolated groups on the primary owner thread. A paired
+ * submission uses pane-local coordinates and the same groups on each side.
+ * Invalid ranges or exhausted resources reject the complete submission. */
+int mir_bgfx_composed_frame(uint64_t owner, const mir_bgfx_plan* plan,
+                            const mir_raster_quad* quads, size_t count, uint64_t atlas_slots,
+                            const mir_bgfx_group* groups, size_t group_count, int paired);
+
 /// A raster quad with marker-local clipping geometry and texel-center atlas bounds.
 typedef struct mir_marker_quad {
     mir_raster_quad quad;
