@@ -92,6 +92,8 @@ Use `replaceComposedLayers(roots, mapOf("routes" to LayerComposition(opacity = 0
 
 Use a single Canvas run for composed scenes. Independently composed markers and callouts are unsupported. A Canvas background composable is outside the blend destination. Include the background as an image layer to blend against it. Native hosts can [compose explicit overlays](GRAPHICS.md#isolated-overlays).
 
+Create a `VectorIcon` from polygons in the unit square. Multiply the desired logical side by display density and round to physical pixels. Call `image(sizePx, colorArgb)` once per size and tint. The latest result is cached by the icon. Reuse that `SceneImage` in markers and rotate the placement. The even-odd fill uses a 4 × 4 sample grid. For the native artwork recorder, advance the artwork revision on tint or density changes.
+
 Submit the complete root list in paint order with `replaceLayers`. A group occupies one position in its parent. Within it, children retain their order. A hidden ancestor hides its subtree. Opacity multiplies through the group, layer and object. Three factors of 0.5 give an effective opacity of 0.125.
 
 | Node | Payload | Typical use |
