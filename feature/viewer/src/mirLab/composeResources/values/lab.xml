@@ -60,4 +60,5 @@
     <string name="lab_graphics_relief">Relief</string>
     <string name="lab_graphics_perspective">Perspective</string>
     <string name="lab_graphics_terrain">Terrain</string>
+    <string name="lab_graphics_city">Buildings</string>
 </resources>

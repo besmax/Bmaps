@@ -283,3 +283,15 @@ val surface = grid.drape(frame, view, ScenePoint(0.0, 0.0), ScenePoint(600.0, 40
 Submit `surface.composition` directly when available. Resolve terrain taps with `surface.pick(pixel)` on the submitted surface. Keep draws in paint order. Rectangles must be axis-aligned. Each shared tile edge splits every overlapping grid, including coarse fallback coverage. A missing sample uses zero. Preparation declines frames above 512 rectangles or 49,152 transient vertices. The host can fall back to ordinary raster rendering.
 
 For terrain panning, use `surface.anchors(previous, current)` on each submitted frame. Both locations use the elevation under the previous centroid. A missed ray allows the host to fall back to the plane for both locations together.
+
+For a small building on a flat patch, submit the result of the following call when it fits.
+
+```kotlin
+val city = surface?.decorate {
+    val block = listOf(ScenePoint(10.0, 20.0), ScenePoint(45.0, 20.0),
+        ScenePoint(45.0, 60.0), ScenePoint(10.0, 60.0))
+    extrude(block, 0.0, 32.0, 0xffede9da.toInt(), shadow = true)
+}
+```
+
+Mir shades walls using a fixed directional light and shares the primary depth buffer with the terrain. The optional projected roof shadow assumes a horizontal receiver at the base. It can cut through a slope, so the Lab city leaves it disabled. Split concave footprints before extrusion. Terrain picking ignores solids.

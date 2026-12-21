@@ -127,6 +127,10 @@ class TerrainSurface internal constructor(private val view: PerspectiveView, fra
     /** Submit directly with the staged slots. Keep this surface only after successful submission. */
     val composition = ComposedFrame(frame, words)
 
+    /** Adds [geometry] to this surface. Returns null when the texture or vertex budget is exhausted. */
+    fun decorate(geometry: SurfaceGeometry.() -> Unit): ComposedFrame? =
+        SurfaceGeometry(composition.frame, words).apply(geometry).finish()
+
     /** Finds the nearest terrain triangle under [screen], returning its pre-tilt pixel location. */
     fun pick(screen: ScenePoint): ScenePoint? {
         return intersect(screen)?.first

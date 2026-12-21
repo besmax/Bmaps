@@ -12,9 +12,9 @@ import bes.max.mir.*
 import bes.max.mir.graphics.*
 import kotlin.math.*
 
-enum class MapGraphicsMode { Off, Glow, Heatmap, Divider, Lens, Relief, Perspective, Terrain }
+enum class MapGraphicsMode { Off, Glow, Heatmap, Divider, Lens, Relief, Perspective, Terrain, City }
 
-val MapGraphicsMode.tilted get() = this == MapGraphicsMode.Perspective || this == MapGraphicsMode.Terrain
+val MapGraphicsMode.tilted get() = this == MapGraphicsMode.Perspective || this == MapGraphicsMode.Terrain || this == MapGraphicsMode.City
 
 data class MapGraphicsHandle(val mode: MapGraphicsMode, val x: Float, val y: Float, val width: Int, val height: Int,
     val view: PerspectiveView? = null, val surface: TerrainSurface? = null)
@@ -48,9 +48,15 @@ internal class GraphicsPreview(private val mode: MapGraphicsMode, private val x:
                 val window = placement?.takeIf { it.first === frame.identity }?.second ?: return null
                 val region = area ?: return null
                 val staged = cache.stageTiles(frame)
-                val terrain = TerrainPreview(region, window, view).surface(staged) ?: return null
+                val scene = TerrainPreview(region, window, view)
+                val terrain = scene.surface(staged) ?: return null
+                val rendered = when (mode) {
+                    MapGraphicsMode.City -> scene.city(terrain) ?: return null
+                    else -> terrain.composition
+                }
+                if (!cache.fits(rendered.frame)) return null
                 val handle = MapGraphicsHandle(mode, x, y, frame.width, frame.height, view, terrain)
-                return CompositionPreview.Admission(terrain.composition, terrain.composition, handle, staged)
+                return CompositionPreview.Admission(rendered, rendered, handle, staged)
             }
             val original = view.compose(frame)
             val handle = MapGraphicsHandle(mode, x, y, frame.width, frame.height, view)
