@@ -187,7 +187,9 @@ private class MirRasterView(context: Context, private val unavailable: () -> Uni
         val expected = if (paired) comparisonPane(full) else full
         if (frame.width != expected.width || frame.height != expected.height) return
         var result = AndroidMirStatus.OK
-        val staged = slots.stageTiles(frame)
+        val source = lab.preview.value?.takeIf { supportsVectorPair }?.admit(frame, slots)
+        val composed = source?.staged
+        val staged = composed?.frame ?: slots.stageTiles(frame)
         val timed = if (lab.active.value) kotlin.time.TimeSource.Monotonic.markNow() else null
         MirAndroidNative.indexedSplit(owner, lab.path.value == MapVectorPath.Split)
         val rendered = slots.render(staged, upload = { slot, pixels ->
@@ -202,7 +204,9 @@ private class MirRasterView(context: Context, private val unavailable: () -> Uni
             val trace = capture != null && Trace.isEnabled()
             if (trace) Trace.beginSection("Bmaps Mir raster submit")
             try {
-                result = if (paired) bes.max.mir.graphics.MirBgfxAndroidNative.pairedFrame(
+                result = if (composed != null) bes.max.mir.graphics.MirBgfxAndroidNative.composedFrame(
+                    owner, widthPixels, heightPixels, indices, vertices, slots.atlasSlots, composed.packedGroups(), paired,
+                ) else if (paired) bes.max.mir.graphics.MirBgfxAndroidNative.pairedFrame(
                     owner, widthPixels, heightPixels, indices, vertices, slots.atlasSlots,
                 ) else MirAndroidNative.frame(owner, widthPixels, heightPixels, indices, vertices, slots.atlasSlots)
             } finally {
@@ -227,7 +231,7 @@ private class MirRasterView(context: Context, private val unavailable: () -> Uni
             }
         }
         delayedFrames = 0
-        val more = slots.canAdvance(frame, staged)
+        val more = slots.canAdvance(source?.original?.frame ?: frame, staged)
         capture?.recordSubmission(more = more)
         submitted = if (more) staged else frame
         if (more) postOnAnimation {

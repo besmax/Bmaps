@@ -25,6 +25,7 @@ data class MapVectorStats(
 )
 
 internal class MapVectorLab {
+    val preview = MutableStateFlow<CompositionPreview?>(null)
     val paired = MutableStateFlow(false)
     val active = MutableStateFlow(false)
     val path = MutableStateFlow(MapVectorPath.Cpu)

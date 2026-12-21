@@ -47,6 +47,7 @@
     <string name="lab_mode_compose">Compose markers</string>
     <string name="lab_mode_hybrid">Hybrid markers</string>
     <string name="lab_pane_mode">Mir · %1$s</string>
+    <string name="lab_composition">Composition</string>
     <string name="lab_vectors">Vector grid</string>
     <string name="lab_dashes">Moving dashes</string>
     <string name="lab_adaptive">Adaptive detail</string>

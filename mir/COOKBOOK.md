@@ -125,6 +125,24 @@ val pairs = detail.edges(ScenePoint(-1.0, -1.0), ScenePoint(3.0, 1.0), .5 / 100,
 check(pairs.contentEquals(intArrayOf(0, 2)))
 ```
 
+## Compose map graphics
+
+The [executable examples](mir-core/src/commonTest/kotlin/bes/max/mir/cookbook/OverlayCompositionTest.kt) show two independent entry points.
+
+- Use `arrowFrame()` with `MirSceneCanvas` for a masked vector marker. The returned scene frame owns picking. A tap on the glow leaves the marker unselected.
+- Use `fade(cursor)` for a shared overlay above two aligned themes. Submit the staged result through the [native bridge](GRAPHICS.md#isolated-overlays). Keep one slot cache per graphics context.
+
+For a native overlay, start with the unstaged frame and use half-open indices after vector insertion.
+
+```kotlin
+val style = LayerComposition(opacity = .8, mask = mask, blend = LayerBlend.Screen)
+val overlay = OverlayGroup(frame.rasterEnd, frame.draws.size, style)
+val source = frame.composeOverlays(listOf(overlay))
+val staged = source.stage(cache)
+```
+
+Check `cache.fits(staged.frame)` before upload. Retry from `source` after rejection. A rejected required mask must never expose unmasked content.
+
 ## Animated route and cursor
 
 Run `animateRouteAndCursor` in [SceneCookbookTest](mir-core/src/commonTest/kotlin/bes/max/mir/cookbook/SceneCookbookTest.kt). A 40-unit path and its cursor share a 400 ms clock. The base path is complete, so first initialize its reveal channel.

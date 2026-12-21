@@ -72,6 +72,7 @@ internal data class LabOptions(
     val cluster: Boolean = false,
     val stats: Boolean = false,
     val vectors: Boolean = false,
+    val composition: Boolean = false,
     val gradient: Boolean = false,
     val dashes: Boolean = false,
     val simplify: Boolean = true,

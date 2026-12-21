@@ -113,16 +113,21 @@ private fun RasterMapContent(
         }
         projectedVectorPois(candidates, scene.camera, names, categories - hidden)
     }
+    val preview by renderer.lab.preview.collectAsStateWithLifecycle()
     val overlays = scene?.let {
         val raw = remember(it.frame, it.camera, background) {
             it.frame.rotateRaster(it.camera).withBackground(background)
         }
         val base = highlightedFrame(raw, activeHit)
         val vectors = remember(it.camera, vectorTiles) { projectVectors(it.camera, vectorTiles) }
-        remember(base, it.camera, paths, markers, vectors, names, pois) {
+        remember(base, it.camera, paths, markers, vectors, names, pois, preview, canvasPreview) {
             val foreground = geometry.render(base, it.camera, paths, markers)
             val named = foreground.insertVectors(base.draws.size, names + pois.map { poi -> poi.draw })
-            named.insertVectors(base.draws.size, vectors)
+            val result = named.insertVectors(base.draws.size, vectors)
+            if (preview == null) result else MirOverlayFrame(
+                if (canvasPreview) checkNotNull(preview).reference(result.frame) else result.frame.copy(),
+                result.markers, result.paths,
+            )
         }
     }
     selection?.ReportStats(overlays?.markers.orEmpty(), onMarkerStats)

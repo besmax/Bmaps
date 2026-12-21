@@ -214,6 +214,10 @@ class RasterMapRenderer internal constructor(private val tileBudget: bes.max.mir
         }
         lab.inspection(enabled)
     }
+    fun setCompositionPreview(enabled: Boolean) {
+        lab.preview.value = if (enabled) lab.preview.value ?: CompositionPreview() else null
+    }
+
     fun setVectorPath(path: MapVectorPath) {
         if (!lab.paired.value) lab.path.value = path
     }

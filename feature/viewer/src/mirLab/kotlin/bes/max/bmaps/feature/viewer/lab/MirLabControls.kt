@@ -64,6 +64,9 @@ internal fun labModeLabel(mode: MapMarkerMode): StringResource = when (mode) {
 internal fun LabControls(options: LabOptions, bundled: Boolean, update: (LabOptions) -> Unit) {
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        LabToggle(Res.string.lab_composition, options.composition) {
+            update(options.copy(composition = !options.composition))
+        }
         if (bundled) LabToggle(Res.string.lab_vectors, options.vectors) {
             update(options.copy(vectors = !options.vectors))
         }

@@ -20,7 +20,7 @@
 | Mir · Stage 4 | [Raster evidence](#mir-raster-evidence) | M29–M44 raster, overlays, geometry and publication checks. Owner accepted M40 for marker development with outstanding measurements. [Marker evidence](#mir-marker-evidence). |
 | Mir · Stage 5 | [Integration and stability](#mir-integration-and-stability) | Mir is the application renderer. Final migration acceptance is pending. |
 | Mir · Stages 7–7.2 | [Vector rendering and acceptance](#vector-rendering-and-acceptance) | CPU rendering ships by default. Indexed remains experimental. Stage 7.2.12 closed with the owner’s decision to retain CPU. |
-| Mir · Stage 8 | [Map graphics](#map-graphics) | In progress. Line and track implementation is complete through M78d.8. Layer composition has an internal reference. Heatmaps, production composition and M78f–M78g remain open. |
+| Mir · Stage 8 | [Map graphics](#map-graphics) | In progress. Line and track implementation is complete through M78d.8. M78e has opt-in composition and a Lab comparison. Backend acceptance, heatmaps and M78f–M78g remain open. |
 | Mir · Stage 7.3 | [Motion and streaming](#motion-and-streaming) | In progress. Adaptive startup is the default across tile types. Adaptive inertia remains opt-in in Mir Lab. |
 
 This table describes the source tree. The [roadmap](ROADMAP.md) lists planned features. The [issue register](KNOWN_ISSUES.md) distinguishes reports, observed test failures and risks identified in code. The [raster layer size policy](6_CONTRACTS_AND_PACKAGE_FORMAT.md#raster-layer-size-policy) is disabled across the application. Device storage and transfer limits still apply.
@@ -200,6 +200,8 @@ This short replay supports keeping High detail as the default. The difference in
 **M78e.5.** Box-blurred decoration operates on flattened CPU artwork. JVM tests cover margins, mask ordering, hit exclusion and budget fallback.
 
 **M78e.6.** Theme staging checks shared alignment, coverage, upload and slot limits. JVM tests cover reversal and incomplete coverage. Native Noop accepts paired and single submissions.
+
+**M78e.7.** [Standalone examples](../mir/COOKBOOK.md#compose-map-graphics) and the [Lab comparison](9_MAP_ENGINE.md#composition-preview) exercise the public API. Opus High followed by Neon High reviewed target handling, masked blends and the final icon, decoration, theme and preview changes. The Mir JVM, test-support and simulator reports contain 591 passing cases. Lab Android host checks passed for the two preview cases and 269 viewer tests. The iOS simulator passed 318 map-engine and 269 viewer tests. [Honor captures](../benchmarks/mir/README.md#composition-on-honor) cover Screen and alpha coverage. Device validation of Multiply, full-map transitions, forced resource failure and Metal pixels remains open.
 
 #### Motion and streaming
 

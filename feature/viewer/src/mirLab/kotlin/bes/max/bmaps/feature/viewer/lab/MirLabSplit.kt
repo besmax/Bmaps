@@ -370,6 +370,7 @@ private fun LabPane(session: LabSession, pane: Pane, scaleLimits: ClosedFloating
     expand: (LabGroup) -> Unit, zoomGroup: (MapPoint, Double) -> Unit, onTouch: () -> Unit, onExpand: () -> Unit, onMove: (Offset, Offset, Float) -> Unit, onError: (Int) -> Unit) {
     val paneSession = remember(session, scaleLimits) { LabPaneSession(session, scaleLimits) }
     val renderer = paneSession.renderer
+    LaunchedEffect(renderer, options.composition) { renderer.setCompositionPreview(options.composition) }
     val snapshot by renderer.camera.collectAsStateWithLifecycle()
     val unit = LocalDensity.current.density
     var spider by remember(scene, options.cluster, options.stressMarkers, options.expansion, host.viewport, snapshot?.layout) {

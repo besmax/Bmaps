@@ -199,11 +199,13 @@ private class MirMetalRasterView(private val unavailable: () -> Unit) : UIView(f
                         MirSurfaceStart.Failed -> return stopSurface(failed = true)
                     }
                 }
-                val staged = cache.stageTiles(frame)
-                if (!render(staged)) return stopSurface(failed = true)
+                val source = lab.preview.value?.admit(frame, cache)
+                val composed = source?.staged
+                val staged = composed?.frame ?: cache.stageTiles(frame)
+                if (!render(staged, composed)) return stopSurface(failed = true)
                 lab.confirm(frame, staged)
                 confirmed = frame.identity
-                val more = cache.canAdvance(frame, staged)
+                val more = cache.canAdvance(source?.original?.frame ?: frame, staged)
                 capture?.recordSubmission(more = more)
                 submitted = if (more) staged else frame
                 // UIKit can coalesce a layout request made during the current pass.
@@ -228,7 +230,7 @@ private class MirMetalRasterView(private val unavailable: () -> Unit) : UIView(f
         metal.removeFromSuperlayer()
     }
 
-    private fun render(frame: MirGraphicsFrame): Boolean {
+    private fun render(frame: MirGraphicsFrame, composed: bes.max.mir.graphics.ComposedFrame?): Boolean {
         if (!raster.resize(frame.width, frame.height)) return false
         val timed = if (lab.active.value) kotlin.time.TimeSource.Monotonic.markNow() else null
         raster.indexedSplit(lab.path.value == MapVectorPath.Split)
@@ -239,7 +241,8 @@ private class MirMetalRasterView(private val unavailable: () -> Unit) : UIView(f
                 if (ok) pixels.indexed?.let { raster.indexedUpload(slot, it) }
             }
         }, submit = { slots ->
-            raster.submit(slots, MirFrameGeometry(frame.draws), cache.atlasSlots)
+            if (composed == null) raster.submit(slots, MirFrameGeometry(frame.draws), cache.atlasSlots)
+            else raster.submitComposed(slots, composed, cache.atlasSlots)
         })
         if (rendered && timed != null) lab.submitted(frame, timed.elapsedNow().inWholeNanoseconds, raster.indexedStats(), capture)
         return rendered
