@@ -28,7 +28,10 @@ typedef struct mir_raster_quad {
  * Opacity scales the flattened premultiplied group once, from 0 to 255. */
 typedef struct mir_bgfx_group {
     uint32_t first, end, opacity;
-    /* Blend 0 source-over, 1 multiply, 2 screen. Mask 1 reserves the last
+    /* Blend 0 source-over, 1 multiply, 2 screen. A pair of
+     * contiguous full-pane themes starts at zero with blend 3 (replace)
+     * followed by 4 (add). Their opacity bytes must sum to 255.
+     * Mask 1 reserves the last
      * quad for axis-aligned coverage with integer edges and full UVs. */
 #ifdef __cplusplus
     uint32_t blend = 0, mask = 0;

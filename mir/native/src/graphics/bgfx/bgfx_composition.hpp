@@ -91,11 +91,16 @@ int mir_bgfx_composed_frame(uint64_t owner, const mir_bgfx_plan* plan,
     Pass passes[2][9]{};
     for (size_t i = 0; i < n; ++i) {
         const auto g = groups[i];
-        if (g.first > g.end || g.end > count || g.opacity > 255 || g.blend > 2 || g.mask > 1 ||
+        if (g.first > g.end || g.end > count || g.opacity > 255 || g.blend > 4 || g.mask > 1 ||
             (i && groups[i-1].first > g.first)) return MIR_BGFX_INVALID;
         auto& pass = passes[0][i];
         pass.range = g;
-        if (g.mask) {
+        if (g.blend >= 3) {
+            if (n != 2 || groups[0].blend != 3 || groups[1].blend != 4 ||
+                groups[0].opacity + groups[1].opacity != 255 || g.mask ||
+                groups[0].first != 0 || groups[0].end != groups[1].first) return MIR_BGFX_INVALID;
+            pass.clip = {0, 0, pane.width, pane.height};
+        } else if (g.mask) {
             if (g.first == g.end || !validCoverage(draws[g.end-1]) ||
                 ((atlas >> draws[g.end-1].slot) & 1u)) return MIR_BGFX_INVALID;
             auto mask = g;
@@ -172,6 +177,10 @@ int mir_bgfx_composed_frame(uint64_t owner, const mir_bgfx_plan* plan,
                 } else if (mode == 2) {
                     submit(rgba | BGFX_STATE_BLEND_FUNC(BGFX_STATE_BLEND_ONE, BGFX_STATE_BLEND_INV_SRC_COLOR));
                 } else if (mode == 3) {
+                    submit(rgba);
+                } else if (mode == 4) {
+                    submit(rgba | BGFX_STATE_BLEND_FUNC(BGFX_STATE_BLEND_ONE, BGFX_STATE_BLEND_ONE));
+                } else if (mode == 5) {
                     submit(rgba | BGFX_STATE_BLEND_FUNC(BGFX_STATE_BLEND_ZERO, BGFX_STATE_BLEND_SRC_ALPHA));
                 } else submit(mir::raster::drawState);
                 written += 6;
@@ -187,10 +196,10 @@ int mir_bgfx_composed_frame(uint64_t owner, const mir_bgfx_plan* plan,
                 }
                 const auto& q = draws[i++];
                 const bool page = (atlas >> q.slot) & 1u;
-                const auto tile = root && !page && p == paired ? indexedPlacement(q, pane) : std::nullopt;
+                const auto tile = (root || pass.range.blend >= 3) && !page && p == paired ? indexedPlacement(q, pane) : std::nullopt;
                 const bool split = !paired && window.indexedSplit;
                 if (!tile || split) emit(q, slots[q.slot].handle, page,
-                    pass.range.mask && i == pass.range.end ? 3 : 0);
+                    pass.range.mask && i == pass.range.end ? 5 : 0);
                 if (tile) {
                     if (split) {
                         auto right = clip;
