@@ -45,4 +45,9 @@ struct PlanePatch {
     }
 };
 
+/// Submit a single plane of raster textures on the primary owner thread.
+/// Coordinates are top-left physical pixels after bearing and before pitch.
+/// The frame must match the full viewport and the owner's active generation.
+int submitPlane(uint64_t owner, const PerspectiveFrame& frame, std::span<const mir_raster_quad> tiles);
+
 } // namespace mir

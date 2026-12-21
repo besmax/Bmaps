@@ -10,6 +10,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 #include <mir/core/mir.h>
 #include <mir/core/frame_key.hpp>
+#include <array>
 #include <optional>
 #include <span>
 
@@ -39,6 +40,10 @@ public:
     /// Maximum local pixels per tile at a ground hit. Divide by the source
     /// tile edge in texels to estimate magnification for square texels.
     std::optional<double> maxScale(mir_screen_point pixel) const noexcept;
+
+    /// Column-major matrix from flat normalized device coordinates (Y up)
+    /// to clip space. Homogeneous depth selects [-w,w] instead of [0,w].
+    std::array<float, 16> clipTransform(bool homogeneousDepth) const noexcept;
 
     /// Return a new snapshot only if every anchor and pose is representable.
     std::optional<Perspective> changed(std::span<const PlaneGesture> changes,

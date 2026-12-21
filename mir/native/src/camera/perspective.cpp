@@ -13,8 +13,11 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 namespace mir {
 namespace {
 
+constexpr double nearDepth = 1.0 / 16;
+constexpr double farDepth = 4;
+
 bool visible(double depth) noexcept {
-    return depth >= 1.0 / 16 && depth <= 4;
+    return depth >= nearDepth && depth <= farDepth;
 }
 
 } // namespace
@@ -78,6 +81,19 @@ std::optional<double> Perspective::maxScale(mir_screen_point pixel) const noexce
     const double scale = pose_.pixels_per_unit * stretch;
     if (!std::isfinite(scale) || scale <= 0) return {};
     return scale;
+}
+
+std::array<float, 16> Perspective::clipTransform(bool homogeneousDepth) const noexcept {
+    const double k = height_ * .5 * slope_;
+    // w = 1 + k*y. Map the same eye-depth interval used for ground hits
+    // into the backend's clip range before hardware perspective division.
+    const double low = homogeneousDepth ? -1.0 : 0.0;
+    const double scale = (farDepth - low * nearDepth) / (farDepth - nearDepth);
+    const double bias = (low - scale) * nearDepth;
+    return {1, 0, 0, 0,
+            0, float(cosine_), float(k * scale), float(k),
+            0, 0, 0, 0,
+            0, 0, float(scale + bias), 1};
 }
 
 std::optional<Perspective> Perspective::changed(std::span<const PlaneGesture> changes,
