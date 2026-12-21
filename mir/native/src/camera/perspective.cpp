@@ -28,7 +28,7 @@ std::optional<Perspective> Perspective::make(mir_camera_snapshot pose, int width
 }
 
 Perspective::Perspective(mir_camera_snapshot pose, int width, int height, double pitchDegrees) noexcept
-    : pose_(pose), width_(width), height_(height) {
+    : pose_(pose), width_(width), height_(height), pitch_(pitchDegrees) {
     const double pitch = pitchDegrees * (std::numbers::pi / 180);
     const double focal = height * .5 / std::tan(std::numbers::pi / 8);
     cosine_ = std::cos(pitch);
@@ -46,7 +46,7 @@ std::optional<mir_screen_point> Perspective::project(mir_plane_point point) cons
     return pixel;
 }
 
-std::optional<mir_plane_point> Perspective::ground(mir_screen_point pixel) const noexcept {
+std::optional<mir_screen_point> Perspective::flatOffset(mir_screen_point pixel) const noexcept {
     if (!std::isfinite(pixel.x) || !std::isfinite(pixel.y)) return {};
     if (slope_ != 0) {
         const double denominator = cosine_ + pixel.y * slope_;
@@ -55,9 +55,48 @@ std::optional<mir_plane_point> Perspective::ground(mir_screen_point pixel) const
         if (!visible(depth)) return {};
         pixel = {pixel.x * depth, pixel.y / denominator};
     }
+    if (!std::isfinite(pixel.x) || !std::isfinite(pixel.y)) return {};
+    return pixel;
+}
+
+std::optional<mir_plane_point> Perspective::ground(mir_screen_point pixel) const noexcept {
+    const auto flat = flatOffset(pixel);
     mir_plane_point point;
-    if (mir_camera_unproject(&pose_, pixel, &point) != MIR_OK) return {};
+    if (!flat || mir_camera_unproject(&pose_, *flat, &point) != MIR_OK) return {};
     return point;
+}
+
+std::optional<Perspective> Perspective::changed(std::span<const PlaneGesture> changes,
+                                                 int64_t timestampNanos) const noexcept {
+    if (changes.empty() || timestampNanos < 0 || pose_.revision == INT64_MAX) return {};
+    auto current = *this;
+    for (const auto& change : changes) {
+        const auto fixed = current.ground(change.from);
+        if (!fixed) return {};
+        auto pose = current.pose_;
+        pose.center = *fixed;
+        pose.pixels_per_unit *= change.multiplier;
+        pose.clockwise_degrees += change.clockwiseDegrees;
+        auto next = make(pose, width_, height_, current.pitch_ + change.pitchDegrees);
+        if (!next) return {};
+        // Negate the ground displacement after the perspective divide.
+        const auto offset = next->flatOffset(change.to);
+        if (!offset || mir_camera_unproject(&pose, {-offset->x, -offset->y}, &next->pose_.center) != MIR_OK)
+            return {};
+        // A signed tile delta can fit in one direction only at INT64_MIN.
+        if (!next->project(*fixed) || !next->ground(change.to)) return {};
+        current = *next;
+    }
+    ++current.pose_.revision;
+    current.pose_.timestamp_nanos = timestampNanos;
+    return current;
+}
+
+std::optional<mir_plane_point> PerspectiveFrame::pick(FrameKey displayed, mir_screen_point pixel) const noexcept {
+    if (!key.generation || !key.revision || key != displayed ||
+        pixel.x < -view.width() * .5 || pixel.x >= view.width() * .5 ||
+        pixel.y < -view.height() * .5 || pixel.y >= view.height() * .5) return {};
+    return view.ground(pixel);
 }
 
 } // namespace mir
