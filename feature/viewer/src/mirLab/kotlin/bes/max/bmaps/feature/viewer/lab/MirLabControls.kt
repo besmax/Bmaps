@@ -85,6 +85,7 @@ internal fun LabControls(options: LabOptions, bundled: Boolean, update: (LabOpti
                     MapGraphicsMode.Perspective -> Res.string.lab_graphics_perspective
                     MapGraphicsMode.Terrain -> Res.string.lab_graphics_terrain
                     MapGraphicsMode.City -> Res.string.lab_graphics_city
+                    MapGraphicsMode.Flight -> Res.string.lab_graphics_flight
                     MapGraphicsMode.Relief -> Res.string.lab_graphics_relief
                 })
             }) { update(options.copy(graphics = it, composition = false)) }

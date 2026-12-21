@@ -227,6 +227,7 @@ internal fun LabWorkspace(session: LabSession, state: LabWorkspaceState) {
                     options.stressMarkers != it.stressMarkers || options.trackSize != it.trackSize) {
                     host = host.copy(playback = host.playback.copy(selectedId = null, expandedId = null))
                 }
+                if (options.graphics != it.graphics) playing = false
                 options = it
             }
             if (options.preset == MirLabPreset.TRACK && stroke == null) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -270,8 +271,25 @@ internal fun LabWorkspace(session: LabSession, state: LabWorkspaceState) {
                         }
                     }
                 }
-                LaunchedEffect(camera, playing) {
-                    if (playing) labFrameDeltas { delta ->
+                val region = remember(camera, options.graphics) { camera.terrainWindow() }
+                val startScale = remember(camera, options.graphics) { camera.viewport.scale }
+                LaunchedEffect(camera, playing, options.graphics) {
+                    if (playing && options.graphics == MapGraphicsMode.Flight) {
+                        val flight = LabFlight(region, startScale)
+                        try {
+                            labFrameDeltas { delta ->
+                                if (playing) {
+                                    val pose = flight.advance(delta)
+                                    if (pose == null) playing = false else {
+                                        camera.setPose(pose)
+                                        publish()
+                                    }
+                                }
+                            }
+                        } finally {
+                            flight.stop()
+                        }
+                    } else if (playing) labFrameDeltas { delta ->
                         if (playing) {
                             val playback = LabClocks(host.playback, animationTime)
                                 .advanceSplit(delta, replaying = true, animateObjects = false, objectsPaused = false).camera
@@ -280,7 +298,6 @@ internal fun LabWorkspace(session: LabSession, state: LabWorkspaceState) {
                         }
                     }
                 }
-                val region = remember(camera, options.graphics) { camera.terrainWindow() }
                 val handle = remember(options.graphics) { mutableStateOf(Offset(.5f, .5f)) }
                 Layout(content = {
                     panes.forEach { pane ->
@@ -554,4 +571,18 @@ internal fun MapGraphicsMode.captures(size: IntSize, center: Offset, pixel: Offs
     }
     return control(size.width, size.height, center.x, center.y)
         ?.hitHandle(ScenePoint(pixel.x.toDouble(), pixel.y.toDouble()), tolerance.toDouble()) == true
+}
+
+internal class LabFlight(private val area: MapWindow, private val initialScale: Double) {
+    private var elapsed = 0L
+    private var running = true
+
+    fun advance(deltaMillis: Long): MapViewport? {
+        if (!running) return null
+        elapsed += deltaMillis.coerceIn(0L, 16000L-elapsed)
+        if (elapsed == 16000L) stop()
+        return previewFlightPose(area, initialScale, elapsed/16000.0)
+    }
+
+    fun stop() { running = false }
 }

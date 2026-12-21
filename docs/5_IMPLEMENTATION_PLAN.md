@@ -21,7 +21,7 @@
 | Mir · Stage 5 | [Integration and stability](#mir-integration-and-stability) | Mir is the application renderer. Final migration acceptance is pending. |
 | Mir · Stages 7–7.2 | [Vector rendering and acceptance](#vector-rendering-and-acceptance) | CPU rendering ships by default. Indexed remains experimental. Stage 7.2.12 closed with the owner’s decision to retain CPU. |
 | Mir · Stage 8 | [Map graphics](#map-graphics) | In progress. Line and track implementation is complete through M78d.8. M78e has opt-in composition and a Lab comparison. Density tiles, map comparison and directional relief are available. Device acceptance remains partial. |
-| Mir · Stage 9 | [Perspective camera](#perspective-camera) | Optional Mir Lab perspective. The ordinary viewer stays flat. |
+| Mir · Stage 9 | [Perspective camera](#perspective-camera) | Perspective, terrain, buildings and flyovers in Mir Lab. Device acceptance remains open. |
 | Mir · Stage 7.3 | [Motion and streaming](#motion-and-streaming) | In progress. Adaptive startup is the default across tile types. Adaptive inertia remains opt-in in Mir Lab. |
 
 This table describes the source tree. The [roadmap](ROADMAP.md) lists planned features. The [issue register](KNOWN_ISSUES.md) distinguishes reports, observed test failures and risks identified in code. The [raster layer size policy](6_CONTRACTS_AND_PACKAGE_FORMAT.md#raster-layer-size-policy) is disabled across the application. Device storage and transfer limits still apply.
@@ -216,11 +216,11 @@ This short replay supports keeping High detail as the default. The difference in
 
 #### Perspective camera
 
-**M78h.1.** The internal [native projection](../mir/native/src/camera/perspective.hpp) uses center-relative physical pixels and the existing split-coordinate camera. It supports a 45 degree vertical field of view and experimental pitch from 0 to 55 degrees. Ground hits and projection share a depth interval from 1/16 to 4 times the camera-to-target distance. The focused host suite passed flat parity, tilted landmarks, horizon rejection, round trips and extreme tile origins. No public camera or renderer behavior has changed.
+**M78h.1.** The internal [native projection](../mir/native/src/camera/perspective.hpp) uses center-relative physical pixels and the existing split-coordinate camera. It supports a 45 degree vertical field of view and experimental pitch from 0 to 55 degrees. Ground hits and projection share a depth interval from 1/16 to 4 times the camera-to-target distance. The focused host suite passed flat parity, tilted landmarks, horizon rejection, round trips and extreme tile origins. The default camera remains flat.
 
 **M78h.2.** A native gesture batch produces one tentative camera revision. The internal frame pairs a projection with the existing surface generation and submission revision. Seven focused host tests passed, including a combined pan, scale, rotation and tilt near extreme tile origins, atomic rejection and stale picks. Lab uses successful submission as its interaction boundary.
 
-**M78h.3 prototype.** The [plane tile planner](../mir/native/src/raster/perspective_tiles.hpp) filters candidates within one source level using the existing limits. The integer envelope takes over for spans of at least 2²⁴ tiles. The native camera estimates the largest local scale for refinement. A retained patch stores ground bounds and UVs independently of its GPU slot. Tests check all pixel centers for 24 combinations of pitch and rotation, wrapped placement, work and tile limits, local scale and repositioning after zoom. Mixed-level selection and integration with Bmaps tile streaming remain open.
+**M78h.3 prototype.** The [plane tile planner](../mir/native/src/raster/perspective_tiles.hpp) filters candidates within one source level using the existing limits. The integer envelope takes over for spans of at least 2²⁴ tiles. The native camera estimates the largest local scale for refinement. A retained patch stores ground bounds and UVs independently of its GPU slot. Tests check all pixel centers for 24 combinations of pitch and rotation, wrapped placement, work and tile limits, local scale and repositioning after zoom. Bmaps uses the expanded envelope described below. Per-tile level selection from the native footprint is still experimental.
 
 **M78h.4 prototype.** The internal [bgfx plane submission](../mir/native/src/graphics/bgfx/bgfx_plane.hpp) applies pitch through a homogeneous projection matrix. Flat views reuse the original transform. Opus High and Neon High reviewed projection and gestures, then coverage and rendering. Eighteen focused tests passed in both Debug and Release. The matrix tests compare the two backend depth conventions against CPU projection. Noop validates submissions, viewport and revision rejection. Pixel seams, marker alignment and mobile performance remain unverified.
 
@@ -229,6 +229,10 @@ This short replay supports keeping High detail as the default. The difference in
 **M78i.** Mir Lab 3D terrain drapes raster imagery over an anchored synthetic height field. Mir accepts caller-supplied [height samples](../mir/COOKBOOK.md#perspective-surfaces). The same triangles drive terrain picking and depth-tested rendering. JVM checks cover missing samples, mixed-resolution edges and peak picking. Native Noop checks exercise packet validation. Saved DEM loading is outside this experiment.
 
 **M78j.** The Buildings preset adds 20 synthetic extrusions. Host tests check wall shading, roof height, optional planar shadows and rejection above the shared mesh budget. The rendering path uses the existing primary D24S8 depth attachment.
+
+**M78k.** In Mir Lab choose Map only, Flyover and Replay. A 16-second replay moves the shared map center along a synthetic route, adjusting scale with altitude and preserving north up. Touch or Stop interrupts playback. The primary pane draws the altitude ribbon. The flat pane remains a reference. Missing heights, reversals, late ticks and invalid projections have focused regression tests.
+
+**Focused verification.** The [Android emulator comparison](../benchmarks/mir/README.md#stage-9-perspective-checks) checked zero tilt, buildings and interruption. Twenty native tests passed in both Debug and Release. Five Mir tests passed on JVM and iOS Simulator. Bmaps passed 12 map-engine tests on both hosts, 272 viewer tests on Android host and one targeted viewer replay test on iOS Simulator. The isolated Lab APK updated Honor without test-only installation. The locked screen prevented a hardware replay.
 
 #### Motion and streaming
 

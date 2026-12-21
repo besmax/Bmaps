@@ -295,3 +295,17 @@ val city = surface?.decorate {
 ```
 
 Mir shades walls using a fixed directional light and shares the primary depth buffer with the terrain. The optional projected roof shadow assumes a horizontal receiver at the base. It can cut through a slope, so the Lab city leaves it disabled. Split concave footprints before extrusion. Terrain picking ignores solids.
+
+Use one distance profile for drawing and playback. In this example the input uses the frame's pre-tilt pixel coordinates.
+
+```kotlin
+val path = FlightPath(listOf(
+    FlightPoint(ScenePoint(20.0, 60.0), 12.0),
+    FlightPoint(ScenePoint(100.0, 140.0)),
+    FlightPoint(ScenePoint(240.0, 90.0), 72.0),
+))
+val ribbon = surface?.decorate { track(path, 6.0, 0xffffb41f.toInt()) }
+val target = path.camera(.5)
+```
+
+For a moving camera keep the original profile in world units. Use `camera(progress)` to sample a smoothed target in that space and convert the profile to the current frame for drawing. Use `sample(progress)` for the exact position along the polyline. The caller owns elapsed time, zoom, interruption and conversion of elevations. Each round join or cap costs 12 triangles and each segment costs two. Geometry shares the terrain vertex budget.

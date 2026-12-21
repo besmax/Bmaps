@@ -22,7 +22,17 @@ internal class TerrainPreview(area: MapWindow, window: MapWindow, private val vi
 
     fun surface(frame: MirGraphicsFrame): TerrainSurface? {
         if (scale <= 0 || !scale.isFinite()) return null
+        if (!left.isFinite() || !top.isFinite() || !(left+width > left && top+height > top)) return null
+        if (!(left+width).isFinite() || !(top+height).isFinite()) return null
+        if (width < .01 || height < .01 || abs(left)+width > 16777216 || abs(top)+height > 16777216) return null
         return grid.drape(frame, view, point(0.0,0.0), point(1.0,1.0), scale)
+    }
+
+    fun flight(terrain: TerrainSurface): ComposedFrame? {
+        val path = FlightPath(samples.map { FlightPoint(point(it.point.x,it.point.y), it.height?.times(scale)) })
+        return terrain.decorate {
+            track(path, 12.0, 0xffffb41f.toInt())
+        }
     }
 
     fun city(terrain: TerrainSurface) = terrain.decorate {
@@ -48,4 +58,23 @@ internal class TerrainPreview(area: MapWindow, window: MapWindow, private val vi
             if (it == 194) Float.NaN else (ridge*sin(PI*x)*sin(PI*y)).toFloat()
         })
     }
+}
+
+private val samples = listOf(
+    FlightPoint(ScenePoint(.16,.68), .035),
+    FlightPoint(ScenePoint(.26,.46), .135),
+    FlightPoint(ScenePoint(.31,.32), .155),
+    FlightPoint(ScenePoint(.48,.53)),
+    FlightPoint(ScenePoint(.52,.38), .095),
+    FlightPoint(ScenePoint(.68,.56), .14),
+    FlightPoint(ScenePoint(.84,.34), .055),
+)
+private val route = FlightPath(samples)
+
+fun previewFlightPose(area: MapWindow, initialScale: Double, progress: Double): MapViewport {
+    val sample = route.camera(progress)
+    val x = area.left + sample.point.x*(area.right-area.left)
+    val y = area.top + sample.point.y*(area.bottom-area.top)
+    val zoom = initialScale * 2.2 / (1 + 3*checkNotNull(sample.height))
+    return MapViewport(MapPoint(x.coerceIn(0.0,1.0), y.coerceIn(0.0,1.0)), zoom)
 }

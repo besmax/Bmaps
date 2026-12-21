@@ -848,3 +848,5 @@ Record a defect here only when its resolution affects later design choices or pr
 - 7.2.12. Retain the CPU default with owner approval. Indexed regressed on Honor High and still needs raster fallback. Keep it opt-in for further experiments.
 - 7.3.8.2. The owner selected adaptive startup for dense vectors after the [phone comparison](../../benchmarks/mir/README.md#phone-adaptive-startup). Apply the same admission policy across tile types after the [raster check](../../benchmarks/mir/README.md#honor-raster-startup). Keep the 2/4 vector baseline for A/B and leave eight-way preparation in Lab.
 - M78d.8. Chart reduction removes measurements needed for track colors. Align the selected display times during raw telemetry reading and keep independent edge values at run boundaries.
+- M78i. Intersect the actual staged triangles in eye depth. Both gesture endpoints use the elevation under the previous centroid, even at a ridge.
+- M78k. Use one opaque ribbon in Lab. A second coplanar stroke can fight the depth of sloping joins.

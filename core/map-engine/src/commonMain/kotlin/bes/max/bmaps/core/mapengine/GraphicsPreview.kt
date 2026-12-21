@@ -12,9 +12,12 @@ import bes.max.mir.*
 import bes.max.mir.graphics.*
 import kotlin.math.*
 
-enum class MapGraphicsMode { Off, Glow, Heatmap, Divider, Lens, Relief, Perspective, Terrain, City }
+enum class MapGraphicsMode { Off, Glow, Heatmap, Divider, Lens, Relief, Perspective, Terrain, City, Flight }
 
-val MapGraphicsMode.tilted get() = this == MapGraphicsMode.Perspective || this == MapGraphicsMode.Terrain || this == MapGraphicsMode.City
+val MapGraphicsMode.tilted get() = when (this) {
+    MapGraphicsMode.Perspective, MapGraphicsMode.Terrain, MapGraphicsMode.City, MapGraphicsMode.Flight -> true
+    else -> false
+}
 
 data class MapGraphicsHandle(val mode: MapGraphicsMode, val x: Float, val y: Float, val width: Int, val height: Int,
     val view: PerspectiveView? = null, val surface: TerrainSurface? = null)
@@ -51,6 +54,7 @@ internal class GraphicsPreview(private val mode: MapGraphicsMode, private val x:
                 val scene = TerrainPreview(region, window, view)
                 val terrain = scene.surface(staged) ?: return null
                 val rendered = when (mode) {
+                    MapGraphicsMode.Flight -> scene.flight(terrain) ?: return null
                     MapGraphicsMode.City -> scene.city(terrain) ?: return null
                     else -> terrain.composition
                 }
