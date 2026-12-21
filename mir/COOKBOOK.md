@@ -143,6 +143,18 @@ val staged = source.stage(cache)
 
 Check `cache.fits(staged.frame)` before upload. Retry from `source` after rejection. A rejected required mask must never expose unmasked content.
 
+### Density tiles
+
+Project samples to tile pixels on a worker. Include neighbors up to one radius outside each edge and use the same peak on all tiles. The kernel adds weights before applying the palette. The output is a reusable premultiplied texture.
+
+```kotlin
+val colors = ColorRamp(0.0 to 0x00116fff, 1.0 to 0xffff3311.toInt())
+val density = Heatmap(radiusPx = 40.0, peak = 2.0, ramp = colors)
+val image = density.render(256, 256, listOf(HeatPoint(42.0, 100.0), HeatPoint(65.0, 90.0)))
+```
+
+[Density tests](mir-core/src/commonTest/kotlin/bes/max/mir/HeatmapCompositionTest.kt) cover pixel centers, cropping and rejected workloads. A call supports up to 2,097,152 pixels, one million input samples and 32 million candidate visits. Split oversized regions spatially before rendering.
+
 ## Animated route and cursor
 
 Run `animateRouteAndCursor` in [SceneCookbookTest](mir-core/src/commonTest/kotlin/bes/max/mir/cookbook/SceneCookbookTest.kt). A 40-unit path and its cursor share a 400 ms clock. The base path is complete, so first initialize its reveal channel.
