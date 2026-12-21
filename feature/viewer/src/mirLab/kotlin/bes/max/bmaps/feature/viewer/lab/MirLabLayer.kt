@@ -53,6 +53,7 @@ import bmaps.feature.viewer.generated.resources.lab_adaptive
 import bmaps.feature.viewer.generated.resources.lab_fallback
 import bes.max.bmaps.core.mapengine.MapWindow
 import bes.max.bmaps.core.mapengine.RasterMap
+import bes.max.bmaps.core.mapengine.MapGraphicsMode
 import bes.max.bmaps.core.mapengine.RasterMapRenderer
 import bmaps.feature.viewer.generated.resources.Res
 import bmaps.feature.viewer.generated.resources.lab_admission_badge_fallback
@@ -73,6 +74,7 @@ internal data class LabOptions(
     val stats: Boolean = false,
     val vectors: Boolean = false,
     val composition: Boolean = false,
+    val graphics: MapGraphicsMode = MapGraphicsMode.Off,
     val gradient: Boolean = false,
     val dashes: Boolean = false,
     val simplify: Boolean = true,

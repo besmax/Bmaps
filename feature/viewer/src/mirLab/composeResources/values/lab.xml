@@ -52,4 +52,10 @@
     <string name="lab_dashes">Moving dashes</string>
     <string name="lab_adaptive">Adaptive detail</string>
     <string name="lab_fallback">Fallback line</string>
+    <string name="lab_graphics_off">Effects off</string>
+    <string name="lab_graphics_glow">Glow</string>
+    <string name="lab_graphics_heatmap">Heatmap</string>
+    <string name="lab_graphics_divider">Divider</string>
+    <string name="lab_graphics_lens">Lens</string>
+    <string name="lab_graphics_relief">Relief</string>
 </resources>

@@ -605,3 +605,14 @@ These short windows cover about two seconds each at a fixed camera. They exclude
 On 2026-12-21 the ARM64 release build of the [composition preview](../../docs/9_MAP_ENGINE.md#composition-preview) ran on ROD2-W09 at 3000 × 1920. Use Blue Marble, Map only and two maps. Capture the display with ADB in landscape. For this layout the 240 × 240 patches begin at (630, 1032) and (2130, 1032). Compare corresponding RGB bytes from the same screenshot, excluding the surrounding map.
 
 Before and after a swipe the mean absolute difference was 0.101 byte and the maximum was 2. Of 172,800 channels, 155,464 matched, 17,204 differed by one and 132 by two. During camera replay six primary patches collected at roughly eight-second intervals matched the original primary patch byte for byte. Six process PSS samples ranged from 330,716 to 345,736 KiB. These are whole-process readings. The separate standard benchmark switches off composition during its workloads. Neither run establishes a memory-pressure limit or physical iPhone performance. The replay preceded the guard for exhausted preview budgets. A fresh capture after the final update matched both original patches byte for byte.
+
+For the [effects menu](../../docs/9_MAP_ENGINE.md#composition-preview), the same device, viewport and crop gave the following RGB differences. Each row compares 172,800 channel values at rest.
+
+| Mode | Mean absolute difference | Maximum |
+| --- | ---: | ---: |
+| GPU glow vs CPU decoration | 0.203 | 3 |
+| Shared heatmap texture | 0.164 | 2 |
+| Relief at initial light | 0.054 | 1 |
+| Relief after dragging the light | 0.059 | 2 |
+
+The divider moved horizontally and the magnifying lens followed its ring across the primary pane. Captures used the same Blue Marble source with a tint. This measures neither independent provider alignment nor performance with live DEM reads. These captures preceded the accepted-handle and tile refinement fixes.

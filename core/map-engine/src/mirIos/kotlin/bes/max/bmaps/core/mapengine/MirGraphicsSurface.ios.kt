@@ -200,12 +200,10 @@ private class MirMetalRasterView(private val unavailable: () -> Unit) : UIView(f
                     }
                 }
                 val source = lab.preview.value?.admit(frame, cache)
-                val composed = source?.staged
-                val staged = composed?.frame ?: cache.stageTiles(frame)
-                if (!render(staged, composed)) return stopSurface(failed = true)
-                lab.confirm(frame, staged)
+                val staged = source.submitPreview(frame, cache, ::render) ?: return stopSurface(failed = true)
+                lab.confirm(frame, staged, source)
                 confirmed = frame.identity
-                val more = cache.canAdvance(source?.original?.frame ?: frame, staged)
+                val more = source.canRefine(cache, frame, staged)
                 capture?.recordSubmission(more = more)
                 submitted = if (more) staged else frame
                 // UIKit can coalesce a layout request made during the current pass.

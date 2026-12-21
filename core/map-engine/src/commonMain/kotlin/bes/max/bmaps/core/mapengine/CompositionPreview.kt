@@ -13,7 +13,12 @@ import bes.max.mir.graphics.ComposedFrame
 import bes.max.mir.graphics.composeOverlays
 import kotlin.math.roundToInt
 
-internal class CompositionPreview {
+internal interface LabGraphicsPreview {
+    fun admit(frame: MirGraphicsFrame, cache: MirSlotCache): CompositionPreview.Admission?
+    fun reference(frame: MirGraphicsFrame): MirGraphicsFrame
+}
+
+internal class CompositionPreview : LabGraphicsPreview {
     private val size = 240
     private val background = MirPixels(1, 1, byteArrayOf(21, 44, 67, -1))
     private val arrow = VectorIcon(listOf(listOf(
@@ -30,9 +35,14 @@ internal class CompositionPreview {
     private fun mask(x: Int, y: Int) = AlphaMask(maskSource,
         ScenePoint(x+size*.5, y+size*.5), size*1.5, size*1.5, 25.0)
 
-    class Admission(val original: ComposedFrame, val staged: ComposedFrame)
+    class Admission(
+        val original: ComposedFrame,
+        val staged: ComposedFrame,
+        val handle: MapGraphicsHandle? = null,
+        val primary: MirGraphicsFrame? = null,
+    )
 
-    fun admit(frame: MirGraphicsFrame, cache: MirSlotCache): Admission? {
+    override fun admit(frame: MirGraphicsFrame, cache: MirSlotCache): Admission? {
         if (frame.draws.size > 9997) return null
         val original = compose(frame)
         val staged = original.stage(cache)
@@ -50,7 +60,7 @@ internal class CompositionPreview {
         return frame.copy(draws = draws).composeOverlays(listOf(OverlayGroup(start, start+1, style)))
     }
 
-    fun reference(frame: MirGraphicsFrame) =
+    override fun reference(frame: MirGraphicsFrame) =
         if (frame.draws.size >= 10000) frame else frame.copy(draws = frame.draws + quad(frame, reference))
 
     private fun quad(frame: MirGraphicsFrame, pixels: MirPixels): MirGraphicsQuad {
@@ -74,13 +84,31 @@ internal class CompositionPreview {
         }
         return MirPixels(size, size, bytes)
     }
+}
 
-    private fun SceneImage.texture(): MirPixels {
-        val bytes = copyRgba()
-        for (i in bytes.indices step 4) {
-            val alpha = bytes[i+3].toInt() and 255
-            for (j in i..i+2) bytes[j] = (((bytes[j].toInt() and 255)*alpha+127)/255).toByte()
-        }
-        return MirPixels(width, height, bytes)
+internal fun SceneImage.texture(): MirPixels {
+    val bytes = copyRgba()
+    for (i in bytes.indices step 4) {
+        val alpha = bytes[i+3].toInt() and 255
+        for (j in i..i+2) bytes[j] = (((bytes[j].toInt() and 255)*alpha+127)/255).toByte()
     }
+    return MirPixels(width, height, bytes)
+}
+
+internal inline fun CompositionPreview.Admission?.submitPreview(
+    frame: MirGraphicsFrame,
+    cache: MirSlotCache,
+    render: (MirGraphicsFrame, ComposedFrame?) -> Boolean,
+): MirGraphicsFrame? {
+    if (this != null && render(staged.frame, staged)) return staged.frame
+    val base = cache.stageTiles(frame)
+    return if (render(base, null)) base else null
+}
+
+internal fun CompositionPreview.Admission?.canRefine(
+    cache: MirSlotCache, frame: MirGraphicsFrame, submitted: MirGraphicsFrame,
+): Boolean = when {
+    this == null || staged.frame !== submitted -> cache.canAdvance(frame, submitted)
+    primary != null -> cache.canAdvance(frame, primary)
+    else -> cache.canAdvance(original.frame, submitted)
 }

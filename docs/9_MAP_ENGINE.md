@@ -163,7 +163,19 @@ Check the final packages with `python3 -B scripts/check_mir_lab_assets.py --expe
 
 Open Mir Lab, select **Map only** (Только карта), enable **Composition** (Композиция) and switch to **Two maps** (Две карты). The primary pane draws a tinted vector arrow with glow, rotated two-level alpha coverage and Screen blending through bgfx. The Canvas pane draws the CPU reference. Both patches are fixed in viewport pixels and have no interaction handlers. Other presets may place Compose content above the sample. Use **Play** (Воспроизвести) to move the camera. The separate 50-second benchmark replaces the selected options with its fixed workloads.
 
-On Android and iOS, the native preview is optional. Skip the sample before upload when its additional quads, images or new bytes exceed the shared budget. The experimental Android direct backend has no group submission. The normal viewer never enables the preview. See [measurements](../benchmarks/mir/README.md#composition-on-honor).
+In **Map only**, the effects menu next to the preset replaces Composition. All five modes are diagnostic. The tablet sample uses synthetic data and keeps the normal viewer unchanged.
+
+| Mode | Primary bgfx pane | Canvas pane |
+| --- | --- | --- |
+| Glow | Dynamic blur on vector artwork | CPU decoration |
+| Heatmap | Static colored density texture | Same texture |
+| Divider | Drag the line to reveal the tinted map | Original map |
+| Lens | Drag the ring to magnify the tinted map 2× | Original map |
+| Relief | Drag from inside the two-tile patch to change light direction and altitude | CPU shading with the same light |
+
+Both comparison inputs use the same camera and map. Only a successfully submitted preview can capture a control gesture. The rest of the map still pans. The relief patch contains a deliberate central gap spanning the tile edge. The light changes without re-uploading normals.
+
+On Android and iOS, the native preview is optional. Skip the sample before upload when its additional quads, images or new bytes exceed the shared budget. If submission fails, retry the base map once. The experimental Android direct backend has no group submission. The normal viewer never enables the preview. See [measurements](../benchmarks/mir/README.md#composition-on-honor).
 
 ### Track gradient preview
 

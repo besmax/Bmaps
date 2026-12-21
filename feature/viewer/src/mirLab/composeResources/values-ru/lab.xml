@@ -52,4 +52,10 @@
     <string name="lab_dashes">Бегущий пунктир</string>
     <string name="lab_adaptive">Адаптивная детализация</string>
     <string name="lab_fallback">Резервная линия</string>
+    <string name="lab_graphics_off">Без эффектов</string>
+    <string name="lab_graphics_glow">Свечение</string>
+    <string name="lab_graphics_heatmap">Тепловая карта</string>
+    <string name="lab_graphics_divider">Разделитель</string>
+    <string name="lab_graphics_lens">Линза</string>
+    <string name="lab_graphics_relief">Рельеф</string>
 </resources>
