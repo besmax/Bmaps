@@ -187,6 +187,8 @@ This short replay supports keeping High detail as the default. The difference in
 
 **M78d.8 screen strokes.** The current [Lab track](9_MAP_ENGINE.md#track-gradient-preview) uses camera-dependent detail over the full input, a shared gradient atlas and animated dashes. Opus High and Neon High reviewed indexing, projection and Bmaps integration in sequence. Sustained performance, end-to-end presentation timing and product acceptance remain open.
 
+**M78d.8 activity review.** [Recorded paths](22_TRACK_MODE_AND_TELEMETRY.md#811-activity-browsing-review-and-sharing) support opt-in measurement colors and grade. Tests cover alignment, ambiguous timestamps, gaps, accumulated grade distance, clipping and part identity. Visual acceptance with saved activities remains open.
+
 #### Motion and streaming
 
 The [Honor baseline](../benchmarks/mir/README.md#honor-motion-baseline) motivates testing a speed-dependent release curve. Mir supplies the trajectory and Bmaps controls the [Lab experiment](9_MAP_ENGINE.md#vector-diagnostics-and-inspection). The [Honor trial](../benchmarks/mir/README.md#honor-inertia-trial) showed shorter travel after slow releases and greater variability on fast throws, including one boundary stop. The [release replay](../benchmarks/mir/README.md#honor-release-replay) checked direction, touch interruption and pinch on Honor. The [Honor](../benchmarks/mir/README.md#honor-worker-comparison) and [CPH2645](../benchmarks/mir/README.md#cph2645-worker-comparison) worker trials both found faster batch completion at eight concurrent paints, with a slower first paint and no established pacing benefit. Both used the pre-priority loader. The default gesture policy remains unchanged. See the startup decision below for current concurrency limits.

@@ -49,22 +49,65 @@ internal object TrackMapLayer {
     fun objectPaths(lines: List<TrackLine>, pyramid: TilePyramid?): List<MapPath> =
         if (pyramid == null) emptyList() else paths(lines, pyramid, "object-route", Color(0xFFE53935)).map { it.copy(clickable = true) }
 
-    private fun paths(lines: List<TrackLine>, pyramid: TilePyramid, prefix: String, color: Color): List<MapPath> = buildList {
+    class Part(val path: MapPath, val values: DoubleArray)
+
+    fun measured(lines: List<TrackLine>, pyramid: TilePyramid, values: Map<String, DoubleArray>) = buildList {
+        collect(lines, pyramid, "recorded", Color(0xFF00A878), values) { path, channel ->
+            add(Part(path.copy(clickable = true), checkNotNull(channel)))
+        }
+    }
+
+    private fun paths(lines: List<TrackLine>, pyramid: TilePyramid, prefix: String, color: Color): List<MapPath> =
+        buildList { collect(lines, pyramid, prefix, color, null) { path, _ -> add(path) } }
+
+    private fun collect(lines: List<TrackLine>, pyramid: TilePyramid, prefix: String, color: Color,
+        channels: Map<String, DoubleArray>?, emit: (MapPath, DoubleArray?) -> Unit) {
         lines.forEach { line ->
+            val values = channels?.let { source ->
+                source[line.id]?.takeIf { it.size == line.points.size || it.size == 2 * line.points.lastIndex } ?: DoubleArray(line.points.size) { Double.NaN }
+            }
             var part = 0
             var points = mutableListOf<MapPoint>()
+            val samples = values?.let { mutableListOf<Double>() }
             fun flush() {
-                if (points.size >= 2) add(MapPath("track:$prefix:${line.id}:${part++}", points.toList(), color, zIndex = if (prefix == "selected") 7f else 5f, clickable = false))
+                if (points.size >= 2) {
+                    val path = MapPath("track:$prefix:${line.id}:${part++}", points, color,
+                        zIndex = if (prefix == "selected") 7f else 5f, clickable = false)
+                    emit(path, samples?.toDoubleArray())
+                }
                 points = mutableListOf()
+                samples?.clear()
             }
-            line.points.zipWithNext().forEach { (a, b) ->
+            for (i in 0 until line.points.lastIndex) {
+                val a = line.points[i]
+                val b = line.points[i + 1]
                 val start = project(a, pyramid)
                 val end = project(b, pyramid)
                 val clipped = if (start != null && end != null && abs(a.longitude - b.longitude) <= 180) clip(start, end) else null
-                if (clipped == null) flush() else {
-                    if (points.lastOrNull() != clipped.first) { flush(); points.add(clipped.first) }
-                    points.add(clipped.second)
+                if (clipped == null) {
+                    flush()
+                    continue
                 }
+                fun value(t: Double): Double {
+                    val channel = checkNotNull(values)
+                    val index = if (channel.size == line.points.size) i else 2 * i
+                    return when (t) {
+                        .0 -> channel[index]
+                        1.0 -> channel[index + 1]
+                        else -> channel[index] * (1 - t) + channel[index + 1] * t
+                    }
+                }
+                if (points.lastOrNull() != clipped.first || clipped.from > 0) {
+                    flush()
+                    points.add(clipped.first)
+                    samples?.add(value(clipped.from))
+                } else if (samples != null && samples.last().toBits() != value(clipped.from).toBits()) {
+                    points.add(clipped.first)
+                    samples.add(value(clipped.from))
+                }
+                points.add(clipped.second)
+                samples?.add(value(clipped.to))
+                if (clipped.to < 1) flush()
             }
             flush()
         }
@@ -77,7 +120,9 @@ internal object TrackMapLayer {
         return MapPoint((world.x * count - pyramid.originColumn) / pyramid.columns,
             (world.y * count - pyramid.originRow) / pyramid.rows)
     }
-    private fun clip(a: MapPoint, b: MapPoint): Pair<MapPoint, MapPoint>? {
+    private class Cut(val first: MapPoint, val second: MapPoint, val from: Double, val to: Double)
+
+    private fun clip(a: MapPoint, b: MapPoint): Cut? {
         val dx = b.x - a.x
         val dy = b.y - a.y
         var from = 0.0
@@ -90,7 +135,8 @@ internal object TrackMapLayer {
             return true
         }
         if (!boundary(-dx, a.x) || !boundary(dx, 1 - a.x) || !boundary(-dy, a.y) || !boundary(dy, 1 - a.y)) return null
+        if (from >= to || a == b) return null
         fun point(t: Double) = MapPoint((a.x + t * dx).coerceIn(0.0, 1.0), (a.y + t * dy).coerceIn(0.0, 1.0))
-        return point(from) to point(to)
+        return Cut(if (from == .0) a else point(from), if (to == 1.0) b else point(to), from, to)
     }
 }

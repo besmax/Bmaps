@@ -1,0 +1,6 @@
+<resources>
+    <string name="history_track_color">Цвет трека по графику</string>
+    <string name="history_track_grade">Уклон</string>
+    <string name="history_track_scale">Синий → зелёный → красный · от %1$s до %2$s %3$s · Серый при отсутствии данных</string>
+    <string name="history_track_legend">Цветная запись · фиолетовый плановый маршрут</string>
+</resources>

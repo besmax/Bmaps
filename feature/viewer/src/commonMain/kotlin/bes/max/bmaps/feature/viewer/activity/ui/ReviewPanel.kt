@@ -27,7 +27,7 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 internal fun ReviewPanel(state: ReviewState, onExpand: (Boolean) -> Unit, onSeries: (Int) -> Unit,
     onSelect: (Long, String?) -> Unit, onEvents: (Boolean) -> Unit, onExport: (Boolean) -> Unit,
-    onRetry: () -> Unit, modifier: Modifier = Modifier) {
+    onRetry: () -> Unit, onColor: (TrackColor) -> Unit, modifier: Modifier = Modifier) {
     Surface(modifier.widthIn(max = if (state.panelExpanded) 340.dp else 220.dp),
         shape = MaterialTheme.shapes.large, color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f)) {
         if (!state.panelExpanded) TextButton({ onExpand(true) }) {
@@ -43,7 +43,7 @@ internal fun ReviewPanel(state: ReviewState, onExpand: (Boolean) -> Unit, onSeri
             }
             if (!state.loading && state.error == null) {
                 ReviewStatistics(state.distance, state.elapsed, state.recording, state.moving, state.interrupted, state.estimated)
-                ReviewTelemetry(state, onSeries, onSelect, onEvents, onExport)
+                ReviewTelemetry(state, onSeries, onSelect, onEvents, onExport, onColor)
             }
         }
     }
@@ -51,11 +51,12 @@ internal fun ReviewPanel(state: ReviewState, onExpand: (Boolean) -> Unit, onSeri
 
 @Composable
 internal fun ReviewTelemetry(state: ReviewState, onSeries: (Int) -> Unit, onSelect: (Long, String?) -> Unit,
-    onEvents: (Boolean) -> Unit, onExport: (Boolean) -> Unit) {
+    onEvents: (Boolean) -> Unit, onExport: (Boolean) -> Unit, onColor: (TrackColor) -> Unit) {
     state.actionError?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
     ReviewSeriesList(state.series, state.selectedSeries, onSeries)
     state.series.getOrNull(state.selectedSeries)?.let { series ->
         Text("${stringResource(series.metric)} · ${series.unit}", style = MaterialTheme.typography.titleSmall)
+        if (state.recorded.isNotEmpty() && series.points.isNotEmpty()) ReviewColorControls(series, state.trackColor, onColor)
         Text(series.source, style = MaterialTheme.typography.bodySmall)
         Text(stringResource(Res.string.history_sample_statistics, series.minimum, series.mean, series.maximum, series.count.toString()), style = MaterialTheme.typography.bodySmall)
         Text(stringResource(Res.string.history_selected_value, state.selectedValue ?: "—"),
