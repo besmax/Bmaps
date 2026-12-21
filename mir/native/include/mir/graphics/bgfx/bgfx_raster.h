@@ -53,6 +53,8 @@ int mir_bgfx_composed_frame(uint64_t owner, const mir_bgfx_plan* plan,
  * (-2, x, y, radius, zoom in thousandths) compares two theme groups.
  * Zero radius selects the right side of a vertical divider, otherwise the
  * secondary map is sampled inside a lens with 1..16 times magnification.
+ * Version 2 of either perspective packet adds an opaque ARGB clear color
+ * immediately after height. The background stays in screen space.
  * Terrain starts with (-5, 1, pitch degrees, width, height), followed by
  * up to 49152 triangle vertices of seven words each. A triangle shares
  * one draw index. Each vertex holds that index, float bits for x, y, z

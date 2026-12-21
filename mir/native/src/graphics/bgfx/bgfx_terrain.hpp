@@ -13,10 +13,10 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 namespace {
 
 int terrainFrame(uint64_t owner, const mir_bgfx_plan* plan, const mir_raster_quad* draws, size_t count,
-                 uint64_t atlas, const int32_t* words, size_t size) {
+                 uint64_t atlas, const int32_t* words, size_t size, size_t header, uint32_t clear) {
     std::lock_guard lock(renderer.mutex);
     if (int status = renderer.check(owner)) return status;
-    if (!plan || !draws || !count || size < 26 || (size-5)%21 || words[1] != 1) return MIR_BGFX_INVALID;
+    if (!plan || !draws || !count || size < header+21 || (size-header)%21) return MIR_BGFX_INVALID;
     if (int status = renderer.checkPrimary(plan->generation)) return status;
     auto& window = renderer.windows.front();
     if (int status = validate(window, *plan)) return status;
@@ -24,15 +24,15 @@ int terrainFrame(uint64_t owner, const mir_bgfx_plan* plan, const mir_raster_qua
         plan->clip.width != window.width || plan->clip.height != window.height) return MIR_BGFX_INVALID;
     const auto view = mir::Perspective::make(plan->camera, words[3], words[4], words[2]);
     if (!view) return MIR_BGFX_INVALID;
-    if (count > 10000 || (size-5)/7 > 49152) return MIR_BGFX_LIMIT;
+    if (count > 10000 || (size-header)/7 > 49152) return MIR_BGFX_LIMIT;
     const auto& slots = renderer.raster.slots;
     for (size_t i = 0; i < count; ++i) {
         if (int status = renderer.raster.validateQuad(draws[i])) return status;
         const auto slot = draws[i].slot;
         if ((atlas >> slot & 1u) && (slots[slot].width%2 || slots[slot].height%2)) return MIR_BGFX_INVALID;
     }
-    const auto vertices = uint32_t((size-5)/7);
-    const auto at = [&](uint32_t i) { return words + 5 + i*7; };
+    const auto vertices = uint32_t((size-header)/7);
+    const auto at = [&](uint32_t i) { return words + header + i*7; };
     const auto value = [](int32_t bits) { return std::bit_cast<float>(bits); };
     const auto shadow = [&](uint32_t i) { return (uint32_t(at(i)[6]) >> 24) < 255; };
     const auto sameBatch = [&](uint32_t i, uint32_t j) {
@@ -53,7 +53,7 @@ int terrainFrame(uint64_t owner, const mir_bgfx_plan* plan, const mir_raster_qua
     bgfx::TransientVertexBuffer buffer;
     bgfx::allocTransientVertexBuffer(&buffer, vertices, resources.layout);
     configureView(0, window, plan->clip);
-    bgfx::setViewClear(0, BGFX_CLEAR_COLOR | BGFX_CLEAR_DEPTH, 0x112233ff, 1.f);
+    bgfx::setViewClear(0, BGFX_CLEAR_COLOR | BGFX_CLEAR_DEPTH, clear, 1.f);
     const auto matrix = view->clipTransform(bgfx::getCaps()->homogeneousDepth);
     bgfx::setViewTransform(0, nullptr, matrix.data());
     uint32_t start = 0;

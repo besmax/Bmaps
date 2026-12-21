@@ -118,7 +118,7 @@ static jint submitFrame(JNIEnv* env, jlong owner, jint width, jint height, jintA
     plan.clip = {0, 0, width, height};
     if (packed) {
         const auto size = env->GetArrayLength(packed);
-        if (size > 5 + 7 * 49152) return MIR_BGFX_LIMIT;
+        if (size > 6 + 7 * 49152) return MIR_BGFX_LIMIT;
         if (size > 45 || size % 5) {
             auto* data = env->GetIntArrayElements(packed, nullptr);
             if (!data) return MIR_BGFX_RESOURCES;

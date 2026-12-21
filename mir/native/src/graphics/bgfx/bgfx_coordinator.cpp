@@ -650,7 +650,8 @@ namespace {
 
 template<class Quad>
 int quadFrame(uint64_t owner, const mir_bgfx_plan* plan, const Quad* quads, size_t count,
-              std::optional<uint64_t> atlas = {}, bool pair = false, const mir::Perspective* plane = nullptr) {
+              std::optional<uint64_t> atlas = {}, bool pair = false, const mir::Perspective* plane = nullptr,
+              uint32_t clear = 0x112233ff) {
     std::lock_guard lock(renderer.mutex);
     if (int status = renderer.check(owner)) return status;
     if (!plan || (count && !quads)) return MIR_BGFX_INVALID;
@@ -765,6 +766,7 @@ int quadFrame(uint64_t owner, const mir_bgfx_plan* plan, const Quad* quads, size
         configurePane(window.width - pane.width, window.height - pane.height);
     } else {
         configureView(view, window, plan->clip);
+        if (plane) bgfx::setViewClear(view, BGFX_CLEAR_COLOR, clear);
         if (plane && plane->pitch() != 0) {
             const auto matrix = plane->clipTransform(bgfx::getCaps()->homogeneousDepth);
             bgfx::setViewTransform(view, nullptr, matrix.data());

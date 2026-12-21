@@ -309,3 +309,5 @@ val target = path.camera(.5)
 ```
 
 For a moving camera keep the original profile in world units. Use `camera(progress)` to sample a smoothed target in that space and convert the profile to the current frame for drawing. Use `sample(progress)` for the exact position along the polyline. The caller owns elapsed time, zoom, interruption and conversion of elevations. Each round join or cap costs 12 triangles and each segment costs two. Geometry shares the terrain vertex budget.
+
+Use `surface.composition.withSurfaceBackground(0xff101318.toInt())` to clear the entire viewport before drawing. The same call works on a tilted plane or decorated terrain. Omit the solid background quad from the source mesh so it cannot receive terrain hits.

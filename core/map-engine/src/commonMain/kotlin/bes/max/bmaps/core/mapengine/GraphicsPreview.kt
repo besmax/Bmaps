@@ -47,24 +47,38 @@ internal class GraphicsPreview(private val mode: MapGraphicsMode, private val x:
         if (start > 9997) return null
         if (mode.tilted) {
             val view = PerspectiveView(frame.width, frame.height, pitch)
+            if (mode == MapGraphicsMode.Perspective && pitch == 0) return null
+            val staged = cache.stageTiles(frame)
+            val background = frame.draws.firstOrNull()?.image?.takeIf {
+                frame.rasterStart > 0 && it.width == 1 && it.height == 1 && it.opaque
+            }
+            val content = if (background == null) staged else staged.copy(
+                draws = staged.draws.drop(1), rasterStart = staged.rasterStart-1, rasterEnd = staged.rasterEnd-1,
+            )
+            if (background != null && content.draws.isEmpty()) return null
+            fun present(result: ComposedFrame, surface: TerrainSurface? = null): CompositionPreview.Admission {
+                val rendered = if (background == null) result else {
+                    val rgb = background.rgba
+                    fun byte(i: Int) = rgb[i].toInt() and 255
+                    result.withSurfaceBackground(0xff000000.toInt() or (byte(0) shl 16) or (byte(1) shl 8) or byte(2))
+                }
+                val handle = MapGraphicsHandle(mode, x, y, frame.width, frame.height, view, surface)
+                return CompositionPreview.Admission(rendered, rendered, handle, staged)
+            }
             if (mode != MapGraphicsMode.Perspective) {
                 val window = placement?.takeIf { it.first === frame.identity }?.second ?: return null
                 val region = area ?: return null
-                val staged = cache.stageTiles(frame)
                 val scene = TerrainPreview(region, window, view)
-                val terrain = scene.surface(staged) ?: return null
+                val terrain = scene.surface(content) ?: return null
                 val rendered = when (mode) {
                     MapGraphicsMode.Flight -> scene.flight(terrain) ?: return null
                     MapGraphicsMode.City -> scene.city(terrain) ?: return null
                     else -> terrain.composition
                 }
                 if (!cache.fits(rendered.frame)) return null
-                val handle = MapGraphicsHandle(mode, x, y, frame.width, frame.height, view, terrain)
-                return CompositionPreview.Admission(rendered, rendered, handle, staged)
+                return present(rendered, terrain)
             }
-            val original = view.compose(frame)
-            val handle = MapGraphicsHandle(mode, x, y, frame.width, frame.height, view)
-            return CompositionPreview.Admission(original, original.stage(cache), handle)
+            return present(view.compose(content))
         }
         val handle = MapGraphicsHandle(mode, x, y, frame.width, frame.height)
         val control = mode.control(frame.width, frame.height, x, y)
