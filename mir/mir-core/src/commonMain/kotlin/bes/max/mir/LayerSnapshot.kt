@@ -16,7 +16,12 @@ internal class PaintLayer(
 )
 
 // Ordered enter/leave events preserve empty and nested groups at identical offsets.
-internal data class IsolationBoundary(val index: Int, val id: String, val compositeOpacity: Double?)
+internal data class IsolationBoundary(
+    val index: Int,
+    val id: String,
+    val compositeOpacity: Double?,
+    val style: LayerComposition? = null,
+)
 
 private class Visit(val node: LayerNode, val opacity: Double, val closing: Boolean = false)
 

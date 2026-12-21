@@ -15,6 +15,9 @@ import bes.max.mir.cinterop.MIR_BGFX_METAL
 import bes.max.mir.cinterop.MIR_BGFX_OK
 import bes.max.mir.cinterop.MIR_CAMERA_SNAPSHOT_VERSION
 import bes.max.mir.cinterop.mir_bgfx_arm
+import bes.max.mir.cinterop.mir_bgfx_composed_frame
+import bes.max.mir.cinterop.mir_bgfx_group
+import bes.max.mir.graphics.ComposedFrame
 import bes.max.mir.cinterop.mir_bgfx_plan
 import bes.max.mir.cinterop.mir_bgfx_raster_atlas_frame
 import bes.max.mir.cinterop.mir_bgfx_raster_upload
@@ -183,9 +186,21 @@ class MirIosBgfxRaster(private val layer: CAMetalLayer) {
         return submit(slots.size, atlasSlots, { slots[it] }, { geometry.xy(it) }, { geometry.opacity(it) }, { geometry.uv(it) })
     }
 
+    /**
+     * Submits [composition] with [slots] and [atlasSlots] from its staged frame.
+     * Returns false on rejection without advancing the frame.
+     */
+    fun submitComposed(slots: IntArray, composition: ComposedFrame, atlasSlots: Long): Boolean {
+        val frame = composition.frame
+        val draws = frame.draws
+        if (slots.size != draws.size || frame.width != width || frame.height != height) return false
+        return submit(slots.size, atlasSlots, { slots[it] }, { draws[it].xy }, { draws[it].opacity },
+            { draws[it].uv }, composition.packedGroups())
+    }
+
     private inline fun submit(
         count: Int, atlasSlots: Long, slotAt: (Int) -> Int, xyAt: (Int) -> FloatArray, opacityAt: (Int) -> Float,
-        uvAt: (Int) -> FloatArray?,
+        uvAt: (Int) -> FloatArray?, groups: IntArray? = null,
     ): Boolean {
         if (owner == 0uL || !NSThread.isMainThread) return false
         if (count == 0) return submitQuads(null, 0, atlasSlots)
@@ -218,11 +233,11 @@ class MirIosBgfxRaster(private val layer: CAMetalLayer) {
                     uv[axis] = source[axis]
                 }
             }
-            submitQuads(quads, count, atlasSlots)
+            submitQuads(quads, count, atlasSlots, groups)
         }
     }
 
-    private fun submitQuads(quads: CPointer<mir_raster_quad>?, count: Int, atlasSlots: Long): Boolean = memScoped {
+    private fun submitQuads(quads: CPointer<mir_raster_quad>?, count: Int, atlasSlots: Long, groups: IntArray? = null): Boolean = memScoped {
         val plan = alloc<mir_bgfx_plan>()
         memset(plan.ptr, 0, sizeOf<mir_bgfx_plan>().toULong())
         plan.generation = generation
@@ -231,6 +246,13 @@ class MirIosBgfxRaster(private val layer: CAMetalLayer) {
         plan.clip.width = width
         plan.clip.height = height
 
+        if (groups != null && groups.isNotEmpty()) {
+            check(sizeOf<mir_bgfx_group>() == 5L * Int.SIZE_BYTES)
+            return@memScoped groups.usePinned {
+                mir_bgfx_composed_frame(owner, plan.ptr, quads, count.toULong(), atlasSlots.toULong(),
+                    it.addressOf(0).reinterpret(), (groups.size / 5).toULong(), 0) == 0
+            }
+        }
         mir_bgfx_raster_atlas_frame(owner, plan.ptr, quads, count.toULong(), atlasSlots.toULong()) == 0
     }
 

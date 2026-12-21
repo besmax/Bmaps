@@ -193,6 +193,8 @@ This short replay supports keeping High detail as the default. The difference in
 
 **M78e.2.** The opt-in [bgfx composition path](../mir/GRAPHICS.md#isolated-overlays) passed the host Noop submission test for nested, empty, clipped and paired groups, rejection and resource reload after resize. Noop does not validate pixels.
 
+**M78e.3.** [Scene composition](../mir/GUIDE.md#layers) supports alpha masks and three blends. Mask rotation, picking and staging passed JVM and simulator tests. Native tests check blend equations and Noop submission. Device pixel comparison is separate.
+
 #### Motion and streaming
 
 The [Honor baseline](../benchmarks/mir/README.md#honor-motion-baseline) motivates testing a speed-dependent release curve. Mir supplies the trajectory and Bmaps controls the [Lab experiment](9_MAP_ENGINE.md#vector-diagnostics-and-inspection). The [Honor trial](../benchmarks/mir/README.md#honor-inertia-trial) showed shorter travel after slow releases and greater variability on fast throws, including one boundary stop. The [release replay](../benchmarks/mir/README.md#honor-release-replay) checked direction, touch interruption and pinch on Honor. The [Honor](../benchmarks/mir/README.md#honor-worker-comparison) and [CPH2645](../benchmarks/mir/README.md#cph2645-worker-comparison) worker trials both found faster batch completion at eight concurrent paints, with a slower first paint and no established pacing benefit. Both used the pre-priority loader. The default gesture policy remains unchanged. See the startup decision below for current concurrency limits.

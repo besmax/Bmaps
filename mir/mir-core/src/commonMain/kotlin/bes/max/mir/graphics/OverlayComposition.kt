@@ -1,0 +1,71 @@
+/*
+SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+Required Notice: Copyright (c) 2026 Maksim Bespalov.
+Required Notice: Bmaps — https://github.com/besmax/Bmaps
+License: https://polyformproject.org/licenses/noncommercial/1.0.0
+Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
+*/
+
+package bes.max.mir.graphics
+
+import bes.max.mir.*
+import kotlin.math.roundToInt
+
+/**
+ * Immutable pairing of a [frame] with its validated group intervals.
+ * @property frame Quads including required coverage textures.
+ */
+class ComposedFrame internal constructor(val frame: GraphicsFrame, private val words: IntArray) {
+    /** Returns the native interval, opacity byte, blend and mask flag for each group. */
+    fun packedGroups(): IntArray = words.copyOf()
+
+    /** Stages the original once with [cache], shifting every overlay past newly admitted tiles. */
+    fun stage(cache: TextureSlotCache): ComposedFrame {
+        val staged = cache.stageTiles(frame)
+        val delta = staged.draws.size - frame.draws.size
+        val shifted = words.copyOf()
+        for (i in shifted.indices step 5) {
+            shifted[i] += delta
+            shifted[i+1] += delta
+        }
+        return ComposedFrame(staged, shifted)
+    }
+}
+
+/**
+ * Isolates up to eight nested [groups] in preorder after the raster suffix starts.
+ * Call after vector insertion and before staging. Reuse masks when only the camera changes.
+ */
+fun GraphicsFrame.composeOverlays(groups: List<OverlayGroup>): ComposedFrame {
+    require(groups.size <= 8 && rasterStart in 0..rasterEnd && rasterEnd <= draws.size)
+    val words = IntArray(groups.size * 5)
+    val stack = ArrayDeque<Int>()
+    val output = mutableListOf<TexturedQuad>()
+    var cursor = 0
+    fun copyUntil(end: Int) {
+        while (cursor < end) output.add(draws[cursor++])
+    }
+    fun close() {
+        val i = stack.removeLast()
+        val group = groups[i]
+        copyUntil(group.end)
+        val style = group.composition
+        style.mask?.let { output.add(it.quad) }
+        words[5*i+1] = output.size
+        words[5*i+2] = (style.opacity*255).roundToInt()
+        words[5*i+3] = style.blend.ordinal
+        words[5*i+4] = if (style.mask == null) 0 else 1
+    }
+    for ((i, group) in groups.withIndex()) {
+        require(group.first >= rasterEnd && group.first >= cursor && group.end <= draws.size)
+        while (stack.isNotEmpty() && groups[stack.last()].end <= group.first) close()
+        require(stack.isEmpty() || group.end <= groups[stack.last()].end)
+        copyUntil(group.first)
+        words[5*i] = output.size
+        stack.addLast(i)
+    }
+    while (stack.isNotEmpty()) close()
+    copyUntil(draws.size)
+    require(output.size <= 10000)
+    return ComposedFrame(copy(draws = output), words)
+}

@@ -88,6 +88,10 @@ For an offline pyramid, select a source level and coverage, request the needed t
 
 ## Layers
 
+Use `replaceComposedLayers(roots, mapOf("routes" to LayerComposition(opacity = 0.5)))` to apply opacity once to overlapping children. Keep group IDs stable. Up to eight groups support normal, multiply and screen blending. A viewport `AlphaMask` rotates clockwise and samples nearest alpha at pixel centers for both rendering and selection. Its integer bounding rectangle is limited to two million pixels. Reuse masks across frames.
+
+Use a single Canvas run for composed scenes. Independently composed markers and callouts are unsupported. A Canvas background composable is outside the blend destination. Include the background as an image layer to blend against it. Native hosts can [compose explicit overlays](GRAPHICS.md#isolated-overlays).
+
 Submit the complete root list in paint order with `replaceLayers`. A group occupies one position in its parent. Within it, children retain their order. A hidden ancestor hides its subtree. Opacity multiplies through the group, layer and object. Three factors of 0.5 give an effective opacity of 0.125.
 
 | Node | Payload | Typical use |

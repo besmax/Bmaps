@@ -113,6 +113,20 @@ class MirScene(
      */
     fun replaceLayers(layers: List<LayerNode>) = replaceLayers(layers, emptyMap())
 
+    /**
+     * Replaces [layers] atomically. Keys in [compositions] identify up to eight groups.
+     * Each group receives its ancestor opacity once after flattening.
+     */
+    fun replaceComposedLayers(layers: List<LayerNode>, compositions: Map<String, LayerComposition>) {
+        require(compositions.size <= 8)
+        val snapshot = LayerSnapshot()
+        snapshot.append(layers, compositions.mapValues { it.value.opacity })
+        for ((i, event) in snapshot.boundaries.withIndex()) {
+            snapshot.boundaries[i] = event.copy(style = compositions[event.id])
+        }
+        install(snapshot)
+    }
+
     internal fun replaceLayers(layers: List<LayerNode>, isolated: Map<String, Double>) {
         val snapshot = LayerSnapshot()
         snapshot.append(layers, isolated)

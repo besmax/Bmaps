@@ -74,19 +74,50 @@ internal fun SceneCanvas(
         }
     }
     val items = frame.items
+    val groups = frame.groups.filter { it.first < it.end }
+    require(groups.isEmpty() || runs.all { it is CanvasRun }) {
+        "Isolated scenes require a single canvas without custom markers or callouts"
+    }
+    val masks = groups.mapNotNull { it.composition.mask }.distinct().associateWith { mask ->
+        key(mask) { remember(mask) { mask.coverage.toSceneBitmap() } }
+    }
     val images = rememberSceneBitmaps(items, runs)
     Box(modifier.clipToBounds().fitScene(frame.viewport).clipToBounds().then(taps)) {
         Box(Modifier.matchParentSize(), propagateMinConstraints = true) { background() }
         KeyedRuns(runs) { run ->
             when (run) {
                 is CanvasRun -> Canvas(Modifier.matchParentSize()) {
+                    val stack = ArrayDeque<OverlayGroup>()
+                    val canvas = drawContext.canvas
+                    val bounds = Rect(Offset.Zero, size)
+                    var next = 0
                     for (i in run.start until run.end) {
+                        while (next < groups.size && groups[next].first == i) {
+                            val group = groups[next++]
+                            stack.addLast(group)
+                            canvas.saveLayer(bounds, Paint().apply {
+                                alpha = group.composition.opacity.toFloat()
+                                blendMode = when (group.composition.blend) {
+                                    LayerBlend.Normal -> BlendMode.SrcOver
+                                    LayerBlend.Multiply -> BlendMode.Multiply
+                                    LayerBlend.Screen -> BlendMode.Screen
+                                }
+                            })
+                        }
                         val item = items[i]
-                        if (item.opacity <= 0.0) continue
-                        when (item) {
+                        if (item.opacity > 0.0) when (item) {
                             is ImageItem -> drawSceneImage(item, images)
                             is PathItem -> drawScenePath(item)
                             is MarkerItem -> drawSceneMarker(item, images)
+                        }
+                        while (stack.lastOrNull()?.end == i + 1) {
+                            stack.removeLast().composition.mask?.let { mask ->
+                                canvas.saveLayer(bounds, Paint().apply { blendMode = BlendMode.DstIn })
+                                val (left, top) = mask.bounds
+                                drawImage(masks.getValue(mask), Offset(left.toFloat(), top.toFloat()))
+                                canvas.restore()
+                            }
+                            canvas.restore()
                         }
                     }
                 }

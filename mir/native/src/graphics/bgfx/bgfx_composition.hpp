@@ -37,6 +37,14 @@ mir_bgfx_clip extent(const mir_raster_quad* draws, mir_bgfx_group range, mir_bgf
     return w > 0 && h > 0 ? mir_bgfx_clip{x, y, w, h} : mir_bgfx_clip{};
 }
 
+bool validCoverage(const mir_raster_quad& q) {
+    constexpr float full[]{0,0,1,0,1,1,0,1};
+    const auto& v = q.xy;
+    for (float x : v) if (x != std::floor(x)) return false;
+    return v[0] == v[6] && v[1] == v[3] && v[2] == v[4] && v[5] == v[7] &&
+           v[0] < v[2] && v[1] < v[5] && std::equal(full, full+8, q.uv);
+}
+
 mir_raster_quad surface(const Pass& pass) {
     const auto c = pass.clip;
     const float l = c.x, t = c.y, r = l + c.width, b = t + c.height;
@@ -72,7 +80,7 @@ int mir_bgfx_composed_frame(uint64_t owner, const mir_bgfx_plan* plan,
     const auto& limits = bgfx::getCaps()->limits;
     const uint32_t calls = uint32_t(count + n) * panes;
     const uint32_t vertices = calls * 6;
-    if (calls + count > limits.maxDrawCalls || MIR_BGFX_MAX_WINDOWS + 1 + panes*(n+1) > limits.maxViews ||
+    if (calls + count + n*panes > limits.maxDrawCalls || MIR_BGFX_MAX_WINDOWS + 1 + panes*(n+1) > limits.maxViews ||
         bgfx::getAvailTransientVertexBuffer(vertices, resources.layout) < vertices) return MIR_BGFX_LIMIT;
     for (size_t i = 0; i < count; ++i) {
         if (int status = renderer.raster.validateQuad(draws[i])) return status;
@@ -83,14 +91,20 @@ int mir_bgfx_composed_frame(uint64_t owner, const mir_bgfx_plan* plan,
     Pass passes[2][9]{};
     for (size_t i = 0; i < n; ++i) {
         const auto g = groups[i];
-        if (g.first > g.end || g.end > count || g.opacity > 255 ||
+        if (g.first > g.end || g.end > count || g.opacity > 255 || g.blend > 2 || g.mask > 1 ||
             (i && groups[i-1].first > g.first)) return MIR_BGFX_INVALID;
         auto& pass = passes[0][i];
         pass.range = g;
-        pass.clip = extent(draws, g, clip);
+        if (g.mask) {
+            if (g.first == g.end || !validCoverage(draws[g.end-1]) ||
+                ((atlas >> draws[g.end-1].slot) & 1u)) return MIR_BGFX_INVALID;
+            auto mask = g;
+            mask.first = g.end - 1;
+            pass.clip = extent(draws, mask, clip);
+        } else pass.clip = extent(draws, g, clip);
         for (int j = int(i)-1; j >= 0; --j) {
             if (groups[j].end <= g.first) continue;
-            if (groups[j].end < g.end) return MIR_BGFX_INVALID;
+            if (groups[j].end - groups[j].mask < g.end) return MIR_BGFX_INVALID;
             pass.parent = j;
             if (!passes[0][j].clip.width) pass.clip = {};
             break;
@@ -134,7 +148,7 @@ int mir_bgfx_composed_frame(uint64_t owner, const mir_bgfx_plan* plan,
                 bgfx::setViewClear(view, BGFX_CLEAR_COLOR, 0);
             }
             bgfx::touch(view);
-            auto emit = [&](mir_raster_quad q, bgfx::TextureHandle texture, bool page) {
+            auto emit = [&](mir_raster_quad q, bgfx::TextureHandle texture, bool page, uint32_t mode) {
                 for (int k = 0; k < 8; k += 2) {
                     q.xy[k] -= pass.clip.x;
                     q.xy[k+1] -= pass.clip.y;
@@ -142,18 +156,32 @@ int mir_bgfx_composed_frame(uint64_t owner, const mir_bgfx_plan* plan,
                 const auto data = page ? mir::raster::vertices(q, dest.width, dest.height,
                     slots[q.slot].width, slots[q.slot].height) : mir::raster::vertices(q, dest.width, dest.height);
                 std::memcpy(buffer.data + written*sizeof(mir::reference::Vertex), data.data(), sizeof(data));
-                bgfx::setVertexBuffer(0, &buffer, written, 6);
+                auto submit = [&](uint64_t state) {
+                    bgfx::setVertexBuffer(0, &buffer, written, 6);
+                    bgfx::setTexture(0, resources.sampler, texture);
+                    bgfx::setState(state);
+                    bgfx::submit(view, resources.program);
+                };
+                constexpr auto rgba = BGFX_STATE_WRITE_RGB | BGFX_STATE_WRITE_A;
+                if (mode == 1) {
+                    // Preserve Da while accumulating S*D + D*(1-Sa), then add S*(1-Da).
+                    submit(BGFX_STATE_WRITE_RGB |
+                           BGFX_STATE_BLEND_FUNC(BGFX_STATE_BLEND_DST_COLOR, BGFX_STATE_BLEND_INV_SRC_ALPHA));
+                    submit(rgba | BGFX_STATE_BLEND_FUNC_SEPARATE(BGFX_STATE_BLEND_INV_DST_ALPHA,
+                        BGFX_STATE_BLEND_ONE, BGFX_STATE_BLEND_ONE, BGFX_STATE_BLEND_INV_SRC_ALPHA));
+                } else if (mode == 2) {
+                    submit(rgba | BGFX_STATE_BLEND_FUNC(BGFX_STATE_BLEND_ONE, BGFX_STATE_BLEND_INV_SRC_COLOR));
+                } else if (mode == 3) {
+                    submit(rgba | BGFX_STATE_BLEND_FUNC(BGFX_STATE_BLEND_ZERO, BGFX_STATE_BLEND_SRC_ALPHA));
+                } else submit(mir::raster::drawState);
                 written += 6;
-                bgfx::setTexture(0, resources.sampler, texture);
-                bgfx::setState(mir::raster::drawState);
-                bgfx::submit(view, resources.program);
             };
             size_t child = 0;
             for (auto i = pass.range.first; i < pass.range.end;) {
                 while (child < n && list[child].parent != step) ++child;
                 if (child < n && list[child].range.first == i) {
                     const auto& layer = list[child++];
-                    if (layer.clip.width) emit(surface(layer), bgfx::getTexture(layer.target.handle), false);
+                    if (layer.clip.width) emit(surface(layer), bgfx::getTexture(layer.target.handle), false, layer.range.blend);
                     i = layer.range.end;
                     continue;
                 }
@@ -161,7 +189,8 @@ int mir_bgfx_composed_frame(uint64_t owner, const mir_bgfx_plan* plan,
                 const bool page = (atlas >> q.slot) & 1u;
                 const auto tile = root && !page && p == paired ? indexedPlacement(q, pane) : std::nullopt;
                 const bool split = !paired && window.indexedSplit;
-                if (!tile || split) emit(q, slots[q.slot].handle, page);
+                if (!tile || split) emit(q, slots[q.slot].handle, page,
+                    pass.range.mask && i == pass.range.end ? 3 : 0);
                 if (tile) {
                     if (split) {
                         auto right = clip;
