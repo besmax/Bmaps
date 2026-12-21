@@ -24,7 +24,7 @@ data class GraphicsFrame(
     val outgoing: List<TexturedQuad> = emptyList(),
     /** Exclusive raster end, at most the size of [draws]. Outgoing quads go here, before overlays. */
     val rasterEnd: Int = 0,
-    /** Optional quads behind the raster range, included together when the submission budget permits. */
+    /** Optional quads behind the raster range. [TextureSlotCache.stageTiles] allows partial opaque coverage. */
     val backdrop: List<TexturedQuad> = emptyList(),
     /** First raster index in [draws], after any background. Must lie between zero and [rasterEnd]. */
     val rasterStart: Int = 0,

@@ -199,7 +199,7 @@ private class MirMetalRasterView(private val unavailable: () -> Unit) : UIView(f
                         MirSurfaceStart.Failed -> return stopSurface(failed = true)
                     }
                 }
-                val staged = cache.stage(frame)
+                val staged = cache.stageTiles(frame)
                 if (!render(staged)) return stopSurface(failed = true)
                 lab.confirm(frame, staged)
                 confirmed = frame.takeIf { lab.active.value }
