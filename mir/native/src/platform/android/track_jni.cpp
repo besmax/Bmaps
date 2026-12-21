@@ -57,3 +57,20 @@ extern "C" JNIEXPORT jboolean JNICALL Java_bes_max_mir_MirJni_trackRender(JNIEnv
     env->ReleaseIntArrayElements(runs, starts, JNI_ABORT);
     return success;
 }
+
+extern "C" JNIEXPORT jboolean JNICALL Java_bes_max_mir_MirJni_trackIndex(JNIEnv* env, jobject,
+        jdoubleArray coordinates, jdoubleArray values, jdouble tolerance, jdoubleArray errors) {
+    if (!coordinates || !values || !errors || env->IsSameObject(coordinates, errors) ||
+        env->IsSameObject(values, errors)) return JNI_FALSE;
+    Doubles xy(env, coordinates);
+    if (!xy.data) return JNI_FALSE;
+    Doubles samples(env, values);
+    if (samples.size && !samples.data) return JNI_FALSE;
+    const auto count = env->GetArrayLength(errors);
+    auto output = env->GetDoubleArrayElements(errors, nullptr);
+    if (!output) return JNI_FALSE;
+    const bool success = mir_track_index(xy.data, xy.size, samples.data, samples.size,
+        tolerance, output, count) == MIR_OK;
+    env->ReleaseDoubleArrayElements(errors, output, success ? 0 : JNI_ABORT);
+    return success;
+}

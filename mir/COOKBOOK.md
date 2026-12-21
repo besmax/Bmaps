@@ -106,6 +106,15 @@ val gradient = measured.withStyle(style.copy(paint = paint))
 check(gradient.colorAt(0, .5) == 0xff800080.toInt())
 ```
 
+For a native-backed zoom query, use a conservative bound of 100 pixels per unit and a half-pixel tolerance. [PathDetailTest](mir-core/src/nativeClusterTest/kotlin/bes/max/mir/PathDetailTest.kt) also checks missing values, peaks and clipping candidates.
+
+```kotlin
+val line = PathGeometry.packed(doubleArrayOf(0.0, 0.0, 1.0, .001, 2.0, 0.0))
+val detail = PathDetail(line)
+val pairs = detail.edges(ScenePoint(-1.0, -1.0), ScenePoint(3.0, 1.0), .5 / 100, 8)
+check(pairs.contentEquals(intArrayOf(0, 2)))
+```
+
 ## Animated route and cursor
 
 Run `animateRouteAndCursor` in [SceneCookbookTest](mir-core/src/commonTest/kotlin/bes/max/mir/cookbook/SceneCookbookTest.kt). A 40-unit path and its cursor share a 400 ms clock. The base path is complete, so first initialize its reveal channel.

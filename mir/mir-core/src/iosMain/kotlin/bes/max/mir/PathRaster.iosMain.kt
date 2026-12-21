@@ -10,6 +10,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.mir
 
+import bes.max.mir.cinterop.mir_track_index
 import bes.max.mir.cinterop.mir_track_render
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.reinterpret
@@ -35,3 +36,14 @@ internal actual fun nativeTrackRender(
         }
     }
 }
+
+internal actual fun nativeTrackIndex(xy: DoubleArray, values: DoubleArray, tolerance: Double, errors: DoubleArray) =
+    xy.usePinned { coordinates ->
+        values.usePinned { samples ->
+            errors.usePinned { output ->
+                mir_track_index(coordinates.addressOf(0), xy.size.toULong(),
+                    if (values.isEmpty()) null else samples.addressOf(0), values.size.toULong(),
+                    tolerance, output.addressOf(0), errors.size.toULong()) == 0
+            }
+        }
+    }

@@ -15,6 +15,16 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 extern "C" {
 #endif
 
+/** Build a binary subdivision index for one open run of finite interleaved plane coordinates.
+ * Supply one error slot per vertex and either no values or one scalar per vertex (NaN is missing).
+ * Each [first,last] interval splits at floor((first+last)/2). The absolute error there bounds
+ * distance to the chord at matching source-index fractions. The sign bit forces subdivision
+ * when merging would lose missing data or exceed the finite nonnegative sample tolerance.
+ * All counts are element counts. Buffers must be disjoint and are borrowed for the call.
+ * Returns MIR_INVALID_ARGUMENT for invalid input. Discard output on failure. */
+mir_status mir_track_index(const double* xy, size_t coordinates, const double* values,
+    size_t value_count, double tolerance, double* errors, size_t count);
+
 /** CPU reference path draw. All lengths are element counts. Pointers are borrowed for the call.
  * xy contains camera-relative plane coordinate pairs in [-2^63, 2^63). runs lists vertex
  * offsets starting at zero, with at least two vertices per run. Empty values and stops select

@@ -50,6 +50,7 @@ target_sources(mir_core PRIVATE
     native/src/tiles/plan.cpp
     native/src/core/mir.cpp
     native/src/geometry/track_api.cpp
+    native/src/geometry/track_index.cpp
     native/src/camera/plane.cpp
     native/src/cartography/cartography.cpp
     native/src/markers/clusters.cpp
@@ -207,7 +208,7 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     foreach(track_test IN ITEMS track_blocks_test track_clip_test track_raster_test
                                 track_coverage_test track_gradient_test track_detail_test track_missing_test
                                 track_pick_test track_frame_test track_overlap_test track_scale_test
-                                track_animation_test track_api_test track_phase_frame_test)
+                                track_animation_test track_index_test track_api_test track_phase_frame_test)
         mir_test(geometry ${track_test})
         target_compile_options(mir_${track_test} PRIVATE -UNDEBUG)
     endforeach()

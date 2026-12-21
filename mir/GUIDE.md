@@ -109,6 +109,8 @@ Use [StyledPath](mir-core/src/commonMain/kotlin/bes/max/mir/StyledPath.kt) to sa
 
 `PathGeometry` copies the ordered points. Pass the first vertex index of each later run as a break. For five points with a break at vertex 3, the three edges are 0–1, 1–2 and 3–4. Coincident points keep their indices. Every run needs at least two vertices.
 
+For a long continuous run, use `PathGeometry.packed` with interleaved coordinates and build [PathDetail](mir-core/src/commonMain/kotlin/bes/max/mir/PathDetail.kt) on a worker with native bindings. It indexes nested intervals once, retaining a deviation bound and any mandatory splits for the supplied vertex channel. Query a padded world rectangle with the pixel tolerance divided by the largest projection scale. A zero tolerance disables reduction. An over-budget query returns null so the caller can retry with a different tolerance. The returned pairs refer to the original vertices. Preserve each pair independently through clipping. See the [example](COOKBOOK.md#sample-a-styled-path).
+
 Attach any number of uniquely named channels. `PathValues.vertices` linearly interpolates the numeric value before applying the palette. `PathValues.segments` holds a value constant on each edge. For both, NaN marks a missing measurement. Either missing endpoint selects the missing color for the entire edge. Only a geometry break interrupts the line. The caller owns units, time alignment, gap policy and the choice of palette.
 
 `ColorRamp` clamps to its ends and blends premultiplied components in encoded sRGB. Supply and receive straight ARGB8. Use [the executable example](COOKBOOK.md#sample-a-styled-path) to switch paint without copying coordinates or measurements.
