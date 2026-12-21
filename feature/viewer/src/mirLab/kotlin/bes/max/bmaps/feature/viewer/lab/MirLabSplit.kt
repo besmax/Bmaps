@@ -173,7 +173,8 @@ internal fun LabWorkspace(session: LabSession, state: LabWorkspaceState) {
     } else null
     val trackSize = if (options.preset == MirLabPreset.TRACK) options.trackSize else LabTrackSize.ORIGINAL
     val track = rememberLabTrack(trackSize)
-    val texture = rememberLabGradient(track, options.useGradient() && track.sourceCount == trackSize.vertices)
+    val stroke = if (options.preset == MirLabPreset.TRACK && track.sourceCount == trackSize.vertices)
+        rememberLabStroke(track, options.useGradient()) else null
     val scene = remember(options.preset, options.density, options.stressMarkers, track) { options.liveScene(track) }
     val durationScale = rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
     val animateObjects = options.animated && durationScale > 0f && scene.preset != MirLabPreset.RASTER_ONLY
@@ -223,7 +224,7 @@ internal fun LabWorkspace(session: LabSession, state: LabWorkspaceState) {
                 }
                 options = it
             }
-            if (track.sourceCount != trackSize.vertices) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (options.preset == MirLabPreset.TRACK && stroke == null) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (options.showVectors(session.bundled) && vectors?.isEmpty() == true) {
                 Text(stringResource(Res.string.lab_error))
             }
@@ -280,7 +281,7 @@ internal fun LabWorkspace(session: LabSession, state: LabWorkspaceState) {
                             val range = limits.panes.getValue(pane)
                             val paneHost = host.copy(viewport = camera.viewportFor(pane) ?: host.viewport,
                                 playback = host.playback.copy(elapsedMillis = animationTime, paused = objectsPaused || !animateObjects))
-                            LabPane(session, pane, range, paneHost, scene, texture, options.forPane(pane), vectors.orEmpty(), artwork,
+                            LabPane(session, pane, range, paneHost, scene, stroke, options.forPane(pane), vectors.orEmpty(), artwork,
                                 if (editing) draft else null, failed = pane in failedPanes,
                                 tap = {
                                     if (editing) draft = draft.tap(it)
@@ -364,7 +365,7 @@ internal fun LabWorkspace(session: LabSession, state: LabWorkspaceState) {
 
 @Composable
 private fun LabPane(session: LabSession, pane: Pane, scaleLimits: ClosedFloatingPointRange<Double>, host: MirLabHost,
-    scene: MirLabScene, texture: MapPathTexture?, options: LabOptions, vectors: List<MapVectorTile>, art: MirLabNativeArt?, draft: MirLabEdit?, failed: Boolean,
+    scene: MirLabScene, stroke: bes.max.mir.graphics.ScreenStroke?, options: LabOptions, vectors: List<MapVectorTile>, art: MirLabNativeArt?, draft: MirLabEdit?, failed: Boolean,
     tap: (MapPoint) -> Unit, select: (Int) -> Unit,
     expand: (LabGroup) -> Unit, zoomGroup: (MapPoint, Double) -> Unit, onTouch: () -> Unit, onExpand: () -> Unit, onMove: (Offset, Offset, Float) -> Unit, onError: (Int) -> Unit) {
     val paneSession = remember(session, scaleLimits) { LabPaneSession(session, scaleLimits) }
@@ -403,7 +404,7 @@ private fun LabPane(session: LabSession, pane: Pane, scaleLimits: ClosedFloating
         }
     }
     Box(Modifier.fillMaxSize()) {
-        LabLayer(renderer, scene, texture, art, options, host.playback, draft, tiles, select, { group ->
+        LabLayer(renderer, scene, stroke, art, options, host.playback, draft, tiles, select, { group ->
             val camera = snapshot
             if (camera != null) {
                 spider = null

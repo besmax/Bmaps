@@ -97,6 +97,21 @@ internal fun mirHitMarker(
 internal fun mirHitPath(overlays: MirOverlayFrame, pixel: Offset, tolerance: Float): MapPath? {
     val strokeMargin = (tolerance.toDouble() - MIR_STROKE_RADIUS).coerceAtLeast(0.0)
     for (drawn in overlays.paths.asReversed()) {
+        if (drawn.radius != null) {
+            val r = if (drawn.path.dashOffsetPx == null) maxOf(tolerance, drawn.radius) else drawn.radius
+            // A strip followed by its two caps is exactly a capsule.
+            for (index in drawn.first until drawn.end step drawn.stride) {
+                val xy = overlays.frame.draws[index].xy
+                val x = (xy[0] + xy[6]) / 2
+                val y = (xy[1] + xy[7]) / 2
+                val dx = (xy[2] + xy[4]) / 2 - x
+                val dy = (xy[3] + xy[5]) / 2 - y
+                val length = dx * dx + dy * dy
+                val t = if (length == 0f) 0f else (((pixel.x-x)*dx + (pixel.y-y)*dy) / length).coerceIn(0f,1f)
+                if (kotlin.math.hypot(pixel.x-x-t*dx, pixel.y-y-t*dy) <= r) return drawn.path
+            }
+            continue
+        }
         for (index in drawn.first until drawn.end) {
             val draw = overlays.frame.draws[index]
             if (draw.image === drawn.path.texture?.image) {
@@ -150,6 +165,7 @@ internal fun mirInteractionModifier(
     presentation: () -> MirPresentation?,
     onTap: (MapPoint) -> Unit,
     sizes: Map<String, IntSize>,
+    submitted: (MirGraphicsFrame) -> Boolean,
 ): Modifier {
     val density = LocalDensity.current
     val touchRadius = if (interactions.expandMirPinTargets) with(density) { 24.dp.toPx() } else 0f
@@ -157,11 +173,13 @@ internal fun mirInteractionModifier(
     val tap by rememberUpdatedState<(Offset) -> Unit> { pixel ->
         val marker = mirHitMarker(camera, overlays.markers, sizes, pixel, touchRadius)
         val point = mirTapPosition(camera, pixel)
-        val path = if (point != null && (marker == null || marker.gpu)) mirHitPath(overlays, pixel, pathTolerance) else null
+        val path = if (point != null && (marker == null || marker.gpu)) mirHitPath(overlays, pixel, pathTolerance)
+            else null
         if (marker != null && (path == null || marker.zIndex >= path.zIndex)) {
             onOverlayClick(marker.id, marker.position)
         } else if (point != null) {
-            if (path != null) onOverlayClick(path.id, point) else onTap(point)
+            if (path == null) onTap(point)
+            else if (path.stroke == null || submitted(overlays.frame)) onOverlayClick(path.id, point)
         }
     }
     val gestureStart by rememberUpdatedState(onGestureStart)

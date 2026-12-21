@@ -581,6 +581,8 @@ One Honor ROD2-W09 run took 6.501 ms to simplify the measured path and 0.027 ms 
 
 ### Honor gradient replay
 
+These historical results cover the single-texture gradient preview. The current [screen-width stroke](../../docs/9_MAP_ENGINE.md#track-gradient-preview) needs a separate baseline.
+
 [Raw SurfaceFlinger samples](motion/honor-track-phase-20261220.csv) come from two separate cold starts of an isolated ARM64 release Lab on ROD2-W09. Use the bundled map, Track, paused object animation, the five-vertex route, Stress markers off, Split and Replay. Enable Distance gradient only for the second run. After three seconds request `dumpsys SurfaceFlinger --latency` for the primary SurfaceView BLAST layer. Both panes share the camera. The right pane draws a Canvas preview and has no separate timestamp series.
 
 Each 127-row buffer also includes setup and idle time. For a descriptive comparison take successive differences of the actual presentation column after the final gap over one second. The plain line yielded 87 intervals over 1.746 s and the gradient yielded 88 over 1.730 s. Both had 16.631 ms median and nearest-rank P95 and three intervals above 25 ms. The longest gaps were 282.730 and 249.468 ms respectively. The windows are short and lack input timestamps. These gaps need attribution before drawing conclusions about smoothness, dropped frames or gradient overhead.

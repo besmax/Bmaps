@@ -66,6 +66,7 @@ class MirLabScene(
     route: List<MapPoint> = DEFAULT_ROUTE,
     val animatePositions: Boolean = true,
     cursorOnly: Boolean = false,
+    val sourceGeometry: bes.max.mir.PathGeometry? = null,
 ) {
     val route: List<MapPoint> = route.toList()
     val objectCount = when {
@@ -201,6 +202,13 @@ class MirLabScene(
     }
 
     private fun routePoint(fraction: Double): MapPoint {
+        sourceGeometry?.let { source ->
+            val offset = fraction * (source.vertexCount - 1)
+            val i = offset.toInt().coerceAtMost(source.vertexCount - 2)
+            val a = source[i]
+            val b = source[i + 1]
+            return interpolate(MapPoint(a.x, a.y), MapPoint(b.x, b.y), offset - i)
+        }
         val offset = fraction * route.lastIndex
         val index = offset.toInt()
         if (index == route.lastIndex) return route.last()

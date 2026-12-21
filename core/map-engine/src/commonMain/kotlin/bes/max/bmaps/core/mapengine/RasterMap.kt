@@ -135,7 +135,7 @@ private fun RasterMapContent(
                 val gestures = if (scene == null || overlays == null) Modifier else mirInteractionModifier(
                     scene.camera, scene.interactions.copy(rotation = rotationEnabled == true), overlays,
                     onOverlayClick, renderer.controller, onGestureStart, onLongPress, onPan,
-                    { renderer.state.value.mir }, {}, emptyMap(),
+                    { renderer.state.value.mir }, {}, emptyMap(), renderer.lab::wasSubmitted,
                 )
                 Box(gestures)
             }
@@ -179,7 +179,7 @@ private fun RasterMapContent(
                     { renderer.state.value.mir }, { point ->
                         if (renderer.state.value.mir === scene &&
                             !renderer.lab.tap(scene, overlays.frame, point, pois)) scene.tap(point)
-                    }, sizes,
+                    }, sizes, if (canvasPreview) ({ true }) else renderer.lab::wasSubmitted,
                 )
             },
             markerContent = markerContent,

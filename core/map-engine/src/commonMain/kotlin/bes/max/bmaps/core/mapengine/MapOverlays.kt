@@ -32,4 +32,6 @@ data class MapPath(
     val zIndex: Float = 0f,
     val clickable: Boolean = true,
     val texture: MapPathTexture? = null,
+    val stroke: MapStroke? = null,
+    val dashOffsetPx: Double? = null,
 )

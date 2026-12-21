@@ -48,4 +48,7 @@
     <string name="lab_mode_hybrid">Гибридные метки</string>
     <string name="lab_pane_mode">Mir · Режим «%1$s»</string>
     <string name="lab_vectors">Векторная сетка</string>
+    <string name="lab_dashes">Бегущий пунктир</string>
+    <string name="lab_adaptive">Адаптивная детализация</string>
+    <string name="lab_fallback">Резервная линия</string>
 </resources>

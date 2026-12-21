@@ -74,6 +74,8 @@ internal fun LabControls(options: LabOptions, bundled: Boolean, update: (LabOpti
             LabToggle(Res.string.lab_gradient, options.gradient) {
                 update(options.copy(gradient = !options.gradient))
             }
+            LabToggle(Res.string.lab_dashes, options.dashes) { update(options.copy(dashes = !options.dashes)) }
+            LabToggle(Res.string.lab_adaptive, options.simplify) { update(options.copy(simplify = !options.simplify)) }
             LabPicker(options.trackSize, LabTrackSize.entries, {
                 stringResource(Res.string.lab_track_vertices, it.vertices)
             }) { update(options.copy(trackSize = it)) }

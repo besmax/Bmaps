@@ -14,13 +14,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import bes.max.bmaps.core.mapengine.MapPathTexture
+import bes.max.mir.graphics.ScreenStroke
 import bes.max.bmaps.core.mapengine.MapPoint
 import bes.max.bmaps.core.mapengine.MapWindow
 import bes.max.mir.ColorRamp
-import bes.max.mir.PathGeometry
 import bes.max.mir.PathValues
-import bes.max.mir.ScenePoint
 import bes.max.mir.StrokePaint
 import bes.max.mir.StrokeStyle
 import bes.max.mir.StyledPath
@@ -42,20 +40,22 @@ internal fun labRouteValues(points: List<MapPoint>): DoubleArray {
     return distance
 }
 
+internal fun LabOptions.dashOffset(elapsed: Long): Double? =
+    if (preset == MirLabPreset.TRACK && dashes) (elapsed % 1000L) * .032 else null
+
 @Composable
-internal fun rememberLabGradient(track: LabTrack, enabled: Boolean): MapPathTexture? {
-    if (!enabled) return null
-    var texture by remember(track) { mutableStateOf<MapPathTexture?>(null) }
-    LaunchedEffect(track) {
-        texture = withContext(Dispatchers.Default) {
+internal fun rememberLabStroke(track: LabTrack, gradient: Boolean): ScreenStroke? {
+    var stroke by remember(track, gradient) { mutableStateOf<ScreenStroke?>(null) }
+    LaunchedEffect(track, gradient) {
+        stroke = withContext(Dispatchers.Default) {
             val ramp = ColorRamp(0.0 to 0xff2258ed.toInt(), .5 to 0xff00c8a9.toInt(), 1.0 to 0xffff5934.toInt())
-            val geometry = PathGeometry(track.points.map { ScenePoint(it.x, it.y) })
-            val values = PathValues.vertices("distance", track.values)
-            val paint = StrokePaint.Gradient("distance", ramp, 0)
-            MapPathTexture.prepare(StyledPath("route", geometry, StrokeStyle(7.0, paint), listOf(values)))
+            val yellow = 0xffffb536.toInt()
+            val paint = if (gradient) StrokePaint.Gradient("distance", ramp, yellow) else StrokePaint.Solid(yellow)
+            val values = if (gradient) listOf(PathValues.vertices("distance", track.distances)) else emptyList()
+            ScreenStroke(StyledPath("route", track.geometry, StrokeStyle(7.0, paint), values), .001)
         }
     }
-    return texture
+    return stroke
 }
 
 internal fun MirLabScene.cursorFrame(time: Long, window: MapWindow?): MirLabVisible {

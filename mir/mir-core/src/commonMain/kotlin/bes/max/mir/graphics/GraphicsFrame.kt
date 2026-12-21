@@ -28,7 +28,10 @@ data class GraphicsFrame(
     val backdrop: List<TexturedQuad> = emptyList(),
     /** First raster index in [draws], after any background. Must lie between zero and [rasterEnd]. */
     val rasterStart: Int = 0,
-)
+) {
+    /** Unique per frame instance, including copies. Retain this token without retaining image data. */
+    val identity: Any = Any()
+}
 
 /** Maps the whole [image] onto four corners of a [GraphicsFrame]. */
 data class TexturedQuad(

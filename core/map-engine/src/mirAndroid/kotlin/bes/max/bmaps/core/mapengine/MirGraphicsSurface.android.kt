@@ -116,10 +116,10 @@ private class MirRasterView(context: Context, private val unavailable: () -> Uni
     }
 
     lateinit var lab: MapVectorLab
-    private var confirmed: MirGraphicsFrame? = null
+    private var confirmed: Any? = null
 
     private fun releaseConfirmation() {
-        confirmed?.let { lab.detach(it) }
+        confirmed?.let { lab.detachToken(it) }
         confirmed = null
     }
 
@@ -212,7 +212,7 @@ private class MirRasterView(context: Context, private val unavailable: () -> Uni
         })
         if (!rendered) return retrySubmission(result, frame)
         lab.confirm(frame, staged)
-        confirmed = frame.takeIf { lab.active.value }
+        confirmed = frame.identity
         if (timed != null) {
             val elapsed = timed.elapsedNow().inWholeNanoseconds
             val stats = LongArray(4).takeIf { MirAndroidNative.indexedStats(owner, it) == AndroidMirStatus.OK }

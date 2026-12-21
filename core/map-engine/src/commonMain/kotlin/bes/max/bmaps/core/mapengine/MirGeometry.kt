@@ -47,7 +47,7 @@ internal class MirOverlayFrame(
     val paths: List<MirDrawnPath>,
 )
 
-internal class MirDrawnPath(val path: MapPath, val first: Int, val strokeStart: Int, val end: Int)
+internal class MirDrawnPath(val path: MapPath, val first: Int, val strokeStart: Int, val end: Int, val radius: Float? = null, val stride: Int = 1)
 
 // Keep only the last completed projection. Hit owners, textures and admission belong to the new frame.
 internal class MirGeometryCache {
@@ -61,6 +61,7 @@ internal class MirGeometryCache {
 private class Projection(val camera: MapCameraSnapshot, val width: Int, val height: Int) {
     val pins = HashMap<String, PinMesh>()
     val paths = HashMap<String, PathMesh>()
+    val strokes = HashMap<MapStroke, MapStrokeFrame>()
 }
 
 private class PinMesh(marker: MapMarker, val xy: FloatArray) {
@@ -107,6 +108,8 @@ private fun MirGraphicsFrame.projectGeometry(
     val spanY = window.bottom - window.top
     if (base.draws.size == MAX_QUADS || width <= 0 || height <= 0 || (paths.isEmpty() && markers.isEmpty()) ||
         !spanX.isFinite() || !spanY.isFinite() || spanX <= 0.0 || spanY <= 0.0) {
+        lastProjection.value = null
+        paths.take(MAX_OVERLAY_INPUTS).forEach { it.stroke?.skipped() }
         return MirOverlayFrame(base, markers.filterNot { it.gpu }, emptyList())
     }
 
@@ -171,7 +174,7 @@ private fun MirGeometry.addOverlays(paths: List<MapPath>, markers: List<MapMarke
     }
     for (overlay in overlays) {
         when (overlay) {
-            is Overlay.Path -> if (remaining > 0) addPath(overlay.path)
+            is Overlay.Path -> if (remaining > 0) addPath(overlay.path) else overlay.path.stroke?.skipped()
             is Overlay.Pin -> overlay.quad?.let(::appendReservedPin)
         }
     }
@@ -264,10 +267,32 @@ private class MirGeometry(
         draws.add(quad)
     }
 
+    private fun addStroke(path: MapPath, stroke: MapStroke): Boolean {
+        if (path.filled || stroke.fallback !== path.points || stroke.source.path.id != path.id) return false
+        val budget = remaining / 3
+        val cached = previous?.strokes?.get(stroke)?.takeIf {
+            it.budget == budget || (!it.reduced && (it.projection?.edgeCount ?: Int.MAX_VALUE) <= budget)
+        } ?: stroke.project(projection.camera, width.toInt(), height.toInt(), budget)
+        projection.strokes[stroke] = cached
+        val quads = cached.projection?.draws(remaining, path.dashOffsetPx)
+        if (quads == null || (quads.isNotEmpty() && !admit(quads.first().image))) {
+            stroke.report(cached, true)
+            return false
+        }
+        stroke.report(cached, false)
+        if (quads.isEmpty()) return true
+        val start = draws.size
+        draws.addAll(quads)
+        if (path.clickable) paths.add(MirDrawnPath(path, start, start, draws.size,
+            stroke.source.path.style.widthPx.toFloat() / 2, stride = 3))
+        return true
+    }
+
     fun addPath(path: MapPath) {
         val argb = path.color.toArgb()
         val opacity = argb.ushr(24) / 255f
         if (opacity == 0f) return
+        if (path.stroke != null && addStroke(path, path.stroke)) return
         val texture = path.texture
         if (texture != null && texture.matches(path) && addTexture(path, texture, opacity)) return
         if (path.points.size !in 2..pointBudget) return
@@ -589,6 +614,6 @@ internal fun MirOverlayFrame.insertVectors(at: Int, commands: List<MirGraphicsQu
     if (combined === frame) return this
     val n = commands.size
     return MirOverlayFrame(combined, markers, paths.map {
-        MirDrawnPath(it.path, it.first + n, it.strokeStart + n, it.end + n)
+        MirDrawnPath(it.path, it.first + n, it.strokeStart + n, it.end + n, it.radius, it.stride)
     })
 }
