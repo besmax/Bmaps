@@ -359,6 +359,8 @@ int mir_bgfx_composed_frame(uint64_t owner, const mir_bgfx_plan* plan,
 int mir_bgfx_styled_frame(uint64_t owner, const mir_bgfx_plan* plan,
                           const mir_raster_quad* draws, size_t count, uint64_t atlas,
                           const int32_t* words, size_t size, int paired) {
+    if (words && size && words[0] == -5)
+        return paired ? MIR_BGFX_INVALID : terrainFrame(owner, plan, draws, count, atlas, words, size);
     if (words && size == 5 && words[0] == -4) {
         if (!plan || paired || words[1] != 1 || words[3] != plan->clip.width ||
             words[4] != plan->clip.height) return MIR_BGFX_INVALID;

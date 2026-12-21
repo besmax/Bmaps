@@ -90,9 +90,10 @@ std::array<float, 16> Perspective::clipTransform(bool homogeneousDepth) const no
     const double low = homogeneousDepth ? -1.0 : 0.0;
     const double scale = (farDepth - low * nearDepth) / (farDepth - nearDepth);
     const double bias = (low - scale) * nearDepth;
+    const double vertical = -cosine_ * std::tan(std::numbers::pi / 8);
     return {1, 0, 0, 0,
             0, float(cosine_), float(k * scale), float(k),
-            0, 0, 0, 0,
+            0, float(std::sin(pitch_ * std::numbers::pi / 180)), float(vertical * scale), float(vertical),
             0, 0, float(scale + bias), 1};
 }
 

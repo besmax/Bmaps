@@ -271,3 +271,13 @@ cmake --build mir/build/jni --target mir_core
 ## Perspective surfaces
 
 For a raster frame in physical pixels, call `PerspectiveView(frame.width, frame.height, 42).compose(frame).stage(cache)` before submission. Keep the view with the successfully submitted frame until replacement or surface retirement. Convert both gesture centroids with `view.ground(point)` before a flat pan or pinch. A null result means the ray missed the depth interval. Project screen-sized symbol anchors with `view.project(point)` and draw the artwork in a separate screen overlay.
+
+Reuse a height grid between poses. Recompute its rectangle and the conversion from source height units for each camera. For a 600 by 400 viewport with an already staged raster frame, a minimal hill looks like this.
+
+```kotlin
+val grid = TerrainGrid(3, 3, floatArrayOf(0f,0f,0f, 0f,80f,0f, 0f,Float.NaN,0f))
+val view = PerspectiveView(600, 400, 44)
+val surface = grid.drape(frame, view, ScenePoint(0.0, 0.0), ScenePoint(600.0, 400.0), 1.0)
+```
+
+Submit `surface.composition` directly when available. Resolve terrain taps with `surface.pick(pixel)` on the submitted surface. Keep draws in paint order. Rectangles must be axis-aligned. Each shared tile edge splits every overlapping grid, including coarse fallback coverage. A missing sample uses zero. Preparation declines frames above 512 rectangles or 49,152 transient vertices. The host can fall back to ordinary raster rendering.

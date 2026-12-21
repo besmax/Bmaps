@@ -125,7 +125,9 @@ private fun RasterMapContent(
             val named = foreground.insertVectors(base.draws.size, names + pois.map { poi -> poi.draw })
             val result = named.insertVectors(base.draws.size, vectors)
             if (preview == null) result else MirOverlayFrame(
-                if (canvasPreview) checkNotNull(preview).reference(result.frame) else result.frame.copy(),
+                if (canvasPreview) checkNotNull(preview).reference(result.frame) else result.frame.copy().also { frame ->
+                    (preview as? GraphicsPreview)?.bind(frame, it.camera.visibleWindow)
+                },
                 result.markers, result.paths,
             )
         }

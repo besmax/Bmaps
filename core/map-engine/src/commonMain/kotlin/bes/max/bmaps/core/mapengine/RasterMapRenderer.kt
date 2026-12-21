@@ -219,8 +219,8 @@ class RasterMapRenderer internal constructor(private val tileBudget: bes.max.mir
         lab.preview.value = if (enabled) (lab.preview.value as? CompositionPreview) ?: CompositionPreview() else null
     }
 
-    fun setGraphicsPreview(mode: MapGraphicsMode, x: Float, y: Float, pitch: Int = 0) {
-        lab.preview.value = if (mode == MapGraphicsMode.Off) null else GraphicsPreview(mode, x, y, if (mode.tilted) pitch else 0)
+    fun setGraphicsPreview(mode: MapGraphicsMode, x: Float, y: Float, pitch: Int = 0, area: MapWindow? = null) {
+        lab.preview.value = if (mode == MapGraphicsMode.Off) null else GraphicsPreview(mode, x, y, if (mode.tilted) pitch else 0, area)
     }
 
     fun setVectorPath(path: MapVectorPath) {

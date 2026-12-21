@@ -795,6 +795,7 @@ int quadFrame(uint64_t owner, const mir_bgfx_plan* plan, const Quad* quads, size
 
 } // namespace
 
+#include "bgfx_terrain.hpp"
 #include "bgfx_composition.hpp"
 
 int mir::submitPlane(uint64_t owner, const PerspectiveFrame& frame, std::span<const mir_raster_quad> tiles) {

@@ -59,4 +59,5 @@
     <string name="lab_graphics_lens">Линза</string>
     <string name="lab_graphics_relief">Рельеф</string>
     <string name="lab_graphics_perspective">Перспектива</string>
+    <string name="lab_graphics_terrain">3D-рельеф</string>
 </resources>

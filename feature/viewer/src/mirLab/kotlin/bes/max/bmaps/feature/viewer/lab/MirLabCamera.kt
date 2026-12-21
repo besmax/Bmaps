@@ -13,6 +13,7 @@ import androidx.compose.ui.geometry.isFinite
 import androidx.compose.ui.unit.IntSize
 import bes.max.bmaps.core.mapengine.MapPoint
 import bes.max.bmaps.core.mapengine.MapViewport
+import bes.max.bmaps.core.mapengine.MapWindow
 import bes.max.bmaps.core.mapengine.TilePyramid
 import kotlin.math.exp
 import kotlin.math.ln
@@ -63,6 +64,14 @@ internal class MirLabCamera(
     fun viewportFor(pane: Pane): MapViewport? {
         val current = state.value
         return current.panes[pane]?.let { paneViewport(current.viewport, it) }
+    }
+
+    fun terrainWindow(): MapWindow {
+        val pose = viewport
+        val radius = minOf(referenceWidth, referenceHeight) * .48
+        val a = offsetCenter(pose, -radius, -radius)
+        val b = offsetCenter(pose, radius, radius)
+        return MapWindow(a.x, a.y, b.x, b.y)
     }
 
     fun project(pane: Pane, point: MapPoint): Offset? {

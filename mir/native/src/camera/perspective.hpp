@@ -41,7 +41,8 @@ public:
     /// tile edge in texels to estimate magnification for square texels.
     std::optional<double> maxScale(mir_screen_point pixel) const noexcept;
 
-    /// Column-major matrix from flat normalized device coordinates (Y up)
+    /// Column-major matrix from normalized device coordinates (Y up,
+    /// elevation in half-viewport heights toward the eye at zero tilt)
     /// to clip space. Homogeneous depth selects [-w,w] instead of [0,w].
     std::array<float, 16> clipTransform(bool homogeneousDepth) const noexcept;
 

@@ -280,6 +280,7 @@ internal fun LabWorkspace(session: LabSession, state: LabWorkspaceState) {
                         }
                     }
                 }
+                val region = remember(camera, options.graphics) { camera.terrainWindow() }
                 val handle = remember(options.graphics) { mutableStateOf(Offset(.5f, .5f)) }
                 Layout(content = {
                     panes.forEach { pane ->
@@ -287,7 +288,7 @@ internal fun LabWorkspace(session: LabSession, state: LabWorkspaceState) {
                             val range = limits.panes.getValue(pane)
                             val paneHost = host.copy(viewport = camera.viewportFor(pane) ?: host.viewport,
                                 playback = host.playback.copy(elapsedMillis = animationTime, paused = objectsPaused || !animateObjects))
-                            LabPane(session, pane, handle, range, paneHost, scene, stroke, options.forPane(pane), vectors.orEmpty(), artwork,
+                            LabPane(session, pane, handle, region, range, paneHost, scene, stroke, options.forPane(pane), vectors.orEmpty(), artwork,
                                 if (editing) draft else null, failed = pane in failedPanes,
                                 tap = {
                                     if (editing) draft = draft.tap(it)
@@ -370,7 +371,7 @@ internal fun LabWorkspace(session: LabSession, state: LabWorkspaceState) {
 }
 
 @Composable
-private fun LabPane(session: LabSession, pane: Pane, handle: MutableState<Offset>, scaleLimits: ClosedFloatingPointRange<Double>, host: MirLabHost,
+private fun LabPane(session: LabSession, pane: Pane, handle: MutableState<Offset>, area: MapWindow, scaleLimits: ClosedFloatingPointRange<Double>, host: MirLabHost,
     scene: MirLabScene, stroke: bes.max.mir.graphics.ScreenStroke?, options: LabOptions, vectors: List<MapVectorTile>, art: MirLabNativeArt?, draft: MirLabEdit?, failed: Boolean,
     tap: (MapPoint) -> Unit, select: (Int) -> Unit,
     expand: (LabGroup) -> Unit, zoomGroup: (MapPoint, Double) -> Unit, onTouch: () -> Unit, onExpand: () -> Unit, onMove: (Offset, Offset, Float) -> Unit, onError: (Int) -> Unit) {
@@ -379,9 +380,9 @@ private fun LabPane(session: LabSession, pane: Pane, handle: MutableState<Offset
     val mode = options.graphics
     val center = handle.value
     val accepted by renderer.acceptedGraphics.collectAsStateWithLifecycle()
-    LaunchedEffect(renderer, options.composition, mode, center, options.pitch) {
+    LaunchedEffect(renderer, options.composition, mode, center, options.pitch, area) {
         if (mode == MapGraphicsMode.Off) renderer.setCompositionPreview(options.composition)
-        else renderer.setGraphicsPreview(mode, center.x, center.y, options.pitch)
+        else renderer.setGraphicsPreview(mode, center.x, center.y, options.pitch, area)
     }
     val snapshot by renderer.camera.collectAsStateWithLifecycle()
     val unit = LocalDensity.current.density
@@ -430,7 +431,8 @@ private fun LabPane(session: LabSession, pane: Pane, handle: MutableState<Offset
                     val view = active?.view.takeUnless { pane.canvasPreview }
                     fun flat(point: Offset): Offset? {
                         if (view == null) return point
-                        val hit = view.ground(ScenePoint(point.x.toDouble(), point.y.toDouble())) ?: return null
+                        val pixel = ScenePoint(point.x.toDouble(), point.y.toDouble())
+                        val hit = active?.surface?.pick(pixel) ?: view.ground(pixel) ?: return null
                         return Offset(hit.x.toFloat(), hit.y.toFloat())
                     }
                     val from = flat(previous)

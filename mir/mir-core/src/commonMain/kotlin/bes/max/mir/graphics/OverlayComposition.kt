@@ -25,6 +25,7 @@ class ComposedFrame internal constructor(val frame: GraphicsFrame, private val w
 
     /** Stages the original once with [cache], shifting every overlay past newly admitted tiles. */
     fun stage(cache: TextureSlotCache): ComposedFrame {
+        require(words.firstOrNull() != -5) { "Terrain geometry already refers to staged draws" }
         val staged = cache.stageTiles(frame)
         val delta = staged.draws.size - frame.draws.size
         val shifted = words.copyOf()

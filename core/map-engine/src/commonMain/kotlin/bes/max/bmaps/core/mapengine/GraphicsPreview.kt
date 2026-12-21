@@ -12,12 +12,12 @@ import bes.max.mir.*
 import bes.max.mir.graphics.*
 import kotlin.math.*
 
-enum class MapGraphicsMode { Off, Glow, Heatmap, Divider, Lens, Relief, Perspective }
+enum class MapGraphicsMode { Off, Glow, Heatmap, Divider, Lens, Relief, Perspective, Terrain }
 
-val MapGraphicsMode.tilted get() = this == MapGraphicsMode.Perspective
+val MapGraphicsMode.tilted get() = this == MapGraphicsMode.Perspective || this == MapGraphicsMode.Terrain
 
 data class MapGraphicsHandle(val mode: MapGraphicsMode, val x: Float, val y: Float, val width: Int, val height: Int,
-    val view: PerspectiveView? = null)
+    val view: PerspectiveView? = null, val surface: TerrainSurface? = null)
 
 fun MapGraphicsMode.control(width: Int, height: Int, x: Float, y: Float): MapComparison? = when (this) {
     MapGraphicsMode.Divider -> MapComparison.Divider(width * x.toDouble())
@@ -27,8 +27,15 @@ fun MapGraphicsMode.control(width: Int, height: Int, x: Float, y: Float): MapCom
     else -> null
 }
 
-internal class GraphicsPreview(private val mode: MapGraphicsMode, private val x: Float, private val y: Float, val pitch: Int = 0) :
+internal class GraphicsPreview(private val mode: MapGraphicsMode, private val x: Float, private val y: Float, val pitch: Int = 0,
+    private val area: MapWindow? = null) :
     LabGraphicsPreview {
+    @kotlin.concurrent.Volatile private var placement: Pair<Any, MapWindow>? = null
+
+    fun bind(frame: MirGraphicsFrame, window: MapWindow) {
+        if (mode.tilted) placement = frame.identity to window
+    }
+
     private val light = ReliefLight(360.0 * x, 90.0 * (1 - y))
     private val shaded by lazy { hills.map { it.shade(light) } }
 
@@ -37,6 +44,14 @@ internal class GraphicsPreview(private val mode: MapGraphicsMode, private val x:
         if (start > 9997) return null
         if (mode.tilted) {
             val view = PerspectiveView(frame.width, frame.height, pitch)
+            if (mode != MapGraphicsMode.Perspective) {
+                val window = placement?.takeIf { it.first === frame.identity }?.second ?: return null
+                val region = area ?: return null
+                val staged = cache.stageTiles(frame)
+                val terrain = TerrainPreview(region, window, view).surface(staged) ?: return null
+                val handle = MapGraphicsHandle(mode, x, y, frame.width, frame.height, view, terrain)
+                return CompositionPreview.Admission(terrain.composition, terrain.composition, handle, staged)
+            }
             val original = view.compose(frame)
             val handle = MapGraphicsHandle(mode, x, y, frame.width, frame.height, view)
             return CompositionPreview.Admission(original, original.stage(cache), handle)

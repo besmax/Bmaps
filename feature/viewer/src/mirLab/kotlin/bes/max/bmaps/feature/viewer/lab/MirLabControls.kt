@@ -83,6 +83,7 @@ internal fun LabControls(options: LabOptions, bundled: Boolean, update: (LabOpti
                     MapGraphicsMode.Divider -> Res.string.lab_graphics_divider
                     MapGraphicsMode.Lens -> Res.string.lab_graphics_lens
                     MapGraphicsMode.Perspective -> Res.string.lab_graphics_perspective
+                    MapGraphicsMode.Terrain -> Res.string.lab_graphics_terrain
                     MapGraphicsMode.Relief -> Res.string.lab_graphics_relief
                 })
             }) { update(options.copy(graphics = it, composition = false)) }

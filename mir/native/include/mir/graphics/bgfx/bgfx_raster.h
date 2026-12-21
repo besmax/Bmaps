@@ -53,6 +53,11 @@ int mir_bgfx_composed_frame(uint64_t owner, const mir_bgfx_plan* plan,
  * (-2, x, y, radius, zoom in thousandths) compares two theme groups.
  * Zero radius selects the right side of a vertical divider, otherwise the
  * secondary map is sampled inside a lens with 1..16 times magnification.
+ * Terrain starts with (-5, 1, pitch degrees, width, height), followed by
+ * up to 49152 triangle vertices of seven words each. A triangle shares
+ * one draw index. Each vertex holds that index, float bits for x, y, z
+ * in pre-tilt pixels (positive z up), normalized u, v and premultiplied
+ * ARGB. Submit a complete staged primary frame with matching generation.
  * A standalone (-4, 1, pitch degrees, width, height) selects a tilted raster
  * plane on the full primary viewport. Pitch ranges from 0 to 55 degrees.
  * (-3, azimuth, altitude, ambient, 0) shades one normal-map group.
