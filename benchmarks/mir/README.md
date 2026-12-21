@@ -623,4 +623,20 @@ For the Canvas zoom regression, start the same two panes in Relief and reset the
 
 The ARM64 Android 36.1 Medium Tablet emulator ran the release Lab profile with bgfx Vulkan at 2560 × 1600. The image source was the bundled Blue Marble scene in Map only mode. Reset the camera, choose Perspective, drag the pitch slider fully left, then switch to Effects off without moving the camera. The two raw RGBA captures differed in the toolbar. All bytes from row 336 through the bottom matched. The SHA-256 for rows 360 through 1459 inclusive was `a6d2f4f18c1c9d1a084ccd59c1f0710375d088d4d6a6d0432e765d08b3a3b4c1` in both captures.
 
-Buildings showed lit roofs and shaded walls before and after a zoom and pan at 42 and 52 degrees. Flyover showed a continuous orange ribbon at 42 degrees. Replay followed the route and a swipe interrupted playback. These checks cover a synthetic scene. Hardware frame pacing, memory under repeated zoom and tilt, real elevation data and visual acceptance on Honor remain open.
+Buildings showed lit roofs and shaded walls before and after a zoom and pan at 42 and 52 degrees. Flyover showed a continuous orange ribbon at 42 degrees. Replay followed the route and a swipe interrupted playback. These checks cover a synthetic scene. Real elevation data and owner acceptance remain open.
+
+### Honor perspective checks
+
+On ROD2-W09 at `e323a787`, the ARM64 release Lab profile ran the bundled Blue Marble scene in one pane at 3000 × 1920. At zero pitch, raw RGBA screenshots from row 440 to the bottom matched Effects off byte for byte. Buildings showed lit roofs and shaded walls at 55 degrees. A swipe interrupted a fourth flyover and the last presentation timestamp stayed fixed for the next second.
+
+For each 16-second Flyover replay, sample SurfaceFlinger latency for the map SurfaceView BLAST layer about every 650 ms. Remove pre-run, zero, pending and duplicate actual presentation timestamps. Use consecutive intervals and nearest-rank percentiles. Android reported a 16.67 ms refresh period.
+
+| Pitch | Presentations | p50 / p95 / p99 (ms) | Maximum (ms) | Intervals over 25 ms |
+| --- | ---: | --- | ---: | ---: |
+| 43° | 961 | 16.63 / 16.63 / 16.63 | 33.26 | 3 |
+| 55° | 963 | 16.63 / 16.63 / 16.63 | 33.26 | 1 |
+| 55° | 963 | 16.63 / 16.63 / 16.63 | 33.26 | 1 |
+
+A separate terrain exercise repeated four cycles of two zoom-in taps, a pan, a tilt decrease, the reverse pan, a return to 55 degrees and two zoom-out taps. Process PSS rose from 250 to 288 MiB. The three subsequent flights ended at 301, 297 and 293 MiB. Thermal status was zero at each checkpoint. These short runs establish neither sustained memory stability nor input latency.
+
+In a separate three-cycle recording (1500 × 960 at 7 Mbit/s), all 203 encoded frames retained bright map content in the central 1440 × 580 crop at (30, 260). Minimum per-frame peak luma was 207. The recording cannot exclude a missed frame or a partial gap. At minimum zoom and 55 degrees the dark background forms a visible trapezoid outside the finite map. The app background quad tilts with the raster and exposes the blue bgfx clear color. This remains a visible Lab defect.
