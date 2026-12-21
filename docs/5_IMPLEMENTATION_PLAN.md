@@ -21,6 +21,7 @@
 | Mir · Stage 5 | [Integration and stability](#mir-integration-and-stability) | Mir is the application renderer. Final migration acceptance is pending. |
 | Mir · Stages 7–7.2 | [Vector rendering and acceptance](#vector-rendering-and-acceptance) | CPU rendering ships by default. Indexed remains experimental. Stage 7.2.12 closed with the owner’s decision to retain CPU. |
 | Mir · Stage 8 | [Map graphics](#map-graphics) | In progress. Line and track implementation is complete through M78d.8. M78e has opt-in composition and a Lab comparison. Density tiles, map comparison and directional relief are available. Device acceptance remains partial. |
+| Mir · Stage 9 | [Perspective camera](#perspective-camera) | Internal projection prototype. The mobile viewer still uses the flat camera. |
 | Mir · Stage 7.3 | [Motion and streaming](#motion-and-streaming) | In progress. Adaptive startup is the default across tile types. Adaptive inertia remains opt-in in Mir Lab. |
 
 This table describes the source tree. The [roadmap](ROADMAP.md) lists planned features. The [issue register](KNOWN_ISSUES.md) distinguishes reports, observed test failures and risks identified in code. The [raster layer size policy](6_CONTRACTS_AND_PACKAGE_FORMAT.md#raster-layer-size-policy) is disabled across the application. Device storage and transfer limits still apply.
@@ -212,6 +213,10 @@ This short replay supports keeping High detail as the default. The difference in
 **M78g.** [Relief tiles](../mir/COOKBOOK.md#light-a-height-tile) use CPU normal preparation and bgfx lighting. Tests cover equal slopes across tiles, missing neighbors, opposite light directions and normal reuse. Opus High followed by Neon High reviewed M78d.9, M78f and M78g. Native Debug and Release passed 87 cases each. Mir reports contain 327 JVM, 269 simulator and 11 test-support cases after JNI and Skiko checks.
 
 **M78 Lab.** [Effects controls](9_MAP_ENGINE.md#composition-preview) expose all five samples in the map-only preset. The [Honor measurements](../benchmarks/mir/README.md#composition-on-honor) cover synthetic inputs. Opus High and Neon High identified stale handles on fallback and missing detail refinement. Host tests now cover both conditions, including a full 8 MiB upload displaced by a tint. The [Canvas zoom regression](../benchmarks/mir/README.md#composition-on-honor) reproduced on Honor and passed the same short replay after the retained tile ordering fix.
+
+#### Perspective camera
+
+**M78h.1.** The internal [native projection](../mir/native/src/camera/perspective.hpp) uses center-relative physical pixels and the existing split-coordinate camera. It supports a 45 degree vertical field of view and experimental pitch from 0 to 55 degrees. Ground hits and projection share a depth interval from 1/16 to 4 times the camera-to-target distance. The focused host suite passed flat parity, tilted landmarks, horizon rejection, round trips and extreme tile origins. No public camera or renderer behavior has changed.
 
 #### Motion and streaming
 

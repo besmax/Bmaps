@@ -52,6 +52,7 @@ target_sources(mir_core PRIVATE
     native/src/geometry/track_api.cpp
     native/src/geometry/track_index.cpp
     native/src/camera/plane.cpp
+    native/src/camera/perspective.cpp
     native/src/cartography/cartography.cpp
     native/src/markers/clusters.cpp
     native/src/camera/camera.cpp
@@ -181,6 +182,8 @@ if(BUILD_TESTING AND NOT CMAKE_CROSSCOMPILING)
     target_compile_features(mir_abi_test PRIVATE c_std_11)
     mir_test(core abi_thread_test)
     mir_test(camera plane_test)
+    mir_test(camera perspective_test)
+    target_compile_options(mir_perspective_test PRIVATE -UNDEBUG)
     mir_test(cartography cartography_test)
     foreach(test IN ITEMS geometry_cache geometry_tile contours indexed_tile vector_api hybrid_frame offline_tile vector_fragments label_layout glyph_atlas mvt_style mvt_mesh mvt_pipeline mvt)
         mir_test(vector ${test}_test)
