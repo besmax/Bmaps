@@ -53,6 +53,9 @@ int mir_bgfx_composed_frame(uint64_t owner, const mir_bgfx_plan* plan,
  * (-2, x, y, radius, zoom in thousandths) compares two theme groups.
  * Zero radius selects the right side of a vertical divider, otherwise the
  * secondary map is sampled inside a lens with 1..16 times magnification.
+ * (-3, azimuth, altitude, ambient, 0) shades one normal-map group.
+ * Angles are millidegrees, ambient is in thousandths. Linear RGB encodes
+ * east, south and up from -1 to 1 with missing samples transparent.
  * Offsets are signed physical pixels in [-512,512]. On refusal submit the
  * original masked group without the optional effect. */
 int mir_bgfx_styled_frame(uint64_t owner, const mir_bgfx_plan* plan,

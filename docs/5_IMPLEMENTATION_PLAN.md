@@ -20,7 +20,7 @@
 | Mir · Stage 4 | [Raster evidence](#mir-raster-evidence) | M29–M44 raster, overlays, geometry and publication checks. Owner accepted M40 for marker development with outstanding measurements. [Marker evidence](#mir-marker-evidence). |
 | Mir · Stage 5 | [Integration and stability](#mir-integration-and-stability) | Mir is the application renderer. Final migration acceptance is pending. |
 | Mir · Stages 7–7.2 | [Vector rendering and acceptance](#vector-rendering-and-acceptance) | CPU rendering ships by default. Indexed remains experimental. Stage 7.2.12 closed with the owner’s decision to retain CPU. |
-| Mir · Stage 8 | [Map graphics](#map-graphics) | In progress. Line and track implementation is complete through M78d.8. M78e has opt-in composition and a Lab comparison. Density tiles are available. Map comparison is available. Backend acceptance and M78g remain open. |
+| Mir · Stage 8 | [Map graphics](#map-graphics) | In progress. Line and track implementation is complete through M78d.8. M78e has opt-in composition and a Lab comparison. Density tiles, map comparison and directional relief are available. Device acceptance remains partial. |
 | Mir · Stage 7.3 | [Motion and streaming](#motion-and-streaming) | In progress. Adaptive startup is the default across tile types. Adaptive inertia remains opt-in in Mir Lab. |
 
 This table describes the source tree. The [roadmap](ROADMAP.md) lists planned features. The [issue register](KNOWN_ISSUES.md) distinguishes reports, observed test failures and risks identified in code. The [raster layer size policy](6_CONTRACTS_AND_PACKAGE_FORMAT.md#raster-layer-size-policy) is disabled across the application. Device storage and transfer limits still apply.
@@ -208,6 +208,8 @@ This short replay supports keeping High detail as the default. The difference in
 **M78e.8.** [Native decorations](../mir/GRAPHICS.md#isolated-overlays) operate on a dynamic post-raster group. Host Noop checks cover paired submission and retirement. Kotlin tests check staging and fallback without mask loss.
 
 **M78f.** The [comparison API](../mir/COOKBOOK.md#compare-aligned-maps) stages aligned maps with a movable divider or a magnifying lens. JVM checks cover picking, dragging and resize fallback. Noop checks include an empty secondary output.
+
+**M78g.** [Relief tiles](../mir/COOKBOOK.md#light-a-height-tile) use CPU normal preparation and bgfx lighting. Tests cover equal slopes across tiles, missing neighbors, opposite light directions and normal reuse. Opus High followed by Neon High reviewed M78d.9, M78f and M78g. Native Debug and Release passed 87 cases each. Mir reports contain 327 JVM, 269 simulator and 11 test-support cases after JNI and Skiko checks.
 
 #### Motion and streaming
 

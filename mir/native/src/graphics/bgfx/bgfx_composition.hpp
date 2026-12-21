@@ -121,6 +121,14 @@ int composed(uint64_t owner, const mir_bgfx_plan* plan,
     }
     const auto& slots = renderer.raster.slots;
     const bool comparison = effect && effect[0] == -2;
+    const bool relief = effect && effect[0] == -3;
+    Parameters light{};
+    if (relief) {
+        constexpr float radians = 3.14159265358979323846f/180000.f;
+        const float azimuth = effect[1]*radians, altitude = effect[2]*radians;
+        light = {std::sin(azimuth)*std::cos(altitude), -std::cos(azimuth)*std::cos(altitude),
+                 std::sin(altitude), 2.f, effect[3]/1000.f};
+    }
     const bool shadow = effect && effect[0] == -1;
     auto& resources = renderer.resources;
     if (effect && !resources.prepareEffect()) return MIR_BGFX_RESOURCES;
@@ -133,6 +141,8 @@ int composed(uint64_t owner, const mir_bgfx_plan* plan,
     for (size_t i = 0; i < count; ++i) {
         if (int status = renderer.raster.validateQuad(draws[i])) return status;
         const auto slot = draws[i].slot;
+        if (relief && i >= groups[0].first && i < groups[0].end && ((atlas >> slot) & 1u))
+            return MIR_BGFX_INVALID;
         if (((atlas >> slot) & 1u) && (slots[slot].width % 2 || slots[slot].height % 2)) return MIR_BGFX_INVALID;
     }
     const auto clip = paired ? mir_bgfx_clip{0, 0, pane.width, pane.height} : plan->clip;
@@ -298,7 +308,7 @@ int composed(uint64_t owner, const mir_bgfx_plan* plan,
                 const auto tile = (root || pass.range.blend >= 3) && !page && p == paired ? indexedPlacement(q, pane) : std::nullopt;
                 const bool split = !paired && window.indexedSplit;
                 if (!tile || split) emit(q, slots[q.slot].handle, page,
-                    pass.range.mask && i == pass.range.end ? 5 : 0);
+                    pass.range.mask && i == pass.range.end ? 5 : 0, relief && !root ? &light : nullptr);
                 if (tile) {
                     if (split) {
                         auto right = clip;
@@ -357,7 +367,11 @@ int mir_bgfx_styled_frame(uint64_t owner, const mir_bgfx_plan* plan,
     if (size && words[size-5] < 0) {
         size -= 5;
         effect = words + size;
-        if (effect[0] == -2) {
+        if (effect[0] == -3) {
+            if (size != 5 || words[3] != 0 || words[4] != 0 ||
+                effect[1] < 0 || effect[1] >= 360000 || effect[2] < 0 || effect[2] > 90000 ||
+                effect[3] < 0 || effect[3] > 1000 || effect[4]) return MIR_BGFX_INVALID;
+        } else if (effect[0] == -2) {
             if (size != 10 || words[3] != 3 || words[8] != 4 ||
                 effect[1] < 0 || effect[2] < 0 || effect[3] < 0 || effect[3] > 65535 ||
                 effect[4] < 1000 || effect[4] > 16000) return MIR_BGFX_INVALID;

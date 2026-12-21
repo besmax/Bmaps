@@ -18,6 +18,15 @@ void main()
     vec2 uv = v_texcoord0;
     vec4 config = u_mirEffect[0];
     vec4 bounds = u_mirEffect[1];
+    if (config.w == 2.0)
+    {
+        vec4 normal = texture2DLod(s_tex, uv, 0.0);
+        vec3 direction = normal.rgb * 2.0 - normal.a;
+        float diffuse = max(dot(direction, config.xyz), 0.0) / max(length(direction), 0.00001);
+        float value = bounds.x + diffuse * (1.0 - bounds.x);
+        gl_FragColor = vec4(vec3(value), 1.0) * normal.a * v_color0;
+        return;
+    }
     if (config.w == 1.0)
     {
         vec2 positionPx = vec2(uv.x, abs(uv.y - bounds.z)) * bounds.xy;

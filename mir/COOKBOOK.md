@@ -168,6 +168,19 @@ Submit directly. Use pane dimensions in paired mode. A divider uses `MapComparis
 
 Empty group records mean only the primary output was staged. Disable comparison input in that case. If the native allocation fails, submit the primary alone to retire unused targets before retrying. Paired mode requires two targets per pane within the same 64 MiB ceiling. See [comparison tests](mir-core/src/commonTest/kotlin/bes/max/mir/ComparisonCompositionTest.kt).
 
+### Light a height tile
+
+Supply a north-up height grid with one additional sample on every side. For a 256 × 256 interior, provide 258 × 258 samples. Read the halo from the same grid as adjacent tiles. Convert missing sentinels to NaN and supply physical east and south spacing in the height unit. Prepare normals once on a worker.
+
+```kotlin
+val tile = ReliefTile(256, 256, samples, spacingX = 30.0, spacingY = 30.0)
+val light = ReliefLight(azimuth = 315.0, altitude = 45.0)
+val source = frame.withRelief(listOf(tile.quad(corners)), light)
+val staged = source.stage(cache)
+```
+
+Update the light while retaining the tile. The fragment shader decodes the normal and computes directional diffuse light plus ambient fill. A missing center or cardinal neighbor leaves the pixel transparent. For a CPU fallback, replace the normal texture with `tile.shade(light)` in a regular quad. This reference matches lighting at texel centers. Sampling filtered normals before lighting can differ from filtering shaded pixels. See [slope and missing-data tests](mir-core/src/commonTest/kotlin/bes/max/mir/ReliefCompositionTest.kt).
+
 ## Animated route and cursor
 
 Run `animateRouteAndCursor` in [SceneCookbookTest](mir-core/src/commonTest/kotlin/bes/max/mir/cookbook/SceneCookbookTest.kt). A 40-unit path and its cursor share a 400 ms clock. The base path is complete, so first initialize its reveal channel.
