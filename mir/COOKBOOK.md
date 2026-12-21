@@ -155,6 +155,19 @@ val image = density.render(256, 256, listOf(HeatPoint(42.0, 100.0), HeatPoint(65
 
 [Density tests](mir-core/src/commonTest/kotlin/bes/max/mir/HeatmapCompositionTest.kt) cover pixel centers, cropping and rejected workloads. A call supports up to 2,097,152 pixels, one million input samples and 32 million candidate visits. Split oversized regions spatially before rendering.
 
+### Compare aligned maps
+
+Pass two complete outputs with the same alignment token, viewport and clock. Both contain all map-anchored graphics. Fixed controls belong in the final overlay list.
+
+```kotlin
+val lens = MapComparison.Lens(ScenePoint(160.0, 120.0), radius = 72.0, zoom = 2.0)
+val staged = cache.stageComparison(primary, secondary, lens, overlays = listOf(cursor))
+```
+
+Submit directly. Use pane dimensions in paired mode. A divider uses `MapComparison.Divider(160.0)`. Test HUD controls first, then call `hitHandle` on pointer down. Capture only that gesture and preserve the grab offset when moving the handle with `drag`. Use the last accepted control's `secondary(pixel)` to select the map and `source(pixel)` to undo magnification before picking. The lens magnifies existing pixels at the same map detail.
+
+Empty group records mean only the primary output was staged. Disable comparison input in that case. If the native allocation fails, submit the primary alone to retire unused targets before retrying. Paired mode requires two targets per pane within the same 64 MiB ceiling. See [comparison tests](mir-core/src/commonTest/kotlin/bes/max/mir/ComparisonCompositionTest.kt).
+
 ## Animated route and cursor
 
 Run `animateRouteAndCursor` in [SceneCookbookTest](mir-core/src/commonTest/kotlin/bes/max/mir/cookbook/SceneCookbookTest.kt). A 40-unit path and its cursor share a 400 ms clock. The base path is complete, so first initialize its reveal channel.

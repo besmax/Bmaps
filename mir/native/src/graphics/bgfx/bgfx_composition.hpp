@@ -120,6 +120,7 @@ int composed(uint64_t owner, const mir_bgfx_plan* plan,
         if (!pane.width || !pane.height) return MIR_BGFX_INVALID;
     }
     const auto& slots = renderer.raster.slots;
+    const bool comparison = effect && effect[0] == -2;
     const bool shadow = effect && effect[0] == -1;
     auto& resources = renderer.resources;
     if (effect && !resources.prepareEffect()) return MIR_BGFX_RESOURCES;
@@ -150,6 +151,11 @@ int composed(uint64_t owner, const mir_bgfx_plan* plan,
             if (n != 2 || groups[0].blend != 3 || groups[1].blend != 4 ||
                 groups[0].opacity + groups[1].opacity != 255 || g.mask ||
                 groups[0].first != 0 || groups[0].end != groups[1].first) return MIR_BGFX_INVALID;
+            if (comparison) {
+                if (effect[1] > pane.width || effect[2] > pane.height) return MIR_BGFX_INVALID;
+                pass.range.opacity = 255;
+                pass.range.blend = 3;
+            }
             pass.clip = {0, 0, pane.width, pane.height};
         } else if (g.mask) {
             if (g.first == g.end || !validCoverage(draws[g.end-1]) ||
@@ -266,14 +272,27 @@ int composed(uint64_t owner, const mir_bgfx_plan* plan,
                 written += 6;
             };
             size_t child = 0;
-            for (auto i = pass.range.first; i < pass.range.end;) {
+            for (auto i = pass.range.first;;) {
                 while (child < n && list[child].parent != step) ++child;
                 if (child < n && list[child].range.first == i) {
                     const auto& layer = list[child++];
-                    if (layer.clip.width) emit(surface(layer), bgfx::getTexture(layer.target.handle), false, layer.range.blend);
+                    if (layer.clip.width) {
+                        auto quad = surface(layer);
+                        const auto image = bgfx::getTexture(layer.target.handle);
+                        if (comparison && child == 2) {
+                            const Parameters lens{
+                                float(effect[1]), float(effect[2]), float(effect[3]), 1.f,
+                                float(layer.target.width), float(layer.target.height),
+                                bgfx::getCaps()->originBottomLeft ? 1.f : 0.f, 1000.f/effect[4],
+                                float(pane.width), float(pane.height), 0.f, 0.f
+                            };
+                            emit(quad, image, false, 3, &lens);
+                        } else emit(quad, image, false, layer.range.blend);
+                    }
                     i = layer.range.end;
                     continue;
                 }
+                if (i == pass.range.end) break;
                 const auto& q = draws[i++];
                 const bool page = (atlas >> q.slot) & 1u;
                 const auto tile = (root || pass.range.blend >= 3) && !page && p == paired ? indexedPlacement(q, pane) : std::nullopt;
@@ -338,7 +357,11 @@ int mir_bgfx_styled_frame(uint64_t owner, const mir_bgfx_plan* plan,
     if (size && words[size-5] < 0) {
         size -= 5;
         effect = words + size;
-        if (effect[0] != -1 || size != 5 || effect[1] < 0 || effect[1] > 64 ||
+        if (effect[0] == -2) {
+            if (size != 10 || words[3] != 3 || words[8] != 4 ||
+                effect[1] < 0 || effect[2] < 0 || effect[3] < 0 || effect[3] > 65535 ||
+                effect[4] < 1000 || effect[4] > 16000) return MIR_BGFX_INVALID;
+        } else if (effect[0] != -1 || size != 5 || effect[1] < 0 || effect[1] > 64 ||
             effect[3] < -512 || effect[3] > 512 || effect[4] < -512 || effect[4] > 512) return MIR_BGFX_INVALID;
     }
     if (size > 40) return MIR_BGFX_LIMIT;

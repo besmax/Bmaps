@@ -18,6 +18,23 @@ void main()
     vec2 uv = v_texcoord0;
     vec4 config = u_mirEffect[0];
     vec4 bounds = u_mirEffect[1];
+    if (config.w == 1.0)
+    {
+        vec2 positionPx = vec2(uv.x, abs(uv.y - bounds.z)) * bounds.xy;
+        if (config.z == 0.0)
+        {
+            if (positionPx.x < config.x) discard;
+        }
+        else
+        {
+            if (distance(positionPx, config.xy) > config.z) discard;
+            positionPx = config.xy + (positionPx - config.xy) * bounds.w;
+        }
+        vec2 sampleUv = clamp(positionPx, vec2(0.5), u_mirEffect[2].xy - 0.5) / bounds.xy;
+        sampleUv.y = abs(sampleUv.y - bounds.z);
+        gl_FragColor = texture2DLod(s_tex, sampleUv, 0.0);
+        return;
+    }
     float sum = 0.0;
     int radius = int(config.z);
     for (int i = -radius; i <= radius; i++)

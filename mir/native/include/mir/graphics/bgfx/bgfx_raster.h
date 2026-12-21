@@ -50,6 +50,9 @@ int mir_bgfx_composed_frame(uint64_t owner, const mir_bgfx_plan* plan,
 /** Same owner and validation as mir_bgfx_composed_frame. Packed groups contain
  * first, end, opacity, blend, mask. An optional trailing five-word record
  * (-1, radius 0..64, straight ARGB, dx, dy) decorates a single overlay.
+ * (-2, x, y, radius, zoom in thousandths) compares two theme groups.
+ * Zero radius selects the right side of a vertical divider, otherwise the
+ * secondary map is sampled inside a lens with 1..16 times magnification.
  * Offsets are signed physical pixels in [-512,512]. On refusal submit the
  * original masked group without the optional effect. */
 int mir_bgfx_styled_frame(uint64_t owner, const mir_bgfx_plan* plan,

@@ -26,7 +26,7 @@ struct Targets {
 
     void resize(uint16_t width, uint16_t height) {
         const size_t pixels = size_t((width+63)/64*64) * ((height+63)/64*64);
-        budget = std::clamp<size_t>(pixels*12, 8*1024*1024, 64*1024*1024);
+        budget = std::clamp<size_t>(pixels*16, 8*1024*1024, 64*1024*1024);
     }
 
     void trim(uint32_t used) {
