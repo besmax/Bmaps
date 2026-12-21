@@ -90,6 +90,7 @@ class MirScene(
 ) {
     init { require(clusterCellPx.isFinite() && clusterCellPx > 0.0) }
 
+    private var boundaries = emptyList<IsolationBoundary>()
     private var layers = emptyList<PaintLayer>()
     private var details = emptyMap<String, ClusterLod>()
 
@@ -110,13 +111,16 @@ class MirScene(
      * with generated tile IDs. The prefix `@mir:group:` is reserved for clusters.
      * Invalid IDs, opacity or geometry throw [IllegalArgumentException] and leave the scene unchanged.
      */
-    fun replaceLayers(layers: List<LayerNode>) {
+    fun replaceLayers(layers: List<LayerNode>) = replaceLayers(layers, emptyMap())
+
+    internal fun replaceLayers(layers: List<LayerNode>, isolated: Map<String, Double>) {
         val snapshot = LayerSnapshot()
-        snapshot.append(layers)
+        snapshot.append(layers, isolated)
         install(snapshot)
     }
 
     private fun install(snapshot: LayerSnapshot) {
+        boundaries = snapshot.boundaries
         layers = snapshot.layers
         details = details.filterKeys { it in snapshot.itemIds }
     }
@@ -132,8 +136,10 @@ class MirScene(
         val zoom = log2(viewport.camera.pixelsPerUnit)
         val cellsPerUnit = viewport.camera.pixelsPerUnit / clusterCellPx
         val next = mutableMapOf<String, ClusterLod>()
+        val offsets = if (boundaries.isEmpty()) null else IntArray(layers.size + 1)
         val items = buildList<SceneItem> {
-            for (layer in layers) {
+            for ((index, layer) in layers.withIndex()) {
+                offsets?.set(index, size)
                 val tile = layer.tile
                 if (tile != null) {
                     add(tile.project(viewport, layer.id, layer.opacity))
@@ -173,7 +179,9 @@ class MirScene(
             }
         }
         details = next
-        return SceneFrame(viewport, items)
+        if (offsets == null) return SceneFrame(viewport, items)
+        offsets[layers.size] = items.size
+        return SceneFrame(viewport, items, boundaries.map { it.copy(index = offsets[it.index]) })
     }
 
     private fun List<MarkerItem>.cluster(): MarkerItem {

@@ -587,7 +587,7 @@ Prototype one optional composition value on `LayerGroup` with isolation implied 
 
 At each isolated boundary apply the incoming ancestor multiplier and composite opacity once to the result. Inside, start with the node’s own inherited opacity. An ordinary parent at 0.5 around an isolated group at composite opacity 0.5 thus yields 0.25 for overlapping opaque children with unit local opacity. Recurse at nested boundaries. Hidden groups still validate all descendant IDs.
 
-Use named shadow and glow settings only after the primitives have working examples. Avoid public render passes, shader handles and mutable resource graphs. Check constructor and copy compatibility before exposing the API. Bmaps owns theme choice, palettes and application controls.
+Use named shadow and glow settings only after the primitives have working examples. Avoid public render passes, shader handles and mutable resource graphs. Adding a parameter to the public data class changes its constructor and generated copy signature. Test already compiled callers and prefer a separate opt-in construction path if compatibility cannot be preserved. Bmaps owns theme choice, palettes and application controls.
 
 **Frame preparation**
 
@@ -615,7 +615,7 @@ A rejected plan cannot present a partial group. Omit optional decoration first. 
 
 **Pixel contract**
 
-Convert straight scene image samples to premultiplied form once. For source S and destination D, source-over is `S + D × (1 − Sa)` for all four components. Mask coverage scales all four source components. Compare per-pass RGBA8 results against the reference, specifying rounding and sampling tolerances before implementing a backend. For multiply and screen, with straight colors s and d and blend function B, the output RGB is `Srgb × (1 − Da) + Drgb × (1 − Sa) + Sa × Da × B(s,d)`, where Srgb and Drgb denote premultiplied components. Use `B(s,d) = s × d` for multiply and `B(s,d) = s + d − s × d` for screen. Use zero for a straight color when its alpha is zero. Keep source-over alpha. Test hidden RGB at zero alpha and fractional coverage at pixel centers.
+Convert straight scene image samples to premultiplied form once. For source S and destination D, source-over is `S + D × (1 − Sa)` for all four components. Mask coverage scales all four source components. Compare per-pass RGBA8 results against the reference. Exercise half-byte ties explicitly. Measure differences from floating-point blending and specify tolerances before backend acceptance. Skip empty source-over groups before allocating targets. For multiply and screen, with straight colors s and d and blend function B, the output RGB is `Srgb × (1 − Da) + Drgb × (1 − Sa) + Sa × Da × B(s,d)`, where Srgb and Drgb denote premultiplied components. Use `B(s,d) = s × d` for multiply and `B(s,d) = s + d − s × d` for screen. Use zero for a straight color when its alpha is zero. Keep source-over alpha. Test hidden RGB at zero alpha and fractional coverage at pixel centers.
 
 **Full-map transitions**
 

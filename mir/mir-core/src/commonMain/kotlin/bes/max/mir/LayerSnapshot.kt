@@ -15,26 +15,56 @@ internal class PaintLayer(
     val tile: SceneTile? = null,
 )
 
+// Ordered enter/leave events preserve empty and nested groups at identical offsets.
+internal data class IsolationBoundary(val index: Int, val id: String, val compositeOpacity: Double?)
+
+private class Visit(val node: LayerNode, val opacity: Double, val closing: Boolean = false)
+
 /** Validates the complete update before the scene takes ownership of any of its contents. */
 internal class LayerSnapshot {
     private val layerIds = mutableSetOf<String>()
     val itemIds = mutableSetOf<String>()
     val layers = mutableListOf<PaintLayer>()
+    val boundaries = mutableListOf<IsolationBoundary>()
 
     fun append(layer: SceneLayer) {
         validateLayer(layer.id, layer.opacity)
         objects(layer.id, if (layer.visible) layer.opacity else 0.0, layer.objects)
     }
 
-    fun append(nodes: List<LayerNode>) {
-        val pending = ArrayDeque<Pair<LayerNode, Double>>()
-        for (node in nodes.asReversed()) pending.addLast(node to 1.0)
+    fun append(nodes: List<LayerNode>, isolated: Map<String, Double>) {
+        var matched = 0
+        val pending = ArrayDeque<Visit>()
+        for (node in nodes.asReversed()) pending.addLast(Visit(node, 1.0))
         while (pending.isNotEmpty()) {
-            val (node, parentOpacity) = pending.removeLast()
+            val visit = pending.removeLast()
+            val node = visit.node
+            if (visit.closing) {
+                boundaries.add(IsolationBoundary(layers.size, node.id, null))
+                continue
+            }
+            val parentOpacity = visit.opacity
             validateLayer(node.id, node.opacity)
             val alpha = if (node.visible) parentOpacity * node.opacity else 0.0
             when (node) {
-                is LayerGroup -> for (child in node.children.asReversed()) pending.addLast(child to alpha)
+                is LayerGroup -> {
+                    val composite = isolated[node.id]
+                    if (composite != null) {
+                        require(composite in 0.0..1.0)
+                        matched++
+                    }
+                    val inherited = when {
+                        composite == null -> alpha
+                        // Even opaque content rounds to zero in the isolated RGBA8 target.
+                        alpha == 0.0 || parentOpacity * composite * 255 < 0.5 -> 0.0
+                        else -> {
+                            boundaries.add(IsolationBoundary(layers.size, node.id, parentOpacity * composite))
+                            pending.addLast(Visit(node, 0.0, closing = true))
+                            node.opacity
+                        }
+                    }
+                    for (child in node.children.asReversed()) pending.addLast(Visit(child, inherited))
+                }
                 is MarkerLayer -> objects(node.id, alpha, node.markers)
                 is PathLayer -> objects(node.id, alpha, node.paths)
                 is PolygonLayer -> objects(node.id, alpha, node.polygons, close = true)
@@ -42,6 +72,7 @@ internal class LayerSnapshot {
                 is RasterLayer -> raster(node, alpha)
             }
         }
+        require(matched == isolated.size) { "Unknown isolation group" }
     }
 
     private fun validateLayer(id: String, opacity: Double) {

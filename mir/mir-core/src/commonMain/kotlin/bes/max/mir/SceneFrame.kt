@@ -99,7 +99,11 @@ data class PathItem(
  * @property viewport Projection and pixel bounds used to produce this frame.
  * @property items Drawable sequence from back to front.
  */
-class SceneFrame internal constructor(val viewport: SceneViewport, val items: List<SceneItem>) {
+class SceneFrame internal constructor(
+    val viewport: SceneViewport,
+    val items: List<SceneItem>,
+    internal val isolation: List<IsolationBoundary> = emptyList(),
+) {
     /**
      * Returns the topmost visible item ID at [pixel] in absolute viewport pixels, or null outside
      * the viewport or on empty space. Marker hits follow the rotated image alpha mask, including
