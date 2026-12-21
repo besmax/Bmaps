@@ -46,6 +46,7 @@ import bes.max.bmaps.core.mapengine.MapMarkerLayer
 import bes.max.bmaps.core.mapengine.MapMarkerMode
 import bes.max.bmaps.core.mapengine.MapMarkerStats
 import bes.max.bmaps.core.mapengine.MapPath
+import bes.max.bmaps.core.mapengine.MapPathTexture
 import bes.max.bmaps.core.mapengine.MapWindow
 import bes.max.bmaps.core.mapengine.RasterMap
 import bes.max.bmaps.core.mapengine.RasterMapRenderer
@@ -68,14 +69,21 @@ internal data class LabOptions(
     val stats: Boolean = false,
     val vectors: Boolean = false,
     val gradient: Boolean = false,
-    val cursorOnly: Boolean = false,
+    val stressMarkers: Boolean = false,
+    val trackSize: LabTrackSize = LabTrackSize.ORIGINAL,
     val expansion: ClusterExpansionMode = ClusterExpansionMode.AUTO,
     val lod: ClusterLod? = null,
 )
 
 internal fun LabOptions.showVectors(bundled: Boolean) = bundled && vectors
 
-internal fun LabOptions.liveScene() = MirLabScene(41, preset, density, animatePositions = false)
+internal fun LabOptions.withStressMarkers(enabled: Boolean) = copy(stressMarkers = enabled, cluster = false)
+
+/** Without a preview track, build the full catalog for standalone scene queries. */
+internal fun LabOptions.liveScene(track: LabTrack? = null) = MirLabScene(
+    41, preset, density, track?.points ?: MirLabScene.DEFAULT_ROUTE, animatePositions = false,
+    cursorOnly = track != null && !stressMarkers,
+)
 
 internal fun LabOptions.useBulk() = mode != MapMarkerMode.Compose && !cluster &&
     (preset == MirLabPreset.DENSE_POINTS || preset == MirLabPreset.SHOWCASE)
@@ -102,7 +110,7 @@ internal fun labLayerQueryScene(scene: MirLabScene, admission: LabLayerAdmission
 
 @Composable
 internal fun LabLayer(
-    renderer: RasterMapRenderer, scene: MirLabScene, artwork: MirLabNativeArt?, options: LabOptions,
+    renderer: RasterMapRenderer, scene: MirLabScene, texture: MapPathTexture?, artwork: MirLabNativeArt?, options: LabOptions,
     time: MirLabPlayback, draft: MirLabEdit?, tiles: Int, select: (Int) -> Unit, expand: (LabGroup) -> Unit,
     gestures: Modifier, canvasPreview: Boolean, vectorTiles: List<bes.max.bmaps.core.mapengine.MapVectorTile>,
 ) {
@@ -120,7 +128,7 @@ internal fun LabLayer(
     val positionTime = if (scene.preset == MirLabPreset.TRACK) elapsed else 0L
     val textureTime = if (scene.preset == MirLabPreset.HYBRID_SELECTION) elapsed else 0L
     val admission = labLayerAdmission(scene.preset, bulk, editing = vertices != null)
-    val cursorOnly = options.cursorOnly && scene.preset == MirLabPreset.TRACK && vertices == null
+    val cursorOnly = !options.stressMarkers && scene.preset == MirLabPreset.TRACK && vertices == null
     val cluster = !cursorOnly && options.cluster && admission == LabLayerAdmission.Viewport
     val queryScene = remember(scene, admission, cluster) {
         if (cluster) scene else labLayerQueryScene(scene, admission)
@@ -198,7 +206,6 @@ internal fun LabLayer(
         targets.publish(visible)
         presentation = nextPresentation.copy(poses = poses)
     }
-    val texture = rememberLabGradient(scene.route, options.useGradient() && vertices == null)
     val paths = remember(scene, vertices, texture) {
         if (scene.preset == MirLabPreset.TRACK || scene.preset == MirLabPreset.EDITING)
             listOf(MapPath("route", texture?.points ?: vertices?.map { it.position } ?: scene.route, Color(0xffffb536),
@@ -346,7 +353,11 @@ internal class LabLayerMarkerStyle(private val artwork: MirLabNativeArt?, privat
         val anchor = if (icon == "dot" || icon == "cluster" || icon == "photo" || icon == "gps" || editStar) MapMarkerAnchor.CENTER
             else MapMarkerAnchor.BOTTOM_CENTER
         return MapMarker(item.id.toString(), item.position, icon, Color(0xff00a890), count?.toString().orEmpty(), anchor,
-            zIndex = if (showcase && item.kind != MirLabKind.POINT) 5f else 0f, gpu = native, artwork = art)
+            zIndex = when {
+                item.kind == MirLabKind.TRACK_CURSOR -> 10f
+                showcase && item.kind != MirLabKind.POINT -> 5f
+                else -> 0f
+            }, gpu = native, artwork = art)
     }
 }
 

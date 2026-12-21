@@ -24,7 +24,9 @@
     <string name="lab_photos">Группы фото</string>
     <string name="lab_clusters">Кластеры</string>
     <string name="lab_gradient">Градиент по расстоянию</string>
-    <string name="lab_cursor_only">Только курсор</string>
+    <string name="lab_stress_markers">Нагрузочные метки</string>
+    <string name="lab_track_vertices">Вершины · %1$d</string>
+    <string name="lab_track_markers">Метки · %1$d</string>
     <string name="lab_track">Трек</string>
     <string name="lab_edit">Правка маршрута</string>
     <string name="lab_motion">Анимация</string>

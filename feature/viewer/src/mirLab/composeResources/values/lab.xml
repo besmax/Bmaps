@@ -24,7 +24,9 @@
     <string name="lab_photos">Photo groups</string>
     <string name="lab_clusters">Clusters</string>
     <string name="lab_gradient">Distance gradient</string>
-    <string name="lab_cursor_only">Cursor only</string>
+    <string name="lab_stress_markers">Stress markers</string>
+    <string name="lab_track_vertices">Vertices · %1$d</string>
+    <string name="lab_track_markers">Markers · %1$d</string>
     <string name="lab_track">Track</string>
     <string name="lab_edit">Edit route</string>
     <string name="lab_motion">Animate</string>

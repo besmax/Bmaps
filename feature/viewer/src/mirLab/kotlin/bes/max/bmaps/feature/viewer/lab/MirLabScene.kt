@@ -65,9 +65,14 @@ class MirLabScene(
     val density: MirLabDensity,
     route: List<MapPoint> = DEFAULT_ROUTE,
     val animatePositions: Boolean = true,
+    cursorOnly: Boolean = false,
 ) {
     val route: List<MapPoint> = route.toList()
-    val objectCount = if (preset == MirLabPreset.RASTER_ONLY) 0 else density.count
+    val objectCount = when {
+        preset == MirLabPreset.RASTER_ONLY -> 0
+        preset == MirLabPreset.TRACK && cursorOnly -> 1
+        else -> density.count
+    }
 
     private val baseX = DoubleArray(objectCount)
     private val baseY = DoubleArray(objectCount)
@@ -218,7 +223,7 @@ class MirLabScene(
             MapPoint(.36, .50), MapPoint(.64, .50), MapPoint(.50, .50),
             MapPoint(.50, .42), MapPoint(.50, .65),
         )
-        private val DEFAULT_ROUTE = listOf(MapPoint(.24, .60), MapPoint(.38, .43), MapPoint(.52, .48),
+        internal val DEFAULT_ROUTE = listOf(MapPoint(.24, .60), MapPoint(.38, .43), MapPoint(.52, .48),
             MapPoint(.61, .34), MapPoint(.75, .40))
         private val CAMERA_TRACK = listOf(MirLabPose(MapPoint(.50, .50), 0.0), MirLabPose(MapPoint(.38, .43), 1.5),
             MirLabPose(MapPoint(.61, .34), 2.0), MirLabPose(MapPoint(.52, .48), .75))

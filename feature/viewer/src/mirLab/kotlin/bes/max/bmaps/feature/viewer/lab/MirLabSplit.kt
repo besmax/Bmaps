@@ -171,7 +171,10 @@ internal fun LabWorkspace(session: LabSession, state: LabWorkspaceState) {
     val vectors = if (options.showVectors(session.bundled)) key(session) {
         produceState<List<MapVectorTile>?>(null) { value = labVectorTiles() }.value
     } else null
-    val scene = remember(options.preset, options.density) { options.liveScene() }
+    val trackSize = if (options.preset == MirLabPreset.TRACK) options.trackSize else LabTrackSize.ORIGINAL
+    val track = rememberLabTrack(trackSize)
+    val texture = rememberLabGradient(track, options.useGradient() && track.sourceCount == trackSize.vertices)
+    val scene = remember(options.preset, options.density, options.stressMarkers, track) { options.liveScene(track) }
     val durationScale = rememberCoroutineScope().coroutineContext[MotionDurationScale]?.scaleFactor ?: 1f
     val animateObjects = options.animated && durationScale > 0f && scene.preset != MirLabPreset.RASTER_ONLY
     var draft by state.draft
@@ -215,11 +218,12 @@ internal fun LabWorkspace(session: LabSession, state: LabWorkspaceState) {
             }
             LabControls(options, session.bundled) {
                 if (options.preset != it.preset || options.density != it.density || options.cluster != it.cluster ||
-                    options.cursorOnly != it.cursorOnly) {
+                    options.stressMarkers != it.stressMarkers || options.trackSize != it.trackSize) {
                     host = host.copy(playback = host.playback.copy(selectedId = null, expandedId = null))
                 }
                 options = it
             }
+            if (track.sourceCount != trackSize.vertices) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (options.showVectors(session.bundled) && vectors?.isEmpty() == true) {
                 Text(stringResource(Res.string.lab_error))
             }
@@ -276,7 +280,7 @@ internal fun LabWorkspace(session: LabSession, state: LabWorkspaceState) {
                             val range = limits.panes.getValue(pane)
                             val paneHost = host.copy(viewport = camera.viewportFor(pane) ?: host.viewport,
                                 playback = host.playback.copy(elapsedMillis = animationTime, paused = objectsPaused || !animateObjects))
-                            LabPane(session, pane, range, paneHost, scene, options.forPane(pane), vectors.orEmpty(), artwork,
+                            LabPane(session, pane, range, paneHost, scene, texture, options.forPane(pane), vectors.orEmpty(), artwork,
                                 if (editing) draft else null, failed = pane in failedPanes,
                                 tap = {
                                     if (editing) draft = draft.tap(it)
@@ -360,14 +364,14 @@ internal fun LabWorkspace(session: LabSession, state: LabWorkspaceState) {
 
 @Composable
 private fun LabPane(session: LabSession, pane: Pane, scaleLimits: ClosedFloatingPointRange<Double>, host: MirLabHost,
-    scene: MirLabScene, options: LabOptions, vectors: List<MapVectorTile>, art: MirLabNativeArt?, draft: MirLabEdit?, failed: Boolean,
+    scene: MirLabScene, texture: MapPathTexture?, options: LabOptions, vectors: List<MapVectorTile>, art: MirLabNativeArt?, draft: MirLabEdit?, failed: Boolean,
     tap: (MapPoint) -> Unit, select: (Int) -> Unit,
     expand: (LabGroup) -> Unit, zoomGroup: (MapPoint, Double) -> Unit, onTouch: () -> Unit, onExpand: () -> Unit, onMove: (Offset, Offset, Float) -> Unit, onError: (Int) -> Unit) {
     val paneSession = remember(session, scaleLimits) { LabPaneSession(session, scaleLimits) }
     val renderer = paneSession.renderer
     val snapshot by renderer.camera.collectAsStateWithLifecycle()
     val unit = LocalDensity.current.density
-    var spider by remember(scene, options.cluster, options.cursorOnly, options.expansion, host.viewport, snapshot?.layout) {
+    var spider by remember(scene, options.cluster, options.stressMarkers, options.expansion, host.viewport, snapshot?.layout) {
         mutableStateOf<LabSpider?>(null)
     }
     val touch by rememberUpdatedState({ spider = null; onTouch() })
@@ -399,7 +403,7 @@ private fun LabPane(session: LabSession, pane: Pane, scaleLimits: ClosedFloating
         }
     }
     Box(Modifier.fillMaxSize()) {
-        LabLayer(renderer, scene, art, options, host.playback, draft, tiles, select, { group ->
+        LabLayer(renderer, scene, texture, art, options, host.playback, draft, tiles, select, { group ->
             val camera = snapshot
             if (camera != null) {
                 spider = null

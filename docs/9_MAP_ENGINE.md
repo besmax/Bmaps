@@ -161,7 +161,11 @@ Check the final packages with `python3 -B scripts/check_mir_lab_assets.py --expe
 
 ### Track gradient preview
 
-Select **Track**, then **Distance gradient**. The Lab computes cumulative distance in the normalized map plane and maps it from blue through teal to orange. **Cursor only** hides synthetic route markers in both panes. Pause object animation to compare the same cursor position. Camera replay is independent. The benchmark defaults keep both controls off.
+In Mir Lab, open **All markers ▾** and select **Track**. The five-point route opens with a moving cursor. **Distance gradient** maps cumulative distance in the normalized map plane from blue through teal to orange. Pause object animation to compare the same cursor position. Camera replay is independent.
+
+**Vertices** selects 5, 10,000, 100,000 or 1,000,000 input points independently of marker density. The three long runs sample the same four curved legs. A cancellable worker measures every source edge and retains 256 intervals per leg, including all waypoints and their normalized distances. Both panes use the same 1,025 preview vertices, cursor path and optional texture. This exercises input generation and measurement at the selected size. Frame timings cover the reduced preview only.
+
+Enable **Stress markers** to place synthetic pins along the route. **Markers** excludes the cursor. The viewport and clustering limits still apply. The cursor has higher drawing priority than ordinary pins in the same rendering pass. Turning the switch off also disables clustering. The automated Track workload retains the original route, 99 pins and one cursor with the gradient off.
 
 The preview prepares one [Mir texture](../mir/GUIDE.md#styled-paths) off the UI thread for a single open run. The padded image fits within 640×640 texels. Its map bounds move with the camera, so magnification also scales line width and exposes the texture resolution. The normal stroke is the fallback during preparation, on geometry changes and when the texture cannot be admitted after marker reservations. A prepared quad consumes one draw and shares the overlay texture budget. Clickable textured paths use filtered alpha in the projected quad. The Lab fixture itself keeps the route nonclickable.
 

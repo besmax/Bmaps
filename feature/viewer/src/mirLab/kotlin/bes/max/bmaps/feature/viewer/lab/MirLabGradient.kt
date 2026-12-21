@@ -43,14 +43,14 @@ internal fun labRouteValues(points: List<MapPoint>): DoubleArray {
 }
 
 @Composable
-internal fun rememberLabGradient(points: List<MapPoint>, enabled: Boolean): MapPathTexture? {
+internal fun rememberLabGradient(track: LabTrack, enabled: Boolean): MapPathTexture? {
     if (!enabled) return null
-    var texture by remember(points) { mutableStateOf<MapPathTexture?>(null) }
-    LaunchedEffect(points) {
+    var texture by remember(track) { mutableStateOf<MapPathTexture?>(null) }
+    LaunchedEffect(track) {
         texture = withContext(Dispatchers.Default) {
             val ramp = ColorRamp(0.0 to 0xff2258ed.toInt(), .5 to 0xff00c8a9.toInt(), 1.0 to 0xffff5934.toInt())
-            val geometry = PathGeometry(points.map { ScenePoint(it.x, it.y) })
-            val values = PathValues.vertices("distance", labRouteValues(points))
+            val geometry = PathGeometry(track.points.map { ScenePoint(it.x, it.y) })
+            val values = PathValues.vertices("distance", track.values)
             val paint = StrokePaint.Gradient("distance", ramp, 0)
             MapPathTexture.prepare(StyledPath("route", geometry, StrokeStyle(7.0, paint), listOf(values)))
         }
