@@ -12,6 +12,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 #include "bgfx_fatal.hpp"
 #include "bgfx_owner.hpp"
 
+#include "bgfx_targets.hpp"
 #include <bit>
 #include <cstring>
 #include <mutex>
@@ -199,6 +200,7 @@ struct Coordinator {
     std::array<Window, MIR_BGFX_MAX_WINDOWS> windows{};
     mir::reference::Resources resources;
     RasterTextures raster;
+    mir::raster::Targets targets;
     IndexedTiles indexed;
     std::optional<mir::mvt::GeometryCache<mir::mvt::IndexedBuffer>> geometry;
     uint64_t geometryFence{};
@@ -211,8 +213,10 @@ struct Coordinator {
         return MIR_BGFX_OK;
     }
 
-    void finishFrame(uint32_t indexedDraws = 0, uint32_t rasterDraws = 0) {
+    void finishFrame(uint32_t indexedDraws = 0, uint32_t rasterDraws = 0, uint32_t used = 0) {
+        targets.trim(used);
         bgfx::frame();
+        targets.frameComplete();
         raster.frameComplete();
         indexed.frameComplete(indexedDraws, rasterDraws);
     }
@@ -239,6 +243,7 @@ struct Coordinator {
         }
         geometry.reset();
         indexed = {};
+        targets.clear();
         raster.clear();
         resources.release();
         bgfx::shutdown();
@@ -636,6 +641,12 @@ std::optional<mir::mvt::TilePlacement> indexedPlacement(const mir_raster_quad& q
     if (!mir::mvt::IndexedBuffer::transform(p, window.width, window.height, matrix)) return {};
     return p;
 }
+
+} // namespace
+
+#include "bgfx_composition.hpp"
+
+namespace {
 
 template<class Quad>
 int quadFrame(uint64_t owner, const mir_bgfx_plan* plan, const Quad* quads, size_t count,

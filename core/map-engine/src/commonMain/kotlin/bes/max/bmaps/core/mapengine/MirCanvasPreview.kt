@@ -22,7 +22,7 @@ import androidx.compose.ui.graphics.*
 internal fun MirCanvasPreview(frame: MirGraphicsFrame?) {
     val textures = remember { mutableMapOf<MirPixels, Shader>() }
     Canvas(Modifier.fillMaxSize().clipToBounds()) {
-        val draws = frame?.draws.orEmpty()
+        val draws = frame?.canvasDraws().orEmpty()
         textures.keys.retainAll(draws.mapTo(mutableSetOf()) { it.image })
         val paint = Paint()
         for (quad in draws) {
@@ -45,4 +45,15 @@ internal fun MirGraphicsQuad.previewCoordinates(): List<Offset> {
     val h = image.height.toFloat()
     val region = uv ?: return listOf(Offset.Zero, Offset(w, 0f), Offset(w, h), Offset(0f, h))
     return List(4) { i -> Offset(region[i*2] * w, region[i*2+1] * h) }
+}
+
+internal fun MirGraphicsFrame.canvasDraws(): List<MirGraphicsQuad> {
+    if (backdrop.isEmpty() && outgoing.isEmpty()) return draws
+    return buildList(draws.size + backdrop.size + outgoing.size) {
+        addAll(draws.subList(0, rasterStart))
+        addAll(backdrop)
+        addAll(draws.subList(rasterStart, rasterEnd))
+        addAll(outgoing)
+        addAll(draws.subList(rasterEnd, draws.size))
+    }
 }

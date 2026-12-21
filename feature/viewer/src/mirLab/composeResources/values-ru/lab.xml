@@ -47,8 +47,15 @@
     <string name="lab_mode_compose">Метки Compose</string>
     <string name="lab_mode_hybrid">Гибридные метки</string>
     <string name="lab_pane_mode">Mir · Режим «%1$s»</string>
+    <string name="lab_composition">Композиция</string>
     <string name="lab_vectors">Векторная сетка</string>
     <string name="lab_dashes">Бегущий пунктир</string>
     <string name="lab_adaptive">Адаптивная детализация</string>
     <string name="lab_fallback">Резервная линия</string>
+    <string name="lab_graphics_off">Без эффектов</string>
+    <string name="lab_graphics_glow">Свечение</string>
+    <string name="lab_graphics_heatmap">Тепловая карта</string>
+    <string name="lab_graphics_divider">Разделитель</string>
+    <string name="lab_graphics_lens">Линза</string>
+    <string name="lab_graphics_relief">Рельеф</string>
 </resources>

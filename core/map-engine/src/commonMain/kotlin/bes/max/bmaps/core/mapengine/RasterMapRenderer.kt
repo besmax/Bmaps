@@ -167,6 +167,7 @@ class RasterMapRenderer internal constructor(private val tileBudget: bes.max.mir
     val usesMir: Boolean get() = true
     internal val lab = MapVectorLab()
     val supportsPairedMaps get() = supportsVectorPair
+    val acceptedGraphics = lab.acceptedGraphics.asStateFlow()
     val comparingMaps = lab.paired.asStateFlow()
 
     fun compareMaps(enabled: Boolean) {
@@ -214,6 +215,14 @@ class RasterMapRenderer internal constructor(private val tileBudget: bes.max.mir
         }
         lab.inspection(enabled)
     }
+    fun setCompositionPreview(enabled: Boolean) {
+        lab.preview.value = if (enabled) (lab.preview.value as? CompositionPreview) ?: CompositionPreview() else null
+    }
+
+    fun setGraphicsPreview(mode: MapGraphicsMode, x: Float, y: Float) {
+        lab.preview.value = if (mode == MapGraphicsMode.Off) null else GraphicsPreview(mode, x, y)
+    }
+
     fun setVectorPath(path: MapVectorPath) {
         if (!lab.paired.value) lab.path.value = path
     }

@@ -96,7 +96,15 @@ class TextureSlotCache {
         return frame.copy(draws = frame.draws.toMutableList().apply { addAll(frame.rasterEnd, retained) })
     }
 
-    private fun selectPages(frame: GraphicsFrame): GraphicsFrame {
+    /** Checks draw, slot and upload budgets for an already staged [frame] without changing residency. */
+    fun fits(frame: GraphicsFrame): Boolean {
+        if (frame.draws.size > MAX_QUADS) return false
+        val unique = frame.draws.mapTo(mutableSetOf()) { it.image }
+        return unique.size <= SLOT_COUNT &&
+            unique.sumOf { if (it in slots) 0L else it.rgba.size.toLong() } <= UPLOAD_BUDGET
+    }
+
+    internal fun selectPages(frame: GraphicsFrame): GraphicsFrame {
         if (frame.draws.none { it.image.preview != null }) return frame
         val resident = slots.filterNotNullTo(mutableSetOf())
         val pending = frame.draws.mapTo(mutableSetOf()) { it.image } - resident

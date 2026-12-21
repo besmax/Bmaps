@@ -20,7 +20,7 @@
 | Mir · Stage 4 | [Raster evidence](#mir-raster-evidence) | M29–M44 raster, overlays, geometry and publication checks. Owner accepted M40 for marker development with outstanding measurements. [Marker evidence](#mir-marker-evidence). |
 | Mir · Stage 5 | [Integration and stability](#mir-integration-and-stability) | Mir is the application renderer. Final migration acceptance is pending. |
 | Mir · Stages 7–7.2 | [Vector rendering and acceptance](#vector-rendering-and-acceptance) | CPU rendering ships by default. Indexed remains experimental. Stage 7.2.12 closed with the owner’s decision to retain CPU. |
-| Mir · Stage 8 | [Map graphics](#map-graphics) | In progress. Line and track implementation is complete through M78d.8. Heatmaps and M78e–M78g remain open. |
+| Mir · Stage 8 | [Map graphics](#map-graphics) | In progress. Line and track implementation is complete through M78d.8. M78e has opt-in composition and a Lab comparison. Density tiles, map comparison and directional relief are available. Device acceptance remains partial. |
 | Mir · Stage 7.3 | [Motion and streaming](#motion-and-streaming) | In progress. Adaptive startup is the default across tile types. Adaptive inertia remains opt-in in Mir Lab. |
 
 This table describes the source tree. The [roadmap](ROADMAP.md) lists planned features. The [issue register](KNOWN_ISSUES.md) distinguishes reports, observed test failures and risks identified in code. The [raster layer size policy](6_CONTRACTS_AND_PACKAGE_FORMAT.md#raster-layer-size-policy) is disabled across the application. Device storage and transfer limits still apply.
@@ -188,6 +188,30 @@ This short replay supports keeping High detail as the default. The difference in
 **M78d.8 screen strokes.** The current [Lab track](9_MAP_ENGINE.md#track-gradient-preview) uses camera-dependent detail over the full input, a shared gradient atlas and animated dashes. Opus High and Neon High reviewed indexing, projection and Bmaps integration in sequence. The [Honor screen stroke comparison](../benchmarks/mir/README.md#honor-screen-strokes) covers four short fixed-camera windows. The owner reported no visual issues in the phone preview. Sustained performance and gesture latency remain follow-up measurements.
 
 **M78d.8 activity review.** [Recorded paths](22_TRACK_MODE_AND_TELEMETRY.md#811-activity-browsing-review-and-sharing) support opt-in measurement colors and grade. Tests cover alignment, ambiguous timestamps, gaps, accumulated grade distance, clipping and part identity. After sequential Opus High and Neon High reviews, the engine and viewer suites passed on Android host in both build profiles and on iOS Simulator with Lab enabled. The phone preview does not establish acceptance with saved activities. Visual checks and timings on real recordings remain open.
+
+**M78d.9.** [Density tiles](../mir/COOKBOOK.md#density-tiles) accumulate weights in a bounded CPU buffer before palette lookup. JVM tests cover overlap, empty areas, clipping and limits.
+
+**M78e.1 isolated groups.** An internal scene prototype records group boundaries in paint order and maps them to projected items after clustering. Timeline samples preserve those boundaries. The [CPU test reference](../mir/mir-core/src/commonTest/kotlin/bes/max/mir/CompositionReference.kt) evaluates one supplied straight-alpha sample per item at a pixel. It rounds source alpha to the nearest byte before source-over and scales already premultiplied group components once. The [composition tests](../mir/mir-core/src/commonTest/kotlin/bes/max/mir/LayerCompositionTest.kt) cover inherited and isolated opacity, order, nesting, empty groups, validation and animation. A group whose composite opacity rounds even opaque pixels to zero contributes no items or tap targets. Seven composition cases passed on JVM and iOS Simulator. Opus High and Neon High reviewed the internal semantics in sequence. The original flat entry points remain available.
+
+**M78e.2.** The opt-in [bgfx composition path](../mir/GRAPHICS.md#isolated-overlays) passed the host Noop submission test for nested, empty, clipped and paired groups, rejection and resource reload after resize. Noop does not validate pixels.
+
+**M78e.3.** [Scene composition](../mir/GUIDE.md#layers) supports alpha masks and three blends. Mask rotation, picking and staging passed JVM and simulator tests. Native tests check blend equations and Noop submission. Device pixel comparison is separate.
+
+**M78e.4.** Vector icons rasterize into reusable scene artwork. JVM tests cover tint, physical size, contour holes, rotation and selection.
+
+**M78e.5.** Box-blurred decoration operates on flattened CPU artwork. JVM tests cover margins, mask ordering, hit exclusion and budget fallback.
+
+**M78e.6.** Theme staging checks shared alignment, coverage, upload and slot limits. JVM tests cover reversal and incomplete coverage. Native Noop accepts paired and single submissions.
+
+**M78e.7.** [Standalone examples](../mir/COOKBOOK.md#compose-map-graphics) and the [Lab comparison](9_MAP_ENGINE.md#composition-preview) exercise the public API. Opus High followed by Neon High reviewed target handling, masked blends and the final icon, decoration, theme and preview changes. The Mir JVM, test-support and simulator reports contain 591 passing cases. Lab Android host checks passed for the two preview cases and 269 viewer tests. The iOS simulator passed 318 map-engine and 269 viewer tests. [Honor captures](../benchmarks/mir/README.md#composition-on-honor) cover Screen and alpha coverage. Device validation of Multiply, full-map transitions, forced resource failure and Metal pixels remains open.
+
+**M78e.8.** [Native decorations](../mir/GRAPHICS.md#isolated-overlays) operate on a dynamic post-raster group. Host Noop checks cover paired submission and retirement. Kotlin tests check staging and fallback without mask loss.
+
+**M78f.** The [comparison API](../mir/COOKBOOK.md#compare-aligned-maps) stages aligned maps with a movable divider or a magnifying lens. JVM checks cover picking, dragging and resize fallback. Noop checks include an empty secondary output.
+
+**M78g.** [Relief tiles](../mir/COOKBOOK.md#light-a-height-tile) use CPU normal preparation and bgfx lighting. Tests cover equal slopes across tiles, missing neighbors, opposite light directions and normal reuse. Opus High followed by Neon High reviewed M78d.9, M78f and M78g. Native Debug and Release passed 87 cases each. Mir reports contain 327 JVM, 269 simulator and 11 test-support cases after JNI and Skiko checks.
+
+**M78 Lab.** [Effects controls](9_MAP_ENGINE.md#composition-preview) expose all five samples in the map-only preset. The [Honor measurements](../benchmarks/mir/README.md#composition-on-honor) cover synthetic inputs. Opus High and Neon High identified stale handles on fallback and missing detail refinement. Host tests now cover both conditions, including a full 8 MiB upload displaced by a tint. The [Canvas zoom regression](../benchmarks/mir/README.md#composition-on-honor) reproduced on Honor and passed the same short replay after the retained tile ordering fix.
 
 #### Motion and streaming
 

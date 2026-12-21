@@ -125,6 +125,62 @@ val pairs = detail.edges(ScenePoint(-1.0, -1.0), ScenePoint(3.0, 1.0), .5 / 100,
 check(pairs.contentEquals(intArrayOf(0, 2)))
 ```
 
+## Compose map graphics
+
+The [executable examples](mir-core/src/commonTest/kotlin/bes/max/mir/cookbook/OverlayCompositionTest.kt) show two independent entry points.
+
+- Use `arrowFrame()` with `MirSceneCanvas` for a masked vector marker. The returned scene frame owns picking. A tap on the glow leaves the marker unselected.
+- Use `fade(cursor)` for a shared overlay above two aligned themes. Submit the staged result through the [native bridge](GRAPHICS.md#isolated-overlays). Keep one slot cache per graphics context.
+
+For a native overlay, start with the unstaged frame and use half-open indices after vector insertion.
+
+```kotlin
+val style = LayerComposition(opacity = .8, mask = mask, blend = LayerBlend.Screen)
+val overlay = OverlayGroup(frame.rasterEnd, frame.draws.size, style)
+val source = frame.composeOverlays(listOf(overlay))
+val staged = source.stage(cache)
+```
+
+Check `cache.fits(staged.frame)` before upload. Retry from `source` after rejection. A rejected required mask must never expose unmasked content.
+
+### Density tiles
+
+Project samples to tile pixels on a worker. Include neighbors up to one radius outside each edge and use the same peak on all tiles. The kernel adds weights before applying the palette. The output is a reusable premultiplied texture.
+
+```kotlin
+val colors = ColorRamp(0.0 to 0x00116fff, 1.0 to 0xffff3311.toInt())
+val density = Heatmap(radiusPx = 40.0, peak = 2.0, ramp = colors)
+val image = density.render(256, 256, listOf(HeatPoint(42.0, 100.0), HeatPoint(65.0, 90.0)))
+```
+
+[Density tests](mir-core/src/commonTest/kotlin/bes/max/mir/HeatmapCompositionTest.kt) cover pixel centers, cropping and rejected workloads. A call supports up to 2,097,152 pixels, one million input samples and 32 million candidate visits. Split oversized regions spatially before rendering.
+
+### Compare aligned maps
+
+Pass two complete outputs with the same alignment token, viewport and clock. Both contain all map-anchored graphics. Fixed controls belong in the final overlay list.
+
+```kotlin
+val lens = MapComparison.Lens(ScenePoint(160.0, 120.0), radius = 72.0, zoom = 2.0)
+val staged = cache.stageComparison(primary, secondary, lens, overlays = listOf(cursor))
+```
+
+Submit directly. Use pane dimensions in paired mode. A divider uses `MapComparison.Divider(160.0)`. Test HUD controls first, then call `hitHandle` on pointer down. Capture only that gesture and preserve the grab offset when moving the handle with `drag`. Use the last accepted control's `secondary(pixel)` to select the map and `source(pixel)` to undo magnification before picking. The lens magnifies existing pixels at the same map detail.
+
+Empty group records mean only the primary output was staged. Disable comparison input in that case. If the native allocation fails, submit the primary alone to retire unused targets before retrying. Paired mode requires two targets per pane within the same 64 MiB ceiling. See [comparison tests](mir-core/src/commonTest/kotlin/bes/max/mir/ComparisonCompositionTest.kt).
+
+### Light a height tile
+
+Supply a north-up height grid with one additional sample on every side. For a 256 × 256 interior, provide 258 × 258 samples. Read the halo from the same grid as adjacent tiles. Convert missing sentinels to NaN and supply physical east and south spacing in the height unit. Prepare normals once on a worker.
+
+```kotlin
+val tile = ReliefTile(256, 256, samples, spacingX = 30.0, spacingY = 30.0)
+val light = ReliefLight(azimuth = 315.0, altitude = 45.0)
+val source = frame.withRelief(listOf(tile.quad(corners)), light)
+val staged = source.stage(cache)
+```
+
+Update the light while retaining the tile. The fragment shader decodes the normal and computes directional diffuse light plus ambient fill. A missing center or cardinal neighbor leaves the pixel transparent. For a CPU fallback, replace the normal texture with `tile.shade(light)` in a regular quad. This reference matches lighting at texel centers. Sampling filtered normals before lighting can differ from filtering shaded pixels. See [slope and missing-data tests](mir-core/src/commonTest/kotlin/bes/max/mir/ReliefCompositionTest.kt).
+
 ## Animated route and cursor
 
 Run `animateRouteAndCursor` in [SceneCookbookTest](mir-core/src/commonTest/kotlin/bes/max/mir/cookbook/SceneCookbookTest.kt). A 40-unit path and its cursor share a 400 ms clock. The base path is complete, so first initialize its reveal channel.

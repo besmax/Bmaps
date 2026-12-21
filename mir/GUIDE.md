@@ -88,6 +88,16 @@ For an offline pyramid, select a source level and coverage, request the needed t
 
 ## Layers
 
+Use `replaceComposedLayers(roots, mapOf("routes" to LayerComposition(opacity = 0.5)))` to apply opacity once to overlapping children. Keep group IDs stable. Up to eight groups support normal, multiply and screen blending. A viewport `AlphaMask` rotates clockwise and samples nearest alpha at pixel centers for both rendering and selection. Its integer bounding rectangle is limited to two million pixels. Reuse masks across frames.
+
+Use a single Canvas run for composed scenes. Independently composed markers and callouts are unsupported. A Canvas background composable is outside the blend destination. Include the background as an image layer to blend against it. Native hosts can [compose explicit overlays](GRAPHICS.md#isolated-overlays).
+
+Create a `VectorIcon` from polygons in the unit square. Multiply the desired logical side by display density and round to physical pixels. Call `image(sizePx, colorArgb)` once per size and tint. The latest result is cached by the icon. Reuse that `SceneImage` in markers and rotate the placement. The even-odd fill uses a 4 × 4 sample grid. For the native artwork recorder, advance the artwork revision on tint or density changes.
+
+Call `image.decorate(LayerDecoration(radius, colorArgb, dx, dy), mask)` on flattened artwork. The mask is local to the source. Horizontal and vertical box passes include transparent margins before the result is cropped or tiled. Process the whole artwork before splitting it. Use zero offsets for glow. Keep the returned left and top in placement calculations for asymmetric shadows. Decoration never enlarges the scene hit mask. If the expanded image exceeds the pixel budget the masked source remains. This operation does not blur arbitrary live GPU groups.
+
+Use `cache.stageTransition(current, replacement, progress, overlays)` for aligned, complete map outputs. Use the same alignment token only for the same camera, viewport, coverage and clock. The caller owns coverage and the interaction snapshot. Keep common overlays out of both theme inputs. The prepared frame already contains both sets of staged tiles. The first target replaces the background with the current output scaled by the complementary byte weight. The second adds the new weighted output. Reverse progress on the same pair to interrupt. If submission fails keep the accepted hit state and restage the original complete theme. Do not retain staged frames across context loss.
+
 Submit the complete root list in paint order with `replaceLayers`. A group occupies one position in its parent. Within it, children retain their order. A hidden ancestor hides its subtree. Opacity multiplies through the group, layer and object. Three factors of 0.5 give an effective opacity of 0.125.
 
 | Node | Payload | Typical use |

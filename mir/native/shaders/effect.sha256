@@ -1,0 +1,4 @@
+2612e8364fbd8da05fa1335bde72238158c0d6516442fa9b14103560bec93755  effect.fs.sc
+e38aaa363a67ce1a931d2a3e0dd2687206665c6f5c402a0b29cc3cdb6c40fed0  prebuilt/effect.gles.fs.bin
+396fc0819bb3942a2ea3f314883088e758811b5d4201f4f366f83c7b733550fe  prebuilt/effect.metal.fs.bin
+b37c29acc329d777344545c2cac3538f1e4cd58906f17abcb1dca77657cf2d7d  prebuilt/effect.vulkan.fs.bin

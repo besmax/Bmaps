@@ -133,7 +133,7 @@ class SceneTimeline {
     fun sample(base: SceneFrame, now: Long): SceneFrame {
         advance(now)
         if (tracks.isEmpty()) return base
-        return SceneFrame(base.viewport, base.items.map { item ->
+        val animated = base.items.map { item ->
             val track = tracks[item.id] ?: return@map item
             val motion = if (item is MarkerItem) track.resolve(item.image) else track
             if (motion !== track) tracks[item.id] = motion
@@ -157,7 +157,8 @@ class SceneTimeline {
                 is PathItem -> item.copy(opacity = alpha, points = revealed(pose.reveal, item),
                     closed = item.closed && pose.reveal == 1.0)
             }
-        })
+        }
+        return SceneFrame(base.viewport, animated, base.isolation)
     }
 }
 

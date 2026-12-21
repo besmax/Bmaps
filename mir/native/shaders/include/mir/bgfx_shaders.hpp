@@ -23,4 +23,7 @@ struct ProgramShaders {
 // The spans reference static storage. An unsupported backend returns empty spans.
 [[nodiscard]] ProgramShaders fixture(Backend backend) noexcept;
 
+// Fragment effects share the fixture vertex layout and static lifetime.
+[[nodiscard]] ProgramShaders effect(Backend backend) noexcept;
+
 } // namespace mir::bgfx_shaders

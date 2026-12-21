@@ -159,6 +159,26 @@ The lab compares marker presentation policies. Native uses GPU artwork, Compose 
 
 Check the final packages with `python3 -B scripts/check_mir_lab_assets.py --expect lab --require-ui <apk> <app>` and the standard build with `--expect normal`. Run `python3 -B scripts/check_mir_lab_archive.py <archive> --build <number>` on macOS before distribution export. Check the actual distribution signature and TestFlight status separately. The normal check rejects Lab media, diagnostic tables, Lab keys in shared Compose tables and known Lab code markers in DEX and iOS binaries. If package verification fails, the iOS helper moves the rejected bundle to a separate `unverified-*` directory beside the product and reports its location. Marker scanning supplements the source set checks and cannot prove that all optimized diagnostic code is absent.
 
+### Composition preview
+
+Open Mir Lab, select **Map only** (Только карта), enable **Composition** (Композиция) and switch to **Two maps** (Две карты). The primary pane draws a tinted vector arrow with glow, rotated two-level alpha coverage and Screen blending through bgfx. The Canvas pane draws the CPU reference. Both patches are fixed in viewport pixels and have no interaction handlers. Other presets may place Compose content above the sample. Use **Play** (Воспроизвести) to move the camera. The separate 50-second benchmark replaces the selected options with its fixed workloads.
+
+Canvas receives the original frame. It draws the retained backdrop before the current raster range and the outgoing fade after that range, below the overlays. It does not own a native slot cache. The GPU pane applies its own residency and upload limits. The two panes can expose uncovered edges together during zoom-out.
+
+In **Map only**, the effects menu next to the preset replaces Composition. All five modes are diagnostic. The tablet sample uses synthetic data and keeps the normal viewer unchanged.
+
+| Mode | Primary bgfx pane | Canvas pane |
+| --- | --- | --- |
+| Glow | Dynamic blur on vector artwork | CPU decoration |
+| Heatmap | Static colored density texture | Same texture |
+| Divider | Drag the line to reveal the tinted map | Original map |
+| Lens | Drag the ring to magnify the tinted map 2× | Original map |
+| Relief | Drag from inside the two-tile patch to change light direction and altitude | CPU shading with the same light |
+
+Both comparison inputs use the same camera and map. Only a successfully submitted preview can capture a control gesture. The rest of the map still pans. The relief patch contains a deliberate central gap spanning the tile edge. The light changes without re-uploading normals.
+
+On Android and iOS, the native preview is optional. Skip the sample before upload when its additional quads, images or new bytes exceed the shared budget. If submission fails, retry the base map once. The experimental Android direct backend has no group submission. The normal viewer never enables the preview. See [measurements](../benchmarks/mir/README.md#composition-on-honor).
+
 ### Track gradient preview
 
 In Mir Lab, open **All markers ▾** and select **Track**. The five-point route opens with a moving cursor. **Distance gradient** maps cumulative distance in the normalized map plane from blue through teal to orange. Pause object animation to compare the same cursor position. Camera replay is independent.

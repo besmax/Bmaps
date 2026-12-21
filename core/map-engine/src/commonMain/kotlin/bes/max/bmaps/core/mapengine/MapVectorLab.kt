@@ -25,6 +25,8 @@ data class MapVectorStats(
 )
 
 internal class MapVectorLab {
+    val acceptedGraphics = MutableStateFlow<MapGraphicsHandle?>(null)
+    val preview = MutableStateFlow<LabGraphicsPreview?>(null)
     val paired = MutableStateFlow(false)
     val active = MutableStateFlow(false)
     val path = MutableStateFlow(MapVectorPath.Cpu)
@@ -43,7 +45,8 @@ internal class MapVectorLab {
         if (token != null && submittedSource.compareAndSet(token, null)) clearInspection()
     }
 
-    fun confirm(source: MirGraphicsFrame, staged: MirGraphicsFrame) {
+    fun confirm(source: MirGraphicsFrame, staged: MirGraphicsFrame, admission: CompositionPreview.Admission? = null) {
+        acceptedGraphics.value = admission?.takeIf { it.staged.frame === staged }?.handle
         displayed = staged.takeIf { active.value }
         submittedSource.value = source.identity
     }
@@ -54,6 +57,7 @@ internal class MapVectorLab {
     }
 
     private fun clearInspection() {
+        acceptedGraphics.value = null
         displayed = null
         stats.value = MapVectorStats()
         dismiss()

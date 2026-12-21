@@ -288,3 +288,26 @@ The [Metal comparison](../benchmarks/mir/graphics/raster-transitions.png) shows 
 ## Native dense replay
 
 Use the [clip probe](#marker-image-clipping) launch commands with `shared` or `unique` instead of `clips`. The native replay animates a 100 × 100 grid, with its first circle offset for centroid measurement. The images use generated 8 × 8 pixels. The unique path admits two atlas pages per frame. Slots stay assigned until teardown, so this workload does not test GPU fence reuse. Capture `M41h` from MirM27 on Android or simulator console output. Filter to zero missing and zero uploads for warm frame statistics. Measure paused alignment in surface pixels after subtracting the surface origin.
+
+## Isolated overlays
+
+The primary bgfx coordinator accepts up to eight intervals in preorder. Paired panes use separate targets. Children render before their parent in sequential views after the reserved window IDs. One frame advance follows the final pane. Ordinary frames bypass this path.
+
+Targets use premultiplied RGBA8 and integer bounds rounded outwards in pane pixels. The device pool rounds capacity up in 64-pixel blocks and binds a fresh view for each use. The intermediate budget is four rounded surface areas including blur margins, clamped to 8–64 MiB. The 128 MiB raster partition and the 8 MiB upload allowance remain independent. Command order permits reuse of a fitting target. Each successful submission retires unused entries, including all intermediates on return to ordinary drawing. The owner releases their logical charge after single-threaded bgfx processes the queued destroy commands. Driver allocations can outlive that point. A rejected resize can require one plain submission before retrying with larger targets. A rejected frame must retain the previous interaction snapshot and retry from original draws. Resize on Noop recreates the device and requires texture reload.
+
+Call `frame.composeOverlays(groups)` after vector insertion. Stage the resulting object with the shared slot cache and submit its frame and packed groups together. Use Android `composedFrame` or iOS `submitComposed`. Indexed placement stays on the base map. Alpha coverage uses an integer-aligned texture and destination-in. Screen uses one fixed-function draw. Multiply preserves destination alpha during the first RGB pass, then adds the source contribution outside destination coverage and updates alpha. Allow one extra byte of rounding error for the intermediate RGB result. No active attachment is sampled.
+
+Use `frame.decorateOverlay(group, LayerDecoration(12, 0x80000000.toInt(), 3, 5))` for one dynamic shadow. A zero offset gives a glow. The source includes offscreen casters. After masking, two GPU passes average alpha horizontally and vertically with transparent exterior samples. The original content is then composited over the tint and group opacity applied once. Selection follows the original masked content. If allocation fails, re-stage `source.withoutDecoration()` to preserve the mask. Scene Canvas callers can decorate flattened artwork on the CPU.
+
+The effect program shares the fixture vertex shader. To refresh its pinned fragments after a source edit, use the verified shaderc from the repository root.
+
+```sh
+s=mir/native/shaders
+for spec in 'vulkan android spirv10-10' 'gles android 300_es' 'metal ios metal20-11'; do
+    set -- $spec
+    mir/build/deps/host/shaderc -f "$s/effect.fs.sc" -o "$s/prebuilt/effect.$1.fs.bin" \
+        --type fragment --platform "$2" --profile "$3" --varyingdef "$s/fixture.varying.def.sc" \
+        -i mir/build/deps/bgfx-src/bgfx/src --Werror
+done
+(cd "$s" && shasum -a 256 effect.fs.sc prebuilt/effect.*.fs.bin > effect.sha256)
+```

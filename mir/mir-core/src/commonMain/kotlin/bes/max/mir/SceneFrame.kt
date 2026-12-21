@@ -22,11 +22,19 @@ class SceneImage(val width: Int, val height: Int, rgba: ByteArray) {
     /** Returns a new array of straight-alpha RGBA8 bytes. Mutating it leaves the image unchanged. */
     fun copyRgba(): ByteArray = bytes.copyOf()
 
+    private var coverage: ByteArray? = null
+
+    internal constructor(width: Int, height: Int, rgba: ByteArray, hits: ByteArray) : this(width, height, rgba) {
+        coverage = hits
+    }
+
     internal fun hit(x: Double, y: Double, size: Double): Boolean {
         val step = size / max(width, height)
         val col = floor(x / step + width * .5).toInt()
         val row = floor(y / step + height * .5).toInt()
-        return col in 0 until width && row in 0 until height && bytes[(row * width + col) * 4 + 3] != 0.toByte()
+        if (col !in 0 until width || row !in 0 until height) return false
+        val index = row * width + col
+        return (coverage?.get(index) ?: bytes[index*4+3]) != 0.toByte()
     }
 }
 
@@ -99,7 +107,21 @@ data class PathItem(
  * @property viewport Projection and pixel bounds used to produce this frame.
  * @property items Drawable sequence from back to front.
  */
-class SceneFrame internal constructor(val viewport: SceneViewport, val items: List<SceneItem>) {
+class SceneFrame internal constructor(
+    val viewport: SceneViewport,
+    val items: List<SceneItem>,
+    internal val isolation: List<IsolationBoundary> = emptyList(),
+) {
+    /** Visible isolation intervals in preorder after clustering and projection. */
+    val groups: List<OverlayGroup> = if (isolation.isEmpty()) emptyList() else buildList {
+        val ends = isolation.filter { it.compositeOpacity == null }.associate { it.id to it.index }
+        for (event in isolation) {
+            val opacity = event.compositeOpacity ?: continue
+            add(OverlayGroup(event.index, ends.getValue(event.id),
+                (event.style ?: LayerComposition()).copy(opacity = opacity)))
+        }
+    }
+
     /**
      * Returns the topmost visible item ID at [pixel] in absolute viewport pixels, or null outside
      * the viewport or on empty space. Marker hits follow the rotated image alpha mask, including
@@ -107,13 +129,20 @@ class SceneFrame internal constructor(val viewport: SceneViewport, val items: Li
      */
     fun pick(pixel: ScenePoint): String? {
         if (pixel.x < 0 || pixel.x >= viewport.width || pixel.y < 0 || pixel.y >= viewport.height) return null
-        return items.lastOrNull { item ->
-            item.opacity > 0 && when (item) {
+        for (i in items.indices.reversed()) {
+            val item = items[i]
+            if (groups.any { group ->
+                i in group.first until group.end && group.composition.mask?.alphaAt(pixel.x.toInt(), pixel.y.toInt()) == 0
+            }) continue
+            if (item.opacity <= 0.0) continue
+            val hit = when (item) {
                 is ImageItem -> false
                 is MarkerItem -> item.hit(pixel)
                 is PathItem -> item.hit(pixel)
             }
-        }?.id
+            if (hit) return item.id
+        }
+        return null
     }
 }
 

@@ -9,6 +9,11 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 package bes.max.bmaps.feature.viewer.lab
 
 import bes.max.mir.ClusterExpansion
+import bes.max.mir.ScenePoint
+import bes.max.mir.graphics.MapComparison
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -275,13 +280,14 @@ internal fun LabWorkspace(session: LabSession, state: LabWorkspaceState) {
                         }
                     }
                 }
+                val handle = remember(options.graphics) { mutableStateOf(Offset(.5f, .5f)) }
                 Layout(content = {
                     panes.forEach { pane ->
                         key(pane, host.revision) {
                             val range = limits.panes.getValue(pane)
                             val paneHost = host.copy(viewport = camera.viewportFor(pane) ?: host.viewport,
                                 playback = host.playback.copy(elapsedMillis = animationTime, paused = objectsPaused || !animateObjects))
-                            LabPane(session, pane, range, paneHost, scene, stroke, options.forPane(pane), vectors.orEmpty(), artwork,
+                            LabPane(session, pane, handle, range, paneHost, scene, stroke, options.forPane(pane), vectors.orEmpty(), artwork,
                                 if (editing) draft else null, failed = pane in failedPanes,
                                 tap = {
                                     if (editing) draft = draft.tap(it)
@@ -364,12 +370,19 @@ internal fun LabWorkspace(session: LabSession, state: LabWorkspaceState) {
 }
 
 @Composable
-private fun LabPane(session: LabSession, pane: Pane, scaleLimits: ClosedFloatingPointRange<Double>, host: MirLabHost,
+private fun LabPane(session: LabSession, pane: Pane, handle: MutableState<Offset>, scaleLimits: ClosedFloatingPointRange<Double>, host: MirLabHost,
     scene: MirLabScene, stroke: bes.max.mir.graphics.ScreenStroke?, options: LabOptions, vectors: List<MapVectorTile>, art: MirLabNativeArt?, draft: MirLabEdit?, failed: Boolean,
     tap: (MapPoint) -> Unit, select: (Int) -> Unit,
     expand: (LabGroup) -> Unit, zoomGroup: (MapPoint, Double) -> Unit, onTouch: () -> Unit, onExpand: () -> Unit, onMove: (Offset, Offset, Float) -> Unit, onError: (Int) -> Unit) {
     val paneSession = remember(session, scaleLimits) { LabPaneSession(session, scaleLimits) }
     val renderer = paneSession.renderer
+    val mode = options.graphics
+    val center = handle.value
+    val accepted by renderer.acceptedGraphics.collectAsStateWithLifecycle()
+    LaunchedEffect(renderer, options.composition, mode, center) {
+        if (mode == MapGraphicsMode.Off) renderer.setCompositionPreview(options.composition)
+        else renderer.setGraphicsPreview(mode, center.x, center.y)
+    }
     val snapshot by renderer.camera.collectAsStateWithLifecycle()
     val unit = LocalDensity.current.density
     var spider by remember(scene, options.cluster, options.stressMarkers, options.expansion, host.viewport, snapshot?.layout) {
@@ -383,9 +396,27 @@ private fun LabPane(session: LabSession, pane: Pane, scaleLimits: ClosedFloating
     LaunchedEffect(renderer, snapshot?.session, viewport) {
         snapshot?.let { renderer.controller.seek(it.session, viewport) }
     }
-    val gestures = Modifier.pointerInput(pane) {
+    val gestures = Modifier.pointerInput(renderer, pane, mode) {
         awaitEachGesture {
             val down = awaitFirstDown(false, PointerEventPass.Initial)
+            val active = accepted?.takeIf { it.mode == mode && it.width == size.width && it.height == size.height }
+            if (!pane.canvasPreview && active != null &&
+                mode.captures(size, Offset(active.x, active.y), down.position, 18.dp.toPx())) {
+                val origin = Offset(active.x, active.y)
+                down.consume()
+                do {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    val finger = event.changes.firstOrNull { it.id == down.id }
+                    event.changes.forEach { it.consume() }
+                    if (finger == null) break
+                    val delta = finger.position - down.position
+                    handle.value = Offset(
+                        (origin.x + delta.x / size.width).coerceIn(0f, 1f),
+                        (origin.y + delta.y / size.height).coerceIn(0f, 1f),
+                    )
+                } while (finger.pressed)
+                return@awaitEachGesture
+            }
             touch()
             var moving = false
             while (true) {
@@ -419,6 +450,27 @@ private fun LabPane(session: LabSession, pane: Pane, scaleLimits: ClosedFloating
                 }
             }
         }, gestures, pane.canvasPreview, vectors)
+        if (!pane.canvasPreview && (mode == MapGraphicsMode.Divider || mode == MapGraphicsMode.Lens)) {
+            Canvas(Modifier.fillMaxSize()) {
+                val active = accepted?.takeIf {
+                    it.mode == mode && it.width == size.width.toInt() && it.height == size.height.toInt()
+                } ?: return@Canvas
+                val control = mode.control(active.width, active.height, active.x, active.y)
+                fun outline(color: Color, width: Float) {
+                    when (control) {
+                        is MapComparison.Divider -> {
+                            val x = control.x.toFloat()
+                            drawLine(color, Offset(x, 0f), Offset(x, size.height), width)
+                        }
+                        is MapComparison.Lens -> drawCircle(color, control.radius.toFloat(),
+                            Offset(active.x * size.width, active.y * size.height), style = Stroke(width))
+                        null -> Unit
+                    }
+                }
+                outline(Color.Black, 3.dp.toPx())
+                outline(Color.White, 1.5.dp.toPx())
+            }
+        }
         spider?.let { active ->
             SpiderOverlay(active) { id -> spider = null; select(id) }
         }
@@ -478,4 +530,14 @@ private fun ClusterMemberList(ids: List<Int>, select: (Int) -> Unit) {
 @Composable
 private fun ClusterMember(id: Int, select: () -> Unit) {
     TextButton(select, Modifier.fillMaxWidth()) { Text(stringResource(Res.string.lab_selection_id, id.toString())) }
+}
+
+internal fun MapGraphicsMode.captures(size: IntSize, center: Offset, pixel: Offset, tolerance: Float): Boolean {
+    if (size.width <= 0 || size.height <= 0) return false
+    if (this == MapGraphicsMode.Relief) {
+        return kotlin.math.abs(pixel.x - size.width / 2f) <= 120f &&
+            kotlin.math.abs(pixel.y - size.height / 2f) <= 120f
+    }
+    return control(size.width, size.height, center.x, center.y)
+        ?.hitHandle(ScenePoint(pixel.x.toDouble(), pixel.y.toDouble()), tolerance.toDouble()) == true
 }

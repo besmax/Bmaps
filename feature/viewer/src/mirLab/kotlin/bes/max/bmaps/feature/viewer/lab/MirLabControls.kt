@@ -37,6 +37,7 @@ internal data class LabClocks(val camera: MirLabPlayback, val animationMillis: L
 }
 
 internal fun LabOptions.choose(value: MirLabPreset) = copy(
+    graphics = MapGraphicsMode.Off,
     preset = value, stressMarkers = false, cluster = value == MirLabPreset.CLUSTERS,
     mode = if (value == MirLabPreset.SHOWCASE) MapMarkerMode.Hybrid else mode,
     animated = value in setOf(MirLabPreset.CLUSTERS, MirLabPreset.SHOWCASE, MirLabPreset.HYBRID_SELECTION, MirLabPreset.ANIMATED_CARDS, MirLabPreset.TRACK),
@@ -64,11 +65,26 @@ internal fun labModeLabel(mode: MapMarkerMode): StringResource = when (mode) {
 internal fun LabControls(options: LabOptions, bundled: Boolean, update: (LabOptions) -> Unit) {
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+        LabToggle(Res.string.lab_composition, options.composition) {
+            update(options.copy(composition = !options.composition, graphics = MapGraphicsMode.Off))
+        }
         if (bundled) LabToggle(Res.string.lab_vectors, options.vectors) {
             update(options.copy(vectors = !options.vectors))
         }
         LabPicker(options.preset, MirLabPreset.entries, { stringResource(labels.getValue(it)) }) {
             update(options.choose(it))
+        }
+        if (options.preset == MirLabPreset.RASTER_ONLY) {
+            LabPicker(options.graphics, MapGraphicsMode.entries, { mode ->
+                stringResource(when (mode) {
+                    MapGraphicsMode.Off -> Res.string.lab_graphics_off
+                    MapGraphicsMode.Glow -> Res.string.lab_graphics_glow
+                    MapGraphicsMode.Heatmap -> Res.string.lab_graphics_heatmap
+                    MapGraphicsMode.Divider -> Res.string.lab_graphics_divider
+                    MapGraphicsMode.Lens -> Res.string.lab_graphics_lens
+                    MapGraphicsMode.Relief -> Res.string.lab_graphics_relief
+                })
+            }) { update(options.copy(graphics = it, composition = false)) }
         }
         if (options.preset == MirLabPreset.TRACK) {
             LabToggle(Res.string.lab_gradient, options.gradient) {

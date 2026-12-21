@@ -24,6 +24,44 @@ typedef struct mir_raster_quad {
     uint8_t opacity;
 } mir_raster_quad;
 
+/** Half-open draw interval in preorder. Children must fit their parent.
+ * Opacity scales the flattened premultiplied group once, from 0 to 255. */
+typedef struct mir_bgfx_group {
+    uint32_t first, end, opacity;
+    /* Blend 0 source-over, 1 multiply, 2 screen. A pair of
+     * contiguous full-pane themes starts at zero with blend 3 (replace)
+     * followed by 4 (add). Their opacity bytes must sum to 255.
+     * Mask 1 reserves the last
+     * quad for axis-aligned coverage with integer edges and full UVs. */
+#ifdef __cplusplus
+    uint32_t blend = 0, mask = 0;
+#else
+    uint32_t blend, mask;
+#endif
+} mir_bgfx_group;
+
+/** Submit up to eight isolated groups on the primary owner thread. A paired
+ * submission uses pane-local coordinates and the same groups on each side.
+ * Invalid ranges or exhausted resources reject the complete submission. */
+int mir_bgfx_composed_frame(uint64_t owner, const mir_bgfx_plan* plan,
+                            const mir_raster_quad* quads, size_t count, uint64_t atlas_slots,
+                            const mir_bgfx_group* groups, size_t group_count, int paired);
+
+/** Same owner and validation as mir_bgfx_composed_frame. Packed groups contain
+ * first, end, opacity, blend, mask. An optional trailing five-word record
+ * (-1, radius 0..64, straight ARGB, dx, dy) decorates a single overlay.
+ * (-2, x, y, radius, zoom in thousandths) compares two theme groups.
+ * Zero radius selects the right side of a vertical divider, otherwise the
+ * secondary map is sampled inside a lens with 1..16 times magnification.
+ * (-3, azimuth, altitude, ambient, 0) shades one normal-map group.
+ * Angles are millidegrees, ambient is in thousandths. Linear RGB encodes
+ * east, south and up from -1 to 1 with missing samples transparent.
+ * Offsets are signed physical pixels in [-512,512]. On refusal submit the
+ * original masked group without the optional effect. */
+int mir_bgfx_styled_frame(uint64_t owner, const mir_bgfx_plan* plan,
+                          const mir_raster_quad* quads, size_t count, uint64_t atlas_slots,
+                          const int32_t* words, size_t word_count, int paired);
+
 /// A raster quad with marker-local clipping geometry and texel-center atlas bounds.
 typedef struct mir_marker_quad {
     mir_raster_quad quad;

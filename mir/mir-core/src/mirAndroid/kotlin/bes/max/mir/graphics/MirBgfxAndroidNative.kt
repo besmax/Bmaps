@@ -26,6 +26,15 @@ object MirBgfxAndroidNative {
     external fun frame(owner: Long, width: Int, height: Int, slots: IntArray, vertices: FloatArray, atlasSlots: Long): Int
     /** Submit pane-local quads to equal texture and indexed views along the longer axis of the full surface. */
     external fun pairedFrame(owner: Long, width: Int, height: Int, slots: IntArray, vertices: FloatArray, atlasSlots: Long): Int
+    /**
+     * Submits [slots] and [vertices] to [owner] at [width] by [height] pixels.
+     * [atlasSlots] identifies quadrant textures. Pass [groups] from [ComposedFrame.packedGroups].
+     * Set [paired] for two pane-local views.
+     */
+    external fun composedFrame(
+        owner: Long, width: Int, height: Int, slots: IntArray, vertices: FloatArray,
+        atlasSlots: Long, groups: IntArray, paired: Boolean,
+    ): Int
     /** Attach optional packed vector geometry after a successful texture upload. */
     external fun indexedUpload(owner: Long, slot: Int, bytes: ByteArray): Int
     /** Compare the texture on the left with indexed geometry on the right. */
