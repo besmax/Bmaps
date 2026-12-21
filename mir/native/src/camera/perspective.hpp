@@ -36,6 +36,10 @@ public:
     /// Intersect a ray with the plane. Reject missing or unrepresentable hits.
     std::optional<mir_plane_point> ground(mir_screen_point pixel) const noexcept;
 
+    /// Maximum local pixels per tile at a ground hit. Divide by the source
+    /// tile edge in texels to estimate magnification for square texels.
+    std::optional<double> maxScale(mir_screen_point pixel) const noexcept;
+
     /// Return a new snapshot only if every anchor and pose is representable.
     std::optional<Perspective> changed(std::span<const PlaneGesture> changes,
                                        int64_t timestampNanos) const noexcept;

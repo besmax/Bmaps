@@ -6,7 +6,7 @@ License: https://polyformproject.org/licenses/noncommercial/1.0.0
 Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 */
 
-#include <mir/raster/tile_plan.hpp>
+#include "perspective_tiles.hpp"
 
 #include <algorithm>
 #include <array>
@@ -67,10 +67,63 @@ std::optional<Index> coveredColumn(const TileMatrix& matrix, TileBounds area, In
     return x + step;
 }
 
+struct Footprint {
+    TileBounds bounds;
+    std::array<LocalPoint, 4> corners;
+    bool boundsOnly = false;
+
+    bool intersects(Index x, Index y) const {
+        if (boundsOnly) return true;
+        // Bounds already exclude separation along either tile axis. Test
+        // the most interior tile corner against each clockwise edge.
+        const double left = static_cast<double>(x - bounds.minX);
+        const double top = static_cast<double>(y - bounds.minY);
+        for (size_t i = 0; i < corners.size(); ++i) {
+            const auto a = corners[i], b = corners[(i+1) % corners.size()];
+            const double dx = b.x - a.x, dy = b.y - a.y;
+            const double u = left + (dy < 0 ? 1 : 0);
+            const double v = top + (dx > 0 ? 1 : 0);
+            if (dx * (v - a.y) < dy * (u - a.x)) return false;
+        }
+        return true;
+    }
+};
+
+std::optional<Footprint> footprint(const Perspective& view) {
+    const double w = view.width() * .5, h = view.height() * .5;
+    const mir_screen_point screen[]{{-w, -h}, {w, -h}, {w, h}, {-w, h}};
+    std::array<mir_plane_point, 4> points;
+    TileBounds bounds{INT64_MAX, INT64_MAX, INT64_MIN, INT64_MIN};
+    for (size_t i = 0; i < points.size(); ++i) {
+        const auto p = view.ground(screen[i]);
+        if (!p) return {};
+        points[i] = *p;
+        bounds.minX = std::min(bounds.minX, p->tile_x);
+        bounds.minY = std::min(bounds.minY, p->tile_y);
+        bounds.maxX = std::max(bounds.maxX, p->tile_x - (p->fraction_x == 0 && p->tile_x != INT64_MIN));
+        bounds.maxY = std::max(bounds.maxY, p->tile_y - (p->fraction_y == 0 && p->tile_y != INT64_MIN));
+    }
+    if (!ordered(bounds)) return {};
+    Footprint result{bounds, {}};
+    for (size_t i = 0; i < points.size(); ++i) {
+        const auto& p = points[i];
+        const auto x = tileDifference(p.tile_x, bounds.minX);
+        const auto y = tileDifference(p.tile_y, bounds.minY);
+        // Preserve the integer envelope when edge products can lose local
+        // precision. Coverage and both planner budgets still apply.
+        if (!x || !y || *x >= (Index{1} << 24) || *y >= (Index{1} << 24)) {
+            result.boundsOnly = true;
+            return result;
+        }
+        result.corners[i] = {static_cast<double>(*x) + p.fraction_x, static_cast<double>(*y) + p.fraction_y};
+    }
+    return result;
+}
+
 class LevelPlanner {
 public:
-    LevelPlanner(const TileLevelView& view, TilePlanLimits limits, TilePlan& plan)
-        : view_(view), limits_(limits), plan_(plan) {}
+    LevelPlanner(const TileLevelView& view, TilePlanLimits limits, TilePlan& plan, const Footprint* shape = nullptr)
+        : view_(view), limits_(limits), plan_(plan), shape_(shape) {}
 
     bool append() {
         for (const auto& area : view_.coverage) {
@@ -115,6 +168,7 @@ private:
 
     bool emit(Index x, Index y) {
         if (!charge()) return false;
+        if (shape_ && !shape_->intersects(x, y)) return true;
         if (seen_.contains({x, y})) return true;
         if (plan_.tiles.size() == limits_.maxTiles - plan_.fallbacks.size()) {
             plan_.truncated = true;
@@ -148,6 +202,7 @@ private:
     const TileLevelView& view_;
     TilePlanLimits limits_;
     TilePlan& plan_;
+    const Footprint* shape_;
     std::set<std::pair<Index, Index>> seen_;
 };
 
@@ -166,6 +221,18 @@ std::optional<TilePlan> planVisibleTiles(std::span<const TileLevelView> levels, 
         if (!planner.append()) return {};
         if (forcedLevel || plan.truncated || planner.coversView()) break;
     }
+    return plan;
+}
+
+std::optional<TilePlan> planPlaneTiles(const Perspective& view, int level, const TileMatrix& matrix,
+                                       std::span<const TileBounds> coverage, TilePlanLimits limits) {
+    if (level < 0 || level > 63) return {};
+    const auto shape = footprint(view);
+    if (!shape) return {};
+    const TileLevelView grid{level, matrix, shape->bounds, coverage};
+    TilePlan plan{level, {}};
+    LevelPlanner planner(grid, limits, plan, &*shape);
+    if (!planner.append()) return {};
     return plan;
 }
 

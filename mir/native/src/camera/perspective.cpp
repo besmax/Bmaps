@@ -66,6 +66,20 @@ std::optional<mir_plane_point> Perspective::ground(mir_screen_point pixel) const
     return point;
 }
 
+std::optional<double> Perspective::maxScale(mir_screen_point pixel) const noexcept {
+    if (!ground(pixel)) return {};
+    if (slope_ == 0) return pose_.pixels_per_unit;
+    // The largest singular value of the local projection derivative gives
+    // the most stretched ground direction. Bearing is an orthogonal factor.
+    const double a = (cosine_ + pixel.y * slope_) / cosine_;
+    const double b = a * pixel.x * slope_;
+    const double c = cosine_ * a * a;
+    const double stretch = .5 * (std::hypot(a+c, b) + std::hypot(a-c, b));
+    const double scale = pose_.pixels_per_unit * stretch;
+    if (!std::isfinite(scale) || scale <= 0) return {};
+    return scale;
+}
+
 std::optional<Perspective> Perspective::changed(std::span<const PlaneGesture> changes,
                                                  int64_t timestampNanos) const noexcept {
     if (changes.empty() || timestampNanos < 0 || pose_.revision == INT64_MAX) return {};
