@@ -22,11 +22,19 @@ class SceneImage(val width: Int, val height: Int, rgba: ByteArray) {
     /** Returns a new array of straight-alpha RGBA8 bytes. Mutating it leaves the image unchanged. */
     fun copyRgba(): ByteArray = bytes.copyOf()
 
+    private var coverage: ByteArray? = null
+
+    internal constructor(width: Int, height: Int, rgba: ByteArray, hits: ByteArray) : this(width, height, rgba) {
+        coverage = hits
+    }
+
     internal fun hit(x: Double, y: Double, size: Double): Boolean {
         val step = size / max(width, height)
         val col = floor(x / step + width * .5).toInt()
         val row = floor(y / step + height * .5).toInt()
-        return col in 0 until width && row in 0 until height && bytes[(row * width + col) * 4 + 3] != 0.toByte()
+        if (col !in 0 until width || row !in 0 until height) return false
+        val index = row * width + col
+        return (coverage?.get(index) ?: bytes[index*4+3]) != 0.toByte()
     }
 }
 
