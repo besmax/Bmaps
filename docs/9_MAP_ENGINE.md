@@ -163,6 +163,8 @@ Check the final packages with `python3 -B scripts/check_mir_lab_assets.py --expe
 
 Open Mir Lab, select **Map only** (Только карта), enable **Composition** (Композиция) and switch to **Two maps** (Две карты). The primary pane draws a tinted vector arrow with glow, rotated two-level alpha coverage and Screen blending through bgfx. The Canvas pane draws the CPU reference. Both patches are fixed in viewport pixels and have no interaction handlers. Other presets may place Compose content above the sample. Use **Play** (Воспроизвести) to move the camera. The separate 50-second benchmark replaces the selected options with its fixed workloads.
 
+Canvas receives the original frame. It draws the retained backdrop before the current raster range and the outgoing fade after that range, below the overlays. It does not own a native slot cache. The GPU pane applies its own residency and upload limits. The two panes can expose uncovered edges together during zoom-out.
+
 In **Map only**, the effects menu next to the preset replaces Composition. All five modes are diagnostic. The tablet sample uses synthetic data and keeps the normal viewer unchanged.
 
 | Mode | Primary bgfx pane | Canvas pane |

@@ -616,3 +616,5 @@ For the [effects menu](../../docs/9_MAP_ENGINE.md#composition-preview), the same
 | Relief after dragging the light | 0.059 | 2 |
 
 The divider moved horizontally and the magnifying lens followed its ring across the primary pane. Captures used the same Blue Marble source with a tint. This measures neither independent provider alignment nor performance with live DEM reads. These captures preceded the accepted-handle and tile refinement fixes.
+
+For the Canvas zoom regression, start the same two panes in Relief and reset the camera. Record 12 seconds at 1500 × 960 using Android screenrecord with H.264 at 16 Mbit/s. Tap zoom in six times, zoom out six times and zoom in six times again, with one second between sequences. Both recordings contained 74 encoded frames. Before the fix, frame 33 (zero-based) showed most of the Canvas pane missing while the GPU pane still showed the map. After including the backdrop and outgoing tiles, the same large unilateral gap did not recur. Frame 34 still showed uncovered edges in both panes during zoom-out. These recordings sample compositor output and cannot establish that every displayed frame was captured.

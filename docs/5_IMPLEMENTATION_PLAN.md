@@ -211,7 +211,7 @@ This short replay supports keeping High detail as the default. The difference in
 
 **M78g.** [Relief tiles](../mir/COOKBOOK.md#light-a-height-tile) use CPU normal preparation and bgfx lighting. Tests cover equal slopes across tiles, missing neighbors, opposite light directions and normal reuse. Opus High followed by Neon High reviewed M78d.9, M78f and M78g. Native Debug and Release passed 87 cases each. Mir reports contain 327 JVM, 269 simulator and 11 test-support cases after JNI and Skiko checks.
 
-**M78 Lab.** [Effects controls](9_MAP_ENGINE.md#composition-preview) expose all five samples in the map-only preset. The [Honor measurements](../benchmarks/mir/README.md#composition-on-honor) cover synthetic inputs. Opus High and Neon High identified stale handles on fallback and missing detail refinement. Host tests now cover both conditions.
+**M78 Lab.** [Effects controls](9_MAP_ENGINE.md#composition-preview) expose all five samples in the map-only preset. The [Honor measurements](../benchmarks/mir/README.md#composition-on-honor) cover synthetic inputs. Opus High and Neon High identified stale handles on fallback and missing detail refinement. Host tests now cover both conditions, including a full 8 MiB upload displaced by a tint. The [Canvas zoom regression](../benchmarks/mir/README.md#composition-on-honor) reproduced on Honor and passed the same short replay after the retained tile ordering fix.
 
 #### Motion and streaming
 
