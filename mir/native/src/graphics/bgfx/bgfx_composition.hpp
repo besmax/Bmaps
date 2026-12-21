@@ -359,6 +359,13 @@ int mir_bgfx_composed_frame(uint64_t owner, const mir_bgfx_plan* plan,
 int mir_bgfx_styled_frame(uint64_t owner, const mir_bgfx_plan* plan,
                           const mir_raster_quad* draws, size_t count, uint64_t atlas,
                           const int32_t* words, size_t size, int paired) {
+    if (words && size == 5 && words[0] == -4) {
+        if (!plan || paired || words[1] != 1 || words[3] != plan->clip.width ||
+            words[4] != plan->clip.height) return MIR_BGFX_INVALID;
+        auto view = mir::Perspective::make(plan->camera, words[3], words[4], words[2]);
+        if (!view) return MIR_BGFX_INVALID;
+        return quadFrame(owner, plan, draws, count, {}, false, &*view);
+    }
     std::lock_guard lock(renderer.mutex);
     if (int status = renderer.check(owner)) return status;
     if ((size && !words) || size%5) return MIR_BGFX_INVALID;

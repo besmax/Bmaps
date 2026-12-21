@@ -267,3 +267,7 @@ cmake --build mir/build/jni --target mir_core
 ./gradlew -p mir --offline --console=plain --max-workers=4 -Pmir.jniHostDir="$PWD/mir/build/jni" :mir-core:jvmTest --tests '*TileStream*' :mir-compose:jvmTest --tests '*TileStream*'
 ./gradlew -p mir --offline --console=plain --max-workers=4 -Pmir.mobile=true :mir-core:iosSimulatorArm64Test --tests '*TileStream*' :mir-compose:iosSimulatorArm64Test --tests '*TileStream*' :mir-compose:compileAndroidMain --continue
 ```
+
+## Perspective surfaces
+
+For a raster frame in physical pixels, call `PerspectiveView(frame.width, frame.height, 42).compose(frame).stage(cache)` before submission. Keep the view with the successfully submitted frame until replacement or surface retirement. Convert both gesture centroids with `view.ground(point)` before a flat pan or pinch. A null result means the ray missed the depth interval. Project screen-sized symbol anchors with `view.project(point)` and draw the artwork in a separate screen overlay.

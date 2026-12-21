@@ -82,9 +82,15 @@ internal fun LabControls(options: LabOptions, bundled: Boolean, update: (LabOpti
                     MapGraphicsMode.Heatmap -> Res.string.lab_graphics_heatmap
                     MapGraphicsMode.Divider -> Res.string.lab_graphics_divider
                     MapGraphicsMode.Lens -> Res.string.lab_graphics_lens
+                    MapGraphicsMode.Perspective -> Res.string.lab_graphics_perspective
                     MapGraphicsMode.Relief -> Res.string.lab_graphics_relief
                 })
             }) { update(options.copy(graphics = it, composition = false)) }
+        }
+        if (options.graphics.tilted) {
+            Text("${options.pitch}°")
+            Slider(options.pitch.toFloat(), { update(options.copy(pitch = it.toInt())) },
+                Modifier.width(144.dp), valueRange = 0f..55f)
         }
         if (options.preset == MirLabPreset.TRACK) {
             LabToggle(Res.string.lab_gradient, options.gradient) {

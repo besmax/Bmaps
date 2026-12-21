@@ -645,7 +645,6 @@ std::optional<mir::mvt::TilePlacement> indexedPlacement(const mir_raster_quad& q
 
 } // namespace
 
-#include "bgfx_composition.hpp"
 
 namespace {
 
@@ -795,6 +794,8 @@ int quadFrame(uint64_t owner, const mir_bgfx_plan* plan, const Quad* quads, size
 }
 
 } // namespace
+
+#include "bgfx_composition.hpp"
 
 int mir::submitPlane(uint64_t owner, const PerspectiveFrame& frame, std::span<const mir_raster_quad> tiles) {
     if (!frame.key.generation || !frame.key.revision) return MIR_BGFX_INVALID;

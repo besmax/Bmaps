@@ -12,9 +12,12 @@ import bes.max.mir.*
 import bes.max.mir.graphics.*
 import kotlin.math.*
 
-enum class MapGraphicsMode { Off, Glow, Heatmap, Divider, Lens, Relief }
+enum class MapGraphicsMode { Off, Glow, Heatmap, Divider, Lens, Relief, Perspective }
 
-data class MapGraphicsHandle(val mode: MapGraphicsMode, val x: Float, val y: Float, val width: Int, val height: Int)
+val MapGraphicsMode.tilted get() = this == MapGraphicsMode.Perspective
+
+data class MapGraphicsHandle(val mode: MapGraphicsMode, val x: Float, val y: Float, val width: Int, val height: Int,
+    val view: PerspectiveView? = null)
 
 fun MapGraphicsMode.control(width: Int, height: Int, x: Float, y: Float): MapComparison? = when (this) {
     MapGraphicsMode.Divider -> MapComparison.Divider(width * x.toDouble())
@@ -24,7 +27,7 @@ fun MapGraphicsMode.control(width: Int, height: Int, x: Float, y: Float): MapCom
     else -> null
 }
 
-internal class GraphicsPreview(private val mode: MapGraphicsMode, private val x: Float, private val y: Float) :
+internal class GraphicsPreview(private val mode: MapGraphicsMode, private val x: Float, private val y: Float, val pitch: Int = 0) :
     LabGraphicsPreview {
     private val light = ReliefLight(360.0 * x, 90.0 * (1 - y))
     private val shaded by lazy { hills.map { it.shade(light) } }
@@ -32,6 +35,12 @@ internal class GraphicsPreview(private val mode: MapGraphicsMode, private val x:
     override fun admit(frame: MirGraphicsFrame, cache: MirSlotCache): CompositionPreview.Admission? {
         val start = frame.draws.size
         if (start > 9997) return null
+        if (mode.tilted) {
+            val view = PerspectiveView(frame.width, frame.height, pitch)
+            val original = view.compose(frame)
+            val handle = MapGraphicsHandle(mode, x, y, frame.width, frame.height, view)
+            return CompositionPreview.Admission(original, original.stage(cache), handle)
+        }
         val handle = MapGraphicsHandle(mode, x, y, frame.width, frame.height)
         val control = mode.control(frame.width, frame.height, x, y)
         if (control != null) {

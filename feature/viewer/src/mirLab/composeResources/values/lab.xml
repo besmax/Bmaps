@@ -58,4 +58,5 @@
     <string name="lab_graphics_divider">Divider</string>
     <string name="lab_graphics_lens">Lens</string>
     <string name="lab_graphics_relief">Relief</string>
+    <string name="lab_graphics_perspective">Perspective</string>
 </resources>

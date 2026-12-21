@@ -80,7 +80,8 @@ private fun MirTileFrame.changedGrid(next: MirTileFrame): Boolean {
         val xy = frame.draws.first().xy
         return (xy[2] - xy[0]) * (camera.visibleWindow.right - camera.visibleWindow.left)
     }
-    val ratio = span() / next.span()
+    if (sourceLevel != null && next.sourceLevel != null && sourceLevel != next.sourceLevel) return true
+    val ratio = if (sourceLevel != null && next.sourceLevel != null) 1.0 else span() / next.span()
     return ratio !in 0.75..1.5 || next.frame.draws.any { draw ->
         draw.image.preview != null && frame.draws.any { it.image === draw.image.preview }
     }

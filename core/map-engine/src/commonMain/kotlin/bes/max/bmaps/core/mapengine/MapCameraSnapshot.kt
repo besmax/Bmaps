@@ -26,6 +26,7 @@ data class MapCameraSnapshot(
     val vectorNight: Boolean = false,
     val vectorPath: MapVectorPath = MapVectorPath.Cpu,
     val vectorInspection: Boolean = false,
+    val pitch: Int = 0,
 )
 
 internal fun cameraDestination(snapshot: MapCameraSnapshot, viewport: MapViewport): MapViewport? {

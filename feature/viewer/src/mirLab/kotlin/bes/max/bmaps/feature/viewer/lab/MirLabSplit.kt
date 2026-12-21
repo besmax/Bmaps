@@ -379,9 +379,9 @@ private fun LabPane(session: LabSession, pane: Pane, handle: MutableState<Offset
     val mode = options.graphics
     val center = handle.value
     val accepted by renderer.acceptedGraphics.collectAsStateWithLifecycle()
-    LaunchedEffect(renderer, options.composition, mode, center) {
+    LaunchedEffect(renderer, options.composition, mode, center, options.pitch) {
         if (mode == MapGraphicsMode.Off) renderer.setCompositionPreview(options.composition)
-        else renderer.setGraphicsPreview(mode, center.x, center.y)
+        else renderer.setGraphicsPreview(mode, center.x, center.y, options.pitch)
     }
     val snapshot by renderer.camera.collectAsStateWithLifecycle()
     val unit = LocalDensity.current.density
@@ -427,7 +427,15 @@ private fun LabPane(session: LabSession, pane: Pane, handle: MutableState<Offset
                 val previous = if (!moving && !multi) down.position else event.calculateCentroid(false)
                 val current = event.calculateCentroid(true)
                 if (previous != Offset.Unspecified && current != Offset.Unspecified) {
-                    move(previous, current - previous, event.calculateZoom())
+                    val view = active?.view.takeUnless { pane.canvasPreview }
+                    fun flat(point: Offset): Offset? {
+                        if (view == null) return point
+                        val hit = view.ground(ScenePoint(point.x.toDouble(), point.y.toDouble())) ?: return null
+                        return Offset(hit.x.toFloat(), hit.y.toFloat())
+                    }
+                    val from = flat(previous)
+                    val to = flat(current)
+                    if (from != null && to != null) move(from, to - from, event.calculateZoom())
                     moving = true
                 }
                 event.changes.forEach { it.consume() }

@@ -58,4 +58,5 @@
     <string name="lab_graphics_divider">Разделитель</string>
     <string name="lab_graphics_lens">Линза</string>
     <string name="lab_graphics_relief">Рельеф</string>
+    <string name="lab_graphics_perspective">Перспектива</string>
 </resources>

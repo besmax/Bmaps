@@ -57,6 +57,7 @@ private val retryBackoff = listOf(250.milliseconds, 500.milliseconds, 1_000.mill
 internal data class MirTileFrame(val camera: MapCameraSnapshot, val frame: MirGraphicsFrame, val pending: Boolean,
     val names: List<MapVectorName> = emptyList(),
     val inspected: List<InspectedTile> = emptyList(),
+    val sourceLevel: Int? = null,
 )
 
 internal class MirTileFrames(
@@ -578,7 +579,8 @@ internal class MirTileFrames(
                 fun corner(i: Int) = ScenePoint(xy[i].toDouble(), xy[i + 1].toDouble())
                 draws.addAll(batch.project(corner(0), corner(2), corner(6)))
             }
-            val coarse = MirTileFrame(camera, MirGraphicsFrame(camera.layout.width, camera.layout.height, draws, rasterEnd = draws.size), pending, names, inspected)
+            val coarse = MirTileFrame(camera, MirGraphicsFrame(camera.layout.width, camera.layout.height, draws, rasterEnd = draws.size), pending, names, inspected,
+                placements.firstOrNull()?.address?.level)
             return PlannedFrame(coarse, addresses, placements.size, refinementLevel, vector)
         }
     }

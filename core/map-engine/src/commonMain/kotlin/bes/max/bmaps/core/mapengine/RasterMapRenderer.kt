@@ -219,8 +219,8 @@ class RasterMapRenderer internal constructor(private val tileBudget: bes.max.mir
         lab.preview.value = if (enabled) (lab.preview.value as? CompositionPreview) ?: CompositionPreview() else null
     }
 
-    fun setGraphicsPreview(mode: MapGraphicsMode, x: Float, y: Float) {
-        lab.preview.value = if (mode == MapGraphicsMode.Off) null else GraphicsPreview(mode, x, y)
+    fun setGraphicsPreview(mode: MapGraphicsMode, x: Float, y: Float, pitch: Int = 0) {
+        lab.preview.value = if (mode == MapGraphicsMode.Off) null else GraphicsPreview(mode, x, y, if (mode.tilted) pitch else 0)
     }
 
     fun setVectorPath(path: MapVectorPath) {
@@ -476,7 +476,10 @@ class RasterMapRenderer internal constructor(private val tileBudget: bes.max.mir
                                 camera(value).copy(vectorEconomy = saving, vectorNight = dark, vectorPath = path, vectorInspection = inspect)
                             }
                         } else viewport.map(::camera)
-                        frames.loadRefined(plans).collect { publish(it) }
+                        val angles = lab.preview.map { (it as? GraphicsPreview)?.pitch ?: 0 }.distinctUntilChanged()
+                        frames.loadRefined(plans.combine(angles) { snapshot, pitch ->
+                            if (pitch == 0) snapshot else snapshot.copy(pitch = pitch)
+                        }).collect { publish(it) }
                     }
                 } finally {
                     commands.cancel()

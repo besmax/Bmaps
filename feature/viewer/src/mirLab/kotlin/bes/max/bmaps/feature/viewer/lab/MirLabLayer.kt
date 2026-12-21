@@ -75,6 +75,7 @@ internal data class LabOptions(
     val vectors: Boolean = false,
     val composition: Boolean = false,
     val graphics: MapGraphicsMode = MapGraphicsMode.Off,
+    val pitch: Int = 42,
     val gradient: Boolean = false,
     val dashes: Boolean = false,
     val simplify: Boolean = true,
