@@ -16,7 +16,11 @@ import kotlin.math.roundToInt
  * @property frame Quads including required coverage textures.
  */
 class ComposedFrame internal constructor(val frame: GraphicsFrame, private val words: IntArray) {
-    /** Returns the native interval, opacity byte, blend and mask flag for each group. */
+    /** Drops only the optional GPU decoration, keeping the mask and group blend intact. */
+    fun withoutDecoration(): ComposedFrame =
+        if (words.size >= 5 && words[words.size-5] == -1) ComposedFrame(frame, words.copyOf(words.size-5)) else this
+
+    /** Returns the group records and optional effect parameters for the native bridge. */
     fun packedGroups(): IntArray = words.copyOf()
 
     /** Stages the original once with [cache], shifting every overlay past newly admitted tiles. */
@@ -25,6 +29,7 @@ class ComposedFrame internal constructor(val frame: GraphicsFrame, private val w
         val delta = staged.draws.size - frame.draws.size
         val shifted = words.copyOf()
         for (i in shifted.indices step 5) {
+            if (shifted[i] < 0) break
             shifted[i] += delta
             shifted[i+1] += delta
         }
@@ -68,4 +73,14 @@ fun GraphicsFrame.composeOverlays(groups: List<OverlayGroup>): ComposedFrame {
     copyUntil(draws.size)
     require(output.size <= 10000)
     return ComposedFrame(copy(draws = output), words)
+}
+
+/**
+ * Isolates [group] and blurs its masked alpha on bgfx using [effect] in viewport pixels.
+ * Re-stage [ComposedFrame.withoutDecoration] if the additional targets cannot be allocated.
+ */
+fun GraphicsFrame.decorateOverlay(group: OverlayGroup, effect: LayerDecoration): ComposedFrame {
+    val source = composeOverlays(listOf(group))
+    val settings = intArrayOf(-1, effect.radius, effect.colorArgb, effect.dx, effect.dy)
+    return ComposedFrame(source.frame, source.packedGroups() + settings)
 }

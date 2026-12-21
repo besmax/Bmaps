@@ -293,6 +293,21 @@ Use the [clip probe](#marker-image-clipping) launch commands with `shared` or `u
 
 The primary bgfx coordinator accepts up to eight intervals in preorder. Paired panes use separate targets. Children render before their parent in sequential views after the reserved window IDs. One frame advance follows the final pane. Ordinary frames bypass this path.
 
-Targets use premultiplied RGBA8 and integer bounds rounded outwards in pane pixels. The device pool rounds capacity up in 64-pixel blocks and binds a fresh view for each use. A 64 MiB intermediate partition and 128 MiB raster partition bound color storage independently of the 8 MiB upload allowance. The pool keeps up to 32 targets charged until device shutdown. Command order permits reuse of a fitting target without retiring it. An incompatible size can exhaust this pool even if no target is currently bound. A rejected frame must retain the previous interaction snapshot and retry from original draws. Resize on Noop recreates the device and requires texture reload.
+Targets use premultiplied RGBA8 and integer bounds rounded outwards in pane pixels. The device pool rounds capacity up in 64-pixel blocks and binds a fresh view for each use. The intermediate budget is three rounded surface areas, clamped to 8–64 MiB. The 128 MiB raster partition and the 8 MiB upload allowance remain independent. Command order permits reuse of a fitting target. Each successful submission retires unused entries, including all intermediates on return to ordinary drawing. The owner releases their logical charge after single-threaded bgfx processes the queued destroy commands. Driver allocations can outlive that point. A rejected resize can require one plain submission before retrying with larger targets. A rejected frame must retain the previous interaction snapshot and retry from original draws. Resize on Noop recreates the device and requires texture reload.
 
 Call `frame.composeOverlays(groups)` after vector insertion. Stage the resulting object with the shared slot cache and submit its frame and packed groups together. Use Android `composedFrame` or iOS `submitComposed`. Indexed placement stays on the base map. Alpha coverage uses an integer-aligned texture and destination-in. Screen uses one fixed-function draw. Multiply preserves destination alpha during the first RGB pass, then adds the source contribution outside destination coverage and updates alpha. Allow one extra byte of rounding error for the intermediate RGB result. No active attachment is sampled.
+
+Use `frame.decorateOverlay(group, LayerDecoration(12, 0x80000000.toInt(), 3, 5))` for one dynamic shadow. A zero offset gives a glow. The source includes offscreen casters. After masking, two GPU passes average alpha horizontally and vertically with transparent exterior samples. The original content is then composited over the tint and group opacity applied once. Selection follows the original masked content. If allocation fails, re-stage `source.withoutDecoration()` to preserve the mask. Scene Canvas callers can decorate flattened artwork on the CPU.
+
+The effect program shares the fixture vertex shader. To refresh its pinned fragments after a source edit, use the verified shaderc from the repository root.
+
+```sh
+s=mir/native/shaders
+for spec in 'vulkan android spirv10-10' 'gles android 300_es' 'metal ios metal20-11'; do
+    set -- $spec
+    mir/build/deps/host/shaderc -f "$s/effect.fs.sc" -o "$s/prebuilt/effect.$1.fs.bin" \
+        --type fragment --platform "$2" --profile "$3" --varyingdef "$s/fixture.varying.def.sc" \
+        -i mir/build/deps/bgfx-src/bgfx/src --Werror
+done
+(cd "$s" && shasum -a 256 effect.fs.sc prebuilt/effect.*.fs.bin > effect.sha256)
+```

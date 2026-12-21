@@ -15,8 +15,7 @@ import bes.max.mir.cinterop.MIR_BGFX_METAL
 import bes.max.mir.cinterop.MIR_BGFX_OK
 import bes.max.mir.cinterop.MIR_CAMERA_SNAPSHOT_VERSION
 import bes.max.mir.cinterop.mir_bgfx_arm
-import bes.max.mir.cinterop.mir_bgfx_composed_frame
-import bes.max.mir.cinterop.mir_bgfx_group
+import bes.max.mir.cinterop.mir_bgfx_styled_frame
 import bes.max.mir.graphics.ComposedFrame
 import bes.max.mir.cinterop.mir_bgfx_plan
 import bes.max.mir.cinterop.mir_bgfx_raster_atlas_frame
@@ -247,10 +246,9 @@ class MirIosBgfxRaster(private val layer: CAMetalLayer) {
         plan.clip.height = height
 
         if (groups != null && groups.isNotEmpty()) {
-            check(sizeOf<mir_bgfx_group>() == 5L * Int.SIZE_BYTES)
             return@memScoped groups.usePinned {
-                mir_bgfx_composed_frame(owner, plan.ptr, quads, count.toULong(), atlasSlots.toULong(),
-                    it.addressOf(0).reinterpret(), (groups.size / 5).toULong(), 0) == 0
+                mir_bgfx_styled_frame(owner, plan.ptr, quads, count.toULong(), atlasSlots.toULong(),
+                    it.addressOf(0), groups.size.toULong(), 0) == 0
             }
         }
         mir_bgfx_raster_atlas_frame(owner, plan.ptr, quads, count.toULong(), atlasSlots.toULong()) == 0

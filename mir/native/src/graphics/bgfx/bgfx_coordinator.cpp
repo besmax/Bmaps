@@ -213,8 +213,10 @@ struct Coordinator {
         return MIR_BGFX_OK;
     }
 
-    void finishFrame(uint32_t indexedDraws = 0, uint32_t rasterDraws = 0) {
+    void finishFrame(uint32_t indexedDraws = 0, uint32_t rasterDraws = 0, uint32_t used = 0) {
+        targets.trim(used);
         bgfx::frame();
+        targets.frameComplete();
         raster.frameComplete();
         indexed.frameComplete(indexedDraws, rasterDraws);
     }

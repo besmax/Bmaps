@@ -118,17 +118,12 @@ static jint submitFrame(JNIEnv* env, jlong owner, jint width, jint height, jintA
     plan.clip = {0, 0, width, height};
     if (packed) {
         const auto size = env->GetArrayLength(packed);
-        if (size > 40 || size % 5) return MIR_BGFX_INVALID;
-        jint words[40]{};
+        if (size > 45 || size % 5) return MIR_BGFX_INVALID;
+        jint words[45]{};
         env->GetIntArrayRegion(packed, 0, size, words);
         if (env->ExceptionCheck()) return MIR_BGFX_INVALID;
-        mir_bgfx_group groups[8]{};
-        for (int i = 0; i < size; i += 5) {
-            groups[i/5] = {uint32_t(words[i]), uint32_t(words[i+1]), uint32_t(words[i+2]),
-                           uint32_t(words[i+3]), uint32_t(words[i+4])};
-        }
-        return mir_bgfx_composed_frame(active->owner, &plan, quads.data(), quads.size(),
-                                       uint64_t(atlasSlots), groups, size/5, paired);
+        return mir_bgfx_styled_frame(active->owner, &plan, quads.data(), quads.size(),
+                                      uint64_t(atlasSlots), words, size, paired);
     }
     const auto submit = paired ? mir_bgfx_raster_pair : mir_bgfx_raster_atlas_frame;
     return submit(active->owner, &plan, quads.data(), quads.size(), static_cast<uint64_t>(atlasSlots));

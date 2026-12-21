@@ -47,6 +47,15 @@ int mir_bgfx_composed_frame(uint64_t owner, const mir_bgfx_plan* plan,
                             const mir_raster_quad* quads, size_t count, uint64_t atlas_slots,
                             const mir_bgfx_group* groups, size_t group_count, int paired);
 
+/** Same owner and validation as mir_bgfx_composed_frame. Packed groups contain
+ * first, end, opacity, blend, mask. An optional trailing five-word record
+ * (-1, radius 0..64, straight ARGB, dx, dy) decorates a single overlay.
+ * Offsets are signed physical pixels in [-512,512]. On refusal submit the
+ * original masked group without the optional effect. */
+int mir_bgfx_styled_frame(uint64_t owner, const mir_bgfx_plan* plan,
+                          const mir_raster_quad* quads, size_t count, uint64_t atlas_slots,
+                          const int32_t* words, size_t word_count, int paired);
+
 /// A raster quad with marker-local clipping geometry and texel-center atlas bounds.
 typedef struct mir_marker_quad {
     mir_raster_quad quad;

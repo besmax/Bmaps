@@ -634,6 +634,7 @@ A mask is a local coverage source without independent selection. Evaluate covera
 | M78e.5 | Shadows and glow | Separable blur, bounded sampling margins, seam checks and deterministic degradation. |
 | M78e.6 | Theme transitions | Interpolate two aligned premultiplied outputs with complementary weights. Check missing coverage, interrupted transitions, stable selection and peak memory. |
 | M78e.7 | Standalone examples and Bmaps Lab | Compare unchanged scenes, CPU reference and bgfx, including sustained motion, memory pressure and recovery. Document support and fallback per backend. |
+| M78e.8 | Dynamic GPU shadow and glow | Preserve masked alpha, offscreen contributions, picking and bounded retirement. |
 
 Run Opus High followed by Neon High at design and critical implementation reviews. Start each step with failing tests. Follow M78e with M78d.9, then M78f and M78g. Reuse bounded targets for density accumulation and comparison only after validating their format, precision and lifetime requirements. Keep future depth attachments out of the 2D API.
 

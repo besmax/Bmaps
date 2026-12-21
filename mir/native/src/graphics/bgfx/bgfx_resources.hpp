@@ -25,8 +25,8 @@ inline bgfx::TextureHandle createTexture(Texture kind) {
                                  bgfx::copy(pixels.data(), edge * edge * sizeof(Pixel)));
 }
 
-inline bgfx::ProgramHandle createProgram(bgfx_shaders::Backend backend) {
-    const auto shaders = bgfx_shaders::fixture(backend);
+inline bgfx::ProgramHandle createProgram(bgfx_shaders::Backend backend, bool effect = false) {
+    const auto shaders = effect ? bgfx_shaders::effect(backend) : bgfx_shaders::fixture(backend);
     if (shaders.vertex.empty() || shaders.fragment.empty()) return BGFX_INVALID_HANDLE;
     auto load = [](auto bytes) {
         return bgfx::createShader(bgfx::makeRef(bytes.data(), uint32_t(bytes.size())));
@@ -46,12 +46,24 @@ inline bgfx::ProgramHandle createProgram(bgfx_shaders::Backend backend) {
 struct Resources {
     bgfx::VertexLayout layout;
     bgfx::ProgramHandle program = BGFX_INVALID_HANDLE;
+    bgfx::ProgramHandle effect = BGFX_INVALID_HANDLE;
+    bgfx::UniformHandle parameters = BGFX_INVALID_HANDLE;
+    bgfx_shaders::Backend backend{};
+
+    bool prepareEffect() {
+        if (!bgfx::isValid(effect)) effect = createProgram(backend, true);
+        if (!bgfx::isValid(parameters))
+            parameters = bgfx::createUniform("u_mirEffect", bgfx::UniformType::Vec4, 3);
+        return bgfx::isValid(effect) && bgfx::isValid(parameters);
+    }
+
     bgfx::UniformHandle sampler = BGFX_INVALID_HANDLE;
     std::array<bgfx::TextureHandle, 4> textures{{
         BGFX_INVALID_HANDLE, BGFX_INVALID_HANDLE, BGFX_INVALID_HANDLE, BGFX_INVALID_HANDLE
     }};
 
     bool initialize(bgfx_shaders::Backend backend) {
+        this->backend = backend;
         layout.begin()
             .add(bgfx::Attrib::Position, 3, bgfx::AttribType::Float)
             .add(bgfx::Attrib::TexCoord0, 2, bgfx::AttribType::Float)
@@ -76,6 +88,8 @@ struct Resources {
     void release() {
         for (auto texture : textures) if (bgfx::isValid(texture)) bgfx::destroy(texture);
         if (bgfx::isValid(sampler)) bgfx::destroy(sampler);
+        if (bgfx::isValid(effect)) bgfx::destroy(effect);
+        if (bgfx::isValid(parameters)) bgfx::destroy(parameters);
         if (bgfx::isValid(program)) bgfx::destroy(program);
         *this = {};
     }
