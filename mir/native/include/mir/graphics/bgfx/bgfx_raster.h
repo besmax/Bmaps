@@ -55,6 +55,8 @@ int mir_bgfx_composed_frame(uint64_t owner, const mir_bgfx_plan* plan,
  * secondary map is sampled inside a lens with 1..16 times magnification.
  * Version 2 of either perspective packet adds an opaque ARGB clear color
  * immediately after height. The background stays in screen space.
+ * Plane version 3 appends the first screen-space draw index after ARGB.
+ * The suffix uses an identity transform and preserves the raster pass.
  * Terrain starts with (-5, 1, pitch degrees, width, height), followed by
  * up to 49152 triangle vertices of seven words each. A triangle shares
  * one draw index. Each vertex holds that index, float bits for x, y, z

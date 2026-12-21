@@ -651,7 +651,7 @@ namespace {
 template<class Quad>
 int quadFrame(uint64_t owner, const mir_bgfx_plan* plan, const Quad* quads, size_t count,
               std::optional<uint64_t> atlas = {}, bool pair = false, const mir::Perspective* plane = nullptr,
-              uint32_t clear = 0x112233ff) {
+              uint32_t clear = 0x112233ff, size_t screenStart = SIZE_MAX) {
     std::lock_guard lock(renderer.mutex);
     if (int status = renderer.check(owner)) return status;
     if (!plan || (count && !quads)) return MIR_BGFX_INVALID;
@@ -659,6 +659,7 @@ int quadFrame(uint64_t owner, const mir_bgfx_plan* plan, const Quad* quads, size
     auto& window = renderer.windows.front();
     if (int status = validate(window, *plan)) return status;
 
+    if (screenStart < count && bgfx::getCaps()->limits.maxViews < 2) return MIR_BGFX_LIMIT;
     if (plane && (window.width != plane->width() || window.height != plane->height())) return MIR_BGFX_INVALID;
     const auto& resources = renderer.resources;
     const auto& slots = renderer.raster.slots;
@@ -701,7 +702,7 @@ int quadFrame(uint64_t owner, const mir_bgfx_plan* plan, const Quad* quads, size
         }
         const auto indexed = placement(quad);
         if (!indexed || split) {
-            if (quad.slot != previousSlot) ++rasterDraws;
+            if (quad.slot != previousSlot || i == screenStart) ++rasterDraws;
             previousSlot = quad.slot;
             vertices += 6;
         }
@@ -771,10 +772,16 @@ int quadFrame(uint64_t owner, const mir_bgfx_plan* plan, const Quad* quads, size
             const auto matrix = plane->clipTransform(bgfx::getCaps()->homogeneousDepth);
             bgfx::setViewTransform(view, nullptr, matrix.data());
         }
-        if (!vertices && !indexedDraws) bgfx::touch(view);
+        if ((!vertices && !indexedDraws) || screenStart == 0) bgfx::touch(view);
     }
     uint16_t scissor = UINT16_MAX;
     for (size_t i = 0; i < count; ++i) {
+        if (i == screenStart) {
+            flush();
+            previousSlot = UINT32_MAX;
+            configureView(++view, window, plan->clip);
+            bgfx::setViewClear(view, BGFX_CLEAR_NONE);
+        }
         const auto& quad = quads[i];
         if (!mir::raster::visible(quad)) continue;
         const auto& raster = mir::raster::rasterQuad(quad);

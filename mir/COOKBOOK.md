@@ -272,6 +272,16 @@ cmake --build mir/build/jni --target mir_core
 
 For a raster frame in physical pixels, call `PerspectiveView(frame.width, frame.height, 42).compose(frame).stage(cache)` before submission. Keep the view with the successfully submitted frame until replacement or surface retirement. Convert both gesture centroids with `view.ground(point)` before a flat pan or pinch. A null result means the ray missed the depth interval. Project screen-sized symbol anchors with `view.project(point)` and draw the artwork in a separate screen overlay.
 
+For a plane with screen-space overlays, stage the tiles first. Pass the first screen draw index after staging and submit the result directly. Here the last two draws are upright pins.
+
+```kotlin
+val staged = cache.stageTiles(frame)
+val view = PerspectiveView(staged.width, staged.height, 42)
+val scene = view.compose(staged).withSurfaceBackground(
+    argb = 0xff101318.toInt(), screenStart = staged.draws.size - 2,
+)
+```
+
 Reuse a height grid between poses. Recompute its rectangle and the conversion from source height units for each camera. For a 600 by 400 viewport with an already staged raster frame, a minimal hill looks like this.
 
 ```kotlin
