@@ -91,6 +91,7 @@ internal class MirTileFrames(
     availableLevels: Set<Int>? = null,
     private val timeSource: TimeSource = TimeSource.Monotonic,
     private val trials: TileTrialControls? = null,
+    private val inspectionBytes: Long = INSPECTION_BYTES,
 ) {
     constructor(session: TileSession, layers: List<TileLayer>, decode: (ByteArray) -> MirPixels?) :
         this(session, layers, decode, null)
@@ -809,8 +810,8 @@ internal class MirTileFrames(
                     sibling.evicted = false
                 }
             }
-            trimSharedInspections(cache.values, INSPECTION_BYTES, { it.inspection?.source }, { it.estimatedBytes }) {
-                it.oversized = checkNotNull(it.inspection).source.estimatedBytes > INSPECTION_BYTES
+            trimSharedInspections(cache.values, inspectionBytes, { it.inspection?.source }, { it.estimatedBytes }) {
+                it.oversized = checkNotNull(it.inspection).source.estimatedBytes > inspectionBytes
                 it.evicted = true
                 it.inspection = null
             }
