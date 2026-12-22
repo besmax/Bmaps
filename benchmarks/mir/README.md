@@ -639,7 +639,20 @@ On Honor ROD2-W09 at 3000 × 1920, one ARM64 release Lab pane ran the [MIR2 vect
 | `2ceb589b` | Repeat | 937 | 16.63 / 16.63 / 33.26 | 49.89 | 26 |
 | `2ceb589b` | Third | 923 | 16.63 / 16.63 / 33.26 | 49.89 | 36 |
 
-Reusing POI order reduced long intervals. The 182.94 ms gap at 2.15 s remains unexplained. Thermal status was 0 after each run. PSS after the last three flights ranged from 311,215 to 363,362 KiB.
+Reusing POI order reduced long intervals. The 182.94 ms gap at 2.15 s remains unexplained. Thermal status was 0 after each run. PSS after the three flights at `2ceb589b` ranged from 311,215 to 363,362 KiB.
+
+With the standard POI catalog, **Other** off and the same replay procedure, the following trials compared individual icon order with [draws grouped by texture](../../mir/README.md#vector-tile-decoding).
+
+| Revision | Trial | Presentations | p50 / p95 / p99 (ms) | Maximum (ms) | Intervals over 25 ms |
+| --- | --- | ---: | --- | ---: | ---: |
+| `ce60caae` | First | 920 | 16.63 / 16.63 / 33.26 | 49.89 | 42 |
+| `ce60caae` | Repeat | 917 | 16.63 / 33.26 / 33.26 | 49.89 | 46 |
+| `ce60caae` | Third | 913 | 16.63 / 33.26 / 33.26 | 33.27 | 49 |
+| `7f8544bd` | First | 920 | 16.63 / 16.63 / 33.26 | 33.26 | 41 |
+| `7f8544bd` | Repeat | 921 | 16.63 / 16.63 / 33.26 | 49.89 | 38 |
+| `7f8544bd` | Third | 931 | 16.63 / 16.63 / 33.26 | 49.89 | 31 |
+
+All six thermal readings were 0. Grouped trials recorded fewer long intervals than the initial catalog trials. The earlier `2ceb589b` workload used different artwork and visibility. Its median count was 26 against 38 with the grouped catalog. These sequential trials cannot establish performance parity. At 42° in Buildings, tapping Inn Cafe returned source ID 24264154071 before and after grouping. Separate launches differed in label placement. The **Other** toggle restored and hid neutral dots at `ce60caae`.
 
 For brightness, set pitch to 1°, zoom in once and pan horizontally 800 px each way in 2.15 and 1.8 seconds. Record H.264 at 1500 × 960 and 18 Mbps. Crop the central 1200 × 540 region at (150,300), downsample to 300 × 135 and compare mean 8-bit grayscale between consecutive frames. The largest jump was 45.74 before the terrain submission fixes, 0.29 in a flat control and 0.20 at `2ceb589b`. This measures whole-frame flashes. Individual icons may still change at label collisions, coverage boundaries or changes to the candidate set.
 
