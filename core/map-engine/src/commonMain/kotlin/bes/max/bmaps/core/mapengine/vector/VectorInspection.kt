@@ -12,8 +12,8 @@ import bes.max.bmaps.core.mapengine.MapPoint
 import bes.max.bmaps.core.mapengine.MirPresentation
 import bes.max.bmaps.core.mapengine.TileKey
 import bes.max.bmaps.core.mapengine.camera.screenPosition
-import bes.max.bmaps.core.mapengine.diagnostics.MapGraphicsHandle
-import bes.max.bmaps.core.mapengine.diagnostics.tilePixel
+import bes.max.bmaps.core.mapengine.render.MapGraphicsHandle
+import bes.max.bmaps.core.mapengine.render.tilePixel
 import bes.max.bmaps.core.mapengine.render.MirGraphicsFrame
 import bes.max.bmaps.core.mapengine.render.MirPixels
 import bes.max.bmaps.core.mapengine.terrain.BuildingSource

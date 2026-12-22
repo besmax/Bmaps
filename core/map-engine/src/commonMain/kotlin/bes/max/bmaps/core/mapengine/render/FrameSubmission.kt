@@ -8,7 +8,6 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.core.mapengine.render
 
-import bes.max.bmaps.core.mapengine.diagnostics.MapGraphicsHandle
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
@@ -26,7 +25,12 @@ internal class FrameSubmission {
     val projection = handles.asStateFlow()
 
     // A concurrent replacement must win even if an old surface finishes detaching last.
-    private fun publishProjection() = handles.update { current.value?.projection }
+    private fun publishProjection() {
+        do {
+            val record = current.value
+            handles.value = record?.projection
+        } while (record !== current.value)
+    }
 
     fun accepted(frame: MirGraphicsFrame) = current.value?.takeIf { it.identity === frame.identity }
 
@@ -50,7 +54,7 @@ internal class FrameSubmission {
     }
 
     fun stopInspection() {
-        current.update { record -> record?.let { Accepted(it.identity, null, null, it.token) } }
+        current.update { record -> record?.let { Accepted(it.identity, null, it.projection, it.token) } }
         publishProjection()
     }
 

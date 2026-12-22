@@ -9,6 +9,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 package bes.max.bmaps.core.mapengine.diagnostics
 
 import bes.max.bmaps.core.mapengine.render.texture
+import bes.max.bmaps.core.mapengine.render.tilePixel as projectedTilePixel
 import bes.max.bmaps.core.mapengine.MapWindow
 import bes.max.bmaps.core.mapengine.camera.MapCameraSnapshot
 import bes.max.bmaps.core.mapengine.render.MirGraphicsFrame
@@ -23,27 +24,19 @@ import bes.max.mir.*
 import bes.max.mir.graphics.*
 import kotlin.math.*
 
-enum class MapGraphicsMode { Off, Glow, Heatmap, Divider, Lens, Relief, Perspective, Terrain, City, Flight }
+typealias MapGraphicsMode = bes.max.bmaps.core.mapengine.render.MapGraphicsMode
+typealias MapGraphicsHandle = bes.max.bmaps.core.mapengine.render.MapGraphicsHandle
+
+internal fun MapGraphicsHandle?.tilePixel(pixel: Offset) = projectedTilePixel(pixel)
 
 val MapGraphicsMode.tilted get() = when (this) {
     MapGraphicsMode.Perspective, MapGraphicsMode.Terrain, MapGraphicsMode.City, MapGraphicsMode.Flight -> true
     else -> false
 }
 
-data class MapGraphicsHandle(val mode: MapGraphicsMode, val x: Float, val y: Float, val width: Int, val height: Int,
-    val view: PerspectiveView? = null, val surface: TerrainSurface? = null)
-
 internal fun MapCameraSnapshot.overlayCamera(preview: LabGraphicsPreview?): MapCameraSnapshot {
     if (preview !is GraphicsPreview || !preview.tilted) return this
     return copy(pitch = preview.pitch, terrain = preview.terrainField, elevatedSurface = preview.elevatedSurface)
-}
-
-internal fun MapGraphicsHandle?.tilePixel(pixel: Offset): ScenePoint? {
-    val screen = ScenePoint(pixel.x.toDouble(), pixel.y.toDouble())
-    val mesh = this?.surface
-    if (mesh != null) return mesh.pick(screen)
-    val plane = this?.view ?: return screen
-    return plane.ground(screen)
 }
 
 fun MapGraphicsMode.control(width: Int, height: Int, x: Float, y: Float): MapComparison? = when (this) {

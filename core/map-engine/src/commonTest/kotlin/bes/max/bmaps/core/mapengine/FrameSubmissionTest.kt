@@ -46,3 +46,18 @@ class SubmissionLifetimeTest {
         assertFalse(frames.wasSubmitted(frame))
     }
 }
+
+class ProjectionLifetimeTest {
+    @Test fun inspectionEndsWithoutChangingThePresentedProjection() {
+        val frames = FrameSubmission()
+        val frame = MirGraphicsFrame(32, 32, emptyList())
+        val projection = bes.max.bmaps.core.mapengine.diagnostics.MapGraphicsHandle(
+            bes.max.bmaps.core.mapengine.diagnostics.MapGraphicsMode.Perspective, .5f, .5f, 32, 32)
+        val token = frames.confirm(frame, frame, projection, true)
+        frames.stopInspection()
+        assertSame(projection, frames.accepted(frame)?.projection)
+        assertSame(projection, frames.projection.value)
+        assertTrue(frames.detach(token))
+        assertNull(frames.projection.value)
+    }
+}
