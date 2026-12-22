@@ -112,6 +112,30 @@ def check_edges(module, name, dependencies, redirect=None):
     require(actual == required, (module, name, actual))
 
 
+def check_files(module, variant):
+    name = variant['name']
+    require(not variant.get('dependencyConstraints') and not variant.get('capabilities'), (module, name))
+    if variants(module)[name]:
+        require('files' not in variant, (module, name))
+        return
+    if 'Sources' in name:
+        suffixes = ['-sources.jar']
+    elif 'Metadata' in name:
+        suffixes = ['-metadata.jar']
+    elif 'Resources' in name:
+        suffixes = ['-kotlin_resources.kotlin_resources.zip']
+    elif module.endswith(('-android', '-native')):
+        suffixes = ['.aar']
+    elif '-ios' in module:
+        suffixes = ['.klib']
+        if module.startswith('mir-core-'):
+            suffixes.append('-cinterop-mir.klib')
+    else:
+        suffixes = ['.jar']
+    actual = [file['url'] for file in variant.get('files', [])]
+    require(sorted(actual) == sorted(f'{module}-{VERSION}{s}' for s in suffixes), (module, name, actual))
+
+
 def metadata(path, module, update=False):
     data = json.loads(path.read_text())
     check_dependency(data['component'])
@@ -122,6 +146,7 @@ def metadata(path, module, update=False):
         require(data['component']['url'] == f'../../{root}/{VERSION}/{root}-{VERSION}.module', path)
     check_variants(module, [v['name'] for v in data['variants']])
     for variant in data['variants']:
+        check_files(module, variant)
         for dep in variant.get('dependencies', []):
             check_dependency(dep)
         redirect = variant.get('available-at')
