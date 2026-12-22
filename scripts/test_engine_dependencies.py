@@ -54,3 +54,16 @@ class EngineDependenciesTest(unittest.TestCase):
     def test_platform_submission_and_vector_selection_do_not_require_lab(self):
         for name in ("render", "vector", "tiles", "graphics"):
             self.assertNotIn("diagnostics", dependencies()[name])
+
+    def test_comments_and_strings_do_not_create_edges_but_string_templates_do(self):
+        with tempfile.TemporaryDirectory() as root:
+            folder = Path(root) / "commonMain/java"
+            folder.mkdir(parents=True)
+            (folder / "View.kt").write_text('''package engine.view
+                // engine.Config
+                /* engine.Config */
+                val message = "engine.Config ${engine.model.Caption()}"
+            ''')
+            (folder / "Model.kt").write_text("package engine.model\nclass Caption")
+            (folder / "Root.kt").write_text("package engine\nclass Config")
+            self.assertEqual(dependencies(Path(root), "engine")["view"], {"model"})

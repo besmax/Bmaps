@@ -7,18 +7,39 @@
 """Check dependencies between map engine packages across production source sets."""
 from pathlib import Path
 import re
+import subprocess
+from functools import lru_cache
+
+if __package__:
+    from .check_mir_kdoc import compiler_classpath
+else:
+    from check_mir_kdoc import compiler_classpath
 
 
 ENGINE = Path(__file__).resolve().parents[1] / "core/map-engine/src"
 
 
-def dependencies(root=ENGINE, prefix="bes.max.bmaps.core.mapengine"):
+@lru_cache(maxsize=1)
+def production_graph():
+    return dependencies(ENGINE)
+
+
+def dependencies(root=None, prefix="bes.max.bmaps.core.mapengine"):
+    if root is None:
+        return production_graph()
     packages = {}
-    for path in root.glob("*/kotlin/**/*.kt"):
-        if "Test" in path.relative_to(root).parts[0]:
-            continue
-        text = path.read_text(encoding="utf-8")
-        package = re.search(r"(?m)^package\s+([\w.]+)", text).group(1)
+    files = sorted(path for path in root.glob("*/*/**/*.kt")
+                   if path.relative_to(root).parts[1] in ("java", "kotlin")
+                   and not path.relative_to(root).parts[0].lower().endswith("test"))
+    source = Path(__file__).with_name("EngineReferences.java")
+    result = subprocess.run(["java", "-cp", compiler_classpath(), str(source), *files],
+                            check=True, capture_output=True, text=True)
+    for path, text in zip(files, result.stdout.splitlines(), strict=True):
+        text = re.sub(r"\s*\.\s*", ".", text)
+        declaration = re.search(r"\bpackage\s+([\w.]+)", text)
+        if not declaration:
+            raise ValueError(f"No package declaration in {path}")
+        package = declaration.group(1)
         if package == prefix or package.startswith(prefix + "."):
             packages.setdefault(package, []).append(text)
 
