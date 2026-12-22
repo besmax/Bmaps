@@ -114,7 +114,9 @@ private fun RasterMapContent(
     val inspecting by renderer.lab.active.collectAsStateWithLifecycle()
     val pois = if (!inspecting || scene == null || scene.inspected.isEmpty()) emptyList() else {
         val candidates = remember(scene.inspected, labelCamera, hidden) {
-            buildList { scene.inspected.forEach { it.appendPois(this, requireNotNull(labelCamera), hidden) } }
+            val visible = PoiCandidates()
+            scene.inspected.forEach { it.appendPois(visible, requireNotNull(labelCamera), hidden) }
+            visible.entries
         }
         val camera = requireNotNull(labelCamera)
         val ordered = if (terrain == null) candidates else remember(candidates,camera) { distributedPois(candidates,camera) }

@@ -229,8 +229,8 @@ class MapMarkerLayer(val composeOverscanPx: Int = 0) {
     }
 
     private class Admission(val mode: MapMarkerMode, val mayOverflow: Boolean) {
-        val native = MarkerHeap()
-        val compose = MarkerHeap()
+        val native = MarkerHeap<Entry>(MAX_QUADS)
+        val compose = MarkerHeap<Entry>(MAX_QUADS)
         var visible = 0
         var examined = 0
 
@@ -250,36 +250,6 @@ class MapMarkerLayer(val composeOverscanPx: Int = 0) {
             ordered.addAll(compose.entries)
             ordered.sort()
             return MarkerSelection(loaded, fallback, ordered.map { it.withOwner(isNative(it)) }, visible, examined)
-        }
-    }
-
-    private class MarkerHeap {
-        val entries = ArrayList<Entry>()
-        fun canAdmit(rank: Entry) = entries.size < MAX_QUADS || rank > entries[0]
-
-        fun offer(entry: Entry) {
-            if (entries.size < MAX_QUADS) {
-                var index = entries.size
-                entries.add(entry)
-                while (index > 0) {
-                    val parent = (index - 1) / 2
-                    if (entries[parent] <= entry) break
-                    entries[index] = entries[parent]
-                    index = parent
-                }
-                entries[index] = entry
-                return
-            }
-            if (entry <= entries[0]) return
-            var index = 0
-            while (2 * index + 1 < entries.size) {
-                var child = 2 * index + 1
-                if (child + 1 < entries.size && entries[child + 1] < entries[child]) child++
-                if (entry <= entries[child]) break
-                entries[index] = entries[child]
-                index = child
-            }
-            entries[index] = entry
         }
     }
 

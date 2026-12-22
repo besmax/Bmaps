@@ -25,6 +25,26 @@ internal data class MapVectorPoi(
     val feature: VectorFeature? = null,
 )
 
+// Use a stable spatial sample only when the visible set exceeds the candidate budget.
+internal class PoiCandidates {
+    private class Candidate(val poi: MapVectorPoi, val order: Int) : Comparable<Candidate> {
+        private val rank = poi.point.hashCode() * -1640531527
+
+        override fun compareTo(other: Candidate): Int {
+            val result = rank.compareTo(other.rank)
+            if (result != 0) return result
+            return compareValuesBy(poi, other.poi, { it.point.x }, { it.point.y }, { it.category })
+        }
+    }
+
+    private val kept = MarkerHeap<Candidate>(POI_CANDIDATES)
+    private var order = 0
+
+    fun offer(poi: MapVectorPoi) = kept.offer(Candidate(poi, order++))
+
+    val entries get() = kept.entries.sortedBy { it.order }.map { it.poi }
+}
+
 internal data class PlacedVectorPoi(val poi: MapVectorPoi, val draw: MirGraphicsQuad) {
     fun contains(x: Float, y: Float): Boolean {
         val xy = draw.xy
