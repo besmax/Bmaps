@@ -41,7 +41,7 @@ import bes.max.bmaps.core.mapengine.vector.preparePois
 import bes.max.bmaps.core.mapengine.vector.projectVectors
 import bes.max.bmaps.core.mapengine.vector.projectedVectorNames
 import bes.max.bmaps.core.mapengine.vector.projectedVectorPois
-import bes.max.mir.graphics.poiDrawsByPage
+import bes.max.bmaps.core.mapengine.render.insertSymbols
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.IntSize
@@ -154,7 +154,7 @@ private fun MapViewContent(
             preparePois(grid) { add -> scene.inspected.forEach { tile -> tile.forEachPoi(hidden, zoom, add) } }
         }
         val ordered = prepared ?: remember(scene.inspected, camera, hidden) {
-            val visible = PoiCandidates()
+            val visible = PoiCandidates(grid)
             for (tile in scene.inspected) tile.forEachPoi(hidden, zoom) { poi ->
                 val center = camera.screenPosition(poi.point)
                 if (center.x >= 0 && center.x < camera.layout.width && center.y >= 0 && center.y < camera.layout.height)
@@ -182,8 +182,9 @@ private fun MapViewContent(
         val vectors = remember(labelCamera, vectorTiles) { projectVectors(requireNotNull(labelCamera), vectorTiles) }
         remember(base, it.camera, paths, markers, vectors, names, pois, preview, canvasPreview, faces) {
             val foreground = geometry.render(base, requireNotNull(labelCamera), paths, markers)
-            val named = foreground.insertVectors(base.draws.size, names + pois.poiDrawsByPage())
-            val result = named.insertVectors(base.draws.size, vectors)
+            val content = foreground.insertVectors(base.draws.size, vectors)
+            val index = base.draws.size + (content.frame.draws.size - foreground.frame.draws.size)
+            val result = content.insertSymbols(index, names, pois.map { it.draw })
             if (preview == null) result else MirOverlayFrame(
                 if (canvasPreview) checkNotNull(preview).reference(result.frame) else result.frame.copy(),
                 result.markers, result.paths,
@@ -192,7 +193,7 @@ private fun MapViewContent(
     }
     if (inspecting) {
         val visibility = remember(overlays, scene, names, pois, candidates, zoom) {
-            if (overlays == null || scene == null) null else
+            if (overlays == null) null else
                 bes.max.bmaps.core.mapengine.vector.vectorVisibility(overlays.frame, names, pois, candidates,
                     scene.inspected.size, scene.evicted, zoom, pitch)
         }

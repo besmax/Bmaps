@@ -42,6 +42,12 @@ class PoiGrid private constructor(private val width: Double, private val height:
         }
     }
 
+    internal fun bucket(point: PoiSymbol): Int {
+        val x = floor(point.x / width * 4).toLong()
+        val y = floor(point.y / height * 4).toLong()
+        return ((x and 31) + (y and 31) * 32).toInt()
+    }
+
     /** Compares the quantized spans with [other]. */
     override fun equals(other: Any?) = other is PoiGrid && width == other.width && height == other.height
 
@@ -84,8 +90,10 @@ class PoiGrid private constructor(private val width: Double, private val height:
     }
 }
 
-/** Bounded spatial sample for streams too large to cache. Supply only eligible visible points. */
-class PoiCandidates<T : PoiSymbol> {
+/** Bounded spatial sample for streams too large to cache. Supply only eligible visible points.
+ * With [grid], reserve one representative per occupied subdivision of a repeating 32 × 32 grid.
+ */
+class PoiCandidates<T : PoiSymbol>(private val grid: PoiGrid? = null) {
     private class Candidate<T : PoiSymbol>(val poi: T, val order: Int) : Comparable<Candidate<T>> {
         private val rank = (31 * poi.x.hashCode() + poi.y.hashCode()) * -1640531527
 
@@ -99,14 +107,28 @@ class PoiCandidates<T : PoiSymbol> {
     }
 
     private val kept = ArrayList<Candidate<T>>()
+    private val cells = mutableMapOf<Int, Candidate<T>>()
     private var order = 0
 
     /** Up to 2,048 retained symbols in input order for subsequent [PoiGrid.order]. */
-    val entries: List<T> get() = kept.sortedBy { it.order }.map { it.poi }
+    val entries: List<T> get() {
+        if (cells.isEmpty()) return kept.sortedBy { it.order }.map { it.poi }
+        val selected = cells.values.associateByTo(mutableMapOf()) { it.order }
+        for (entry in kept.sortedDescending()) {
+            if (selected.size == POI_LIMIT) break
+            selected[entry.order] = entry
+        }
+        return selected.values.sortedBy { it.order }.map { it.poi }
+    }
 
     /** Offer one [poi] without retaining the rejected portion of the stream. */
     fun offer(poi: T) {
         val entry = Candidate(poi, order++)
+        if (grid != null) {
+            val key = grid.bucket(poi)
+            val previous = cells[key]
+            if (previous == null || previous < entry) cells[key] = entry
+        }
         if (kept.size < POI_LIMIT) {
             var index = kept.size
             kept.add(entry)

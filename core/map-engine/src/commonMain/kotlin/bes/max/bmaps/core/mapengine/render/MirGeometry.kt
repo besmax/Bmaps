@@ -672,3 +672,27 @@ internal fun MirOverlayFrame.insertVectors(at: Int, commands: List<MirGraphicsQu
         MirDrawnPath(it.path, it.first + n, it.strokeStart + n, it.end + n, it.radius, it.stride)
     })
 }
+
+internal fun MirOverlayFrame.insertSymbols(
+    at: Int, labels: List<MirGraphicsQuad>, icons: List<MirGraphicsQuad>,
+): MirOverlayFrame {
+    val named = insertVectors(at, labels)
+    if (icons.isEmpty()) return named
+    val images = named.frame.draws.mapTo(mutableSetOf()) { it.image }
+    var bytes = images.sumOf { (it.preview ?: it).rgba.size.toLong() }
+    var remaining = MAX_QUADS - named.frame.draws.size
+    val pages = linkedMapOf<MirPixels, MutableList<MirGraphicsQuad>>()
+    for (icon in icons) {
+        if (remaining <= 0) break
+        val image = icon.image
+        if (image !in images) {
+            val cost = (image.preview ?: image).rgba.size
+            if (images.size >= MAX_RASTER_TEXTURES || bytes + cost > MAX_RASTER_UPLOAD_BYTES) continue
+            images.add(image)
+            bytes += cost
+        }
+        pages.getOrPut(image) { mutableListOf() }.add(icon)
+        remaining--
+    }
+    return named.insertVectors(at + named.frame.draws.size - frame.draws.size, pages.values.flatten())
+}

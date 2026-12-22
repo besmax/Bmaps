@@ -40,7 +40,7 @@ private class Box(val left: Float, val top: Float, val right: Float, val bottom:
  * Place [pois] in caller priority order in a [width] by [height] pixel viewport.
  * [pixels] is the common edge length clamped to 8–64. Visible [labels] reserve their bounding boxes.
  * [project] returns screen coordinates or null for invisible anchors. Optional [inside] must accept
- * every icon corner. Only the first 2,048 eligible centers enter collision checks.
+ * every icon corner. Centers in occupied icon cells skip the 2,048 detailed checks.
  * Keep results with the submitted frame for picking. Resolve hits in reverse draw order.
  */
 fun <T : PoiSymbol> PoiIconPages.placePois(
@@ -66,11 +66,12 @@ fun <T : PoiSymbol> PoiIconPages.placePois(
         val x = center.x.toFloat()
         val y = center.y.toFloat()
         if (x < 0 || x >= width || y < 0 || y >= height) continue
+        val slot = (y / cell).toLong() * stride + (x / cell).toLong()
+        if (slot in icons) continue
         if (++eligible > POI_LIMIT) break
         val bounds = Box(x-half, y-half, x+half, y+half)
         val padded = Box(bounds.left-2, bounds.top-2, bounds.right+2, bounds.bottom+2)
         if (occupied.any(padded::overlaps)) continue
-        val slot = (y / cell).toLong() * stride + (x / cell).toLong()
         if (icons.overlapsNeighbor(slot, stride, padded)) continue
         val xy = floatArrayOf(bounds.left, bounds.top, bounds.right, bounds.top,
             bounds.right, bounds.bottom, bounds.left, bounds.bottom)
