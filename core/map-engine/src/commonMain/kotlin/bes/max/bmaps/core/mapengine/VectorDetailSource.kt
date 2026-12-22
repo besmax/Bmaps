@@ -19,7 +19,7 @@ data class VectorDetail(val factor: Int = 1, val x: Int = 0, val y: Int = 0) {
 }
 
 /** Address a finer display grid without requesting nonexistent source levels. */
-class VectorDetailSource(private val source: TileSource, private val maximum: Int) : TileSource {
+class VectorDetailSource(private val source: TileSource, internal val maximum: Int) : TileSource {
     private val slots = List(4) { Slot() }
     private val closed = MutableStateFlow(false)
 

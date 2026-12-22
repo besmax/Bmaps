@@ -741,7 +741,7 @@ internal class MirTileFrames(
             oldest.remove()
         }
         if (image.inspection != null) {
-            trimInspections(cache.values, 32L * 1024 * 1024, { it.inspection?.source?.estimatedBytes ?: 0 }) {
+            trimSharedInspections(cache.values, 32L * 1024 * 1024, { it.inspection?.source }, { it.estimatedBytes }) {
                 it.inspection = null
             }
         }

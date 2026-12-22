@@ -8,6 +8,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.core.mapengine
 
+import bes.max.mir.decodeVectorFeatures
 import bes.max.mir.tiles.TileWorkBudget
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
@@ -38,7 +39,8 @@ internal class RasterTileSession private constructor(
 ) {
     val presentation get() = capture()
     val metrics get() = capture()?.tileMetrics
-    val denseGrid = pyramid.tileSize == 512 && sources.values.singleOrNull() is VectorDetailSource
+    private val detailSource = sources.values.singleOrNull() as? VectorDetailSource
+    val denseGrid = pyramid.tileSize == 512 && detailSource != null
     private val lock = Mutex()
     private val closeLock = Mutex()
     private var closed = false
@@ -86,13 +88,15 @@ internal class RasterTileSession private constructor(
         val probe = metrics
         suspend fun finish(outcome: RasterTileBytes) = complete(layer, key, outcome).also { probe?.completed(it) }
         try {
-            val previous = if (inspect && denseGrid) inspected.get(key) else null
-            if (previous != null) {
+            val group = if (inspect && denseGrid && overviewStep == 1)
+                inspectionGroup(key,requireNotNull(detailSource).maximum) else null
+            val previous = group?.let { inspected.get(it.key) }
+            if (group != null && previous != null) {
                 probe?.inspectionHit()
                 val painted = vectorWork(dense = true) {
                     probe.measurePreparation {
-                        denseVectorImage(ByteArray(0), previous.detail, denseStyle(key.level, night),
-                            indexed = indexed, inspect = true, retained = previous.source) { ensureActive() }
+                        denseVectorImage(ByteArray(0), group.detail, denseStyle(key.level, night),
+                            indexed = indexed, inspect = true, retained = previous) { ensureActive() }
                     }
                 }
                 if (painted != null) return@coroutineScope finish(painted)
@@ -103,11 +107,23 @@ internal class RasterTileSession private constructor(
                 is TileReadResult.Vector -> when {
                     result.bytes.size > (if (result.dense) DENSE_TILE_BYTES else OfflineVectorStyle.MAX_BYTES) -> RasterTileBytes.Failed(TileReadFailure.RESPONSE_TOO_LARGE)
                     pyramid.tileSize != 512 -> RasterTileBytes.Failed(TileReadFailure.UNSUPPORTED_CONTENT)
-                    result.dense -> vectorWork(dense = true) {
-                        probe.measurePreparation {
-                            denseVectorImage(result.bytes.toByteArray(), result.detail, denseStyle(key.level, night),
-                                indexed = indexed, inspect = inspect, overviewStep = overviewStep) { ensureActive() }
-                                ?: RasterTileBytes.Failed(TileReadFailure.CORRUPT_DATA)
+                    result.dense -> {
+                        val retained = group?.let {
+                            inspected.decode(it.key) {
+                                vectorWork(dense = true) {
+                                    probe.measurePreparation {
+                                        decodeVectorFeatures(result.bytes.toByteArray(), inspectionLayers, denseStyle(key.level).lineNames)
+                                    }
+                                }
+                            }
+                        }
+                        vectorWork(dense = true) {
+                            probe.measurePreparation {
+                                val bytes = if (retained == null) result.bytes.toByteArray() else ByteArray(0)
+                                denseVectorImage(bytes, result.detail, denseStyle(key.level, night), indexed = indexed,
+                                    inspect = inspect && group == null, retained = retained, overviewStep = overviewStep) { ensureActive() }
+                                    ?: RasterTileBytes.Failed(TileReadFailure.CORRUPT_DATA)
+                            }
                         }
                     }
                     else -> vectorWork(dense = false) {
@@ -117,9 +133,6 @@ internal class RasterTileSession private constructor(
                 }
                 TileReadResult.Missing -> RasterTileBytes.Missing
                 is TileReadResult.Failed -> RasterTileBytes.Failed(result.reason)
-            }
-            if (inspect && denseGrid && outcome is RasterTileBytes.Dense) {
-                outcome.inspection?.let { inspected.put(key, it) }
             }
             finish(outcome)
         } catch (cancelled: CancellationException) {

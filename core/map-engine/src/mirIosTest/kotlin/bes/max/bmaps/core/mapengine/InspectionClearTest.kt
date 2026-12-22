@@ -1,0 +1,33 @@
+/*
+SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+Required Notice: Copyright (c) 2026 Maksim Bespalov.
+Required Notice: Bmaps — https://github.com/besmax/Bmaps
+License: https://polyformproject.org/licenses/noncommercial/1.0.0
+Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
+*/
+
+package bes.max.bmaps.core.mapengine
+
+import kotlin.test.*
+import kotlinx.coroutines.*
+
+class InspectionClearTest {
+    @Test fun clearInvalidatesRunningAndQueuedDecodes() = runBlocking {
+        val road = byteArrayOf(26,22,120,2,10,4,114,111,97,100,40,16,18,10,24,2,34,6,9,0,16,10,32,0)
+        val cache = InspectedSources()
+        val key = TileKey(15,1,1)
+        val gate = CompletableDeferred<Unit>()
+        val jobs = List(2) {
+            async(start = CoroutineStart.UNDISPATCHED) {
+                cache.decode(key) {
+                    gate.await()
+                    bes.max.mir.decodeVectorFeatures(road,inspectionLayers,true)
+                }
+            }
+        }
+        cache.clear()
+        gate.complete(Unit)
+        jobs.awaitAll()
+        assertNull(cache.get(key))
+    }
+}

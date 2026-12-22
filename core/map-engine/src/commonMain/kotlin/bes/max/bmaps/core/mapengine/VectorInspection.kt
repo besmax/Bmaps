@@ -34,6 +34,19 @@ internal fun <T> trimInspections(items: Iterable<T>, budget: Long, cost: (T) -> 
     }
 }
 
+internal fun <T, K : Any> trimSharedInspections(
+    items: Iterable<T>, budget: Long, parent: (T) -> K?, cost: (K) -> Int, drop: (T) -> Unit,
+) {
+    val groups = linkedMapOf<K, MutableList<T>>()
+    for (item in items) {
+        val key = parent(item) ?: continue
+        val group = groups.remove(key) ?: mutableListOf()
+        group.add(item)
+        groups[key] = group
+    }
+    trimInspections(groups.keys, budget, cost) { key -> groups.getValue(key).forEach(drop) }
+}
+
 internal fun inspectionImages(image: MirPixels, highlight: MirPixels?) =
     setOfNotNull(image, image.preview, highlight)
 
@@ -79,29 +92,48 @@ internal class InspectedTile(
     }
 }
 
-// One session has one dense source, so source addresses are sufficient within this cache.
+internal class InspectionGroup(val key: TileKey, val detail: VectorDetail)
+
+// Keep the display level for style-dependent names, but share the decode across siblings.
+internal fun inspectionGroup(key: TileKey, maximum: Int): InspectionGroup {
+    val factor = 1 shl (key.level - maximum).coerceIn(0,VectorDetailSource.EXTRA_LEVELS)
+    return InspectionGroup(TileKey(key.level,key.column/factor,key.row/factor),
+        VectorDetail(factor,(key.column%factor).toInt(),(key.row%factor).toInt()))
+}
+
 internal class InspectedSources {
     private val mutex = Mutex()
-    private val entries = linkedMapOf<TileKey, VectorInspection>()
+    private val entries = linkedMapOf<TileKey, VectorFeatures>()
+    private val decoders by lazy { List(16) { Mutex() } }
+    private var generation = 0L
     private var bytes = 0L
 
     suspend fun clear() = mutex.withLock {
+        generation++
         entries.clear()
         bytes = 0L
     }
 
-    suspend fun get(key: TileKey): VectorInspection? = mutex.withLock {
+    suspend fun get(key: TileKey): VectorFeatures? = mutex.withLock {
         entries.remove(key)?.also { entries[key] = it }
     }
 
-    suspend fun put(key: TileKey, value: VectorInspection) = mutex.withLock {
+    suspend fun decode(key: TileKey, load: suspend () -> VectorFeatures?): VectorFeatures? {
+        val epoch = mutex.withLock { generation }
+        return decoders[key.hashCode() and 15].withLock {
+            get(key) ?: load()?.also { put(key, it, epoch) }
+        }
+    }
+
+    private suspend fun put(key: TileKey, value: VectorFeatures, epoch: Long) = mutex.withLock {
+        if (epoch != generation) return@withLock
         kotlinx.coroutines.currentCoroutineContext().ensureActive()
-        bytes -= entries.remove(key)?.source?.estimatedBytes ?: 0
+        bytes -= entries.remove(key)?.estimatedBytes ?: 0
         entries[key] = value
-        bytes += value.source.estimatedBytes
+        bytes += value.estimatedBytes
         while (bytes > 24L * 1024 * 1024 || entries.size > 24) {
             val first = entries.keys.first()
-            bytes -= entries.remove(first)!!.source.estimatedBytes
+            bytes -= entries.remove(first)!!.estimatedBytes
         }
     }
 }
