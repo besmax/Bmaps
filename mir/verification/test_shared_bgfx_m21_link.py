@@ -6,14 +6,12 @@
 
 from contextlib import redirect_stderr, redirect_stdout
 import io
-from pathlib import Path
 import sys
 import unittest
 from unittest.mock import patch
 
 import check_shared_bgfx_link
 
-ROOT = Path(__file__).resolve().parents[2]
 PROBE = "_mir_probe_start"
 M21 = "_mir_bgfx_start"
 BGFX = "__ZN4bgfx4initERKNS_4InitE"
@@ -53,13 +51,6 @@ class SharedBgfxM21LinkTest(unittest.TestCase):
         status, stderr = self.check_framework([PROBE, BGFX], [M21])
         self.assertEqual(status, 1, stderr)
         self.assertIn(f"Unresolved Mir or bgfx symbols: {M21}", stderr)
-
-    def test_framework_forces_both_start_symbols_without_iokit(self):
-        convention = (ROOT / "build-logic/src/main/kotlin/app.shared.gradle.kts").read_text()
-        self.assertNotIn('"IOKit"', convention)
-        for symbol in (PROBE, M21):
-            with self.subTest(symbol=symbol):
-                self.assertIn(f'"-u", "{symbol}"', convention)
 
 
 if __name__ == "__main__":

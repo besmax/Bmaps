@@ -56,21 +56,29 @@ def measure(trace, strict=False, intervals=None):
     return results
 
 
-def select_layer(listing):
+def package_pattern(package):
+    if not re.fullmatch(r"[a-zA-Z]\w*(?:\.[a-zA-Z]\w*)+", package, re.ASCII):
+        raise ValueError("Invalid Android package")
+    return r"(?<![\w.])" + re.escape(package) + "/"
+
+
+def select_layer(listing, package):
+    activity = package_pattern(package)
     matches = []
     for line in listing.splitlines():
         name = re.sub(r"^RequestedLayerState\{(.*) parentId=.*", r"\1", line.strip())
-        if re.search(r"SurfaceView.*\bbes\.max\.bmaps\b.*\(BLAST\)", name):
+        if re.search(r"SurfaceView.*" + activity + r".*\(BLAST\)", name):
             matches.append(name)
     if len(matches) != 1:
-        raise ValueError(f"Expected one Bmaps SurfaceView, found {len(matches)}")
+        raise ValueError(f"Expected one application SurfaceView, found {len(matches)}")
     return matches[0]
 
 
-def active_driver(shell):
-    pid = shell("pidof bes.max.bmaps").strip()
+def active_driver(shell, package):
+    package_pattern(package)
+    pid = shell(f"pidof {package}").strip()
     if not pid.isdecimal():
-        raise ValueError("Expected one Bmaps process")
+        raise ValueError("Expected one application process")
     log = shell(f"logcat -d --pid={pid} -s MirGraphics")
     starts = re.findall(r"implementation=(\w+) backend=(\w+) status=(-?\d+)", log)
     if not starts or starts[-1][1:] != ("Vulkan", "0") or starts[-1][0] not in ("Bgfx", "Direct"):
@@ -78,22 +86,22 @@ def active_driver(shell):
     return starts[-1][0].lower()
 
 
-def focused_layer(shell):
-    if not re.search(r"mFocusedApp=.*\bbes\.max\.bmaps/", shell("dumpsys window")):
-        raise ValueError("Bmaps is not focused")
-    return select_layer(shell("dumpsys SurfaceFlinger --list"))
+def focused_layer(shell, package):
+    if not re.search(r"mFocusedApp=.*" + package_pattern(package), shell("dumpsys window")):
+        raise ValueError("Application is not focused")
+    return select_layer(shell("dumpsys SurfaceFlinger --list"), package)
 
 
-def capture(shell, serial, scene, repeats):
+def capture(shell, serial, scene, repeats, package):
     if repeats < 2:
         raise ValueError("At least two repeats required")
-    layer = focused_layer(shell)
+    layer = focused_layer(shell, package)
     poll = f"dumpsys SurfaceFlinger --latency {shlex.quote(layer)}"
     command = PROTOCOL.format(poll=poll)
     traces = []
     for _ in range(repeats):
         trace = shell(command)
-        if focused_layer(shell) != layer:
+        if focused_layer(shell, package) != layer:
             raise ValueError("SurfaceView changed during capture")
         measure(trace)
         traces.append(trace)
@@ -141,6 +149,7 @@ def main():
     modes = parser.add_subparsers(dest="mode", required=True)
     collect = modes.add_parser("capture")
     collect.add_argument("output", type=Path)
+    collect.add_argument("--package", required=True)
     collect.add_argument("--adb", default="adb")
     collect.add_argument("--serial", required=True)
     collect.add_argument("--scene", required=True)
@@ -155,11 +164,11 @@ def main():
                 return subprocess.check_output([args.adb, "-s", args.serial, "shell", command],
                                                text=True, timeout=30)
 
-            driver = active_driver(shell)
-            initial_layer = focused_layer(shell)
+            driver = active_driver(shell, args.package)
+            initial_layer = focused_layer(shell, args.package)
             shell(" && sleep .12 && ".join(SWIPES) + " && sleep 1")
-            run = capture(shell, args.serial, args.scene, args.repeats)
-            if active_driver(shell) != driver or initial_layer != run["layer"]:
+            run = capture(shell, args.serial, args.scene, args.repeats, args.package)
+            if active_driver(shell, args.package) != driver or initial_layer != run["layer"]:
                 raise ValueError("Renderer changed during warmup or capture")
             run["driver"] = driver
             result = report(run)
