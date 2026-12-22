@@ -2,6 +2,25 @@
 
 Build a map, a live navigator or an image inspector on the same two-dimensional plane. Start with a [working scene](#quick-start), choose a [cookbook recipe](COOKBOOK.md), or jump to [API stability](#api-stability).
 
+## Run the Maven preview
+
+Use the [supported toolchain](DISTRIBUTION.md#release-boundary), a local [rehearsal repository](DISTRIBUTION.md#local-rehearsal) and a copy of [examples/preview](examples/preview). Copy [LICENSE](LICENSE), [NOTICE](NOTICE), [commercial permissions](COMMERCIAL-LICENSE.md) and [third-party information](THIRD-PARTY-NOTICES.md) alongside its settings file. The example has its own catalog and settings. It needs no Bmaps files, source substitution, API key or remote tile service. Run these commands from the example root. Set `repo` to the absolute promoted Maven directory. This combined example configures mobile targets, so use macOS with Xcode and the Android SDK.
+
+```sh
+gradle -Pmir.repository="$repo" verifyPlane :android:assembleRelease
+adb install -r android/build/outputs/apk/release/android-release.apk
+adb shell am start -W org.example.mirpreview/.PreviewActivity
+gradle -Pmir.repository="$repo" linkDebugExecutableIosSimulatorArm64 linkDebugExecutableIosArm64
+xcrun simctl bootstatus "$udid" -b
+python3 -B simulator.py "$repo" "$udid"
+```
+
+Select a single Android target with `ANDROID_SERIAL` and an ARM64 iPhone simulator from `xcrun simctl list devices available` with `udid`. The R8 build uses a debug key for local installation. The [simulator launcher](examples/preview/simulator.py) copies the terms from the matching interop KLIB. Keep the corresponding [notices](DISTRIBUTION.md#redistributing-binaries) in your own app.
+
+The [JVM check](examples/preview/plane/src/jvmMain/kotlin/Plane.kt) resolves core alone. It verifies selection, projection and missing JNI. The mobile [screen](examples/preview/screen/Preview.kt) shows a [floor plan](examples/preview/src/commonMain/kotlin/FloorPlan.kt) in local pixels and a generated Mercator graticule. Tap the orange gate. It turns blue. Tap an empty room to clear selection. Tap the caption above the lower view to replace the native surface. The white grid and orange equator should return. The grid uses normalized world bounds and a single local RGBA tile. Supply your own reader for map imagery.
+
+For offline API reference, extract the preview version’s `mir-compose-0.1.0-alpha01-javadoc.jar` and open `index.html`. See [API stability](#api-stability) and [mobile tile surface](#mobile-tile-surface) before replacing a custom presenter.
+
 ## Quick start
 
 From the Mir directory, use JDK 21 and Gradle 9.3.1. The first example runs on the JVM with no mobile SDK, GPU, tile service or Bmaps code.
