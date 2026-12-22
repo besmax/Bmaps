@@ -9,6 +9,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 package bes.max.bmaps.feature.viewer.activity.presentation
 
 import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.viewModelScope
 import bes.max.bmaps.core.mapengine.GeographicCoordinate
 import bes.max.bmaps.core.mapengine.TilePyramid
 import bes.max.bmaps.core.mapengine.ZoomRange
@@ -243,6 +244,23 @@ class TrackViewModelTest {
         }
     }
 
+    @Test fun fixtureWaitsForViewModelCancellationBeforeResettingMain() = runTest {
+        var cleanupFinished = false
+        fixture { model, _ ->
+            model.viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                try {
+                    awaitCancellation()
+                } finally {
+                    withContext(NonCancellable) {
+                        delay(1)
+                        cleanupFinished = true
+                    }
+                }
+            }
+        }
+        assertTrue(cleanupFinished)
+    }
+
     private suspend fun TestScope.fixture(block: suspend (TrackViewModel, TrackTestSession) -> Unit) {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         val store = ViewModelStore()
@@ -250,11 +268,17 @@ class TrackViewModelTest {
         try {
             val model = TrackViewModel(session, TrackTestRepository(session), TrackTestRoutes())
             store.put("track", model)
-            model.context("map")
-            runCurrent()
-            block(model, session)
+            val scopeJob = model.viewModelScope.coroutineContext.job
+            try {
+                model.context("map")
+                runCurrent()
+                block(model, session)
+            } finally {
+                store.clear()
+                scopeJob.join()
+            }
         } finally {
-            store.clear(); runCurrent(); Dispatchers.resetMain()
+            Dispatchers.resetMain()
         }
         assertFalse(session.commands.any { it.action == ActivityAction.FINISH })
     }
