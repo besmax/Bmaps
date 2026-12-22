@@ -11,7 +11,7 @@ Build from the independent Mir root. Keep the composite as the default in Bmaps.
 | mir-android-native | Android core brings this AAR at runtime. | One bgfx runtime with four Android ABIs. Do not add a second copy manually. |
 | Apple interop | Core target metadata selects the matching classified KLIB and its embedded native archives. | Link into the consuming application on Apple Silicon. |
 
-Retain Gradle Module Metadata. A POM-only mirror loses variant selection. Ship mobile variants together from one committed revision on macOS. Keep fixture support, portable-only builds, samples and Direct out of release coordinates. Preserve the existing snapshot group for local engineering. Never substitute snapshots into a release check.
+Retain Gradle Module Metadata. Check each variant’s logical file name and repository URL separately. Kotlin and Android can generate different names for the same artifact. A POM-only mirror loses variant selection. Ship mobile variants together from one committed revision on macOS. Keep fixture support, portable-only builds, samples and Direct out of release coordinates. Preserve the existing snapshot group for local engineering. Never substitute snapshots into a release check.
 
 The preview targets JDK 21, Gradle 9.3.1, Kotlin 2.4.10, Compose Multiplatform 1.12.0 and AGP 9.1.0. Android uses compile SDK 37, minimum API 29, Java 11 bytecode and NDK 28.2.13676358. Apple targets iOS 16 ARM64 device and simulator. JVM supports the Kotlin plane. Desktop native deployment and GPU presentation remain outside the preview. Host JNI is a separate development control. Test each supported toolchain before widening the range.
 

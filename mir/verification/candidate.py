@@ -136,6 +136,23 @@ def check_files(module, variant):
     require(sorted(actual) == sorted(f'{module}-{VERSION}{s}' for s in suffixes), (module, name, actual))
 
 
+def logical_name(module, variant, url):
+    if module in ROOTS:
+        if variant == 'metadataSourcesElements':
+            return f'{module}-kotlin-{VERSION}-sources.jar'
+        return f'{module}-metadata-{VERSION}.jar'
+    root = module.rsplit('-', 1)[0]
+    if module.endswith('-android') and url.endswith('.aar'):
+        return f'{root}.aar'
+    if url.endswith('.klib'):
+        target = variant.split('ApiElements')[0]
+        interop = 'Cinterop-mir' if url.endswith('-cinterop-mir.klib') else ''
+        return f'{root}-{target}{interop}Main-{VERSION}.klib'
+    if url.endswith('.kotlin_resources.zip'):
+        return f'{root}-{VERSION}.kotlin_resources.zip'
+    return url
+
+
 def metadata(path, module, update=False):
     data = json.loads(path.read_text())
     check_dependency(data['component'])
@@ -159,6 +176,7 @@ def metadata(path, module, update=False):
                     redirect['url'] == f'../../{target}/{VERSION}/{target}-{VERSION}.module', redirect)
         for file in variant.get('files', []):
             require(file['url'] in expected(module), file['url'])
+            require(file.get('name') == logical_name(module, variant['name'], file['url']), (module, file))
             artifact = path.parent / file['url']
             values = dict(size=artifact.stat().st_size, **hashes(artifact))
             if update:
