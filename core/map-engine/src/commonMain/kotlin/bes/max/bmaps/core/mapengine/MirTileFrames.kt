@@ -629,7 +629,7 @@ internal class MirTileFrames(
                 val side = 2.0.pow(tile.address.level)
                 cached.inspection?.let { inspection ->
                     inspected.add(InspectedTile(cached.image, inspection, tile.address.column, tile.address.row,
-                        camera.pyramid.columns * side, camera.pyramid.rows * side, tile.opacity))
+                        camera.pyramid.columns * side, camera.pyramid.rows * side, tile.opacity, tile.address.layer))
                 }
                 for (name in cached.names) {
                     val point = MapPoint(

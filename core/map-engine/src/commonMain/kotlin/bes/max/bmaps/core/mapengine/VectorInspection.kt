@@ -44,9 +44,9 @@ internal class VectorInspection(
 internal class InspectedTile(
     val image: MirPixels, val inspection: VectorInspection,
     private val column: Long, private val row: Long,
-    private val columns: Double, private val rows: Double, private val opacity: Float,
+    private val columns: Double, private val rows: Double, val opacity: Float, private val layer: String,
 ) {
-    fun buildingSource() = BuildingSource(parentWindow(column,row,columns,rows,inspection.detail), inspection.source)
+    fun buildingSource() = BuildingSource(parentWindow(column,row,columns,rows,inspection.detail), inspection.source, layer)
 
     fun appendPois(output: MutableList<MapVectorPoi>, camera: MapCameraSnapshot, hidden: Set<String>) {
         if (opacity !in 0f..1f || opacity == 0f) return

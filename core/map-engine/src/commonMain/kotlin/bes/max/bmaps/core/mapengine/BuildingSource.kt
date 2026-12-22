@@ -21,7 +21,9 @@ internal fun parentWindow(column: Long, row: Long, columns: Double, rows: Double
     return MapWindow(x/columns,y/rows,(x+detail.factor)/columns,(y+detail.factor)/rows)
 }
 
-internal data class BuildingSource(val window: MapWindow, val data: VectorFeatures)
+internal data class BuildingParent(val layer: String, val window: MapWindow)
+
+internal data class BuildingSource(val window: MapWindow, val data: VectorFeatures, val layer: String)
 
 private fun VectorFeature.metres(key: String) = properties[key]?.value?.toString()?.toDoubleOrNull()
 
@@ -38,7 +40,7 @@ internal suspend fun buildingFaces(
     val height = area.bottom-area.top
     val centerX = (focus.left+focus.right)/2
     val centerY = (focus.top+focus.bottom)/2
-    for ((tile, data) in sources.distinctBy { it.window }) {
+    for ((tile, data) in sources) {
         val w = tile.right-tile.left
         val h = tile.bottom-tile.top
         for (feature in data.features) {

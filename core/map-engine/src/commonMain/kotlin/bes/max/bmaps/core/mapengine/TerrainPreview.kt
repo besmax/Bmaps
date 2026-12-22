@@ -84,6 +84,9 @@ private val samples = listOf(
 private val route = FlightPath(samples)
 
 fun previewFlightPose(area: MapWindow, initialScale: Double, progress: Double, field: FieldTerrain? = null): MapViewport {
+    if (field?.hasRoute == false) return MapViewport(
+        MapPoint((area.left + area.right) / 2, (area.top + area.bottom) / 2), initialScale,
+    )
     val sample = (field?.route ?: route).camera(progress)
     val x = area.left + sample.point.x*(area.right-area.left)
     val y = area.top + sample.point.y*(area.bottom-area.top)

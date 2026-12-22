@@ -13,11 +13,15 @@ import kotlin.math.*
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+internal inline fun <T, P> List<T>.visibleParents(opacity: (T) -> Float, parent: (T) -> P): List<P> =
+    buildSet { for (tile in this@visibleParents) if (opacity(tile) > 0f && opacity(tile) <= 1f) add(parent(tile)) }.toList()
+
 @Composable
 internal fun cityGeometry(field: FieldTerrain, scene: MirPresentation): List<TerrainFace> {
     val camera = scene.camera
     val sources = remember(scene.inspected) {
-        scene.inspected.map { it.buildingSource() }.distinctBy { it.window }.sortedWith(
+        scene.inspected.visibleParents({ it.opacity }, { it.buildingSource() })
+            .distinctBy { BuildingParent(it.layer, it.window) }.sortedWith(
             compareBy<BuildingSource> { it.window.top }.thenBy { it.window.left })
     }
     var geometry by remember(camera.generation, camera.session, field) { mutableStateOf(emptyList<TerrainFace>()) }

@@ -64,6 +64,7 @@ internal class GraphicsPreview(private val mode: MapGraphicsMode, private val x:
             fun present(result: ComposedFrame, surface: TerrainSurface? = null): CompositionPreview.Admission? {
                 val suffix = if (surface != null && content.rasterEnd > 0)
                     content.draws.drop(content.rasterEnd) else emptyList()
+                if (suffix.size > 10000 - result.frame.draws.size) return null
                 val rendered = if (background == null && suffix.isEmpty()) result else {
                     val rgb = background?.rgba ?: byteArrayOf(0x11,0x22,0x33,-1)
                     fun byte(i: Int) = rgb[i].toInt() and 255
@@ -78,6 +79,7 @@ internal class GraphicsPreview(private val mode: MapGraphicsMode, private val x:
                 return CompositionPreview.Admission(rendered, rendered, handle, staged)
             }
             if (mode != MapGraphicsMode.Perspective) {
+                if (content.rasterEnd == 0 || mode == MapGraphicsMode.Flight && field?.hasRoute == false) return null
                 val bound = placement?.takeIf { it.token === frame.identity } ?: return null
                 val region = area ?: return null
                 val scene = TerrainPreview(region, bound.window, view, field, lighting)

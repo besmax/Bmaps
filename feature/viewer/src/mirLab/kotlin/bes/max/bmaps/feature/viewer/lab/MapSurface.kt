@@ -16,6 +16,7 @@ import bes.max.bmaps.domain.mapbuilder.model.PackageId
 import bes.max.bmaps.domain.mapbuilder.model.PackageResult
 import bes.max.bmaps.domain.mapbuilder.repository.OpenedPackage
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive

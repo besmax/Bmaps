@@ -176,7 +176,14 @@ internal fun LabWorkspace(session: LabSession, state: LabWorkspaceState) {
     var options by state.options
     val mapOnly = options.preset == MirLabPreset.RASTER_ONLY
     LaunchedEffect(session,mapOnly) {
-        if (mapOnly) session.prepareSurface()
+        if (mapOnly) {
+            session.prepareSurface()
+            val mode = session.availableMode(options.graphics)
+            if (mode != options.graphics) {
+                playing = false
+                options = options.copy(graphics = mode)
+            }
+        }
     }
     val vectors = if (options.showVectors(session.bundled)) key(session) {
         produceState<List<MapVectorTile>?>(null) { value = labVectorTiles() }.value
@@ -227,8 +234,7 @@ internal fun LabWorkspace(session: LabSession, state: LabWorkspaceState) {
                 }
                 TextButton({ credits = true }) { Text(stringResource(Res.string.lab_credits)) }
             }
-            if (!options.immersive) LabControls(options, session.bundled, session.terrain?.hasElevation == true,
-                session.map.vector && session.terrain != null || session.terrain?.hasBuildings == true, session.terrain?.hasRoute == true) {
+            if (!options.immersive) LabControls(options, session.bundled, session.modes) {
                 if (options.preset != it.preset || options.density != it.density || options.cluster != it.cluster ||
                     options.stressMarkers != it.stressMarkers || options.trackSize != it.trackSize) {
                     host = host.copy(playback = host.playback.copy(selectedId = null, expandedId = null))
@@ -284,8 +290,9 @@ internal fun LabWorkspace(session: LabSession, state: LabWorkspaceState) {
                     session.terrain?.bounds ?: camera.terrainWindow()
                 }
                 val startScale = remember(camera, options.graphics) { camera.viewport.scale }
-                LaunchedEffect(camera, playing, options.graphics) {
+                LaunchedEffect(camera, playing, options.graphics, session.terrain) {
                     if (playing && options.graphics == MapGraphicsMode.Flight) {
+                        if (session.availableMode(options.graphics) != MapGraphicsMode.Flight) return@LaunchedEffect
                         val flight = LabFlight(region, startScale, session.terrain)
                         try {
                             labFrameDeltas { delta ->
@@ -406,9 +413,7 @@ private fun LabPane(session: LabSession, pane: Pane, handle: MutableState<Offset
     expand: (LabGroup) -> Unit, zoomGroup: (MapPoint, Double) -> Unit, onTouch: () -> Unit, onExpand: () -> Unit, onMove: (Offset, Offset, Float) -> Unit, onError: (Int) -> Unit) {
     val paneSession = remember(session, scaleLimits) { LabPaneSession(session, scaleLimits) }
     val renderer = paneSession.renderer
-    val mode = if (!session.bundled && session.terrain == null &&
-        options.graphics in listOf(MapGraphicsMode.Terrain, MapGraphicsMode.City, MapGraphicsMode.Flight))
-        MapGraphicsMode.Perspective else options.graphics
+    val mode = session.availableMode(options.graphics)
     val center = handle.value
     val accepted by renderer.acceptedGraphics.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, options.composition, mode, center, options.pitch, area, options.azimuth, session.terrain) {

@@ -136,6 +136,11 @@ internal class LabSession(val map: LabMap, val scope: CoroutineScope, val bundle
     var terrain by mutableStateOf(map.terrain)
         private set
 
+    val modes get() = surfaceModes(bundled, terrain?.hasElevation == true,
+        map.vector && terrain != null || terrain?.hasBuildings == true, terrain?.hasRoute == true)
+
+    fun availableMode(mode: MapGraphicsMode) = if (mode in modes) mode else MapGraphicsMode.Perspective
+
     suspend fun prepareSurface() = lock.withLock {
         if (terrain != null) return@withLock
         val prepared = map.prepare?.invoke() ?: return@withLock
