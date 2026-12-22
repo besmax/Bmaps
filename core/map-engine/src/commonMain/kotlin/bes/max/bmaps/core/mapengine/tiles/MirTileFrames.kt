@@ -8,6 +8,9 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.core.mapengine.tiles
 
+import bes.max.bmaps.core.mapengine.metrics.TileMetrics
+import bes.max.bmaps.core.mapengine.metrics.measurePreparation
+
 import bes.max.bmaps.core.mapengine.MapPoint
 import bes.max.bmaps.core.mapengine.MapWindow
 import bes.max.bmaps.core.mapengine.TileLayer
@@ -16,7 +19,7 @@ import bes.max.bmaps.core.mapengine.camera.MapCameraSnapshot
 import bes.max.bmaps.core.mapengine.camera.contains
 import bes.max.bmaps.core.mapengine.camera.content
 import bes.max.bmaps.core.mapengine.camera.coverageWindow
-import bes.max.bmaps.core.mapengine.diagnostics.MapPresentationCapture
+import bes.max.bmaps.core.mapengine.metrics.MapPresentationCapture
 import bes.max.bmaps.core.mapengine.render.MirGraphicsFrame
 import bes.max.bmaps.core.mapengine.render.MirGraphicsQuad
 import bes.max.bmaps.core.mapengine.render.MirPixels

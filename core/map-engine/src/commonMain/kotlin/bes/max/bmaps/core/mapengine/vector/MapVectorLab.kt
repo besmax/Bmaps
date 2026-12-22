@@ -12,7 +12,7 @@ import bes.max.bmaps.core.mapengine.MapPoint
 import bes.max.bmaps.core.mapengine.diagnostics.CompositionPreview
 import bes.max.bmaps.core.mapengine.diagnostics.LabGraphicsPreview
 import bes.max.bmaps.core.mapengine.render.FrameSubmission
-import bes.max.bmaps.core.mapengine.diagnostics.MapPresentationCapture
+import bes.max.bmaps.core.mapengine.metrics.MapPresentationCapture
 import bes.max.bmaps.core.mapengine.render.MirGraphicsFrame
 import kotlinx.coroutines.flow.MutableStateFlow
 

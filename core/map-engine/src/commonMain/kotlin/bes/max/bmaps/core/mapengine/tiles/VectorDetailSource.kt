@@ -66,6 +66,6 @@ class VectorDetailSource(private val source: TileSource, internal val maximum: I
     }
 
     companion object {
-        const val EXTRA_LEVELS = 3
+        const val EXTRA_LEVELS = VectorDetail.EXTRA_LEVELS
     }
 }

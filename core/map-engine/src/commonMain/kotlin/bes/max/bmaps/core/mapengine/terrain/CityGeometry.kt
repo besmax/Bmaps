@@ -9,7 +9,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 package bes.max.bmaps.core.mapengine.terrain
 
 import bes.max.bmaps.core.mapengine.MapWindow
-import bes.max.bmaps.core.mapengine.vector.MirPresentation
+import bes.max.bmaps.core.mapengine.camera.MapCameraSnapshot
 import bes.max.bmaps.core.mapengine.camera.coverageWindow
 import androidx.compose.runtime.*
 import kotlin.math.*
@@ -20,10 +20,9 @@ internal inline fun <T, P> List<T>.visibleParents(opacity: (T) -> Float, parent:
     buildSet { for (tile in this@visibleParents) if (opacity(tile) > 0f && opacity(tile) <= 1f) add(parent(tile)) }.toList()
 
 @Composable
-internal fun cityGeometry(field: FieldTerrain, scene: MirPresentation): List<TerrainFace> {
-    val camera = scene.camera
-    val sources = remember(scene.inspected) {
-        scene.inspected.visibleParents({ it.opacity }, { it.buildingSource() })
+internal fun cityGeometry(field: FieldTerrain, camera: MapCameraSnapshot, parents: List<BuildingSource>): List<TerrainFace> {
+    val sources = remember(parents) {
+        parents
             .distinctBy { BuildingParent(it.layer, it.window) }.sortedWith(
             compareBy<BuildingSource> { it.window.top }.thenBy { it.window.left })
     }

@@ -8,6 +8,10 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.core.mapengine.tiles
 
+import bes.max.bmaps.core.mapengine.metrics.TileMetrics
+import bes.max.bmaps.core.mapengine.metrics.measurePreparation
+import bes.max.bmaps.core.mapengine.metrics.measureRead
+
 import bes.max.bmaps.core.mapengine.MapEvent
 import bes.max.bmaps.core.mapengine.MapUnavailableReason
 import bes.max.bmaps.core.mapengine.RasterTileFormat
@@ -17,7 +21,7 @@ import bes.max.bmaps.core.mapengine.TilePyramid
 import bes.max.bmaps.core.mapengine.TileReadFailure
 import bes.max.bmaps.core.mapengine.TileReadResult
 import bes.max.bmaps.core.mapengine.TileSource
-import bes.max.bmaps.core.mapengine.diagnostics.MapPresentationCapture
+import bes.max.bmaps.core.mapengine.metrics.MapPresentationCapture
 import bes.max.bmaps.core.mapengine.render.MirPixels
 import bes.max.bmaps.core.mapengine.vector.DENSE_TILE_BYTES
 import bes.max.bmaps.core.mapengine.vector.InspectedSources
@@ -105,7 +109,13 @@ internal class TileSession private constructor(
             return@coroutineScope TilePayload.Failed(TileReadFailure.CLOSED)
         }
         val probe = metrics
-        suspend fun finish(outcome: TilePayload) = complete(layer, key, outcome).also { probe?.completed(it) }
+        suspend fun finish(outcome: TilePayload) = complete(layer, key, outcome).also {
+            when (it) {
+                TilePayload.Missing -> probe?.missing()
+                is TilePayload.Failed -> probe?.failed()
+                else -> probe?.available()
+            }
+        }
         try {
             val group = if (inspect && denseGrid && overviewStep == 1)
                 inspectionGroup(key,requireNotNull(detailSource).maximum) else null
@@ -118,7 +128,7 @@ internal class TileSession private constructor(
                             indexed = indexed, inspect = true, retained = previous) { ensureActive() }
                     }
                 }
-                if (painted != null) return@coroutineScope finish(painted)
+                if (painted != null) return@coroutineScope finish(TilePayload.Dense(painted.image, painted.names, painted.inspection))
             }
             val outcome = when (val result = fetch(layer, key, probe)) {
                 is TileReadResult.Available -> validatedBytes(result)?.let { TilePayload.Available(it) }
@@ -141,6 +151,7 @@ internal class TileSession private constructor(
                                 val bytes = if (retained == null) result.bytes.toByteArray() else ByteArray(0)
                                 denseVectorImage(bytes, result.detail, denseStyle(key.level, night), indexed = indexed,
                                     inspect = inspect && group == null, retained = retained, overviewStep = overviewStep) { ensureActive() }
+                                    ?.let { TilePayload.Dense(it.image, it.names, it.inspection) }
                                     ?: TilePayload.Failed(TileReadFailure.CORRUPT_DATA)
                             }
                         }

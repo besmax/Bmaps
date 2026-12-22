@@ -10,7 +10,7 @@ package bes.max.bmaps.core.mapengine
 
 import bes.max.bmaps.core.mapengine.integration.MapRenderer
 
-import bes.max.bmaps.core.mapengine.tiles.TileMetrics
+import bes.max.bmaps.core.mapengine.metrics.TileMetrics
 import bes.max.bmaps.core.mapengine.tiles.TilePayload
 import bes.max.bmaps.core.mapengine.tiles.TileSession
 import bes.max.bmaps.core.mapengine.tiles.TileTrial

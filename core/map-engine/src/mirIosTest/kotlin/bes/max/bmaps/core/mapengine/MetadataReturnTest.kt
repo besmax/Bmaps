@@ -11,7 +11,7 @@ package bes.max.bmaps.core.mapengine
 import androidx.compose.ui.unit.IntSize
 import bes.max.bmaps.core.mapengine.vector.VectorOptions
 import bes.max.bmaps.core.mapengine.camera.MapCameraSnapshot
-import bes.max.bmaps.core.mapengine.diagnostics.MapPresentationCapture
+import bes.max.bmaps.core.mapengine.metrics.MapPresentationCapture
 import bes.max.bmaps.core.mapengine.tiles.*
 import bes.max.bmaps.core.mapengine.vector.inspectionLayers
 import bes.max.mir.decodeVectorFeatures

@@ -37,3 +37,10 @@ class EngineDependenciesTest(unittest.TestCase):
         self.assertEqual(dependencies()["camera"], {"root"})
         snapshot = next((Path("core/map-engine/src/commonMain")).rglob("MapCameraSnapshot.kt"))
         self.assertNotRegex(snapshot.read_text(), "vector(Night|Economy|Path|Inspection)")
+
+    def test_tile_preparation_depends_on_metrics_and_vector_results_in_one_direction(self):
+        graph = dependencies()
+        self.assertNotIn("tiles", graph["vector"])
+        self.assertNotIn("vector", graph["terrain"])
+        self.assertNotIn("diagnostics", graph["tiles"])
+        self.assertFalse(graph["metrics"] - {"root"})

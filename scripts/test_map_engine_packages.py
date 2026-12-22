@@ -30,7 +30,7 @@ class MapEnginePackagesTest(unittest.TestCase):
             ("overlay", "MapMarkerLayer"),
             ("terrain", "FieldTerrain"),
             ("render", "MirGeometry"),
-            ("diagnostics", "MapPresentationProfiler"),
+            ("metrics", "MapPresentationProfiler"),
         ):
             self.assertTrue((common / group / f"{name}.kt").is_file(), group)
 

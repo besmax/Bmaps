@@ -11,10 +11,10 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 package bes.max.bmaps.core.mapengine.render
 
 import bes.max.bmaps.core.mapengine.diagnostics.LabGraphicsPreview
-import bes.max.bmaps.core.mapengine.diagnostics.MapPresentationCapture
+import bes.max.bmaps.core.mapengine.metrics.MapPresentationCapture
 import bes.max.bmaps.core.mapengine.diagnostics.MetalPresentationObservation
 import bes.max.bmaps.core.mapengine.diagnostics.canRefine
-import bes.max.bmaps.core.mapengine.diagnostics.measureUpload
+import bes.max.bmaps.core.mapengine.metrics.measureUpload
 import bes.max.bmaps.core.mapengine.diagnostics.observeMetalDrawable
 import bes.max.bmaps.core.mapengine.diagnostics.submitPreview
 import bes.max.bmaps.core.mapengine.vector.MapVectorLab

@@ -8,9 +8,9 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.viewer.lab
 
-import bes.max.bmaps.core.mapengine.diagnostics.MapPresentationProfile
-import bes.max.bmaps.core.mapengine.diagnostics.MapPresentationSource
-import bes.max.bmaps.core.mapengine.diagnostics.MapPresentationTiming
+import bes.max.bmaps.core.mapengine.metrics.MapPresentationProfile
+import bes.max.bmaps.core.mapengine.metrics.MapPresentationSource
+import bes.max.bmaps.core.mapengine.metrics.MapPresentationTiming
 import bmaps.feature.viewer.generated.resources.*
 import kotlin.test.Test
 import kotlin.test.assertEquals

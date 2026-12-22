@@ -10,7 +10,7 @@ package bes.max.bmaps.core.mapengine
 
 import bes.max.bmaps.core.mapengine.camera.MapCameraSnapshot
 import bes.max.bmaps.core.mapengine.render.rotateRaster
-import bes.max.bmaps.core.mapengine.diagnostics.MapPresentationCapture
+import bes.max.bmaps.core.mapengine.metrics.MapPresentationCapture
 import bes.max.bmaps.core.mapengine.render.MirGraphicsFrame
 import bes.max.bmaps.core.mapengine.render.MirGraphicsQuad
 import bes.max.bmaps.core.mapengine.render.MirPixels

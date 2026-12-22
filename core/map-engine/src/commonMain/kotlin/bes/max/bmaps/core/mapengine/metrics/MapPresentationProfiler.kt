@@ -6,10 +6,8 @@ License: https://polyformproject.org/licenses/noncommercial/1.0.0
 Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 */
 
-package bes.max.bmaps.core.mapengine.diagnostics
+package bes.max.bmaps.core.mapengine.metrics
 
-import bes.max.bmaps.core.mapengine.tiles.TileMetrics
-import bes.max.bmaps.core.mapengine.tiles.TileProfile
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.time.TimeSource

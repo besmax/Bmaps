@@ -23,8 +23,8 @@ import bes.max.bmaps.core.mapengine.camera.content
 import bes.max.bmaps.core.mapengine.diagnostics.CompositionPreview
 import bes.max.bmaps.core.mapengine.diagnostics.GraphicsPreview
 import bes.max.bmaps.core.mapengine.diagnostics.MapGraphicsMode
-import bes.max.bmaps.core.mapengine.diagnostics.MapPresentationCapture
-import bes.max.bmaps.core.mapengine.diagnostics.MapPresentationProfile
+import bes.max.bmaps.core.mapengine.metrics.MapPresentationCapture
+import bes.max.bmaps.core.mapengine.metrics.MapPresentationProfile
 import bes.max.bmaps.core.mapengine.diagnostics.tilted
 import bes.max.bmaps.core.mapengine.render.MirGraphicsFrame
 import bes.max.bmaps.core.mapengine.render.MirZoomBlend

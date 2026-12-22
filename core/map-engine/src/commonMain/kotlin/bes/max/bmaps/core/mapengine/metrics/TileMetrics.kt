@@ -6,7 +6,7 @@ License: https://polyformproject.org/licenses/noncommercial/1.0.0
 Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 */
 
-package bes.max.bmaps.core.mapengine.tiles
+package bes.max.bmaps.core.mapengine.metrics
 
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
@@ -69,13 +69,10 @@ internal class TileMetrics {
 
     fun cancelled() = record { copy(cancelled = cancelled + 1) }
 
-    fun completed(outcome: TilePayload) = record {
-        when (outcome) {
-            TilePayload.Missing -> copy(missing = missing + 1)
-            is TilePayload.Failed -> copy(failed = failed + 1)
-            else -> copy(available = available + 1)
-        }
-    }
+    fun missing() = record { copy(missing = missing + 1) }
+    fun failed() = record { copy(failed = failed + 1) }
+    fun available() = record { copy(available = available + 1) }
+
 }
 
 internal inline fun <T> TileMetrics?.measureRead(block: () -> T): T {

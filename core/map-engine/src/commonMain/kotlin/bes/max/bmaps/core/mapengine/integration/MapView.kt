@@ -17,7 +17,7 @@ import bes.max.bmaps.core.mapengine.render.rotateRaster
 import bes.max.bmaps.core.mapengine.camera.screenPosition
 import bes.max.bmaps.core.mapengine.diagnostics.GraphicsPreview
 import bes.max.bmaps.core.mapengine.diagnostics.MapGraphicsMode
-import bes.max.bmaps.core.mapengine.diagnostics.MapPresentationCapture
+import bes.max.bmaps.core.mapengine.metrics.MapPresentationCapture
 import bes.max.bmaps.core.mapengine.diagnostics.MirCanvasPreview
 import bes.max.bmaps.core.mapengine.diagnostics.overlayCamera
 import bes.max.bmaps.core.mapengine.overlay.MapMarker
@@ -33,6 +33,7 @@ import bes.max.bmaps.core.mapengine.render.insertVectors
 import bes.max.bmaps.core.mapengine.render.mirInteractionModifier
 import bes.max.bmaps.core.mapengine.render.mirMarkerBounds
 import bes.max.bmaps.core.mapengine.render.withBackground
+import bes.max.bmaps.core.mapengine.terrain.visibleParents
 import bes.max.bmaps.core.mapengine.terrain.cityGeometry
 import bes.max.bmaps.core.mapengine.tiles.deviceLoadProbe
 import bes.max.bmaps.core.mapengine.vector.MapVectorTile
@@ -177,7 +178,9 @@ private fun MapViewContent(
         if (pitch == 0 || labPreview != null) labPreview else GraphicsPreview(MapGraphicsMode.Perspective, .5f, .5f, pitch)
     }
     val faces = if (terrain != null && scene != null && (labPreview as? GraphicsPreview)?.city == true)
-        cityGeometry(terrain, scene.copy(camera = requireNotNull(labelCamera))) else emptyList()
+        cityGeometry(terrain, requireNotNull(labelCamera), remember(scene.inspected) {
+            scene.inspected.visibleParents({ it.opacity }, { it.buildingSource() })
+        }) else emptyList()
     val overlays = scene?.let {
         val raw = remember(it.frame, it.camera, background) {
             it.frame.copy(rasterEnd = it.frame.draws.size).rotateRaster(it.camera).withBackground(background)

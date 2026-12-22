@@ -9,7 +9,6 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 package bes.max.bmaps.core.mapengine.vector
 
 import bes.max.bmaps.core.mapengine.render.MirPixels
-import bes.max.bmaps.core.mapengine.tiles.TilePayload
 import bes.max.bmaps.core.mapengine.VectorDetail
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
@@ -31,6 +30,12 @@ internal val denseVectorLayers = listOf("place", "transportation_name") + Offlin
 
 internal val inspectionLayers = denseVectorLayers + listOf("poi", "poi_label", "mountain_peak", "aerodrome_label")
 
+internal class DenseImage(
+    val image: MirPixels,
+    val names: List<bes.max.mir.VectorName>,
+    val inspection: VectorInspection? = null,
+)
+
 internal fun denseVectorImage(
     bytes: ByteArray,
     detail: VectorDetail = VectorDetail(),
@@ -41,7 +46,7 @@ internal fun denseVectorImage(
     retained: VectorFeatures? = null,
     overviewStep: Int = 1,
     checkActive: () -> Unit = {},
-): TilePayload.Dense? {
+): DenseImage? {
     if (overviewStep !in 1..64 || overviewStep.countOneBits() != 1) return null
     val overview = overviewStep > 1
     val source = retained ?: if (inspect && !overview) decodeVectorFeatures(bytes, inspectionLayers, style.lineNames) else null
@@ -52,7 +57,7 @@ internal fun denseVectorImage(
         checkActive()
         if (reduced != null) {
             val edge = SIDE / overviewStep
-            return TilePayload.Dense(MirPixels(edge, edge, reduced), emptyList())
+            return DenseImage(MirPixels(edge, edge, reduced), emptyList())
         }
     }
     val pixels = if (native && !overview) {
@@ -60,13 +65,13 @@ internal fun denseVectorImage(
     } else null
     checkActive()
     val rgba = pixels ?: canvasPixels(contours, detail, style, checkActive)
-    if (overview) return TilePayload.Dense(MirPixels(SIDE, SIDE, rgba), emptyList())
+    if (overview) return DenseImage(MirPixels(SIDE, SIDE, rgba), emptyList())
     val geometry = if (indexed) contours.indexed(style.palette, detail.factor, detail.x, detail.y) else null
     checkActive()
     val names = contours.namesForChild(detail.factor, detail.x, detail.y,
         if (source == null) denseVectorLayers else inspectionLayers)
     val inspection = source?.let { VectorInspection(it, it.evaluate(style.palette), detail) }
-    return TilePayload.Dense(
+    return DenseImage(
         MirPixels(SIDE, SIDE, rgba, preview(rgba), quadrantAtlas = false, indexed = geometry),
         names, inspection,
     )

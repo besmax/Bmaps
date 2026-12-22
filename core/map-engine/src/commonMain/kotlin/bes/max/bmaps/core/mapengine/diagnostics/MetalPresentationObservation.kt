@@ -8,6 +8,9 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.core.mapengine.diagnostics
 
+import bes.max.bmaps.core.mapengine.metrics.MapPresentationCapture
+import bes.max.bmaps.core.mapengine.metrics.MapPresentationSource
+
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlin.math.roundToLong
 

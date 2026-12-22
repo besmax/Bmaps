@@ -18,7 +18,6 @@ import bes.max.bmaps.core.mapengine.render.MirPixels
 import bes.max.bmaps.core.mapengine.terrain.BuildingSource
 import bes.max.bmaps.core.mapengine.terrain.parentWindow
 import bes.max.bmaps.core.mapengine.VectorDetail
-import bes.max.bmaps.core.mapengine.tiles.VectorDetailSource
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
@@ -105,7 +104,7 @@ internal class InspectionGroup(val key: TileKey, val detail: VectorDetail)
 
 // Keep the display level for style-dependent names, but share the decode across siblings.
 internal fun inspectionGroup(key: TileKey, maximum: Int): InspectionGroup {
-    val factor = 1 shl (key.level - maximum).coerceIn(0,VectorDetailSource.EXTRA_LEVELS)
+    val factor = 1 shl (key.level - maximum).coerceIn(0,VectorDetail.EXTRA_LEVELS)
     return InspectionGroup(TileKey(key.level,key.column/factor,key.row/factor),
         VectorDetail(factor,(key.column%factor).toInt(),(key.row%factor).toInt()))
 }
