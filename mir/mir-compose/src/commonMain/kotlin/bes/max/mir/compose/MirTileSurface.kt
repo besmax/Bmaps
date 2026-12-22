@@ -76,6 +76,7 @@ fun MirTileSurface(
                     failed(issue)
                     return@withRenderer
                 }
+                var rejected: MirError? = null
                 val cache = TextureSlotCache()
                 try {
                     driveRenderer(renderer, 1L, { SceneViewport(latestCamera, window.width, window.height) },
@@ -88,10 +89,11 @@ fun MirTileSurface(
                                 if (cache.canAdvance(frame.graphics, staged)) renderer.requestFrame()
                                 TileSubmission.Submitted
                             } else TileSubmission.ContextLost
-                        }, { accepted(it) }, { failed(it) })
+                        }, { accepted(it) }, { rejected = it })
                 } finally {
-                    if (!mobileLease.release(window)) failed(MirError.DriverFailure)
+                    if (!mobileLease.release(window)) rejected = MirError.DriverFailure
                 }
+                rejected?.let { failed(it) }
             }
         }
     }

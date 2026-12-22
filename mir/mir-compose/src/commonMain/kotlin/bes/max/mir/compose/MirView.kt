@@ -39,7 +39,7 @@ fun MirView(
     surfaceGeneration: Long,
     present: (TileFrame) -> TileSubmission,
     layers: MirTileLayers.() -> Unit,
-) = MirView(renderer, viewport, surfaceGeneration, present, { error(it) }, layers)
+) = MirView(renderer, viewport, surfaceGeneration, present, { if (it != MirError.DriverFailure) error(it) }, layers)
 
 /** Report rejected operations to [onFailure] and stop presenting the failed generation. */
 @Composable
@@ -72,6 +72,7 @@ internal suspend fun driveRenderer(
     submitted: (SceneViewport) -> Unit,
     failure: (MirError) -> Unit,
 ) {
+    var rejected: MirError? = null
     val updates = Mutex()
     try {
         coroutineScope {
@@ -104,12 +105,13 @@ internal suspend fun driveRenderer(
             }
         }
     } catch (rejection: Rejected) {
-        failure(rejection.reason)
+        rejected = rejection.reason
     } catch (_: kotlinx.coroutines.channels.ClosedReceiveChannelException) {
-        if (currentCoroutineContext().isActive) failure(MirError.Closed)
+        if (currentCoroutineContext().isActive) rejected = MirError.Closed
     } finally {
         withContext(NonCancellable) { renderer.suspendSurface(generation) }
     }
+    rejected?.let(failure)
 }
 
 internal suspend fun withRenderer(
@@ -136,7 +138,7 @@ fun MirView(
     surfaceGeneration: Long,
     present: (TileFrame) -> TileSubmission,
     layers: MirTileLayers.() -> Unit,
-) = MirView(limits, viewport, surfaceGeneration, present, { error(it) }, layers)
+) = MirView(limits, viewport, surfaceGeneration, present, { if (it != MirError.DriverFailure) error(it) }, layers)
 
 /** Report rejected operations to [onFailure] and stop presenting the failed generation. */
 @Composable

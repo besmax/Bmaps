@@ -54,6 +54,7 @@ private class AndroidTiles(
     private var owner = 0L
 
     override fun start(): MirError? {
+        if (owner != 0L) return MirError.Busy
         if (!surface.isValid) return MirError.Detached
         val out = LongArray(1)
         val denied = File(evidence.path + "-vulkan")
@@ -76,9 +77,14 @@ private class AndroidTiles(
         return MirError.DriverFailure
     }
 
-    override fun stop() = Native.stop(owner) == 0
+    override fun stop(): Boolean {
+        if (owner == 0L) return true
+        if (Native.stop(owner) != 0) return false
+        owner = 0L
+        return true
+    }
     override fun upload(slot: Int, image: TextureImage) =
-        Native.upload(owner, slot, image.width, image.height, image.rgba) == 0
+        owner != 0L && Native.upload(owner, slot, image.width, image.height, image.rgba) == 0
     override fun submit(frame: GraphicsFrame, slots: IntArray, atlas: Long) =
-        Native.frame(owner, width, height, slots, vertices.pack(frame), atlas) == 0
+        owner != 0L && Native.frame(owner, width, height, slots, vertices.pack(frame), atlas) == 0
 }
