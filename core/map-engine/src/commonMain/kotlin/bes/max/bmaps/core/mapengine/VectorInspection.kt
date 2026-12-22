@@ -143,6 +143,7 @@ internal class VectorHit(val feature: VectorFeature, val tile: InspectedTile?) {
 
 internal fun queryDisplayed(
     scene: MirPresentation, frame: MirGraphicsFrame, point: MapPoint, pois: List<PlacedVectorPoi>, previous: VectorHit?,
+    graphics: MapGraphicsHandle?,
 ): VectorHit? {
     val pixel = scene.camera.screenPosition(point)
     for (poi in pois.asReversed()) {
@@ -150,6 +151,7 @@ internal fun queryDisplayed(
             poi.poi.feature?.let { return VectorHit(it, null) }
         }
     }
+    val ground = graphics.tilePixel(pixel) ?: return null
     val tiles = buildMap {
         for (tile in scene.inspected) {
             val highlight = previous?.takeIf { it.tile?.image === tile.image }?.highlight
@@ -168,7 +170,7 @@ internal fun queryDisplayed(
         )
         val presentation = VectorPresentation()
         if (!presentation.present(1L, listOf(fragment))) continue
-        val feature = presentation.query(1L, pixel.x.toDouble(), pixel.y.toDouble()).firstOrNull()
+        val feature = presentation.query(1L, ground.x, ground.y).firstOrNull()
         if (feature != null && feature.kind != VectorKind.POINT) return VectorHit(feature, tile)
     }
     return null

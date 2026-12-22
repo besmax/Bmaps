@@ -108,8 +108,8 @@ private fun RasterMapContent(
     val categories by renderer.vectorCategories.collectAsStateWithLifecycle()
     val activeHit by renderer.lab.hit.collectAsStateWithLifecycle()
     val labPreview by renderer.lab.preview.collectAsStateWithLifecycle()
-    val terrain = (labPreview as? GraphicsPreview)?.terrainField.takeUnless { canvasPreview }
-    val labelCamera = scene?.camera?.let { if (terrain == null) it else it.copy(terrain = terrain) }
+    val labelCamera = scene?.camera?.overlayCamera(labPreview.takeUnless { canvasPreview })
+    val terrain = labelCamera?.terrain
     val names = scene?.let { projectedVectorNames(it.names, requireNotNull(labelCamera)) }.orEmpty()
     val inspecting by renderer.lab.active.collectAsStateWithLifecycle()
     val pois = if (!inspecting || scene == null || scene.inspected.isEmpty()) emptyList() else {
@@ -130,7 +130,7 @@ private fun RasterMapContent(
         if (pitch == 0 || labPreview != null) labPreview else GraphicsPreview(MapGraphicsMode.Perspective, .5f, .5f, pitch)
     }
     val faces = if (terrain != null && scene != null && (labPreview as? GraphicsPreview)?.city == true)
-        cityGeometry(terrain, scene) else emptyList()
+        cityGeometry(terrain, scene.copy(camera = labelCamera)) else emptyList()
     val overlays = scene?.let {
         val raw = remember(it.frame, it.camera, background) {
             it.frame.copy(rasterEnd = it.frame.draws.size).rotateRaster(it.camera).withBackground(background)

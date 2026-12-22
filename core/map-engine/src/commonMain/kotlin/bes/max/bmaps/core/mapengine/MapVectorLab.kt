@@ -71,7 +71,7 @@ internal class MapVectorLab {
     fun tap(scene: MirPresentation, frame: MirGraphicsFrame, point: MapPoint, pois: List<PlacedVectorPoi>): Boolean {
         if (!active.value || !wasSubmitted(frame)) return false
         val current = displayed ?: return false
-        val selected = queryDisplayed(scene, current, point, pois, hit.value) ?: return false
+        val selected = queryDisplayed(scene, current, point, pois, hit.value, acceptedGraphics.value) ?: return false
         hit.value = selected
         val feature = selected.feature
         selection.value = MapVectorFeature(feature.layer, feature.id?.toString(),

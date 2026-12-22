@@ -8,6 +8,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.core.mapengine
 
+import androidx.compose.ui.geometry.Offset
 import bes.max.mir.*
 import bes.max.mir.graphics.*
 import kotlin.math.*
@@ -22,6 +23,19 @@ val MapGraphicsMode.tilted get() = when (this) {
 data class MapGraphicsHandle(val mode: MapGraphicsMode, val x: Float, val y: Float, val width: Int, val height: Int,
     val view: PerspectiveView? = null, val surface: TerrainSurface? = null)
 
+internal fun MapCameraSnapshot.overlayCamera(preview: LabGraphicsPreview?): MapCameraSnapshot {
+    if (preview !is GraphicsPreview || !preview.tilted) return this
+    return copy(pitch = preview.pitch, terrain = preview.terrainField, elevatedSurface = preview.elevatedSurface)
+}
+
+internal fun MapGraphicsHandle?.tilePixel(pixel: Offset): ScenePoint? {
+    val screen = ScenePoint(pixel.x.toDouble(), pixel.y.toDouble())
+    val mesh = this?.surface
+    if (mesh != null) return mesh.pick(screen)
+    val plane = this?.view ?: return screen
+    return plane.ground(screen)
+}
+
 fun MapGraphicsMode.control(width: Int, height: Int, x: Float, y: Float): MapComparison? = when (this) {
     MapGraphicsMode.Divider -> MapComparison.Divider(width * x.toDouble())
     MapGraphicsMode.Lens -> MapComparison.Lens(
@@ -34,6 +48,7 @@ internal class GraphicsPreview(private val mode: MapGraphicsMode, private val x:
     private val area: MapWindow? = null, private val field: FieldTerrain? = null, azimuth: Int = 315) :
     LabGraphicsPreview {
     private val lighting by lazy { field?.light(azimuth) }
+    val tilted get() = mode.tilted
     val terrainField get() = field.takeIf { elevatedSurface }
     val elevatedSurface get() = mode.tilted && mode != MapGraphicsMode.Perspective
     val city get() = mode == MapGraphicsMode.City
