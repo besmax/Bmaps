@@ -14,7 +14,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import bes.max.bmaps.core.mapengine.MapCameraSnapshot
+import bes.max.bmaps.core.mapengine.camera.MapCameraSnapshot
 import androidx.compose.ui.unit.dp
 import bes.max.bmaps.feature.viewer.annotations.presentation.*
 import bmaps.feature.viewer.generated.resources.*

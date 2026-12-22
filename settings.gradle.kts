@@ -24,8 +24,31 @@ pluginManagement {
     }
 }
 
+val mirRepository = providers.gradleProperty("bmaps.mirRepository").orNull?.let { path ->
+    val directory = File(path)
+    require(directory.isAbsolute && directory.isDirectory) {
+        "bmaps.mirRepository must point to an existing absolute local Maven repository."
+    }
+    require(providers.gradleProperty("mir.direct").orNull != "true" &&
+        providers.gradleProperty("mir.driver").orNull != "direct") {
+        "Published Mir uses bgfx. Select the composite build to experiment with Direct."
+    }
+    directory
+}
+
 dependencyResolutionManagement {
     repositories {
+        mirRepository?.let { directory ->
+            exclusiveContent {
+                forRepository {
+                    maven {
+                        name = "MirArtifacts"
+                        url = directory.toURI()
+                    }
+                }
+                filter { includeGroup("bes.max.mir") }
+            }
+        }
         ivy {
             name = "projSource"
             url = uri("https://download.osgeo.org/proj/")
@@ -54,23 +77,27 @@ dependencyResolutionManagement {
                 includeGroupAndSubgroups("com.google")
             }
         }
-        mavenCentral()
+        mavenCentral {
+            content { excludeGroup("bes.max.mir") }
+        }
     }
 }
 
 val mirIncludesMobile = providers.gradleProperty("mir.mobile").orNull != "false"
 val mirIncludesCompose = providers.gradleProperty("mir.compose").orNull != "false"
-includeBuild("mir") {
-    name = "mir"
-    dependencySubstitution {
-        if (mirIncludesCompose) {
-            substitute(module("bes.max.mir:mir-compose")).using(project(":mir-compose"))
+if (mirRepository == null) {
+    includeBuild("mir") {
+        name = "mir"
+        dependencySubstitution {
+            if (mirIncludesCompose) {
+                substitute(module("bes.max.mir:mir-compose")).using(project(":mir-compose"))
+            }
+            substitute(module("bes.max.mir:mir-core")).using(project(":mir-core"))
+            if (mirIncludesMobile) {
+                substitute(module("bes.max.mir:mir-android-native")).using(project(":mir-android-native"))
+            }
+            substitute(module("bes.max.mir:mir-test-support")).using(project(":mir-test-support"))
         }
-        substitute(module("bes.max.mir:mir-core")).using(project(":mir-core"))
-        if (mirIncludesMobile) {
-            substitute(module("bes.max.mir:mir-android-native")).using(project(":mir-android-native"))
-        }
-        substitute(module("bes.max.mir:mir-test-support")).using(project(":mir-test-support"))
     }
 }
 

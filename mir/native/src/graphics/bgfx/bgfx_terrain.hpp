@@ -25,6 +25,9 @@ int terrainFrame(uint64_t owner, const mir_bgfx_plan* plan, const mir_raster_qua
     const auto view = mir::Perspective::make(plan->camera, words[3], words[4], words[2]);
     if (!view) return MIR_BGFX_INVALID;
     if (count > 10000 || (size-header)/7 > 49152) return MIR_BGFX_LIMIT;
+    const size_t split = header == 7 ? size_t(words[6]) : count;
+    if (split == 0 || split > count) return MIR_BGFX_INVALID;
+    if (split < count && bgfx::getCaps()->limits.maxViews < 2) return MIR_BGFX_LIMIT;
     const auto& slots = renderer.raster.slots;
     for (size_t i = 0; i < count; ++i) {
         if (int status = renderer.raster.validateQuad(draws[i])) return status;
@@ -41,17 +44,21 @@ int terrainFrame(uint64_t owner, const mir_bgfx_plan* plan, const mir_raster_qua
     uint32_t batches = 0;
     for (uint32_t i = 0; i < vertices; ++i) {
         const auto p = at(i);
-        if (size_t(p[0]) >= count || (i%3 && p[0] != at(i-1)[0])) return MIR_BGFX_INVALID;
+        if (size_t(p[0]) >= split || (i%3 && p[0] != at(i-1)[0])) return MIR_BGFX_INVALID;
         if (i%3 && shadow(i) != shadow(i-1)) return MIR_BGFX_INVALID;
         if (!i || !sameBatch(i,i-1)) ++batches;
         for (int j = 1; j <= 3; ++j) if (!(std::abs(value(p[j])) <= 16777216)) return MIR_BGFX_INVALID;
         for (int j = 4; j <= 5; ++j) if (!(value(p[j]) >= 0 && value(p[j]) <= 1)) return MIR_BGFX_INVALID;
     }
+    for (size_t i = split; i < count; ++i) {
+        if (i == split || draws[i].slot != draws[i-1].slot) ++batches;
+    }
+    const auto total = vertices + uint32_t(count - split)*6;
     const auto& resources = renderer.resources;
     if (batches > bgfx::getCaps()->limits.maxDrawCalls ||
-        bgfx::getAvailTransientVertexBuffer(vertices, resources.layout) < vertices) return MIR_BGFX_LIMIT;
+        bgfx::getAvailTransientVertexBuffer(total, resources.layout) < total) return MIR_BGFX_LIMIT;
     bgfx::TransientVertexBuffer buffer;
-    bgfx::allocTransientVertexBuffer(&buffer, vertices, resources.layout);
+    bgfx::allocTransientVertexBuffer(&buffer, total, resources.layout);
     configureView(0, window, plan->clip);
     bgfx::setViewClear(0, BGFX_CLEAR_COLOR | BGFX_CLEAR_DEPTH, clear, 1.f);
     const auto matrix = view->clipTransform(bgfx::getCaps()->homogeneousDepth);
@@ -78,6 +85,26 @@ int terrainFrame(uint64_t owner, const mir_bgfx_plan* plan, const mir_raster_qua
         const auto depth = shadow(i) ? 0 : BGFX_STATE_WRITE_Z;
         bgfx::setState(mir::raster::drawState | depth | BGFX_STATE_DEPTH_TEST_LEQUAL);
         bgfx::submit(0, resources.program);
+    }
+    if (split < count) {
+        configureView(1, window, plan->clip);
+        bgfx::setViewClear(1, BGFX_CLEAR_NONE);
+        uint32_t first = vertices;
+        for (size_t i = split; i < count; ++i) {
+            const auto& draw = draws[i];
+            const auto& texture = slots[draw.slot];
+            const auto data = (atlas >> draw.slot & 1u)
+                ? mir::raster::vertices(draw, window.width, window.height, texture.width, texture.height)
+                : mir::raster::vertices(draw, window.width, window.height);
+            const auto offset = vertices + uint32_t(i - split)*6;
+            std::memcpy(buffer.data + offset*sizeof(mir::reference::Vertex), data.data(), sizeof(data));
+            if (i+1 < count && draws[i+1].slot == draw.slot) continue;
+            bgfx::setVertexBuffer(0, &buffer, first, offset+6-first);
+            first = offset+6;
+            bgfx::setTexture(0, resources.sampler, texture.handle);
+            bgfx::setState(mir::raster::drawState);
+            bgfx::submit(1, resources.program);
+        }
     }
     record(window, *plan);
     renderer.finishFrame(0, batches);

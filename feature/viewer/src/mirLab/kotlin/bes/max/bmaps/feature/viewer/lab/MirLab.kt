@@ -8,6 +8,9 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.viewer.lab
 
+import bes.max.bmaps.core.mapengine.integration.MapRenderer
+
+import bes.max.bmaps.core.mapengine.diagnostics.MapGraphicsMode
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -26,6 +29,8 @@ import bes.max.bmaps.core.mapengine.*
 import bmaps.feature.viewer.generated.resources.*
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.StringResource
 
@@ -46,6 +51,7 @@ fun MirLabScreen(back: () -> Unit) {
     val model = metroViewModel<MirLabViewModel>()
     val sources by model.sources.collectAsStateWithLifecycle()
     val bundled = LabSource(null, stringResource(Res.string.lab_world))
+    val fields by model.fields.collectAsStateWithLifecycle()
     val source = model.comparison.source ?: bundled
     var menu by remember { mutableStateOf(false) }
     var showTour by rememberSaveable { mutableStateOf(false) }
@@ -55,7 +61,7 @@ fun MirLabScreen(back: () -> Unit) {
         try {
             model.withMap(source) { map ->
                 supervisorScope {
-                    current = LabSession(map, this, bundled = source.id == null)
+                    current = LabSession(map, this, bundled = source.id == null && !source.field)
                     awaitCancellation()
                 }
             }
@@ -75,11 +81,12 @@ fun MirLabScreen(back: () -> Unit) {
                 Box(Modifier.weight(1f)) {
                     TextButton({ menu = true }) { Text(source.name + " ▾", maxLines = 1) }
                     DropdownMenu(menu, { menu = false }) {
-                        SourceList(listOf(bundled) + sources) { model.comparison.select(it); menu = false }
+                        SourceList(listOf(bundled) + fields + sources) { model.comparison.select(it); menu = false }
                     }
                 }
                 TextButton({ showTour = true }) { Text(stringResource(Res.string.lab_help)) }
             }
+            if (source.field) Text(stringResource(Res.string.lab_field_credit), style = MaterialTheme.typography.labelSmall)
             val session = current
             if (session != null && workspace != null) key(session) { LabWorkspace(session, workspace) }
             else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -127,10 +134,26 @@ private fun SourceItem(item: LabSource, select: (LabSource) -> Unit) {
     DropdownMenuItem(text = { Text(item.name) }, onClick = { select(item) })
 }
 
-internal class LabSession(val map: LabMap, val scope: CoroutineScope, val bundled: Boolean = false)
+internal class LabSession(val map: LabMap, val scope: CoroutineScope, val bundled: Boolean = false) {
+    private val lock = Mutex()
+    var terrain by mutableStateOf(map.terrain)
+        private set
+
+    val modes get() = surfaceModes(bundled, terrain?.hasElevation == true,
+        map.vector && terrain != null || terrain?.hasBuildings == true, terrain?.hasRoute == true)
+
+    fun availableMode(mode: MapGraphicsMode) = if (mode in modes) mode else MapGraphicsMode.Perspective
+
+    suspend fun prepareSurface() = lock.withLock {
+        if (terrain != null) return@withLock
+        val prepared = map.prepare?.invoke() ?: return@withLock
+        currentCoroutineContext().ensureActive()
+        terrain = prepared
+    }
+}
 
 internal class LabPaneSession(val session: LabSession, scaleLimits: ClosedFloatingPointRange<Double>) {
-    val renderer = RasterMapRenderer()
+    val renderer = MapRenderer()
     val config = session.map.config.withLabScaleLimits(scaleLimits)
 }
 
@@ -142,6 +165,7 @@ internal fun LabRunner(pane: LabPaneSession, pose: MapViewport, revision: Int, t
     val loaded by rememberUpdatedState(tiles)
     DisposableEffect(pane, revision) {
         val renderer = pane.renderer
+        if (pane.session.map.vector) renderer.setVectorInspection(true)
         val job = pane.session.scope.launch {
             runLabPane(revision, { handler(it) }) {
                 coroutineScope {
@@ -165,7 +189,10 @@ internal fun LabRunner(pane: LabPaneSession, pose: MapViewport, revision: Int, t
                 }
             }
         }
-        onDispose { job.cancel() }
+        onDispose {
+            job.cancel()
+            if (pane.session.map.vector) renderer.setVectorInspection(false)
+        }
     }
 }
 

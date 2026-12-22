@@ -38,25 +38,25 @@ import androidx.compose.ui.unit.dp
 import bmaps.feature.viewer.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.semantics.*
-import bes.max.bmaps.core.mapengine.CurrentLocationOverlays
-import bes.max.bmaps.core.mapengine.CURRENT_LOCATION_MARKER
-import bes.max.bmaps.core.mapengine.CurrentLocationMarker
-import bes.max.bmaps.core.mapengine.MapCameraSnapshot
-import bes.max.bmaps.core.mapengine.MapMarker
-import bes.max.bmaps.core.mapengine.RasterMapRenderer
-import bes.max.bmaps.core.mapengine.MapMarkerImage
-import bes.max.bmaps.core.mapengine.toMarkerBitmap
+import bes.max.bmaps.core.mapengine.overlay.CurrentLocationOverlays
+import bes.max.bmaps.core.mapengine.overlay.CURRENT_LOCATION_MARKER
+import bes.max.bmaps.core.mapengine.overlay.CurrentLocationMarker
+import bes.max.bmaps.core.mapengine.camera.MapCameraSnapshot
+import bes.max.bmaps.core.mapengine.overlay.MapMarker
+import bes.max.bmaps.core.mapengine.integration.MapRenderer
+import bes.max.bmaps.core.mapengine.overlay.MapMarkerImage
+import bes.max.bmaps.core.mapengine.overlay.toMarkerBitmap
 import bes.max.bmaps.core.mapengine.MapPoint
 import bes.max.bmaps.core.mapengine.coordinateAt
-import bes.max.bmaps.core.mapengine.MapPath
-import bes.max.bmaps.core.mapengine.RasterMap
+import bes.max.bmaps.core.mapengine.overlay.MapPath
+import bes.max.bmaps.core.mapengine.integration.MapView
 import bes.max.bmaps.core.mapengine.positionOf
 import bes.max.bmaps.core.mapengine.GeographicCoordinate
 
 @Composable
 internal fun ViewerMapContent(
     model: ViewerViewModel,
-    owner: RasterMapRenderer,
+    owner: MapRenderer,
     state: ViewerState,
     annotations: AnnotationEditorViewModel,
     annotationState: AnnotationEditorState,
@@ -132,7 +132,7 @@ internal fun ViewerMapContent(
     }
     val pins = viewerNativeMarkers(nativeMarkers, annotationMarkers, overlays.targets, annotationState, paths, otherMarkers,
         openCluster, photoSession?.previews.orEmpty())
-    RasterMap(
+    MapView(
         owner,
         Modifier.fillMaxSize()
             .then(viewerImmersiveGesture(state.immersive, model::toggleImmersive, tiltEnabled)),
@@ -237,7 +237,7 @@ private fun ViewerMarker(
 @Composable
 private fun ViewerObjectCallout(
     model: ViewerViewModel,
-    owner: RasterMapRenderer,
+    owner: MapRenderer,
     state: ViewerState,
     annotations: AnnotationEditorViewModel,
     annotationState: AnnotationEditorState,

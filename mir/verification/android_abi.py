@@ -1,0 +1,59 @@
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# Required Notice: Copyright (c) 2026 Maksim Bespalov.
+# Required Notice: Bmaps — https://github.com/besmax/Bmaps
+# License: https://polyformproject.org/licenses/noncommercial/1.0.0
+# Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
+
+"""Verify the Android-specific session factory and bgfx binding in a fresh mobile repository."""
+import argparse
+import difflib
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+from zipfile import ZipFile
+
+
+BASELINE = Path(__file__).with_name("android-bindings.api")
+
+
+def bindings(repository):
+    artifact, = (repository / "bes/max/mir/mir-core-android").glob("*/*.aar")
+    with tempfile.TemporaryDirectory() as root:
+        with ZipFile(artifact) as archive:
+            jar = archive.extract("classes.jar", root)
+        javap = Path(os.environ["JAVA_HOME"]) / "bin/javap" if "JAVA_HOME" in os.environ else "javap"
+        output = subprocess.check_output([
+            javap, "-public", "-s", "-classpath", jar,
+            "bes.max.mir.AndroidMirDriverKt", "bes.max.mir.graphics.MirBgfxAndroidNative",
+        ], text=True)
+    lines = []
+    synthetic = False
+    for line in output.splitlines():
+        if line.startswith("  public "):
+            synthetic = " access$" in line
+        if synthetic and line.startswith("  "):
+            continue
+        if line and not line.startswith("Compiled from"):
+            lines.append(line)
+    return "\n".join(lines) + "\n"
+
+
+def compare(path, actual):
+    expected = path.read_text(encoding="utf-8")
+    if expected != actual:
+        raise ValueError("".join(difflib.unified_diff(
+            expected.splitlines(True), actual.splitlines(True), str(path), "published Android bindings",
+        )))
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("repository", type=Path)
+    parser.add_argument("--update", action="store_true")
+    args = parser.parse_args()
+    current = bindings(args.repository)
+    if args.update:
+        BASELINE.write_text(current, encoding="utf-8")
+    else:
+        compare(BASELINE, current)

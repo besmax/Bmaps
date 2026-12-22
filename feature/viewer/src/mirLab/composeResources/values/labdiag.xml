@@ -35,6 +35,7 @@
     <string name="lab_vector_split">Split · CPU left, candidate right</string>
     <string name="lab_vector_exit">Exit diagnostics</string>
     <string name="lab_vector_inspect">Close this panel and tap a map feature to inspect it.</string>
+    <string name="lab_poi">POI</string>
     <string name="lab_vector_categories">Points of interest</string>
     <string name="lab_vector_no_categories">No categories reported</string>
     <string name="lab_vector_cpu_time">Submission wall time (ms) · %1$s</string>
@@ -52,6 +53,7 @@
     <string name="lab_vector_health">Health</string>
     <string name="lab_vector_outdoors">Outdoors</string>
     <string name="lab_vector_shopping">Shopping</string>
+    <string name="lab_vector_culture">Culture and education</string>
     <string name="lab_vector_other">Other</string>
     <string name="lab_vector_uploaded">Indexed bytes uploaded this frame · %1$s</string>
     <string name="lab_adaptive_inertia">Experimental adaptive inertia</string>
@@ -67,4 +69,5 @@
     <string name="lab_trial_effective">Limits · CPU %1$d · Requests %2$d</string>
     <string name="lab_trial_feedback">Motion feedback</string>
     <string name="lab_trial_adaptive">Adaptive startup · default</string>
+    <string name="lab_vector_visibility">POI z%1$s · %2$d° · inspected %3$d · evicted %4$d · candidates %5$d · icons %6$d · label strips %7$d · rejected quads %8$d</string>
 </resources>

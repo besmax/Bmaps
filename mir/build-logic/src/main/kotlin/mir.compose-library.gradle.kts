@@ -29,6 +29,10 @@ val mobile = mirMobileEnabled
 if (mobile) pluginManager.apply("mir.compose-android")
 
 kotlin {
+    if (providers.gradleProperty("mir.checkAbi").orNull == "true") {
+        @OptIn(org.jetbrains.kotlin.gradle.dsl.abi.ExperimentalAbiValidation::class)
+        abiValidation()
+    }
     jvmToolchain(21)
     jvm()
     if (mobile) {

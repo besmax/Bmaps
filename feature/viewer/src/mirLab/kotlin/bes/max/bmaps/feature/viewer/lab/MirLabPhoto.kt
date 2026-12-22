@@ -8,8 +8,8 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.viewer.lab
 
-import bes.max.bmaps.core.mapengine.MapMarkerArtwork
-import bes.max.bmaps.core.mapengine.MapPhotoLayout
+import bes.max.bmaps.core.mapengine.overlay.MapMarkerArtwork
+import bes.max.bmaps.core.mapengine.overlay.MapPhotoLayout
 
 internal fun MirLabNativeArt.photoMarker(index: Int, sizePx: Float): MapMarkerArtwork {
     val layout = labPhotoLayout(index)

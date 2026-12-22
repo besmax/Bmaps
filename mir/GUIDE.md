@@ -232,4 +232,8 @@ Pin the Mir revision and artifact version together. The catalog currently identi
 | Ordered scene layers, motion and Compose integration | Treat these as experimental during this rollout. Keep adapter code in one place and replay selection, ordering and camera tests on upgrade. |
 | Renderer internals, sample hosts and verification tools | Treat these as implementation examples. Avoid depending on private headers, generated shader names, JNI entry points or fixture internals from application code. |
 
+Run `gradle -Pmir.checkAbi=true checkKotlinAbi` from the default mobile build on macOS. Kotlin compares the core and Compose JVM and iOS declarations with the checked-in dumps. After a [local mobile publication](README.md#local-publication), run `python3 verification/android_abi.py /absolute/path/to/repository` with JDK 21. It compares the Android session factory and bgfx JNI method descriptors in the AAR. The checks cover signatures. They cannot establish source compatibility of all call sites, default values or rendering behavior.
+
+Only after reviewing intended API changes, regenerate the affected references with `updateKotlinAbi` under the same flag or `android_abi.py --update` with the repository path. Review the diff before committing it.
+
 Before adopting a new revision, compare the public declarations and defaults, run the cookbook and verify the [independent consumer](README.md#local-publication) for each target you ship. The portable and mobile publication checks cover different dependency and linkage paths.

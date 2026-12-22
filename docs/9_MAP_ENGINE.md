@@ -1,4 +1,4 @@
-# Coordinates and Raster Renderer
+# Coordinates and Map Rendering
 
 Mir renders Bmaps maps on Android and iOS. `core:map-engine` owns Web Mercator conversion, the raster API and platform surface adapters. The [online constructor](8_PROVIDER_NETWORKING_AND_CREDENTIALS.md#online-constructor-and-provider-availability) and [offline viewer](13_LIBRARY_AND_OFFLINE_VIEWER.md#offline-rendering-and-lifetime) supply different tile sources to the same renderer. The deterministic constructor sample remains a debug fixture.
 
@@ -12,16 +12,16 @@ Mir renders Bmaps maps on Android and iOS. `core:map-engine` owns Web Mercator c
 
 Floating-point geographic/tile conversions support levels 0–52; higher levels return null because Double cannot reliably distinguish every tile boundary. Integer tile addressing supports levels 0–63. These are numeric representation limits, not an application zoom-18 cap. [OSM's coordinate formulas and Hachiko example](https://wiki.openstreetmap.org/wiki/Slippy_map_tilenames) supply independent fixtures.
 
-## Raster API and engine limits
+## Map API and engine limits
 
-`RasterMap` accepts decoded [MapVectorTile](../core/map-engine/src/commonMain/kotlin/bes/max/bmaps/core/mapengine/MapVectorTile.kt) batches with normalized bounds. Supply at most 4,096 candidates with at most 256 in the rotated coverage window. The adapter projects in double precision before packing float vertices. It admits paths and markers first, then inserts all vector draws between raster and foreground if they fit the remaining quad, texture and upload budgets. Otherwise the frame omits this layer. Path hit ranges shift with the insertion. Vector features themselves are currently display-only.
+`MapView` accepts decoded [MapVectorTile](../core/map-engine/src/commonMain/kotlin/bes/max/bmaps/core/mapengine/vector/MapVectorTile.kt) batches with normalized bounds. Supply at most 4,096 candidates with at most 256 in the rotated coverage window. The adapter projects in double precision before packing float vertices. It admits paths and markers first, then inserts all vector draws between raster and foreground if they fit the remaining quad, texture and upload budgets. Otherwise the frame omits this layer. Path hit ranges shift with the insertion. Vector features themselves are currently display-only.
 
 Features configure the map through `core:map-engine`. Camera, tile and event contracts stay independent of the native graphics binding.
 
 - `TilePyramid` describes an inclusive source range, `Long` column and row origins, positive `Int` tile counts at the base level and a square tile side of 1–4096 pixels.
 - `MapViewport` holds a normalized center within that rectangle, a scale relative to fit and clockwise rotation in degrees. Rotation defaults to zero.
-- `RasterMapConfig` sets the initial viewport, display scale limits and interaction policy. A nonempty `availableLevels` set restricts reads to the listed levels within the pyramid. Omitting it allows the whole range.
-- `RasterLayer` provides a stable ID, visibility, opacity and a suspending factory for an independently owned source. Visible layers with positive opacity share a matrix and supply matching PNG/JPEG or MVT tiles. An empty layer list supports a vector-only map.
+- `MapConfig` sets the initial viewport, display scale limits and interaction policy. A nonempty `availableLevels` set restricts reads to the listed levels within the pyramid. Omitting it allows the whole range.
+- `TileLayer` provides a stable ID, visibility, opacity and a suspending factory for an independently owned source. Visible layers with positive opacity share a matrix and supply matching PNG/JPEG or MVT tiles. An empty layer list supports a vector-only map.
 - `MapEvent` reports viewport changes, taps, tile reads and display failures. `positionOf` and `coordinateAt` convert regional map positions to and from geographic coordinates.
 
 `WorldTileCoverage` checks absolute XYZ rows and columns over the requested integer range. `TilePyramid.sourceKey` accepts nonnegative `Int` or `Long` local offsets and checks parent coverage before forming the absolute key. Level 63 can be addressed without representing the full tile count as a signed integer. Geographic conversion remains limited to level 52.
@@ -30,7 +30,7 @@ The Bmaps camera adapter computes the fit scale from the measured layout and the
 
 The effective maximum scale is the configured maximum or, by default, twice the native pixel scale expressed relative to fit, bounded below by the configured minimum. Display scale and source level are independent. The planner uses actual coverage, available levels and the per-frame budgets below.
 
-A screen ViewModel runs `RasterMapRenderer` in its scope. `RasterMap` reports measured size, binds the Compose frame clock, observes scene state and delegates the surface and ordered overlays to [MirSurfaceMap](../mir/GUIDE.md#overlays-on-a-native-surface). Bmaps chooses the camera, marker admission and gesture policy. Only Compose markers enter the measured overlay. The GPU path and the overlay share the same camera and hit-test owner. Mir owns the physical-pixel frame, texture slots and vertex packing. Platform adapters own the texture context and its lifetime. Removing the composable can release the native surface while the ViewModel retains the logical session. Leaving the navigation entry cancels the runner and releases sources. This retention lasts only for the lifetime of the owner.
+A screen ViewModel runs `MapRenderer` in its scope. `MapView` reports measured size, binds the Compose frame clock, observes scene state and delegates the surface and ordered overlays to [MirSurfaceMap](../mir/GUIDE.md#overlays-on-a-native-surface). Bmaps chooses the camera, marker admission and gesture policy. Only Compose markers enter the measured overlay. The GPU path and the overlay share the same camera and hit-test owner. Mir owns the physical-pixel frame, texture slots and vertex packing. Platform adapters own the texture context and its lifetime. Removing the composable can release the native surface while the ViewModel retains the logical session. Leaving the navigation entry cancels the runner and releases sources. This retention lasts only for the lifetime of the owner.
 
 A mutex serializes runner ownership. A change to content or positive layout dimensions cancels and joins the old tile session before its replacement opens. Zero-size layout reports are ignored. Resizing retains the pose for unchanged content. New content supplies an initial viewport. Owners check event generations and the renderer rejects commands targeting a retired session.
 
@@ -55,6 +55,16 @@ Use `MapCameraSnapshot.screenPosition` and `mapPosition` for anchors and picking
 Surface identity follows renderer and content generation across layout changes. The default ViewportInside policy constrains each moving axis to the larger of the map and viewport extents. CenterInside permits the crosshair to reach any edge at any scale. Offline maps also enable elastic overscroll. Pinching recomputes bounds at the destination scale. Holding a covered position uses the rotated camera at touch down. The offline viewer supplies the saved rotation opt-in directly to the gesture recognizer without rebuilding the scene.
 
 The platform adapters submit ordered premultiplied RGBA quads with at most 64 texture slots and 8 MiB of uploads per submission. The slot cache keeps neighboring images with a 32 MiB retention target and reuses the largest unused textures under pressure. Swap-chain resize preserves sampled textures. Context loss invalidates all slots.
+
+### Bmaps with Maven artifacts
+
+The default build includes the Mir source tree. To exercise the consumer boundary, first [publish the standard mobile artifacts](../mir/README.md#local-publication) into a fresh local directory. Pass the same absolute directory to Bmaps with `-Pbmaps.mirRepository=/absolute/path`. The catalog pins the version. This setting excludes the Mir composite, restricts all `bes.max.mir` modules to that repository and rejects Direct graphics. A missing artifact fails resolution. No public repository or credentials are required.
+
+```sh
+repository=$(mktemp -d)
+./gradlew -p mir -Pmir.publicationRepository="$repository" publishAllPublicationsToMirLocalRepository
+./gradlew -Pbmaps.mirRepository="$repository" :androidApp:assembleDebug :shared:compileKotlinIosSimulatorArm64
+```
 
 ### Tile loading and transitions
 
@@ -84,7 +94,7 @@ A renderer can use a host-supplied [shared work budget](../mir/README.md#shared-
 
 ### Renderer profiling
 
-Start a per-pane capture with `RasterMapRenderer.startPresentationProfiling`. Read `presentationProfile()` on the UI thread. Stopping or replacing the capture freezes its counters, including any in-flight occupancy. There is no polling loop.
+Start a per-pane capture with `MapRenderer.startPresentationProfiling`. Read `presentationProfile()` on the UI thread. Stopping or replacing the capture freezes its counters, including any in-flight occupancy. There is no polling loop.
 
 `tiles` reports cumulative counts and elapsed nanoseconds. Queue time ends at dispatch and excludes retry backoff. A dispatch can cover a whole overview page. Cache hits count complete placement reuse per plan. Source time includes provider waits. Active and peak reads count overlapping source calls. Outcomes are session results before final raster decoding. Inspection reuse can avoid a source read. Preparation counts individual dense paint, mesh, raster decode and flatten calls, including interrupted attempts. It excludes dispatcher waits and page assembly. Overlapping durations are additive and cannot be interpreted as wall time to coverage.
 
@@ -98,6 +108,12 @@ The [OpenFreeMap source](8_PROVIDER_NETWORKING_AND_CREDENTIALS.md#online-constru
 
 ### Vector diagnostics and inspection
 
+The Lab panel reports the prepared overlay before native staging. It shows the POI zoom tier, pitch, inspected and evicted tile counts, ordered input after any overflow sample, admitted icons and label strips, and quads rejected during frame assembly. These are frame counts. They do not measure display timing or unique roads.
+
+Each renderer owns its accepted frame. Both mobile surfaces publish the source identity and projection after a successful submission. Each confirmation returns a distinct token, even for the same source frame. Detaching an older surface cannot clear a replacement. Only active inspection retains staged pixels for feature queries.
+
+Evicted inspection data becomes eligible on the next camera plan. Visible siblings share one recovery attempt per continuous visit through the existing queue, after the missing pixels in that plan. Backoff retries join the queue when ready. Cancellation releases the attempt. A failed refresh keeps the cached image. Parents larger than the 32 MiB inspection budget are excluded from recovery.
+
 In a build with `-Pmir.lab=true`, open the information button on an online vector map or a downloaded automatic vector map. Closing settings keeps inspection active. Exit diagnostics to restore CPU drawing, all categories and ordinary map taps. Changing maps clears the selection. The ordinary build omits these controls.
 
 The selected option starts at [adaptive startup](#tile-loading-and-transitions). Baseline restores the previous two-worker dispatcher and four outer requests. Fixed trials allow CPU 2, 4 or 8 with 4 or 8 outer requests. The limits line shows current request and painter targets including the shared pool cap. The panel reports thermal, memory, upload, power, tile output and shared limits. Source pacing, available work and the dispatcher can reduce actual concurrency. Paired inspection uses Baseline. Closing settings preserves a trial. Exiting inspection or paired comparison restores adaptive startup. Leaving the loader releases its claim. No choice persists to disk.
@@ -108,13 +124,19 @@ CPU draws the reference textures. Indexed requests geometry for the same tiles a
 
 On Android bgfx, open **A / B** on a downloaded automatic vector map to repeat the same extent in two panes. Drag or pinch either pane to move their shared camera. A uses reference textures above or to the left. B requests indexed geometry with texture fallback. Single-view path changes are ignored while the comparison is open so both panes keep their draw paths and counters. Labels and icons share placements. Done or Back returns to the viewer. During diagnostics, Android logs sampled submission counters under `MirVectorLab`. In paired mode timing covers both panes and the fallback count refers to B. Use separate full-screen runs for performance comparisons.
 
-Inspection reuses decoded sources within a session (24 entries, 24 MiB estimated source charge). The image cache can retain an additional 32 MiB of estimated source data for inspection. Eviction drops metadata independently of the pixels. Active frames, selection, draw lists and temporary decoding allocations are outside these cache budgets. Excessively large or unsupported tiles can display without feature data.
+Inspection reuses decoded sources within a session (24 entries, 24 MiB estimated source charge). Children of one parent at the same display level share a decode, including concurrent requests. Each child keeps its own offset and style evaluation. The image cache can retain an additional 32 MiB of estimated source data for inspection. It charges shared sources once and evicts their references together in order of last use. Eviction drops metadata independently of the pixels. Active frames, selection, draw lists and temporary decoding allocations are outside these cache budgets. Excessively large or unsupported tiles can display without feature data.
 
-Road labels can span compatible fragments. Ambiguous joins keep a local anchor. Labels have placement priority over icons. The seven POI categories share two 68 × 68 RGBA pages. Placement considers up to 2,048 eligible centers and accepts up to 64 icons. A tap checks the submitted icon artwork and then the displayed vector fills and strokes in reverse order. A selected line or polygon is highlighted on its tile. Feature details show the source layer, optional ID and properties. Selection requires the latest successful submission for the current overlay frame. This check cannot establish physical scanout.
+Road labels can span compatible fragments. Ambiguous joins keep a local anchor. Labels have placement priority over icons. In Mir Lab, [Bmaps](../core/map-engine/src/commonMain/kotlin/bes/max/bmaps/core/mapengine/vector/VectorPoiStyle.kt) maps source classes and subclasses to standard icon keys and eight filter groups. **Other** starts off on entry to inspection. Enable it for neutral dots on unrecognized points. Known icons use [Mir's optional catalog](../mir/README.md#vector-tile-decoding) with 15 pictograms and a fallback on four 68 × 68 RGBA pages. Bmaps skips POI collection, placement and icon picking below camera z16, including **Other**. From z16 the catalog applies its individual thresholds. Bicycle parking starts at z17. Camera zoom uses the pyramid maximum plus the base-two logarithm of fit scale times viewport scale, independent of tile readiness and tilt. Labels, user markers and polygon inspection remain independent. Unrecognized classes in dedicated peak and aerodrome layers inherit the layer category.
+
+In a vector Lab scene, open **POI** at the top right of a pane to change its filters. Tap a feature to inspect its attributes. The panel shares the pane’s inspection session. Closing the panel preserves filter choices. Immersive mode hides the controls. Online and saved viewer diagnostics expose the same categories in their settings.
+
+Mir orders icons by priority and map-anchored cells for flat and terrain views. Bmaps caches that order for up to 16,384 eligible source points per tile set, filter and zoom tier. For larger inputs it uses a bounded sample with one representative per occupied subdivision of a repeating 32 × 32 grid before filling remaining slots by priority and coordinate rank. Mir skips centers in occupied icon cells before spending the 2,048 detailed checks. Vectors and label strips reserve resources before icons. An icon requiring an unavailable page is skipped individually. Picking requires the actual submitted quad. The fallback can change the selected subset at the cache threshold. The projection adapter checks saved bounds. Icons remain screen overlays without terrain depth occlusion.
+
+A tap checks the submitted icon artwork in screen pixels. For a miss, the accepted terrain mesh or perspective plane maps the tap back into tile space before testing vector fills and strokes in reverse order. A tap outside the projected ground cannot select a polygon. A selected line or polygon is highlighted in orange on its tile. A large polygon can cover the entire tile. Feature details show the source layer, optional ID and properties. Selection requires the latest successful submission for the current overlay frame. This check cannot establish physical scanout.
 
 ### Offline vector tiles
 
-The [built-in style](../core/map-engine/src/commonMain/kotlin/bes/max/bmaps/core/mapengine/OfflineVectorStyle.kt) supplies ordered fills for ocean, land, landcover, landuse, park, water and building. It strokes waterway, boundary, transportation and road. Unknown geometry layers are ignored. Point features may supply a UTF-8 `name`. The app uses this packaged style for [imported MVT](19_PACKAGE_TRANSFER.md#standalone-mbtiles-subset). External JSON styles and arbitrary feature inspection are outside this profile.
+The [built-in style](../core/map-engine/src/commonMain/kotlin/bes/max/bmaps/core/mapengine/vector/OfflineVectorStyle.kt) supplies ordered fills for ocean, land, landcover, landuse, park, water and building. It strokes waterway, boundary, transportation and road. Unknown geometry layers are ignored. Point features may supply a UTF-8 `name`. The app uses this packaged style for [imported MVT](19_PACKAGE_TRANSFER.md#standalone-mbtiles-subset). External JSON styles and arbitrary feature inspection are outside this profile.
 
 The ordinary viewer reads tile bytes through the same bounded session as imagery. Mir decodes and tessellates on a worker. For a single opaque layer, up to 1,024 triangles per tile go directly to the GPU quad stream. The scheduler admits at most six 512-pixel tiles. Denser tiles, overview pages and composited layers use a bounded scanline fill cached as RGBA before texture upload. The profile admits up to 16,384 triangles per tile, subject to the [geometry and work limits](../mir/README.md#vector-tile-decoding). Widths are in tile pixels.
 
@@ -159,6 +181,8 @@ Use Single for performance observations. The scripted run requests ten workloads
 
 The lab compares marker presentation policies. Native uses GPU artwork, Compose uses live marker content, and Hybrid mixes them. Expanded content or Compose badges can make the effective mode Hybrid. Inspect the reported mode and admission counts for each pane. Ordinary maps retain their own [saved object hierarchy](15_ANNOTATIONS_AND_GEOJSON.md#compact-map-object-clustering) and have no renderer selector.
 
+Run `bash scripts/ci/android_profiles.sh` to verify consecutive Lab, normal and Lab ARM64 debug APKs without cleaning. A temporary terrain file must appear in both Lab packages. The normal package must exclude all Lab resources, including the optional terrain directory.
+
 Check the final packages with `python3 -B scripts/check_mir_lab_assets.py --expect lab --require-ui <apk> <app>` and the standard build with `--expect normal`. For a Lab archive, run `python3 -B scripts/check_mir_lab_archive.py <archive> --build <number>` on macOS before distribution export. That script requires Lab media. For a normal archive, check the app under `Products/Applications` and the exported app under `Payload` with `--expect normal`. Verify the identifier, version, build number, notices, privacy manifest, entitlements, signature and matching arm64 dSYM separately. Check the actual distribution signature and TestFlight status separately. The normal check rejects Lab media, diagnostic tables, Lab keys in shared Compose tables and known Lab code markers in DEX and iOS binaries. If package verification fails, the iOS helper moves the rejected bundle to a separate `unverified-*` directory beside the product and reports its location. Marker scanning supplements the source set checks and cannot prove that all optimized diagnostic code is absent.
 
 ### Composition preview
@@ -177,7 +201,7 @@ In **Map only**, choosing an effect next to the preset switches off Composition 
 | Lens | Drag the ring to magnify the tinted map 2× | Original map |
 | Relief | Drag from inside the two-tile patch to change light direction and altitude | CPU shading with the same light |
 | Perspective | Tilt the raster plane | Flat map |
-| Terrain | Drape the raster over synthetic heights | Flat map |
+| Terrain | Drape the raster over the selected height field | Flat map |
 | Buildings | Show lit extrusions over terrain | Flat map |
 | Flyover | Replay the altitude profile and interrupt with a touch | Flat map following the camera |
 
@@ -186,6 +210,33 @@ For the last four effects, use the 0–55° slider or enable **Two-finger tilt**
 Both comparison inputs use the same camera and map. Only a successfully submitted preview can capture a control gesture. The rest of the map still pans. The relief patch contains a deliberate central gap spanning the tile edge. The light changes without re-uploading normals.
 
 On Android and iOS, the native preview is optional. Skip the sample before upload when its additional quads, images or new bytes exceed the shared budget. If submission fails, retry the base map once. The experimental Android direct backend has no group submission. The normal viewer never enables the preview. See [measurements](../benchmarks/mir/README.md#composition-on-honor).
+
+#### Terrain and screen overlays
+
+A terrain field describes a rectangular footprint in the pyramid, horizontal distances in metres and a regular height grid with 2–65 samples per axis. The mesh, route, GPU pins, path vertices and label anchors use the same northwest to southeast diagonal and vertical scale. Each queued terrain frame carries its own camera window and building batch. The primary pane stages tile textures once, lights and drapes all raster draws including retained tiles during fades, then submits projected label and icon quads in a second bgfx view. These overlays keep their screen size and do not test ridge or building occlusion.
+
+In Mir Lab, a saved Web Mercator package uses its actual geographic bounds. Selecting Map only samples the package DEM off the main thread through the existing reader. Split panes share one result. Regions across the antimeridian have separate menu entries. The grid has at most 49 samples per side. Unavailable, invalid, mixed-datum or incomplete coverage selects a plane. The first stored annotation line entirely inside the region supplies the flight path. Restoring an unavailable 3D mode falls back to perspective and stops playback. A line crossing the boundary is skipped to avoid joining unrelated spans. Only the bundled world demo uses synthetic terrain, buildings and flight when data is absent. The 2D relief patch remains a synthetic light test.
+
+In the Lab profile, open vector diagnostics on a live or saved vector map and enable **Buildings**. Close the settings with **Done** to keep inspection active. The diagnostic uses a flat local ground plane around the current viewport and is suspended during rotation or A/B comparison. Exit inspection to restore the previous map. For a saved DEM and route, use the map source menu inside Mir Lab.
+
+Buildings use the decoded vector features retained by the existing tile pipeline. Children of one source tile share a building batch within each visible layer. Separate layers can contribute geometry over the same bounds. Bmaps reads the `building` polygon layer, prefers `render_height` and `render_min_height` and accepts numeric `height` and `min_height` in metres. Polygon rings are grouped by MVT winding. An even-odd strip fill keeps courtyards open. The centre of the exterior bounds selects the owning parent for buffered polygons. Fragments already cut by the provider may still have boundary walls. The current diagnostic budget admits complete shapes up to 256 vertices and 7,000 triangles in total. Shapes with no usable height remain flat. The camera and active parent set drive selection. Walls use fixed directional shading.
+
+#### Innsbruck field scene
+
+The optional **Innsbruck · 3D** source opens in Terrain with a 42° pitch. Change Terrain sun to rotate the terrain light. The MIR2 fixture keeps original vector bytes, a shared grid and optional route. Its sample spacing and Mercator scale come from the pyramid. The default 3 × 3 tile example uses a 49 × 49 grid. The centre defines zero height. At high zoom or in short panes, a common vertical scale limits the peak to 55% of the viewport height before projection. Legacy MIR1 packets still open with static textures.
+
+The Lab source and compatible saved vector maps (including standalone Web Mercator MBTiles with the basic vector style, one active 512 px layer and up to z27) use the same [vector detail](#online-vector-detail) as the viewer. Each pane opens an independent reader. The highest stored level supplies up to three further display levels. The original source and style still determine which labels and features can appear. Standalone files must first pass [import validation](19_PACKAGE_TRANSFER.md#standalone-mbtiles-subset). A dense MVT can render with the path decoder yet fail the standalone mesh checks.
+
+Select **Flyover** and press **Replay** for a 16-second replay. The packer selects the longest contiguous GPX span inside the scene, splits gaps over 100 m, removes 5% at each end and resamples at most 256 points. It discards timestamps, metadata and recorded elevations. The ribbon follows the mesh diagonal with 8 m of display clearance plus a screen-space lift when the steepest cross-slope would intersect the 12 px ribbon. The camera smooths the same profile. This is a ground-following preview, without GPS altitude validation or building avoidance.
+
+Prepare local inputs only. The ZIP contains XYZ tiles at zoom 14, columns 8709–8711 and rows 5743–5745, under `openfreemap/14/{x}/{y}.pbf` and `terrarium/14/{x}/{y}.png`. Supply a GPX crossing this area or use `-` to omit the route. Specify `level x y columns rows` to select another rectangular mosaic of up to eight tiles per axis. Use a virtual environment and run from the project root.
+
+```sh
+python -m pip install -r scripts/terrain/requirements.txt
+python scripts/terrain/pack.py tiles.zip points.gpx feature/viewer/src/mirLab/composeResources/files/terrain/innsbruck.bin 14 8709 5743 3 3 --title "Innsbruck · 3D"
+```
+
+Build with `-Pmir.lab=true`. Run the command with distinct output names to add more local examples. The generated binaries and their shared `catalog.txt` are ignored by Git. Omit these files for distributable builds. To list a legacy MIR1 file, add its filename, a tab and its display name to the catalog. Lab reads the binary only when the source is selected. The scene uses original MVT data from [OpenFreeMap](https://openfreemap.org/) © [OpenMapTiles](https://openmaptiles.org/docs/schema/#building), © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), [Mapzen Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) with [source credits](https://github.com/tilezen/joerd/blob/master/docs/attribution.md), and a local GPX. The tool samples the local DEM mosaic once. Vector detail is generated on demand on the device.
 
 ### Track gradient preview
 
@@ -214,7 +265,7 @@ Mir Lab uses the Bmaps map adapter. The cookbook isolates each behavior in the M
 
 ## Ownership and failure handling
 
-`RasterTileSession` owns opened sources and active read jobs. Partial initialization closes already-opened sources. Disposal cancels and joins reads before closing each source, continuing after a close failure. Suspending cancellation propagates. The renderer clears the camera and cancels outstanding commands when a session retires.
+`TileSession` owns opened sources and active read jobs. Partial initialization closes already-opened sources. Disposal cancels and joins reads before closing each source, continuing after a close failure. Suspending cancellation propagates. The renderer clears the camera and cancels outstanding commands when a session retires.
 
 Surface acquisition and screen recovery have separate limits. A known busy owner signals a stop attempt to wake a waiting surface. An external owner cannot signal this host, so the surface retries at 250 ms intervals, up to eight times. Acquisition or a new session resets that count. A retired surface cannot report failure for its replacement. Android’s automatic backend policy can recover from Vulkan to GLES. iOS recreates the Metal surface.
 
@@ -230,13 +281,13 @@ See the [Mir composite and platform linkage](3_MODULES.md#mir-composite-build), 
 
 ## Phase 8 vector overlays
 
-`RasterMap` accepts `MapMarker` values or a `MapMarkerLayer`, `MapPath` values, composable marker content and a selection callback carrying the local map position. Mir draws strokes, translucent polygon fills and admitted GPU markers over the raster. The adapter reserves pin capacity before tessellating paths. Picking uses the emitted geometry, including the displayed portion of a path truncated by the 10,000-quad limit. Plain GPU pins use a tinted disc. Artwork pins use a raster image, anchor, pose and coverage mask. Compose markers draw above the native surface and take precedence on taps. The viewer owns geographic annotations, edit history, visibility and validation.
+`MapView` accepts `MapMarker` values or a `MapMarkerLayer`, `MapPath` values, composable marker content and a selection callback carrying the local map position. Mir draws strokes, translucent polygon fills and admitted GPU markers over the raster. The adapter reserves pin capacity before tessellating paths. Picking uses the emitted geometry, including the displayed portion of a path truncated by the 10,000-quad limit. Plain GPU pins use a tinted disc. Artwork pins use a raster image, anchor, pose and coverage mask. Compose markers draw above the native surface and take precedence on taps. The viewer owns geographic annotations, edit history, visibility and validation.
 
 The renderer exposes the latest `MapCameraSnapshot` with session and content generation, pyramid, viewport, measured layout, fit scale, scale limits and visible window. The camera flow clears on retirement. Consumers project against the current snapshot.
 
-`RasterMapCallout` projects the map anchor through the current camera and places a Compose box at the rounded screen position. The viewer chooses offsets, visibility, dismissal policy and animation lifetime. A card handles taps within its own bounds and can remain composed through an exit animation. Multiple callouts can have distinct IDs.
+`MapCallout` projects the map anchor through the current camera and places a Compose box at the rounded screen position. The viewer chooses offsets, visibility, dismissal policy and animation lifetime. A card handles taps within its own bounds and can remain composed through an exit animation. Multiple callouts can have distinct IDs.
 
-`RasterMap` observes gesture starts on the initial pointer down outside callout cards without consuming map input. Its long-press observer waits for further pointer events only while pointers remain pressed; an already observed release completes that gesture instead of absorbing the next one. This lets the viewer dismiss a selected-object callout as soon as a following pan starts.
+`MapView` observes gesture starts on the initial pointer down outside callout cards without consuming map input. Its long-press observer waits for further pointer events only while pointers remain pressed; an already observed release completes that gesture instead of absorbing the next one. This lets the viewer dismiss a selected-object callout as soon as a following pan starts.
 
 ## Phase 9 PROJ integration — 2026-09-29
 
@@ -266,6 +317,6 @@ The core adapter reports a pan beyond touch slop separately from the initial tou
 
 ## Package-free activity viewer
 
-RasterMapRenderer.setContent accepts zero raster layers. Its map/camera/vector session uses a neutral themed background without a tile-source factory or simulated raster results. The package-free viewer supplies a global level-0–18 Web Mercator pyramid. Activity details can fall back to this map or explicitly fit the full path without raster coverage constraints. Selectable recorded strokes retain source sample IDs and share measured-time selection with charts; Web Mercator/date-line clipping limits remain explicit. Initial geometry fit is presentation-owned and does not restart sensors.
+MapRenderer.setContent accepts zero raster layers. Its map/camera/vector session uses a neutral themed background without a tile-source factory or simulated raster results. The package-free viewer supplies a global level-0–18 Web Mercator pyramid. Activity details can fall back to this map or explicitly fit the full path without raster coverage constraints. Selectable recorded strokes retain source sample IDs and share measured-time selection with charts; Web Mercator/date-line clipping limits remain explicit. Initial geometry fit is presentation-owned and does not restart sensors.
 
 Activity UI/display limits belong to [document 22](22_TRACK_MODE_AND_TELEMETRY.md#811-activity-browsing-review-and-sharing); its [status section](22_TRACK_MODE_AND_TELEMETRY.md#9-current-state-and-evidence) records test results and interface limits.

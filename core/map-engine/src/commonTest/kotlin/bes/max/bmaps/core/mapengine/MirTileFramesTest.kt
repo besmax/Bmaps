@@ -8,6 +8,19 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.core.mapengine
 
+import bes.max.bmaps.core.mapengine.camera.MapCameraSnapshot
+import bes.max.bmaps.core.mapengine.render.rotateRaster
+import bes.max.bmaps.core.mapengine.metrics.MapPresentationCapture
+import bes.max.bmaps.core.mapengine.graphics.MirGraphicsFrame
+import bes.max.bmaps.core.mapengine.graphics.MirGraphicsQuad
+import bes.max.bmaps.core.mapengine.graphics.MirPixels
+import bes.max.bmaps.core.mapengine.render.mirCamera
+import bes.max.bmaps.core.mapengine.tiles.DeviceLoad
+import bes.max.bmaps.core.mapengine.tiles.MirTileFrame
+import bes.max.bmaps.core.mapengine.tiles.MirTileFrames
+import bes.max.bmaps.core.mapengine.tiles.TileSession
+import bes.max.bmaps.core.mapengine.tiles.TileTrial
+import bes.max.bmaps.core.mapengine.tiles.TileTrialControls
 import androidx.compose.ui.unit.IntSize
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -53,7 +66,7 @@ class MirTileFramesTest {
         opacity: Float = 1f,
         visible: Boolean = true,
         readTile: suspend (TileKey) -> TileReadResult = { available() },
-    ) = RasterLayer(id, TileSourceFactory {
+    ) = TileLayer(id, TileSourceFactory {
         object : TileSource {
             override suspend fun read(key: TileKey) = readTile(key)
             override suspend fun close() = Unit
@@ -70,7 +83,7 @@ class MirTileFramesTest {
 
     private suspend fun withFrames(
         pyramid: TilePyramid,
-        layers: List<RasterLayer>,
+        layers: List<TileLayer>,
         availableLevels: Set<Int>? = null,
         decode: (ByteArray) -> MirPixels? = { bytes ->
             if (bytes.last() < 0) null else MirPixels(pyramid.tileSize, pyramid.tileSize,
@@ -81,7 +94,7 @@ class MirTileFramesTest {
         block: suspend (MirTileFrames, List<MapEvent>) -> Unit,
     ) {
         val events = mutableListOf<MapEvent>()
-        val session = RasterTileSession.open(pyramid, layers, events::add, capture = { capture }) { _, expected -> expected == pyramid.tileSize }
+        val session = TileSession.open(pyramid, layers, events::add, capture = { capture }) { _, expected -> expected == pyramid.tileSize }
         try {
             val frames = MirTileFrames(session, layers, decode, availableLevels, timeSource)
             block(frames, events)
@@ -96,7 +109,7 @@ class MirTileFramesTest {
         val trials = TileTrialControls().apply { probe = { DeviceLoad(hot = true) } }
         val started = Channel<Unit>(Channel.UNLIMITED)
         val layers = listOf(layer("image") { started.send(Unit); awaitCancellation() })
-        val session = RasterTileSession.open(pyramid, layers, {})
+        val session = TileSession.open(pyramid, layers, {})
         val frames = MirTileFrames(session, layers, { null }, trials = trials)
         val job = launch { frames.load(MutableStateFlow(camera(pyramid, IntSize(128, 16)))).collect() }
         try {
@@ -117,7 +130,7 @@ class MirTileFramesTest {
         val trials = TileTrialControls().apply { requested.value = TileTrial.Standard }
         val started = Channel<Unit>(Channel.UNLIMITED)
         val layers = listOf(layer("image") { started.send(Unit); awaitCancellation() })
-        val session = RasterTileSession.open(pyramid, layers, {})
+        val session = TileSession.open(pyramid, layers, {})
         val frames = MirTileFrames(session, layers, { null }, trials = trials)
         val job = launch { frames.load(MutableStateFlow(camera(pyramid, IntSize(128, 16)))).collect() }
         try {
@@ -615,7 +628,7 @@ class MirTileFramesTest {
     @Test
     fun portraitSimulatorRefinesPixelsBetweenIntegerLevelsWithoutMagnifyingTheParent() = runTest {
         val pyramid = TilePyramid(ZoomRange(0, 3))
-        val view = mirCamera(1, 0, RasterMapConfig(pyramid), IntSize(1206, 2622), MapViewport())
+        val view = mirCamera(1, 0, MapConfig(pyramid), IntSize(1206, 2622), MapViewport())
         withFrames(pyramid, listOf(layer("base"))) { frames, events ->
             val last = frames.loadRefined(flowOf(view)).filter { !it.pending }.toList().last()
             assertEquals(16, last.frame.draws.size)
@@ -679,7 +692,7 @@ class MirTileFramesTest {
 
     @Test
     fun refinementSkipsLayerStacksSparseGapsAndOversizedAssemblies() = runTest {
-        suspend fun check(pyramid: TilePyramid, layers: List<RasterLayer>, levels: Set<Int>? = null) {
+        suspend fun check(pyramid: TilePyramid, layers: List<TileLayer>, levels: Set<Int>? = null) {
             val side = 1 shl (pyramid.levels.max - pyramid.levels.min)
             val view = camera(pyramid, IntSize(pyramid.columns * side * pyramid.tileSize, pyramid.rows * side * pyramid.tileSize))
             withFrames(pyramid, layers, levels) { frames, events ->
@@ -781,7 +794,7 @@ class MirTileFramesTest {
         val pyramid = TilePyramid(ZoomRange(0, 4), tileSize = 32)
         val steps = listOf(1.49 to 1, 1.51 to 1, 1.48 to 1, 1.8 to 2, 1.49 to 2, 1.2 to 1)
         val snapshots = steps.map { (zoom, level) ->
-            mirCamera(1, 0, RasterMapConfig(pyramid), IntSize(32, 32), MapViewport(scale = 2.0.pow(zoom))) to level
+            mirCamera(1, 0, MapConfig(pyramid), IntSize(32, 32), MapViewport(scale = 2.0.pow(zoom))) to level
         }
         assertSourceLevels(pyramid, snapshots)
     }

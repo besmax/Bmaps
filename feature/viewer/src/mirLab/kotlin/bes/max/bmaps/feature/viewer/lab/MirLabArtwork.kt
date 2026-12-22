@@ -70,8 +70,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import bes.max.bmaps.core.mapengine.MapMarker
-import bes.max.bmaps.core.mapengine.MapMarkerAnchor
+import bes.max.bmaps.core.mapengine.overlay.MapMarker
+import bes.max.bmaps.core.mapengine.overlay.MapMarkerAnchor
 import bmaps.feature.viewer.generated.resources.Res
 import bmaps.feature.viewer.generated.resources.lab_close_selection
 import bmaps.feature.viewer.generated.resources.lab_cards_short

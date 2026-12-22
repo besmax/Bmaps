@@ -16,7 +16,7 @@ import kotlin.test.assertNull
 class TilePyramidTest {
     @Test
     fun fullWorldAtLevel63AcceptsLastIntegerAddress() {
-        val pyramid = RasterMapConfig(TilePyramid(ZoomRange(0, 63))).pyramid
+        val pyramid = MapConfig(TilePyramid(ZoomRange(0, 63))).pyramid
         assertNull(pyramid.engineSize())
         assertEquals(TileKey(63, Long.MAX_VALUE, Long.MAX_VALUE - 1),
             pyramid.sourceKey(63, Long.MAX_VALUE - 1, Long.MAX_VALUE))

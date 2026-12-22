@@ -32,7 +32,7 @@ Ordinary offline viewing, editing, tracking and activity review all use Mir. The
 
 In the package viewer, a saved pin’s callout can preview up to four local images as a single photo or grid. Each input is limited to 4 MiB and the viewer holds up to 24 previews. These previews belong to the map composition and package ID. They are unavailable in navigation, vector-only and assistive marker modes. The annotation and package formats store no photos.
 
-`ViewerViewModel` opens a verified `OpenedPackage` through `PackageRepository` and provides local MBTiles source factories to `RasterMapRenderer`. Viewer tile reads use no online provider, credentials, HTTP cache or download executor. Independently queued downloads may continue in the background.
+`ViewerViewModel` opens a verified `OpenedPackage` through `PackageRepository` and provides local MBTiles source factories to `MapRenderer`. Viewer tile reads use no online provider, credentials, HTTP cache or download executor. Independently queued downloads may continue in the background.
 
 The package-owning coroutine runs the renderer. An initialization failure can replace the renderer twice automatically under the [30-second restart policy](9_MAP_ENGINE.md#ownership-and-failure-handling). The open package, selected date-line region and level, layer draft, immersive state and editor remain in place. The replacement starts with the latest known center, scale and rotation. A restart does not refocus on a live location fix. Owner and generation checks reject stale camera and annotation events. A missing or unreadable tile raises a tile warning without restarting the renderer.
 

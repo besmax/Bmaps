@@ -27,7 +27,7 @@ if (project.path == ":feature:viewer") {
         val assetDir = projectDir.canonicalFile.resolve("build/generated/assets/$copyTask")
         val viewerDir = assetDir.resolve("composeResources/bmaps.feature.viewer.generated.resources")
         val labFiles = fileTree(viewerDir) {
-            include("files/lab/**")
+            include("files/lab/**", "files/terrain/**")
             for (table in listOf("lab", "labart", "labdiag", "labadmission", "labtour", "offline_renderer")) {
                 include("values*/$table.commonMain.cvr")
             }

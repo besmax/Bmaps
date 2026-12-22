@@ -15,7 +15,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import bes.max.bmaps.core.mapengine.RasterMap
+import bes.max.bmaps.core.mapengine.integration.MapView
 import bes.max.bmaps.feature.constructor.map.presentation.FixtureViewModel
 import bmaps.feature.constructor.generated.resources.Res
 import bmaps.feature.constructor.generated.resources.retry
@@ -29,7 +29,7 @@ internal fun FixtureMap(modifier: Modifier = Modifier) {
     val model = metroViewModel<FixtureViewModel>()
     val state by model.state.collectAsStateWithLifecycle()
     Box(modifier) {
-        RasterMap(model.renderer, Modifier.matchParentSize())
+        MapView(model.renderer, Modifier.matchParentSize())
         state.error?.let { error ->
             Column {
                 Text(stringResource(error))

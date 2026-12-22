@@ -8,7 +8,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.viewer.lab
 
-import bes.max.bmaps.core.mapengine.MapGraphicsMode
+import bes.max.bmaps.core.mapengine.diagnostics.MapGraphicsMode
 import kotlin.test.*
 
 class LabTiltTest {

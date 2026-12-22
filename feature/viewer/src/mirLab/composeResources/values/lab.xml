@@ -63,4 +63,6 @@
     <string name="lab_graphics_city">Buildings</string>
     <string name="lab_graphics_flight">Flyover</string>
     <string name="lab_tilt">Two-finger tilt</string>
+    <string name="lab_sun">Terrain sun</string>
+    <string name="lab_field_credit">Map — OpenFreeMap © OpenMapTiles · © OpenStreetMap contributors · Terrain — Mapzen Terrain Tiles</string>
 </resources>

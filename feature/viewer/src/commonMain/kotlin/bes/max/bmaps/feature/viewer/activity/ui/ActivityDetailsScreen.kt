@@ -8,6 +8,13 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.viewer.activity.ui
 
+import bes.max.bmaps.core.mapengine.integration.MapRenderer
+import bes.max.bmaps.core.mapengine.integration.MapView
+
+import bes.max.bmaps.core.mapengine.overlay.CurrentLocationMarker
+import bes.max.bmaps.core.mapengine.overlay.MapMarker
+import bes.max.bmaps.core.mapengine.overlay.MapMarkerAnchor
+import bes.max.bmaps.core.mapengine.overlay.MapPath
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -143,12 +150,12 @@ internal fun reviewMarker(position: MapPoint, label: String, vectorOnly: Boolean
         gpu = vectorOnly)
 
 @Composable
-private fun ActivityDetailsMap(renderer: RasterMapRenderer, paths: List<MapPath>, markers: List<MapMarker>,
+private fun ActivityDetailsMap(renderer: MapRenderer, paths: List<MapPath>, markers: List<MapMarker>,
     vectorOnly: Boolean, error: org.jetbrains.compose.resources.StringResource?, warning: org.jetbrains.compose.resources.StringResource?,
     onSelect: (String, MapPoint) -> Unit, onPan: () -> Unit, onZoomIn: () -> Unit, onZoomOut: () -> Unit,
     onRetry: () -> Unit, onFullPath: () -> Unit, modifier: Modifier) {
     Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant)) {
-        RasterMap(renderer, Modifier.fillMaxSize(), markers, paths, onSelect, onPan = onPan) { marker ->
+        MapView(renderer, Modifier.fillMaxSize(), markers, paths, onSelect, onPan = onPan) { marker ->
             CurrentLocationMarker(marker.label)
         }
         Column(Modifier.align(Alignment.TopStart).padding(12.dp).padding(end = 64.dp)) {

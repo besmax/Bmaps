@@ -8,10 +8,10 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.viewer.lab
 
-import bes.max.bmaps.core.mapengine.MapMarker
-import bes.max.bmaps.core.mapengine.MapMarkerAnchor
-import bes.max.bmaps.core.mapengine.MapMarkerMode
-import bes.max.bmaps.core.mapengine.MapMarkerStats
+import bes.max.bmaps.core.mapengine.overlay.MapMarker
+import bes.max.bmaps.core.mapengine.overlay.MapMarkerAnchor
+import bes.max.bmaps.core.mapengine.overlay.MapMarkerMode
+import bes.max.bmaps.core.mapengine.overlay.MapMarkerStats
 import bes.max.bmaps.core.mapengine.MapPoint
 import kotlin.test.Test
 import kotlin.test.assertEquals

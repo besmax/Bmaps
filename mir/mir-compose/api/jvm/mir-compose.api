@@ -1,0 +1,106 @@
+public final class bes/max/mir/compose/ComposableSingletons$MirSceneCanvasKt {
+	public static final field INSTANCE Lbes/max/mir/compose/ComposableSingletons$MirSceneCanvasKt;
+	public fun <init> ()V
+	public final fun getLambda$-1869207765$bes_max_mir_mir_compose ()Lkotlin/jvm/functions/Function2;
+	public final fun getLambda$1174974600$bes_max_mir_mir_compose ()Lkotlin/jvm/functions/Function2;
+}
+
+public final class bes/max/mir/compose/MapScope {
+	public static final field $stable I
+	public final fun LayerGroup (Ljava/lang/String;ZDLkotlin/jvm/functions/Function1;)V
+	public static synthetic fun LayerGroup$default (Lbes/max/mir/compose/MapScope;Ljava/lang/String;ZDLkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
+	public final fun MarkerLayer (Lbes/max/mir/MarkerLayerState;Lbes/max/mir/compose/MarkerMode;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function3;)V
+	public final fun MarkerLayer (Ljava/lang/String;Ljava/util/List;ZDLbes/max/mir/compose/MarkerMode;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function3;)V
+	public static synthetic fun MarkerLayer$default (Lbes/max/mir/compose/MapScope;Lbes/max/mir/MarkerLayerState;Lbes/max/mir/compose/MarkerMode;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function3;ILjava/lang/Object;)V
+	public static synthetic fun MarkerLayer$default (Lbes/max/mir/compose/MapScope;Ljava/lang/String;Ljava/util/List;ZDLbes/max/mir/compose/MarkerMode;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function3;ILjava/lang/Object;)V
+	public final fun layer (Lbes/max/mir/LayerNode;)V
+}
+
+public final class bes/max/mir/compose/MarkerMode : java/lang/Enum {
+	public static final field Compose Lbes/max/mir/compose/MarkerMode;
+	public static final field Hybrid Lbes/max/mir/compose/MarkerMode;
+	public static final field Native Lbes/max/mir/compose/MarkerMode;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lbes/max/mir/compose/MarkerMode;
+	public static fun values ()[Lbes/max/mir/compose/MarkerMode;
+}
+
+public final class bes/max/mir/compose/MirMapKt {
+	public static final fun MirMap (Lbes/max/mir/SceneViewport;Landroidx/compose/ui/Modifier;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;II)V
+	public static final fun MirMap (Lbes/max/mir/SceneViewport;Ljava/util/List;Landroidx/compose/ui/Modifier;Ljava/lang/String;Lkotlin/jvm/functions/Function1;Lbes/max/mir/compose/MarkerMode;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;III)V
+}
+
+public final class bes/max/mir/compose/MirSceneCanvasKt {
+	public static final fun MirSceneCanvas (Lbes/max/mir/SceneFrame;Landroidx/compose/ui/Modifier;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;II)V
+}
+
+public final class bes/max/mir/compose/MirSurfaceMapKt {
+	public static final fun MirSurfaceMap (Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function3;Landroidx/compose/ui/Modifier;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;II)V
+}
+
+public final class bes/max/mir/compose/MirViewKt {
+	public static final fun MirMap (Lbes/max/mir/tiles/MirRenderer;DDDIIJLkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;I)V
+	public static final fun MirView (Lbes/max/mir/tiles/MirRenderer;Lbes/max/mir/SceneViewport;JLkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;I)V
+	public static final fun MirView (Lbes/max/mir/tiles/TileLimits;Lbes/max/mir/SceneViewport;JLkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;I)V
+	public static final fun mercatorViewport (DDDIID)Lbes/max/mir/SceneViewport;
+	public static synthetic fun mercatorViewport$default (DDDIIDILjava/lang/Object;)Lbes/max/mir/SceneViewport;
+}
+
+public final class bes/max/mir/compose/vector/CurvedVectorNameKt {
+	public static final fun curvedVectorName-gnbCblk (Lbes/max/mir/graphics/TextureImage;Ljava/util/List;Landroidx/compose/ui/geometry/Offset;F)Lbes/max/mir/compose/vector/VectorNamePlacement;
+	public static synthetic fun curvedVectorName-gnbCblk$default (Lbes/max/mir/graphics/TextureImage;Ljava/util/List;Landroidx/compose/ui/geometry/Offset;FILjava/lang/Object;)Lbes/max/mir/compose/vector/VectorNamePlacement;
+}
+
+public final class bes/max/mir/compose/vector/LabelCandidate {
+	public static final field $stable I
+	public fun <init> (Ljava/lang/String;Ljava/lang/Object;FDDLjava/util/List;Ljava/lang/String;I)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/Object;FDDLjava/util/List;Ljava/lang/String;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/Object;
+	public final fun component3 ()F
+	public final fun component4 ()D
+	public final fun component5 ()D
+	public final fun component6 ()Ljava/util/List;
+	public final fun component7 ()Ljava/lang/String;
+	public final fun component8 ()I
+	public final fun copy (Ljava/lang/String;Ljava/lang/Object;FDDLjava/util/List;Ljava/lang/String;I)Lbes/max/mir/compose/vector/LabelCandidate;
+	public static synthetic fun copy$default (Lbes/max/mir/compose/vector/LabelCandidate;Ljava/lang/String;Ljava/lang/Object;FDDLjava/util/List;Ljava/lang/String;IILjava/lang/Object;)Lbes/max/mir/compose/vector/LabelCandidate;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDx ()D
+	public final fun getDy ()D
+	public final fun getOpacity ()F
+	public final fun getPath ()Ljava/util/List;
+	public final fun getPoint ()Ljava/lang/Object;
+	public final fun getPriority ()I
+	public final fun getRoad ()Z
+	public final fun getSource ()Ljava/lang/String;
+	public final fun getText ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/compose/vector/LabelHistory {
+	public static final field $stable I
+	public fun <init> ()V
+	public final fun anchors (Ljava/lang/Object;Ljava/lang/Object;)Ljava/util/List;
+	public final fun present (Ljava/lang/Object;Ljava/lang/Object;Ljava/util/List;)V
+}
+
+public final class bes/max/mir/compose/vector/VectorLabelKt {
+	public static final fun vectorNameTexture (Landroidx/compose/ui/text/TextMeasurer;Ljava/lang/String;F)Lbes/max/mir/graphics/TextureImage;
+}
+
+public final class bes/max/mir/compose/vector/VectorLabelLayout {
+	public static final field $stable I
+	public fun <init> (IILkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;ZIII)V
+	public synthetic fun <init> (IILkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;ZIIIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun place (Ljava/util/List;Ljava/util/List;Ljava/util/List;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function1;)Ljava/util/List;
+	public static synthetic fun place$default (Lbes/max/mir/compose/vector/VectorLabelLayout;Ljava/util/List;Ljava/util/List;Ljava/util/List;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)Ljava/util/List;
+}
+
+public final class bes/max/mir/compose/vector/VectorNamePlacement {
+	public static final field $stable I
+	public final fun getCenter-F1C5BW0 ()J
+	public final fun getDraws ()Ljava/util/List;
+}
+

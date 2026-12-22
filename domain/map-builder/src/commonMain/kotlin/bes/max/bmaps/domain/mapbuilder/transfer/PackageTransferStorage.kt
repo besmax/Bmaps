@@ -8,6 +8,8 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.domain.mapbuilder.transfer
 
+import bes.max.bmaps.core.mapengine.tiles.RasterTileValidation
+import bes.max.bmaps.core.mapengine.vector.OfflineVectorStyle
 import bes.max.bmaps.core.mapengine.*
 import bes.max.bmaps.core.mbtiles.*
 import bes.max.bmaps.core.storage.*

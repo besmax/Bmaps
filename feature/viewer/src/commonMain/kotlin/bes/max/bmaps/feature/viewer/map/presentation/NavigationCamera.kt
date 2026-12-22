@@ -8,10 +8,10 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.viewer.map.presentation
 
-import bes.max.bmaps.core.mapengine.MapCameraSnapshot
+import bes.max.bmaps.core.mapengine.camera.MapCameraSnapshot
 import bes.max.bmaps.core.mapengine.MapPoint
 import bes.max.bmaps.core.mapengine.MapViewport
-import bes.max.bmaps.core.mapengine.screenPosition
+import bes.max.bmaps.core.mapengine.camera.screenPosition
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin

@@ -8,6 +8,26 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.core.mapengine
 
+import bes.max.bmaps.core.mapengine.integration.MapRenderer
+import bes.max.bmaps.core.mapengine.render.comparisonPane
+
+import bes.max.bmaps.core.mapengine.graphics.MirGraphicsFrame
+import bes.max.bmaps.core.mapengine.graphics.MirGraphicsQuad
+import bes.max.bmaps.core.mapengine.graphics.MirPixels
+import bes.max.bmaps.core.mapengine.tiles.DeviceLoad
+import bes.max.bmaps.core.mapengine.tiles.FeedbackBudget
+import bes.max.bmaps.core.mapengine.tiles.MotionWindows
+import bes.max.bmaps.core.mapengine.tiles.PreparationPool
+import bes.max.bmaps.core.mapengine.tiles.TileConstraint
+import bes.max.bmaps.core.mapengine.tiles.TileTrial
+import bes.max.bmaps.core.mapengine.tiles.trialCeiling
+import bes.max.bmaps.core.mapengine.vector.VectorInspectionState
+import bes.max.bmaps.core.mapengine.vector.MapVectorPath
+import bes.max.bmaps.core.mapengine.vector.MapVectorStats
+import bes.max.bmaps.core.mapengine.vector.inspectionImages
+import bes.max.bmaps.core.mapengine.vector.trimInspections
+import bes.max.bmaps.core.mapengine.vector.vectorTransform
+
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -87,9 +107,9 @@ class VectorLabStateTest {
 
     @Test fun adaptiveStartupReservesCapacityForInteractionAndReportsTheCurrentLimit() {
         assertEquals(listOf(1, 1, 1, 2, 3, 4, 4), listOf(0, 1, 2, 3, 4, 8, 12).map(::trialCeiling))
-        val viewer = RasterMapRenderer()
+        val viewer = MapRenderer()
         assertEquals(TileTrial.Adaptive, viewer.tileTrial.value)
-        assertEquals(false, viewer.lab.active.value)
+        assertEquals(false, viewer.inspection.active.value)
         assertEquals(false, viewer.adaptiveInertia.value)
         viewer.setVectorInspection(true)
         viewer.setTileTrial(TileTrial.Standard)
@@ -102,13 +122,13 @@ class VectorLabStateTest {
     }
 
     @Test fun fixedWorkersRequireInspectionAndResetOnExit() {
-        val viewer = RasterMapRenderer()
+        val viewer = MapRenderer()
         viewer.setTileTrial(TileTrial.Cpu8Outer8)
         assertEquals(TileTrial.Adaptive, viewer.tileTrial.value)
         viewer.setVectorInspection(true)
         viewer.setTileTrial(TileTrial.Cpu8Outer4)
         assertEquals(4, viewer.tileTrial.value.effective)
-        assertEquals(TileTrial.Adaptive, RasterMapRenderer().tileTrial.value)
+        assertEquals(TileTrial.Adaptive, MapRenderer().tileTrial.value)
         viewer.setVectorInspection(false)
         assertEquals(TileTrial.Adaptive, viewer.tileTrial.value)
     }
@@ -127,13 +147,13 @@ class VectorLabStateTest {
     }
 
     @Test fun adaptiveInertiaOnlyAppliesDuringInspectionOnTheSelectedRenderer() {
-        val lab = RasterMapRenderer()
+        val lab = MapRenderer()
         lab.setAdaptiveInertia(true)
         assertEquals(false, lab.adaptiveInertia.value)
         lab.setVectorInspection(true)
         lab.setAdaptiveInertia(true)
         assertTrue(lab.adaptiveInertia.value)
-        assertEquals(false, RasterMapRenderer().adaptiveInertia.value)
+        assertEquals(false, MapRenderer().adaptiveInertia.value)
         lab.setVectorInspection(false)
         assertEquals(false, lab.adaptiveInertia.value)
     }
@@ -154,7 +174,7 @@ class VectorLabStateTest {
     }
 
     @Test fun quickModeChangesKeepSettledMetricsAndDiscardDetachedFrames() {
-        val lab = MapVectorLab()
+        val lab = VectorInspectionState()
         lab.inspection(true)
         val frame = MirGraphicsFrame(32,32,emptyList())
         lab.submitted(frame, 10, longArrayOf(0,0,0,0), null)
@@ -171,7 +191,7 @@ class VectorLabStateTest {
     }
 
     @Test fun pairedComparisonKeepsIndexedGeometryUntilBothPanesClose() {
-        val renderer = RasterMapRenderer()
+        val renderer = MapRenderer()
         if (!renderer.supportsPairedMaps) return
         renderer.compareMaps(true)
         renderer.setTileTrial(TileTrial.Adaptive)
@@ -189,15 +209,15 @@ class VectorLabStateTest {
     }
 
     @Test fun closingThePreviousInspectorKeepsComparisonActive() {
-        val renderer = RasterMapRenderer()
+        val renderer = MapRenderer()
         if (!renderer.supportsPairedMaps) return
         renderer.setVectorInspection(true)
         renderer.compareMaps(true)
         renderer.setVectorInspection(false)
-        assertTrue(renderer.lab.active.value)
+        assertTrue(renderer.inspection.active.value)
         assertEquals(MapVectorPath.Indexed, renderer.vectorPath.value)
         renderer.compareMaps(false)
-        assertEquals(false, renderer.lab.active.value)
+        assertEquals(false, renderer.inspection.active.value)
         assertEquals(MapVectorPath.Cpu, renderer.vectorPath.value)
     }
 
@@ -209,8 +229,8 @@ class VectorLabStateTest {
     }
 
     @Test fun comparisonDefaultsToCpuAndDoesNotLeakAcrossViewers() {
-        val viewer = RasterMapRenderer()
-        val lab = RasterMapRenderer()
+        val viewer = MapRenderer()
+        val lab = MapRenderer()
         assertEquals(MapVectorPath.Cpu, lab.vectorPath.value)
         lab.setVectorInspection(true)
         lab.setVectorPath(MapVectorPath.Split)

@@ -554,13 +554,13 @@ Use JDK 21, `MIR_JNI_DIR` pointing to the host Mir JNI library directory and a b
     --tests '*VectorLabStateTest' \
     --tests '*MapPresentationProfilerTest' \
     --tests '*MirTileFramesTest' \
-    --tests '*RasterTileSessionTest' -Pmir.lab=true :feature:viewer:testAndroidHostTest \
+    --tests '*TileSessionTest' -Pmir.lab=true :feature:viewer:testAndroidHostTest \
     --tests '*MirLabDiagnosticsTest'
 ./gradlew --offline --console=plain --max-workers=3 :core:map-engine:testAndroidHostTest \
     --tests '*VectorLabStateTest' \
     --tests '*MirTileFramesTest' \
     --tests '*MapPresentationProfilerTest' \
-    --tests '*RasterTileSessionTest' :core:map-engine:iosSimulatorArm64Test \
+    --tests '*TileSessionTest' :core:map-engine:iosSimulatorArm64Test \
     --tests '*MirIosGraphicsTest' \
     --tests '*MirTileFramesTest' \
     --tests '*MapPresentationProfilerTest' \
@@ -625,6 +625,70 @@ The ARM64 Android 36.1 Medium Tablet emulator ran the release Lab profile with b
 
 Buildings showed lit roofs and shaded walls before and after a zoom and pan at 42 and 52 degrees. Flyover showed a continuous orange ribbon at 42 degrees. Replay followed the route and a swipe interrupted playback. These checks cover a synthetic scene. Real elevation data and owner acceptance remain open.
 
+### Innsbruck on Honor
+
+#### Vector source and screen overlays
+
+On Honor ROD2-W09 at 3000 × 1920, one ARM64 release Lab pane ran the [MIR2 vector example](../../docs/9_MAP_ENGINE.md#innsbruck-field-scene) with the nine original z14 parents, terrain, route, labels and POIs. Each 16-second flight started at reset scale, pitch 55° and sun 315°. Poll the BLAST SurfaceView presentation timestamps every 620 ms, discard timestamps from before Replay and deduplicate the samples. The intervals cover the entire flight. These short trials do not measure input latency or sustained load.
+
+| Revision | Trial | Presentations | p50 / p95 / p99 (ms) | Maximum (ms) | Intervals over 25 ms |
+| --- | --- | ---: | --- | ---: | ---: |
+| `de0d26d6` | First | 780 | 16.63 / 33.26 / 33.26 | 49.89 | 183 |
+| `de0d26d6` | Repeat | 817 | 16.63 / 33.26 / 33.26 | 33.26 | 147 |
+| `2ceb589b` | First | 927 | 16.63 / 16.63 / 33.26 | 182.94 | 24 |
+| `2ceb589b` | Repeat | 937 | 16.63 / 16.63 / 33.26 | 49.89 | 26 |
+| `2ceb589b` | Third | 923 | 16.63 / 16.63 / 33.26 | 49.89 | 36 |
+
+Reusing POI order reduced long intervals. The 182.94 ms gap at 2.15 s remains unexplained. Thermal status was 0 after each run. PSS after the three flights at `2ceb589b` ranged from 311,215 to 363,362 KiB.
+
+With the standard POI catalog, **Other** off and the same replay procedure, the following trials compared individual icon order with [draws grouped by texture](../../mir/README.md#vector-tile-decoding).
+
+| Revision | Trial | Presentations | p50 / p95 / p99 (ms) | Maximum (ms) | Intervals over 25 ms |
+| --- | --- | ---: | --- | ---: | ---: |
+| `ce60caae` | First | 920 | 16.63 / 16.63 / 33.26 | 49.89 | 42 |
+| `ce60caae` | Repeat | 917 | 16.63 / 33.26 / 33.26 | 49.89 | 46 |
+| `ce60caae` | Third | 913 | 16.63 / 33.26 / 33.26 | 33.27 | 49 |
+| `7f8544bd` | First | 920 | 16.63 / 16.63 / 33.26 | 33.26 | 41 |
+| `7f8544bd` | Repeat | 921 | 16.63 / 16.63 / 33.26 | 49.89 | 38 |
+| `7f8544bd` | Third | 931 | 16.63 / 16.63 / 33.26 | 49.89 | 31 |
+
+All six thermal readings were 0. Grouped trials recorded fewer long intervals than the initial catalog trials. The earlier `2ceb589b` workload used different artwork and visibility. Its median count was 26 against 38 with the grouped catalog. These sequential trials cannot establish performance parity. At 42° in Buildings, tapping Inn Cafe returned source ID 24264154071 before and after grouping. Separate launches differed in label placement. The **Other** toggle restored and hid neutral dots at `ce60caae`.
+
+For brightness, set pitch to 1°, zoom in once and pan horizontally 800 px each way in 2.15 and 1.8 seconds. Record H.264 at 1500 × 960 and 18 Mbps. Crop the central 1200 × 540 region at (150,300), downsample to 300 × 135 and compare mean 8-bit grayscale between consecutive frames. The largest jump was 45.74 before the terrain submission fixes, 0.29 in a flat control and 0.20 at `2ceb589b`. This measures whole-frame flashes. Individual icons may still change at label collisions, coverage boundaries or changes to the candidate set.
+
+#### Earlier fixed textures
+
+On Honor ROD2-W09 at `003b0f19`, an isolated ARM64 release Lab APK ran the [Innsbruck scene](../../docs/9_MAP_ENGINE.md#innsbruck-field-scene) at 3000 × 1920 in one pane. The local 2,150,249-byte packet contained nine 384 px textures (5.06 MiB decoded RGBA), 6,996 building triangles and 256 route points. The 4,979 m mosaic had 563.83–1,416.05 m source elevations and zero repaired pixels. The 2.41 km route used a trimmed segment of [public OSM trackpoints](https://www.openstreetmap.org/copyright) from page zero within 11.382–11.408° E and 47.260–47.275° N. This feed changes over time.
+
+Use the SurfaceFlinger procedure below. One warm 16-second replay per pitch, sun at 315°. Flyover includes terrain and a depth-tested ribbon. Buildings run separately.
+
+| Pitch | Presentations | p50 / p95 / p99 (ms) | Maximum (ms) | Intervals over 25 ms |
+| --- | ---: | --- | ---: | ---: |
+| 0° | 962 | 16.63 / 16.63 / 16.63 | 33.26 | 1 |
+| 55° | 960 | 16.63 / 16.63 / 16.63 | 33.26 | 4 |
+
+After the 55° run, Android reported 263,254 KiB PSS and thermal status 0. A swipe interrupted a third flight and two latency dumps a second apart matched. Perspective at zero pitch matched Effects off in RGB from row 470 down. At a fixed pitch, changing the terrain light changed the map pixels. Screenshots showed visible courtyards, shaded walls and a continuous route. The source boundary becomes visible at high pitch and the fixed texture resolution softens detail at high zoom. These short checks do not measure input latency, sustained load, live streaming or physical iPhone performance.
+
+### Honor overlay checks
+
+Stage 9.1, runtime snapshot `fcce9f53`, Honor ROD2-W09, 3000 × 1920 landscape. Use the ARM64 Mir Lab release with Innsbruck City. After setting pitch, wait 1.2 s. Alternate six 520 ms swipes from (1880, 1170) to (1100, 1170) and back with 650 ms pauses. Read the focused SurfaceView with `dumpsys SurfaceFlinger --latency` before and after each swipe. Take unique valid presentation times in column two that appeared during the command. Measure consecutive differences within each sample, excluding gaps between commands.
+
+| Pitch | Intervals | Median ms | p95 ms | Maximum ms |
+| --- | ---: | ---: | ---: | ---: |
+| 55° | 178 | 16.63 | 16.63 | 16.63 |
+| 0° | 180 | 16.63 | 16.63 | 33.26 |
+
+The sampled views before and after panning showed no obvious empty swaths. A separate 42° snapshot and a school selection at 55° on the earlier build were visual checks. These short samples cover part of each gesture. They establish neither an improvement over the previous build nor input latency, completeness of POI coverage or sustained performance.
+
+After the package refactor and canvas fallback fix (`3634e15f`), repeat the same gestures on Innsbruck City with buildings enabled. Zoom in twice from the overview to make POIs visible. The starting center differed from the first run.
+
+| Pitch | Intervals | Median ms | p95 ms | Maximum ms |
+| --- | ---: | ---: | ---: | ---: |
+| 55° | 180 | 16.63 | 16.63 | 33.26 |
+| 0° | 179 | 16.63 | 16.63 | 33.26 |
+
+The detailed views showed buildings, labels and icons without obvious gaps in the sampled images. Tapping the medical icon at 55° opened the doctors POI. The overview with POIs hidden reached the movement bounds during swipes and is excluded from this table.
+
 ### Honor perspective checks
 
 On ROD2-W09 at `e323a787`, the ARM64 release Lab profile ran the bundled Blue Marble scene in one pane at 3000 × 1920. At zero pitch, raw RGBA screenshots from row 440 to the bottom matched Effects off byte for byte. Buildings showed lit roofs and shaded walls at 55 degrees. A swipe interrupted a fourth flyover and the last presentation timestamp stayed fixed for the next second.
@@ -655,4 +719,4 @@ For the tilted frame, measure the RMS magnitude of one-pixel forward differences
 
 A single process PSS sample after the zoom round trip increased from 256 to 303 MiB. The existing page and upload caps still apply. More of the page budget is used at high pitch. In a separate five-cycle check on the final build, PSS started at 293 MiB, reached 305, 310, 313, 311 and 314 MiB after successive zoom round trips, then fell to 290 MiB. Thermal status remained zero. The initial and final tilted crops matched each other and the adaptive comparison. These local raster measurements do not establish online traffic or sustained memory use.
 
-**Online tilt probe.** On Honor ROD2-W09 at `6e705248`, an isolated ARM64 release enabled the existing tilt gesture in the online constructor by passing `tiltEnabled = true` to `RasterMap`. The shipped constructor stays flat. Open OSM WorldStreetMap, zoom in three steps from the world view, swipe up with two fingers, pan, zoom in twice and zoom back out. Repeat with OpenFreeMap Vector in High detail and switch to Night while tilted. Both providers returned live tiles. The inspected settled frames showed continuous coverage over the selected area. Raster labels stretched with the ground, while vector labels stayed upright. These screenshots do not measure traffic, transient gaps or frame pacing.
+**Online tilt probe.** On Honor ROD2-W09 at `6e705248`, an isolated ARM64 release enabled the existing tilt gesture in the online constructor by passing `tiltEnabled = true` to `MapView`. The shipped constructor stays flat. Open OSM WorldStreetMap, zoom in three steps from the world view, swipe up with two fingers, pan, zoom in twice and zoom back out. Repeat with OpenFreeMap Vector in High detail and switch to Night while tilted. Both providers returned live tiles. The inspected settled frames showed continuous coverage over the selected area. Raster labels stretched with the ground, while vector labels stayed upright. These screenshots do not measure traffic, transient gaps or frame pacing.

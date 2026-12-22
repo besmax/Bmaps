@@ -6,7 +6,7 @@
 
 import unittest
 
-from compare_vulkan import PROTOCOL, active_driver, capture, compare, measure, select_layer
+from compare_vulkan import PROTOCOL, active_driver, capture, compare, focused_layer, measure, select_layer
 
 
 def poll(*times):
@@ -14,12 +14,12 @@ def poll(*times):
 
 
 TRACE = poll(1) + poll(1, 10, 20, 50) + poll(50, 900, 910)
-LAYER = "SurfaceView[bes.max.bmaps/Main](BLAST)#34"
+LAYER = "SurfaceView[org.example.map/Main](BLAST)#34"
 
 
 def shell(command):
     if command.endswith("window"):
-        return "mFocusedApp=ActivityRecord{u0 bes.max.bmaps/Main}"
+        return "mFocusedApp=ActivityRecord{u0 org.example.map/Main}"
     if command.endswith("--list"):
         return f"RequestedLayerState{{{LAYER} parentId=1}}"
     return TRACE
@@ -28,7 +28,7 @@ def shell(command):
 class ComparisonTest(unittest.TestCase):
     def test_driver_requires_successful_vulkan_start_in_current_process(self):
         def probe(log):
-            return active_driver(lambda cmd: "457" if cmd.startswith("pidof") else log)
+            return active_driver(lambda cmd: "457" if cmd.startswith("pidof") else log, "org.example.map")
 
         valid = "I MirGraphics: implementation=Bgfx backend=Vulkan status=0"
         self.assertEqual(probe(valid), "bgfx")
@@ -64,13 +64,24 @@ class ComparisonTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 measure(trace)
 
+    def test_package_is_exact_and_safe_for_shell_use(self):
+        for other in ("org.example.map.lab", "orgXexampleXmap", "dev.org.example.map"):
+            with self.assertRaises(ValueError):
+                select_layer(LAYER.replace("org.example.map", other), "org.example.map")
+            with self.assertRaises(ValueError):
+                focused_layer(lambda cmd: shell(cmd).replace("org.example.map", other), "org.example.map")
+        with self.assertRaises(ValueError):
+            select_layer(LAYER, "org.example.map; id")
+        with self.assertRaises(ValueError):
+            active_driver(lambda cmd: self.fail(cmd), "org.example.map; id")
+
     def test_layer_must_be_unique_and_app_focused(self):
-        self.assertEqual(select_layer(LAYER), LAYER)
+        self.assertEqual(select_layer(LAYER, "org.example.map"), LAYER)
         for layers in ("", LAYER + "\n" + LAYER + "2"):
             with self.assertRaises(ValueError):
-                select_layer(layers)
+                select_layer(layers, "org.example.map")
         with self.assertRaises(ValueError):
-            capture(lambda cmd: "mFocusedApp=other", "honor", "lab", 2)
+            capture(lambda cmd: "mFocusedApp=other", "honor", "lab", 2, "org.example.map")
 
     def test_repeated_commands_and_matching(self):
         commands = []
@@ -80,7 +91,7 @@ class ComparisonTest(unittest.TestCase):
                 commands.append(command)
             return shell(command)
 
-        first = capture(record, "honor", "lab", 2)
+        first = capture(record, "honor", "lab", 2, "org.example.map")
         self.assertEqual(compare(first, first)["pooled"]["before"]["intervals"], 6)
         self.assertEqual(compare(first, first)["pooled"]["before"]["p95_ms"], 30)
         self.assertIsNone(compare(first, first)["pooled"]["before"]["p99_ms"])

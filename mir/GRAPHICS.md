@@ -118,8 +118,8 @@ Direct reads the same ordered premultiplied RGBA quads and atlas bit mask as bgf
 Use matched optimized arm64 builds. Open Single Mir at the same Blue Marble camera, verify the same portrait viewport, 1,000 objects, animated Hybrid, automatic LOD, clustering off and 294 accepted markers. The fixed swipe coordinates require the Honor portrait layout. Verify layout and camera with screenshots before each run. The script checks the focused app, active Vulkan startup in its log, layer identity, overlapping presentation polls and refresh period. It performs one warmup pair and five measured pairs. Run the respective capture command with each build open, then compare the two local files.
 
 ```sh
-python3 -B mir/verification/compare_vulkan.py capture bgfx.json --serial "$ANDROID_SERIAL" --scene blue-marble-hybrid-1000
-python3 -B mir/verification/compare_vulkan.py capture direct.json --serial "$ANDROID_SERIAL" --scene blue-marble-hybrid-1000
+python3 -B mir/verification/compare_vulkan.py capture bgfx.json --serial "$ANDROID_SERIAL" --package "$ANDROID_PACKAGE" --scene blue-marble-hybrid-1000
+python3 -B mir/verification/compare_vulkan.py capture direct.json --serial "$ANDROID_SERIAL" --package "$ANDROID_PACKAGE" --scene blue-marble-hybrid-1000
 python3 -B mir/verification/compare_vulkan.py compare bgfx.json direct.json
 ```
 

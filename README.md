@@ -41,7 +41,7 @@ Mir renders raster imagery, online and offline MVT tiles and map objects. For on
 | Explore | Start here |
 | --- | --- |
 | Build a scene with layers and a camera | [Developer guide](mir/GUIDE.md) and [examples](mir/COOKBOOK.md) |
-| Follow a frame from Kotlin to the GPU | [Graphics architecture](mir/GRAPHICS.md) and [Bmaps integration](docs/9_MAP_ENGINE.md#raster-api-and-engine-limits) |
+| Follow a frame from Kotlin to the GPU | [Graphics architecture](mir/GRAPHICS.md) and [Bmaps integration](docs/9_MAP_ENGINE.md#map-api-and-engine-limits) |
 | Inspect performance experiments | [Benchmarks and reproduction steps](benchmarks/mir/README.md), including the 100,000-object workload |
 | Try the diagnostic scenes | [Mir Lab build instructions](docs/9_MAP_ENGINE.md#mir-lab-offline-comparison). Standard builds omit the lab and its sample data. |
 

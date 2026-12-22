@@ -15,6 +15,7 @@ import platform.QuartzCore.CAMetalLayer
 
 /** Links the Metal bridge without starting a renderer or submitting a frame. */
 fun main() {
+    verifyFloorPlan()
     check(MirIosBgfxRaster(CAMetalLayer()).stop())
     check(createMirSession() is MirResult.Ok)
 }

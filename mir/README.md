@@ -61,7 +61,7 @@ sh mir/verification/publication-smoke.sh portable
 sh mir/verification/publication-smoke.sh mobile
 ```
 
-The default smoke scope is mobile. Set `GRADLE` to the executable if needed. Each run publishes into a temporary directory, checks artifact contents, copies the [consumer](verification/publication-consumer) into a clean build without included builds and resolves the Mir group exclusively from that repository. Both runs execute JVM camera and fixture code. Mobile also assembles an Android consumer, checks the transitive native library in all four ABIs and links arm64 iOS executables for the device and simulator.
+The default smoke scope is mobile. Set `GRADLE` to the executable if needed. Each run publishes into a temporary directory, checks artifact contents, copies the [consumer](verification/publication-consumer) into a clean build without included builds and resolves the Mir group exclusively from that repository. Both runs execute JVM camera and fixture code plus a [floor plan](verification/publication-consumer/src/commonMain/kotlin/smoke/FloorPlan.kt) with local coordinates, room extrusion, tilted projection and label history. Mobile also assembles an Android consumer, checks the transitive native library in all four ABIs and links arm64 iOS executables for the device and simulator.
 
 The mobile profile uses the catalog version for `mir-compose`, `mir-core`, `mir-android-native` and `mir-test-support`. The portable profile inserts `-portable` before the snapshot suffix, currently `0.1.0-portable-SNAPSHOT`. Use matching versions for every dependency. The [independent consumer](verification/publication-consumer) exercises the transitive API without composite substitution.
 
@@ -271,7 +271,20 @@ val rgba = requireNotNull(drawing.renderRgba())
 
 Submit the pixels or use `drawing.contours()` with the returned style for indexed packing. Keep a single `VectorPresentation` per renderer. After confirmation of a full 512 × 512 tile, call `presentation.present(frame, listOf(VectorPlacement(drawing, 0.0, 0.0, 512.0, 0.0, 0.0, 512.0)))`. Pass the same increasing frame ID to `presentation.query(frame, x, y, setOf("transportation"))`. Use the original tile basis with normalized clip bounds and child scale for cropped fragments. Clear with a newer empty presentation. The [style tests](mir-core/src/nativeClusterTest/kotlin/bes/max/mir/VectorFeaturesTest.kt) cover typed filters and highlighting. The [query examples](mir-core/src/nativeClusterTest/kotlin/bes/max/mir/VectorPresentationTest.kt) cover rotation, holes and stale frames.
 
-For point symbols, use [PoiIconPages](mir-core/src/commonMain/kotlin/bes/max/mir/graphics/PoiIconPages.kt) and pick the icons actually placed. For connected text, pass the original layer order to `paths.namesForChild(scale, x, y, layers)`. See [child labels](mir-core/src/nativeClusterTest/kotlin/bes/max/mir/VectorNameTest.kt), [shaped runs](mir-compose/src/jvmTest/kotlin/bes/max/mir/compose/vector/CurvedVectorNameTest.kt) and [icon recycling](mir-core/src/commonTest/kotlin/bes/max/mir/graphics/PoiIconPagesTest.kt).
+For point symbols, implement [PoiSymbol](mir-core/src/commonMain/kotlin/bes/max/mir/graphics/PoiGrid.kt) on your own objects. Map source properties to [StandardPoi](mir-core/src/commonMain/kotlin/bes/max/mir/graphics/StandardPoi.kt) keys and filter with `StandardPoi.visible` at the camera zoom. Unknown keys are opt-in. Use `StandardPoi.pages()` once per owner, or provide [custom artwork](mir-core/src/commonMain/kotlin/bes/max/mir/graphics/PoiIconPages.kt) and your own visibility rules.
+
+```kotlin
+val grid = PoiGrid.forSpan(worldWidth, worldHeight)
+val ordered = grid.order(points.filter { StandardPoi.visible(it.icon, zoom) })
+val placed = pages.placePois(ordered, viewport.width, viewport.height, 24f, labels,
+    project = { viewport.project(ScenePoint(it.x, it.y)) })
+val draws = placed.poiDrawsByPage()
+val hit = placed.asReversed().firstOrNull { it.contains(tapX, tapY) }?.poi
+```
+
+Cache the order while the grid and eligible data stay equal. For large inputs use `grid.prepare` and stream visible points into `PoiCandidates<MyPoint>(grid)` on overflow. Passing the same grid reserves spatial representatives in the 2,048-point result. Without a grid the sample uses priority and coordinate rank alone. An occupied icon cell skips further detailed collision checks in that cell. Submit the grouped `draws` from one placement after the labels and retain the accepted list with its frame for picking. A projection may return null to exclude an occluded anchor. Placement reserves visible label bounds and uses one icon size per call. Custom catalogs keep two recent pages between calls and share each touched page throughout a placement. The standard catalog keeps all four pages. See [placement tests](mir-core/src/commonTest/kotlin/bes/max/mir/graphics/PoiLayoutTest.kt).
+
+For connected text, pass the original layer order to `paths.namesForChild(scale, x, y, layers)`. See [child labels](mir-core/src/nativeClusterTest/kotlin/bes/max/mir/VectorNameTest.kt), [shaped runs](mir-compose/src/jvmTest/kotlin/bes/max/mir/compose/vector/CurvedVectorNameTest.kt) and [icon recycling](mir-core/src/commonTest/kotlin/bes/max/mir/graphics/PoiIconPagesTest.kt).
 
 Enable `decodeVectorPaths(bytes, layers, lineNames = true)` to receive named lines after point labels. The longest segment with its midpoint in the half-open tile supplies the anchor and normalized direction. Use the projected segment length to reject text that does not fit.
 

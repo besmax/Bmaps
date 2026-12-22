@@ -15,7 +15,7 @@ def source(source_set, filename):
 
 class MirSurfaceSessionTest(unittest.TestCase):
     def test_resize_retains_the_surface_across_a_pending_presentation(self):
-        raster = source("commonMain", "RasterMap.kt")
+        raster = source("commonMain", "integration/MapView.kt")
         self.assertRegex(raster, r"key\(renderer, generation\)")
         self.assertIn("if (generation != null)", raster)
         self.assertRegex(raster, r"MirGraphicsSurface\(scene\?\.camera\?\.session, overlays\?\.frame")
@@ -24,7 +24,7 @@ class MirSurfaceSessionTest(unittest.TestCase):
     def test_each_host_uses_the_shared_surface_session(self):
         for platform, source_set in (("android", "mirAndroid"), ("ios", "mirIos")):
             with self.subTest(platform=platform):
-                host = source(source_set, f"MirGraphicsSurface.{platform}.kt")
+                host = source(source_set, f"render/MirGraphicsSurface.{platform}.kt")
                 self.assertIn("it.update(session, frame)", host)
                 self.assertIn("sessionState = MirSurfaceSession()", host)
                 self.assertIn("sessionState.update(", host)

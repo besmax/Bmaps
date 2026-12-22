@@ -8,6 +8,9 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.constructor.map.presentation
 
+import bes.max.bmaps.core.mapengine.integration.MapRenderer
+
+import bes.max.bmaps.core.mapengine.render.RendererRetryBudget
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import bes.max.bmaps.core.di.AppScope
@@ -30,7 +33,7 @@ data class FixtureState(val error: StringResource? = null)
 class FixtureViewModel : ViewModel() {
     private val mutableState = MutableStateFlow(FixtureState())
     val state = mutableState.asStateFlow()
-    val renderer = RasterMapRenderer()
+    val renderer = MapRenderer()
 
     private var generation = -1
     private val recovery = RendererRetryBudget()
@@ -52,8 +55,8 @@ class FixtureViewModel : ViewModel() {
         renderer.camera.value?.takeIf { it.generation == generation }?.let { viewport = it.viewport }
         retired = false
         mutableState.value = FixtureState()
-        renderer.setContent(++generation, RasterMapConfig(TilePyramid(ZoomRange(0, 3)), viewport),
-            listOf(RasterLayer("sample", TileSourceFactory { openFixtureTileSource() })))
+        renderer.setContent(++generation, MapConfig(TilePyramid(ZoomRange(0, 3)), viewport),
+            listOf(TileLayer("sample", TileSourceFactory { openFixtureTileSource() })))
     }
 
     internal fun onEvent(token: Int, event: MapEvent) {

@@ -10,6 +10,13 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.viewer.annotations.presentation
 
+import bes.max.bmaps.core.mapengine.camera.CameraMoveOutcome
+import bes.max.bmaps.core.mapengine.camera.CameraMoveResult
+import bes.max.bmaps.core.mapengine.camera.MapController
+
+import bes.max.bmaps.core.mapengine.camera.MapCameraSnapshot
+import bes.max.bmaps.core.mapengine.camera.coverageWindow
+import bes.max.bmaps.core.mapengine.tiles.worldWindow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import bes.max.bmaps.core.datastore.UserPreferencesRepository
@@ -110,7 +117,7 @@ class AnnotationEditorViewModel(
     private val display = MutableStateFlow(AnnotationDisplay())
     private var expansionJob: Job? = null
     private var expansion: ClusterExpansion? = null
-    private var expansionController: RasterMapController? = null
+    private var expansionController: MapController? = null
     private var requestId = 0L
     private var markerColor = "#E53935"
     private var markerIcon = "place"
@@ -179,7 +186,7 @@ class AnnotationEditorViewModel(
         }
     }
 
-    internal fun clickOverlay(target: AnnotationHit, position: MapPoint, controller: RasterMapController) {
+    internal fun clickOverlay(target: AnnotationHit, position: MapPoint, controller: MapController) {
         val editor = state.value
         if (awaitingRenderer || editor.busy || editor.propertiesOpen || target.revision != editor.overlayRevision) return
         when (target) {

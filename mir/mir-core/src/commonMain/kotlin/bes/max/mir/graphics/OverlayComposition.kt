@@ -24,7 +24,11 @@ class ComposedFrame internal constructor(val frame: GraphicsFrame, private val w
     /** Returns the group records and optional effect parameters for the native bridge. */
     fun packedGroups(): IntArray {
         val color = clear ?: return words.copyOf()
-        if (screenStart != null) return intArrayOf(-4, 3, words[2], words[3], words[4], color, screenStart)
+        if (screenStart != null) {
+            val header = intArrayOf(words[0], 3, words[2], words[3], words[4], color, screenStart)
+            if (words.size == 5) return header
+            return header.copyOf(words.size + 2).also { words.copyInto(it, 7, 5) }
+        }
         return IntArray(words.size+1).also {
             words.copyInto(it, endIndex = 5)
             it[1] = 2
@@ -41,6 +45,18 @@ class ComposedFrame internal constructor(val frame: GraphicsFrame, private val w
         require(argb ushr 24 == 255 && (words.firstOrNull() == -4 || words.firstOrNull() == -5))
         require(screenStart == null || words[0] == -4 && screenStart in 0..frame.draws.size)
         return ComposedFrame(frame, words, argb, screenStart)
+    }
+
+    /**
+     * Appends [overlays] to a staged terrain mesh in screen pixels and clears the viewport to opaque [argb].
+     * Overlays draw in list order after the depth pass. The caller projects and filters their anchors.
+     * The result shares the original mesh and textures. Check texture residency before submission.
+     */
+    fun withScreenOverlays(overlays: List<TexturedQuad>, argb: Int): ComposedFrame {
+        require(words.firstOrNull() == -5 && screenStart == null && argb ushr 24 == 255)
+        require(overlays.size <= 10000 - frame.draws.size)
+        if (overlays.isEmpty()) return withSurfaceBackground(argb)
+        return ComposedFrame(frame.copy(draws = frame.draws + overlays), words, argb, frame.draws.size)
     }
 
     /** Stages the original once with [cache], shifting every overlay past newly admitted tiles. */

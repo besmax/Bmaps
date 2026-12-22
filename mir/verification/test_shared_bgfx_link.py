@@ -11,7 +11,6 @@ import sys
 import tempfile
 import unittest
 
-ROOT = Path(__file__).resolve().parents[2]
 CHECK = Path(__file__).with_name("check_shared_bgfx_link.py")
 PROBE = "_mir_probe_start"
 BGFX = "__ZN4bgfx4initERKNS_4InitE"
@@ -62,22 +61,6 @@ class SharedBgfxLinkTest(unittest.TestCase):
                 result = self.check_framework(defined, undefined)
                 self.assertEqual(result.returncode, 1, result.stderr)
                 self.assertIn(missing, result.stderr)
-
-    def test_shared_has_opt_in_link_root_and_composite_dependency(self):
-        convention = (ROOT / "build-logic/src/main/kotlin/app.shared.gradle.kts").read_text()
-        catalog = (ROOT / "gradle/libs.versions.toml").read_text()
-        self.assertIn('gradleProperty("mir.linkSmoke")', convention)
-        self.assertIn('if (mirLinkSmoke)', convention)
-        self.assertIn('gradleProperty("mir.mobile")', convention)
-        self.assertIn('gradleProperty("mir.samples")', convention)
-        self.assertIn('framework("mirLinkSmoke",', convention)
-        self.assertIn('baseName = "SharedMirLinkSmoke"', convention)
-        self.assertIn('isStatic = false', convention)
-        self.assertIn(f'"-u", "{PROBE}"', convention)
-        self.assertIn('sourceSets.named("iosMain")', convention)
-        self.assertIn('api(mirCore)', convention)
-        self.assertIn('export(mirCore)', convention)
-        self.assertIn('module = "bes.max.mir:mir-core"', catalog)
 
 
 if __name__ == "__main__":

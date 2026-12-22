@@ -16,6 +16,7 @@ import javax.imageio.ImageIO
 
 /** Exercises the published Compose model, camera and JVM fixtures offline. */
 fun main() {
+    verifyFloorPlan()
     check(MarkerMode.valueOf("Hybrid") == MarkerMode.Hybrid)
     check(CameraCommand.Pan(2.0, -3.0).dyPixels == -3.0)
 

@@ -8,6 +8,12 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.viewer.map.ui
 
+import bes.max.bmaps.core.mapengine.overlay.MapMarker
+import bes.max.bmaps.core.mapengine.overlay.MapMarkerAnchor
+import bes.max.bmaps.core.mapengine.overlay.MapMarkerArtwork
+import bes.max.bmaps.core.mapengine.overlay.MapMarkerImage
+import bes.max.bmaps.core.mapengine.overlay.MapMarkerPose
+import bes.max.bmaps.core.mapengine.overlay.MapPath
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme

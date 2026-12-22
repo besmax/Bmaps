@@ -17,9 +17,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
-import bes.max.bmaps.core.mapengine.RasterMapRenderer
+import bes.max.bmaps.core.mapengine.integration.MapRenderer
 import bes.max.bmaps.core.mapengine.MapEvent
-import bes.max.bmaps.core.mapengine.MapCameraSnapshot
+import bes.max.bmaps.core.mapengine.camera.MapCameraSnapshot
 import bes.max.bmaps.core.mapengine.TilePyramid
 import bes.max.bmaps.domain.mapbuilder.model.PackageId
 import org.jetbrains.compose.resources.getString
@@ -28,7 +28,7 @@ import org.jetbrains.compose.resources.getString
 internal fun ViewerScreenEffects(
     packageId: PackageId?,
     model: ViewerViewModel,
-    renderer: RasterMapRenderer,
+    renderer: MapRenderer,
     position: MapPositionViewModel,
     annotations: AnnotationEditorViewModel,
     pyramid: TilePyramid?,

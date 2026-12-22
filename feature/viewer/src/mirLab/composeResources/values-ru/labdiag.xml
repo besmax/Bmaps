@@ -34,6 +34,7 @@
     <string name="lab_vector_split">Сравнение · ЦП слева, кандидат справа</string>
     <string name="lab_vector_exit">Выйти из диагностики</string>
     <string name="lab_vector_inspect">Закройте панель и коснитесь объекта карты, чтобы увидеть его атрибуты.</string>
+    <string name="lab_poi">Значки POI</string>
     <string name="lab_vector_categories">Категории точек интереса</string>
     <string name="lab_vector_no_categories">Нет данных о категориях</string>
     <string name="lab_vector_cpu_time">Время отправки кадра (мс) · %1$s</string>
@@ -51,6 +52,7 @@
     <string name="lab_vector_health">Медицина</string>
     <string name="lab_vector_outdoors">Природа и отдых</string>
     <string name="lab_vector_shopping">Магазины</string>
+    <string name="lab_vector_culture">Культура и образование</string>
     <string name="lab_vector_other">Прочее</string>
     <string name="lab_vector_uploaded">Загрузка индексных буферов за кадр (байты) · %1$s</string>
     <string name="lab_adaptive_inertia">Адаптивная инерция (эксперимент)</string>
@@ -66,4 +68,5 @@
     <string name="lab_trial_effective">Лимиты · CPU %1$d · Запросы %2$d</string>
     <string name="lab_trial_feedback">Обратная связь при движении</string>
     <string name="lab_trial_adaptive">Адаптивный старт · по умолчанию</string>
+    <string name="lab_vector_visibility">POI z%1$s · %2$d° · с данными %3$d · вытеснено %4$d · кандидатов %5$d · значков %6$d · полос подписей %7$d · отклонено примитивов %8$d</string>
 </resources>

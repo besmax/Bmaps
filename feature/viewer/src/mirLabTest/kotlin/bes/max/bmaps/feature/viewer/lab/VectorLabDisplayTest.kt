@@ -8,9 +8,9 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.viewer.lab
 
-import bes.max.bmaps.core.mapengine.MapVectorFeature
-import bes.max.bmaps.core.mapengine.MapVectorPath
-import bes.max.bmaps.core.mapengine.RasterMapRenderer
+import bes.max.bmaps.core.mapengine.vector.MapVectorFeature
+import bes.max.bmaps.core.mapengine.vector.MapVectorPath
+import bes.max.bmaps.core.mapengine.integration.MapRenderer
 import bes.max.bmaps.feature.viewer.lab.presentation.toLabDetails
 import bes.max.bmaps.feature.viewer.lab.presentation.vectorLabCategories
 import kotlin.test.Test
@@ -18,7 +18,7 @@ import kotlin.test.assertEquals
 
 class VectorLabDisplayTest {
     @Test fun splitRequiresExplicitSelection() {
-        val renderer = RasterMapRenderer()
+        val renderer = MapRenderer()
         assertEquals(MapVectorPath.Cpu, renderer.vectorPath.value)
         renderer.setVectorInspection(true)
         assertEquals(MapVectorPath.Cpu, renderer.vectorPath.value)

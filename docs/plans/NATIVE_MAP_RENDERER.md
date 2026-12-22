@@ -201,7 +201,7 @@ Experimental follow-up to the [M28 findings](../5_IMPLEMENTATION_PLAN.md#mir-gra
 
 | ID | Commit subject | Scope | Check or exit evidence | Recommended model |
 | --- | --- | --- | --- | --- |
-| M45 | Isolate MapComposeMP size limits from raster addressing | In `RasterMapConfig` and `TilePyramid`, separate logical coverage, checked Long tile addressing and configuration validity from the legacy Int pixel extent. Confine the `engineSize()` constraint to MapComposeMP adaptation. | Host tests verify checked level-63 integer addresses and overflow independently of legacy size limits and level-52 geographic precision. | GPT-6.2 Astra High |
+| M45 | Isolate MapComposeMP size limits from raster addressing | In `MapConfig` and `TilePyramid`, separate logical coverage, checked Long tile addressing and configuration validity from the legacy Int pixel extent. Confine the `engineSize()` constraint to MapComposeMP adaptation. | Host tests verify checked level-63 integer addresses and overflow independently of legacy size limits and level-52 geographic precision. | GPT-6.2 Astra High |
 | M46 | Isolate legacy offline pyramid fitting | In `OfflinePyramid`, preserve package coverage and available levels for Mir. Apply legacy window fitting and the size check only when deriving the MapComposeMP configuration. | Host tests cover sparse, wrapped and oversized offline regions and unchanged legacy selections. | GPT-6.2 Sol High |
 | M47 | Isolate legacy world tile window fitting | In `WorldTileWindow`, separate logical world coverage and addressing from MapComposeMP zoom truncation and viewport windows. | Host tests verify full supported levels for Mir and equivalent legacy window movement. | GPT-6.2 Sol High |
 | M48 | Remove engine size from annotation clustering | In `AnnotationClusterer`, derive distances and spatial bounds from logical coordinates and camera scale, with precise local offsets at extreme zoom. | Host tests verify existing cluster membership and expansion on ordinary maps and large extents beyond legacy dimensions. | GPT-6.2 Astra High |
@@ -476,9 +476,9 @@ Historical audit at `878c4ede`. See [BM-13](../KNOWN_ISSUES.md#bm-13) for the la
 
 | Boundary | Evidence at the audit revision | Proposed ownership |
 | --- | --- | --- |
-| Bmaps and Mir | The [composite](../3_MODULES.md#mir-composite-build) resolves Mir artifacts independently. Mir's Kotlin [RasterLayer](../../mir/mir-core/src/commonMain/kotlin/bes/max/mir/LayerNode.kt) accepts decoded placements. Bmaps [MirTileFrames](../../core/map-engine/src/commonMain/kotlin/bes/max/bmaps/core/mapengine/MirTileFrames.kt) still selects levels, schedules reads, groups pages and caches images. [MirZoomBlend](../../core/map-engine/src/commonMain/kotlin/bes/max/bmaps/core/mapengine/MirRenderer.kt) owns arrival fades in the adapter. | Mir should expose reusable demand, progressive coverage and texture transitions to a second Kotlin consumer. Bmaps chooses the initial camera, source, style, quality budget and application lifecycle. Keep package access, events, UI and credentials in Bmaps. Split the reusable parts of the adapters by behavior. |
+| Bmaps and Mir | The [composite](../3_MODULES.md#mir-composite-build) resolves Mir artifacts independently. Mir's Kotlin [RasterLayer](../../mir/mir-core/src/commonMain/kotlin/bes/max/mir/LayerNode.kt) accepts decoded placements. Bmaps [MirTileFrames](../../core/map-engine/src/commonMain/kotlin/bes/max/bmaps/core/mapengine/tiles/MirTileFrames.kt) still selects levels, schedules reads, groups pages and caches images. [MirZoomBlend](../../core/map-engine/src/commonMain/kotlin/bes/max/bmaps/core/mapengine/render/MirRenderer.kt) owns arrival fades in the adapter. | Mir should expose reusable demand, progressive coverage and texture transitions to a second Kotlin consumer. Bmaps chooses the initial camera, source, style, quality budget and application lifecycle. Keep package access, events, UI and credentials in Bmaps. Split the reusable parts of the adapters by behavior. |
 | Plane and cartography | The [native planner](../../mir/native/include/mir/raster/tile_plan.hpp) takes [TileMatrix](../../mir/native/include/mir/cartography/cartography.hpp), which combines local image grids and geographic projection. The local factory already supports partial edge tiles. | Use level-local bounds, dimensions and explicit mappings between levels for planning. Keep XYZ, wrapping policy and projection in cartography. Preserve the existing factories and header paths. Require a local image example with no CRS, provider or geographic zoom assumptions. |
-| Source and content | [Provider registration](../8_PROVIDER_NETWORKING_AND_CREDENTIALS.md#ownership-and-composition) handles transport configuration. Online availability, area selection, estimates, executor checks and byte accounting still contain provider-specific decisions. [PackageLayer.isDownloadedVector](../../domain/map-builder/src/commonMain/kotlin/bes/max/bmaps/domain/mapbuilder/model/MapPackage.kt) also selects a decode profile through the provider ID. [DenseVectorImage](../../core/map-engine/src/commonMain/kotlin/bes/max/bmaps/core/mapengine/DenseVectorImage.kt) and VectorInspection assume particular layer and property names. Mir's [line](../../mir/native/src/vector/vector_api.cpp) and [point](../../mir/native/src/vector/offline_scene.cpp) name helpers read the literal `name`. | Resolve availability, request construction, offline permission, quotas and attribution per registration and style. Bind a versioned content profile to each source separately from transport. Supply paints, label keys, POI classification and inspection mappings as data. Mir evaluates supplied rules. Retain the current name key as a compatibility default. |
+| Source and content | [Provider registration](../8_PROVIDER_NETWORKING_AND_CREDENTIALS.md#ownership-and-composition) handles transport configuration. Online availability, area selection, estimates, executor checks and byte accounting still contain provider-specific decisions. [PackageLayer.isDownloadedVector](../../domain/map-builder/src/commonMain/kotlin/bes/max/bmaps/domain/mapbuilder/model/MapPackage.kt) also selects a decode profile through the provider ID. [DenseVectorImage](../../core/map-engine/src/commonMain/kotlin/bes/max/bmaps/core/mapengine/vector/DenseVectorImage.kt) and VectorInspection assume particular layer and property names. Mir's [line](../../mir/native/src/vector/vector_api.cpp) and [point](../../mir/native/src/vector/offline_scene.cpp) name helpers read the literal `name`. | Resolve availability, request construction, offline permission, quotas and attribution per registration and style. Bind a versioned content profile to each source separately from transport. Supply paints, label keys, POI classification and inspection mappings as data. Mir evaluates supplied rules. Retain the current name key as a compatibility default. |
 
 **Existing seams to reuse.**
 
@@ -490,12 +490,12 @@ Historical audit at `878c4ede`. See [BM-13](../KNOWN_ISSUES.md#bm-13) for the la
 **Separate transport, content and storage.** [OnlineTileSource](../../domain/providers/src/commonMain/kotlin/bes/max/bmaps/domain/providers/OnlineTileSource.kt) checks a concrete endpoint builder and marks basic vector responses as dense. [LocalOpenedPackage](../../domain/map-builder/src/commonMain/kotlin/bes/max/bmaps/domain/mapbuilder/repository/LocalOpenedPackage.kt) derives the byte limit and dense flag from the saved profile via `isDownloadedVector`. Identical MVT bytes alone do not identify their rendering contract.
 
 - Keep lazy endpoint resolution, host checks, credentials, permissions and quotas in provider registrations. Have the constructor, estimator and executor consume the resolved capabilities. Preserve explicit denial for unverified sources and enforce [provider limits](../12_DOWNLOAD_PIPELINE.md#openfreemap-offline-areas) on initial requests, resume and writes.
-- Describe format, supported dimensions, source levels, overzoom, decode bounds and field mappings separately. [VectorDetailSource](../../core/map-engine/src/commonMain/kotlin/bes/max/bmaps/core/mapengine/VectorDetailSource.kt) assumes XYZ and three extra levels. These are choices of the current adapter. A 512 px output is a constraint of the current dense renderer. Keep MVT and style evaluation outside plane scheduling. Use the same profile for native painting, Canvas fallback, inspection and labels.
+- Describe format, supported dimensions, source levels, overzoom, decode bounds and field mappings separately. [VectorDetailSource](../../core/map-engine/src/commonMain/kotlin/bes/max/bmaps/core/mapengine/tiles/VectorDetailSource.kt) assumes XYZ and three extra levels. These are choices of the current adapter. A 512 px output is a constraint of the current dense renderer. Keep MVT and style evaluation outside plane scheduling. Use the same profile for native painting, Canvas fallback, inspection and labels.
 - Preserve the [version 1 contract](../6_CONTRACTS_AND_PACKAGE_FORMAT.md#raster-content), [transfer checks](../19_PACKAGE_TRANSFER.md#standalone-mbtiles-subset) and attribution. Retain the legacy source ID rule in v1 validation and resolve its meaning once for consumers. Providerless imports keep their own basic profile. Do not remove the ID, fabricate one or infer a new profile from the payload. Adding required profile semantics needs a new package version and old-reader rejection before enabling new downloaded vector variants. A saved map must resolve its profile offline without a live provider registration.
 
 **Proposed delivery and checks.** The following workstreams share fixtures. BM-13 profiling and bounded renderer experiments can proceed without a format migration. Write focused failing tests for each implementation step, then commit that step with its documentation.
 
-1. **Measure at fixed coverage.** Keep camera selection separate. Record queue, read, decompress, decode, paint, filter, upload and visible coverage on cold and warm runs. Evaluate center priority and reduced raster targets against the CPU reference. Compare thin lines, holes, seams, labels and palette transitions within the [existing budgets](../9_MAP_ENGINE.md#raster-api-and-engine-limits).
+1. **Measure at fixed coverage.** Keep camera selection separate. Record queue, read, decompress, decode, paint, filter, upload and visible coverage on cold and warm runs. Evaluate center priority and reduced raster targets against the CPU reference. Compare thin lines, holes, seams, labels and palette transitions within the [existing budgets](../9_MAP_ENGINE.md#map-api-and-engine-limits).
 2. **Prove plane independence.** Compile the proposed grid planner and fallback without cartography headers. Test a 1000 × 777 image with 256 × 128 tiles, partial edges, sparse levels and an explicit 3:1 mapping. Verify uncovered gaps, transparent coverage and clipping. Compare the [native pipeline](../../mir/README.md#raster-pipeline) with the adapter using recorded demand. Native planning can return a truncated prefix. Supply per-placement byte costs including previews, hysteresis, promotion headroom and the overview option before choosing a level. The 33 × 34 regression must cover the footprint, keep healthy neighbors and retry only failed reads.
 3. **Prove provider neutrality.** Use two synthetic registrations with different row origins, static and dynamic endpoints, limits and MVT schemas. Test shared bytes through memory and a local test source with the same profile. Check `name` and `title:ru`, custom POI fields, picking, denied downloads and mismatched formats. Round-trip existing downloaded and providerless v1 fixtures offline. Require v1 to reject another downloaded vector ID. Test round-trip of a new required profile only under its approved format version.
 4. **Transfer one behavior at a time.** Start with planning, then scheduling and coverage, then image preparation and transitions. Before each switch, assign demand and stale-result rejection to one scheduler. Bmaps owns transport concurrency and source close. Account for encoded parent slots, inspected geometry, decoded pages and GPU residency separately. Replace the old owner at cutover. Exercise simultaneous pan, revision change, cancellation and close with no late publication or double completion. Verify context recovery and idle shutdown.
@@ -524,10 +524,10 @@ The following steps refine 7.3.6–8. Keep the [shipping adapter](../9_MAP_ENGIN
 
 | Path | Admission and lifetime | Constraint on changes |
 | --- | --- | --- |
-| [Bmaps demand](../../core/map-engine/src/commonMain/kotlin/bes/max/bmaps/core/mapengine/MirTileFrames.kt) | One load plan consumes conflated camera changes and job-tagged completions. A retry delay occupies a request slot before acquiring a read permit. Refinement shares the semaphore and counts against capacity separately from visible demand. | Preserve viewport priority and job identity. Early removal on cancellation permits duplicate reads after A → B → A even though the semaphore still limits physical work. Fix this before collecting baselines. Refill on completion and limit increase. |
-| [Bmaps preparation](../../core/map-engine/src/commonMain/kotlin/bes/max/bmaps/core/mapengine/RasterTileSession.kt) | Source access, dense paint and raster validation run inside an outer read. Dense paint uses a process-wide dispatcher. Ordinary raster decode runs later in the outer task. Session close drains readers. | A per-pane limit must not multiply shared capacity. Keep source pacing and parent locks. Count inspection reuse separately. Never hold a CPU slot across I/O or wait for child work holding the same slot. |
+| [Bmaps demand](../../core/map-engine/src/commonMain/kotlin/bes/max/bmaps/core/mapengine/tiles/MirTileFrames.kt) | One load plan consumes conflated camera changes and job-tagged completions. A retry delay occupies a request slot before acquiring a read permit. Refinement shares the semaphore and counts against capacity separately from visible demand. | Preserve viewport priority and job identity. Early removal on cancellation permits duplicate reads after A → B → A even though the semaphore still limits physical work. Fix this before collecting baselines. Refill on completion and limit increase. |
+| [Bmaps preparation](../../core/map-engine/src/commonMain/kotlin/bes/max/bmaps/core/mapengine/tiles/TileSession.kt) | Source access, dense paint and raster validation run inside an outer read. Dense paint uses a process-wide dispatcher. Ordinary raster decode runs later in the outer task. Session close drains readers. | A per-pane limit must not multiply shared capacity. Keep source pacing and parent locks. Count inspection reuse separately. Never hold a CPU slot across I/O or wait for child work holding the same slot. |
 | [Mir streaming](../../mir/mir-core/src/commonMain/kotlin/bes/max/mir/tiles/TileWork.kt) | Confined owner pumps bounded demand. Reads and paints have separate caps. Packing spends painter slots and scratch. A failed reservation can block the queue head or skip a cell until reconciliation. Cancellation releases reservations in worker completion. | Preserve `TileLimits`, drain and owner confinement. The [built-in MVT painter](../../mir/mir-core/src/commonMain/kotlin/bes/max/mir/tiles/MirTileSource.kt) reserves 128 MiB scratch per attempt. An eight-way target cannot override byte limits. |
-| [Presentation](../../mir/mir-core/src/commonMain/kotlin/bes/max/mir/graphics/TextureSlotCache.kt) | Preview choice, uploads and optional fallback share frame limits. Bmaps [profiling](../../core/map-engine/src/commonMain/kotlin/bes/max/bmaps/core/mapengine/MapPresentationProfiler.kt) separates submission, Compose and actual presentations. | Bound completed output awaiting upload. Never infer display time from a CPU completion or an uncorrelated presentation. |
+| [Presentation](../../mir/mir-core/src/commonMain/kotlin/bes/max/mir/graphics/TextureSlotCache.kt) | Preview choice, uploads and optional fallback share frame limits. Bmaps [profiling](../../core/map-engine/src/commonMain/kotlin/bes/max/bmaps/core/mapengine/metrics/MapPresentationProfiler.kt) separates submission, Compose and actual presentations. | Bound completed output awaiting upload. Never infer display time from a CPU completion or an uncorrelated presentation. |
 
 **Admission rules after review.**
 
@@ -671,12 +671,55 @@ Start with an opt-in Mir Lab view of a flat, textured plane. Keep the existing f
 
 Review projection and gesture contracts before exposing Kotlin or C entry points. Keep the M78k review for the complete 3D pipeline. M78i will need actual height samples for mesh vertices and ray intersections. M78g normal maps alone cannot recover absolute elevation.
 
-### Stage 10. Extract Mir (M79–M80)
+#### Stage 9 field checks
+
+Use an opt-in, locally prepared Lab scene. Keep provider data, geographic projection and GPX preparation in Bmaps. Mir receives a height grid, optional vertex shading and bounded triangle geometry. Keep synthetic examples available. No redistribution of local fixtures.
+
+| Step | Scope | Check |
+| --- | --- | --- |
+| 9.1 | Decode Terrarium and illuminate one shared grid across raster tiles | Check pixel centres, edge continuity, missing heights, outliers and moving light |
+| 9.2 | Triangulate real footprints, including courtyards, without interior walls | Check holes, winding, tile buffers and geometry limits |
+| 9.3 | Place roofs and walls in the same metric frame as terrain | Check slopes and depth at multiple pitches |
+| 9.4 | Project a GPX segment onto the terrain and follow it | Check gaps, scaling, interruption and replay |
+| 9.5 | Verify the integrated scene on Honor and check the flat path | Record source and frame budgets, device observations and review findings |
+
+Review the design before implementation and the cumulative changes after 9.4. Keep missing review evidence explicit.
+
+### Stage 9.1. Rendering ownership and correctness
+
+The preceding 9.1–9.5 numbers are local to the Stage 9 field checks. The following work addresses the [ownership audit](MIR_BOUNDARY_AUDIT.md). Follow [implementation status](../5_IMPLEMENTATION_PLAN.md#rendering-ownership-and-correctness) for evidence and outstanding acceptance.
+
+| Step | Scope | Exit check |
+| --- | --- | --- |
+| 9.1.1 | Observe vector visibility | Separate placement input, metadata and frame assembly counts |
+| 9.1.2 | Restore metadata | Revisit an evicted parent through one shared queue without blanking pixels |
+| 9.1.3 | Admit symbols within budgets | Keep isolated landmarks eligible and preserve labels when an icon page cannot fit |
+| 9.1.4 | Move submission ownership to the renderer | Reject stale surface detaches and preserve accepted projection across inspection changes |
+| 9.1.5 | Reuse label placement | Check road joining, collisions, priorities and stationary arrivals without Bmaps |
+| 9.1.6 | Share projection and geometry tests | Round trip rotated and tilted points and test submitted quad edges |
+| 9.1.7 | Separate footprint geometry from styling | Verify courtyard area, slopes, thin strips and mesh budget |
+| 9.1.8 | Evaluate [TS6](MIR_TILE_STREAMING.md#delivery-and-exit-tests) | Compare separate owners and keep the live adapter until all migration gates pass |
+| 9.1.9 | Isolate verification | Run the Mir checks in an export and the Bmaps checks in the host |
+| 9.1.10 | Recheck boundaries and regression suites | Record automated and physical observations separately |
+| 9.1.11 | Detect indirect package cycles | Cover host sources, aliases and qualified references |
+| 9.1.12 | Separate root contracts from integration | Keep model imports independent of the renderer |
+| 9.1.13 | Separate camera and preparation options | Exercise tilt, history, inspection and palette changes |
+| 9.1.14 | Separate tile, vector and metrics contracts | Keep measurements independent of payload implementations |
+| 9.1.15 | Separate graphics primitives from overlay assembly | Reject all package cycles |
+| 9.1.16 | Remove Lab requirements from normal presentation | Test tilt and canvas fallback without a preview |
+| 9.1.17 | Exercise a second consumer | Run local floor-plan geometry and labels from published artifacts |
+| 9.1.18 | Select a local Maven repository in Bmaps | Exclude the Mir source tree |
+| 9.1.19 | Check isolated builds and ABI | Compare JVM and iOS baselines and Android bindings |
+| 9.1.20 | Repeat the audit and regression checks | Separate automated, tablet and remaining acceptance evidence |
+
+### Stage 10. Prepare independent Maven distribution (M79–M80)
+
+Source hosting and artifact delivery are separate decisions. Keep joint development in the composite. Publication and any repository move each require explicit owner approval.
 
 | ID | Commit subject | Scope | Check or exit evidence | Recommended model |
 | --- | --- | --- | --- | --- |
-| M79 | Prepare Mir for repository extraction | Verify stable API consumption by Bmaps, an export with independent build and CI inputs and retained provenance. Document the dependency switch for a later repository move. | Host checks pass in the isolated export. Owner verifies both mobile hosts and stable Bmaps consumption before extraction. | GPT-6.2 Sol High |
-| M80 | Consume the extracted Mir release in Bmaps | Obtain separate owner authorization for extraction. Once the approved standalone export is published, pin its coordinates in Bmaps and remove the in-repository composite and source copy. | Owner records extraction authorization and verifies both Bmaps hosts. Host resolution uses the pinned release. | GPT-6.2 Sol Medium |
+| M79 | Prepare a versioned Mir distribution | Review coordinates, API stability, provenance, repository choice, signing and release automation. | Isolated build, clean consumer and mobile verification pass before any publication. | GPT-6.2 Sol High |
+| M80 | Verify Bmaps against a pinned Mir release | After authorized publication, verify consumption from the chosen repository. Retain the composite for local development. | Owner verifies both hosts and decides separately whether to move source hosting. | GPT-6.2 Sol Medium |
 
 ### Stage 11. Reassess Direct graphics (conditional)
 
@@ -759,8 +802,8 @@ Record missing required evidence as pending and keep the gate open. Resolve revi
 | 7.2.11–7.2.12 | 7.2.12 | Review integration, fallback and performance evidence. | Require matched release runs, simulator parity and owner acceptance. |
 | M78d–M78g | M78g | Review visual effects and GPU resource budgets. | Require deterministic images and fallback tests. |
 | M78h–M78k | M78k | Review perspective, terrain and depth. | Preserve 2D parity and bounded memory. |
-| M79 | M79, before M80 | Audit isolated export, API stability, CI independence, provenance and Bmaps consumption. | Require separate extraction authorization. |
-| M80 | M80 | Verify pinned release resolution, removal of local dependencies and both mobile hosts. | Block completion on extraction regressions. |
+| M79 | M79, before M80 | Audit isolated export, API stability, CI independence, provenance and Bmaps consumption. | Require separate publication authorization. |
+| M80 | M80 | Verify pinned release resolution and both mobile hosts without local substitution. | Block completion on consumption regressions. |
 | M62–M65 | M65 | Review direct GLES parity, context recovery and Vulkan fallback. | Require bounded retries and preserved scenes from one APK. |
 | M66–M68 | M68 | Review direct Metal resource lifetimes, drawable handling and reconstruction. | Require parity captures and concurrent recovery evidence. |
 | M69 | M69 | Audit release isolation, native dependencies, ABI packaging and 16 KB ELF, ZIP and runtime compatibility. | Block contaminated comparison artifacts. |

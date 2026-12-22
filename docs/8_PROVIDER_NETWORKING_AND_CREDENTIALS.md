@@ -1,6 +1,6 @@
 # Provider Networking and Credentials
 
-Providers own registration, URL construction, bounded tile HTTP and credential persistence. The constructor uses [Mir through the map engine](9_MAP_ENGINE.md#raster-api-and-engine-limits) and the availability rules below. Opening the shell on a fresh install starts no map requests. Explicitly queued downloads may resume at startup. See [download execution](12_DOWNLOAD_PIPELINE.md).
+Providers own registration, URL construction, bounded tile HTTP and credential persistence. The constructor uses [Mir through the map engine](9_MAP_ENGINE.md#map-api-and-engine-limits) and the availability rules below. Opening the shell on a fresh install starts no map requests. Explicitly queued downloads may resume at startup. See [download execution](12_DOWNLOAD_PIPELINE.md).
 
 ## Ownership and composition
 
@@ -49,7 +49,7 @@ HTTP is consumed inside Ktor's scoped streaming `execute` block, in chunks with 
 
 `TileSourceStreamProvider` converts available bytes into a fresh `kotlinx.io.RawSource`. Missing tiles return null; failures invoke the supplied failure callback before returning null. Cancellation propagates. The consumer owns and closes each returned source. Closing an online source cancels and waits for active reads, is idempotent, and makes later reads return CLOSED. Completed streams are independent of source closure. The application-scoped HTTP client remains alive for other sources.
 
-Mir reads directly from `TileSource` through `RasterTileSession`. It validates bounded encoded bytes before platform decode and keeps missing tiles distinct from failed reads. See [tile ownership and failure handling](9_MAP_ENGINE.md#ownership-and-failure-handling).
+Mir reads directly from `TileSource` through `TileSession`. It validates bounded encoded bytes before platform decode and keeps missing tiles distinct from failed reads. See [tile ownership and failure handling](9_MAP_ENGINE.md#ownership-and-failure-handling).
 
 The per-tile response bound is separate from the [raster layer size policy](6_CONTRACTS_AND_PACKAGE_FORMAT.md#raster-layer-size-policy). Elevation streaming uses an independent request type with 64-bit byte counters and no configured DEM byte cap; physical capacity is enforced on each write.
 
@@ -66,7 +66,7 @@ The Phase 3C dialog supports saving, replacing, and removing a key. Its masked d
 
 ## Online constructor and provider availability
 
-Opening Build loads OSM. The default Library destination makes no map requests. The selector lists all registered styles. Presentation validates projection, square tile dimensions, source levels, coverage support, initial viewport and scale limits. Mir uses a full Web Mercator world with source levels in 0–52. When the minimum level exceeds 30, the camera uses a level-zero root and the planner restricts reads to the declared source levels. See [renderer limits](9_MAP_ENGINE.md#raster-api-and-engine-limits).
+Opening Build loads OSM. The default Library destination makes no map requests. The selector lists all registered styles. Presentation validates projection, square tile dimensions, source levels, coverage support, initial viewport and scale limits. Mir uses a full Web Mercator world with source levels in 0–52. When the minimum level exceeds 30, the camera uses a level-zero root and the planner restricts reads to the declared source levels. See [renderer limits](9_MAP_ENGINE.md#map-api-and-engine-limits).
 
 `OnlineMapViewModel` opens a fresh source for each active session. Provider changes and Retry create a new generation and preserve a compatible world viewport, including rotation. Initial location focus uses the original geographic fix and targets source zoom 13 within provider and camera limits. A later recenter preserves scale. The ViewModel rejects stale callbacks and retains the latest camera pose on an [automatic Mir restart](9_MAP_ENGINE.md#ownership-and-failure-handling). Exhaustion clears the failed content and offers Retry.
 

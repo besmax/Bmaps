@@ -105,7 +105,7 @@ def check_normal(paths, read):
                     for encoding in ("ascii", "utf-16le"))
     errors = []
     for path in sorted(paths):
-        if "/files/lab/" in "/" + path or LAB_VALUES.search(path):
+        if "/files/lab/" in "/" + path or "/files/terrain/" in "/" + path or LAB_VALUES.search(path):
             errors.append(f"unexpected lab asset: {path}")
         elif path.endswith(".cvr") and LAB_KEY.search(read(path)):
             errors.append(f"unexpected lab strings: {path}")

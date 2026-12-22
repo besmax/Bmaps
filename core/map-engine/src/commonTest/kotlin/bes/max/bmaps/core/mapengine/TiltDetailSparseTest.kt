@@ -8,6 +8,10 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.core.mapengine
 
+import bes.max.bmaps.core.mapengine.graphics.MirPixels
+import bes.max.bmaps.core.mapengine.render.mirCamera
+import bes.max.bmaps.core.mapengine.tiles.MirTileFrames
+import bes.max.bmaps.core.mapengine.tiles.TileSession
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.IntSize
 import kotlinx.coroutines.flow.*
@@ -18,9 +22,9 @@ import kotlin.test.*
 class TiltDetailSparseTest {
     @Test fun tiltedRasterCanUseAnAvailableSecondLevelWithoutReadingTheGap() = runTest {
         val pyramid = TilePyramid(ZoomRange(0, 6))
-        val view = mirCamera(1, 0, RasterMapConfig(pyramid), IntSize(1024, 768),
+        val view = mirCamera(1, 0, MapConfig(pyramid), IntSize(1024, 768),
             MapViewport(scale = 16.0)).copy(pitch = 55)
-        val layer = RasterLayer("test", TileSourceFactory {
+        val layer = TileLayer("test", TileSourceFactory {
             object : TileSource {
                 override suspend fun close() = Unit
                 override suspend fun read(key: TileKey) =
@@ -28,7 +32,7 @@ class TiltDetailSparseTest {
             }
         })
         val events = mutableListOf<MapEvent>()
-        val session = RasterTileSession.open(pyramid, listOf(layer), events::add) { _, _ -> true }
+        val session = TileSession.open(pyramid, listOf(layer), events::add) { _, _ -> true }
         try {
             val frames = MirTileFrames(session, listOf(layer), {
                 MirPixels(256, 256, ByteArray(256 * 256 * 4) { -1 })

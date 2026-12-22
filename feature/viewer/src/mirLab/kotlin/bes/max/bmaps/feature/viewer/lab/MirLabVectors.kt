@@ -8,7 +8,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.viewer.lab
 
-import bes.max.bmaps.core.mapengine.MapVectorTile
+import bes.max.bmaps.core.mapengine.vector.MapVectorTile
 import bes.max.bmaps.core.mapengine.MapWindow
 import bes.max.mir.VectorMesh
 import bes.max.mir.VectorPaint

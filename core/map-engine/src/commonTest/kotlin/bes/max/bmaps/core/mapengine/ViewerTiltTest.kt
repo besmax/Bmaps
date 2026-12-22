@@ -8,6 +8,20 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.core.mapengine
 
+import bes.max.bmaps.core.mapengine.camera.contains
+import bes.max.bmaps.core.mapengine.camera.coverageWindow
+import bes.max.bmaps.core.mapengine.camera.mapPosition
+import bes.max.bmaps.core.mapengine.camera.mirGestureViewport
+import bes.max.bmaps.core.mapengine.camera.screenPosition
+import bes.max.bmaps.core.mapengine.camera.withViewport
+import bes.max.bmaps.core.mapengine.diagnostics.GraphicsPreview
+import bes.max.bmaps.core.mapengine.diagnostics.MapGraphicsMode
+import bes.max.bmaps.core.mapengine.graphics.MirGraphicsFrame
+import bes.max.bmaps.core.mapengine.graphics.MirGraphicsQuad
+import bes.max.bmaps.core.mapengine.graphics.MirPixels
+import bes.max.bmaps.core.mapengine.graphics.MirSlotCache
+import bes.max.bmaps.core.mapengine.render.mirCamera
+import bes.max.bmaps.core.mapengine.render.withBackground
 import androidx.compose.runtime.MonotonicFrameClock
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -16,7 +30,7 @@ import androidx.compose.ui.unit.IntSize
 import kotlin.test.*
 
 class ViewerTiltTest {
-    private val camera = mirCamera(1,0,RasterMapConfig(TilePyramid(ZoomRange(0,6))),
+    private val camera = mirCamera(1,0,MapConfig(TilePyramid(ZoomRange(0,6))),
         IntSize(900,600),MapViewport(scale = 16.0, rotation = 35.0)).copy(pitch = 55)
 
     @Test fun rotatedCornersAndPinchKeepGroundPosition() {

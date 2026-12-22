@@ -8,6 +8,28 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.core.mapengine
 
+import bes.max.bmaps.core.mapengine.integration.MapRenderer
+import bes.max.bmaps.core.mapengine.integration.MirButtonZoom
+import bes.max.bmaps.core.mapengine.integration.composeMarkers
+
+import bes.max.bmaps.core.mapengine.camera.MapCameraSnapshot
+import bes.max.bmaps.core.mapengine.camera.mirGestureViewport
+import bes.max.bmaps.core.mapengine.overlay.MapMarker
+import bes.max.bmaps.core.mapengine.overlay.MapMarkerAnchor
+import bes.max.bmaps.core.mapengine.overlay.MapMarkerArtwork
+import bes.max.bmaps.core.mapengine.overlay.MapMarkerImage
+import bes.max.bmaps.core.mapengine.overlay.MapMarkerPose
+import bes.max.bmaps.core.mapengine.overlay.MapPath
+import bes.max.bmaps.core.mapengine.overlay.MapPhotoShape
+import bes.max.bmaps.core.mapengine.graphics.MirGraphicsFrame
+import bes.max.bmaps.core.mapengine.render.dispatchMapHold
+import bes.max.bmaps.core.mapengine.render.mirCamera
+import bes.max.bmaps.core.mapengine.render.mirHitMarker
+import bes.max.bmaps.core.mapengine.render.mirHitPath
+import bes.max.bmaps.core.mapengine.render.mirMarkerBounds
+import bes.max.bmaps.core.mapengine.camera.mirScreenPosition
+import bes.max.bmaps.core.mapengine.camera.mirTapPosition
+import bes.max.bmaps.core.mapengine.render.withGeometry
 import androidx.compose.runtime.MonotonicFrameClock
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -120,10 +142,10 @@ class MirInteractionTest {
     }
 
     private fun portraitCamera(viewport: MapViewport = MapViewport()): MapCameraSnapshot =
-        mirCamera(1, 0, RasterMapConfig(TilePyramid(ZoomRange(0, 3))), IntSize(1920, 3000), viewport)
+        mirCamera(1, 0, MapConfig(TilePyramid(ZoomRange(0, 3))), IntSize(1920, 3000), viewport)
 
     @Test fun repeatedOffCenterPinchKeepsTheSameWorldPointUnderBothFingersMidpoint() {
-        val config = RasterMapConfig(TilePyramid(ZoomRange(0, 20)))
+        val config = MapConfig(TilePyramid(ZoomRange(0, 20)))
         val size = IntSize(1920, 3000)
         var snapshot = mirCamera(1, 1, config, size, MapViewport(scale = 8.0))
         val midpoint = Offset(670f, 1160f)
@@ -303,7 +325,7 @@ class MirInteractionTest {
     }
 
     @Test fun frameWaitUsesTheBoundClockAndFallsBackWhenItDetaches() = runTest {
-        val renderer = RasterMapRenderer()
+        val renderer = MapRenderer()
         val frames = Channel<Long>(Channel.UNLIMITED)
         val detach = renderer.bindFrameClock(object : MonotonicFrameClock {
             override suspend fun <R> withFrameNanos(onFrame: (Long) -> R): R = onFrame(frames.receive())

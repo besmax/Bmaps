@@ -8,6 +8,12 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.core.mapengine
 
+import bes.max.bmaps.core.mapengine.graphics.MirGraphicsFrame
+import bes.max.bmaps.core.mapengine.graphics.MirGraphicsQuad
+import bes.max.bmaps.core.mapengine.graphics.MirPixels
+import bes.max.bmaps.core.mapengine.graphics.MirSlotCache
+import bes.max.bmaps.core.mapengine.graphics.MirVertexBuffer
+import bes.max.bmaps.core.mapengine.render.withBackground
 import androidx.compose.ui.graphics.Color
 import bes.max.mir.graphics.GraphicsFrame
 import bes.max.mir.graphics.QuadVertexBuffer

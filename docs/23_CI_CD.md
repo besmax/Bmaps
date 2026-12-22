@@ -7,31 +7,34 @@
 | Event | Checks |
 | --- | --- |
 | Open, push to, or reopen a draft PR targeting `main` | Quality, host and native |
-| Open, push to, or reopen a regular PR targeting `main` | All five jobs |
-| Mark a draft ready for review | All five jobs |
+| Open, push to, or reopen a regular PR targeting `main` | All six jobs |
+| Mark a draft ready for review | All six jobs |
 | Convert a PR to draft | Quality, host and native |
-| Run workflow manually from Actions | All five jobs on the selected ref |
+| Run workflow manually from Actions | All six jobs on the selected ref |
 | Push without a PR | None |
 
 A new run cancels older work for the same PR. Manual runs use a separate group per ref. Documentation changes follow the same rules as code changes. A merge to `main` does not repeat the PR run.
 
 ## Test jobs
 
-The five jobs can run independently. A failed host test leaves device jobs running. All Gradle jobs use JDK 21, the repository wrapper and Gradle caching. The iOS job also caches Kotlin/Native dependencies.
+The six jobs can run independently. A failed host test leaves device jobs running. All Gradle jobs use JDK 21, the repository wrapper and Gradle caching. The iOS job also caches Kotlin/Native dependencies.
 
 | Job | Environment | Coverage |
 | --- | --- | --- |
 | Quality | Ubuntu 24.04 | Python tests, [documentation checks](../CONTRIBUTING.md#documentation-maintenance), source notices and whitespace in the proposed merge |
-| Host | Ubuntu 24.04 | `testAndroidHostTest testDebugUnitTest` across modules, including Robolectric with the catalog-matched JVM SQLite native library |
+| Host | Ubuntu 24.04 | `testAndroidHostTest testDebugUnitTest` across modules, including Robolectric with the catalog-matched JVM SQLite native library, then [Android profile switching](../scripts/ci/android_profiles.sh) |
 | Native | Ubuntu 24.04 | [DEM fixtures](17_ELEVATION_READER.md#reader-tests-and-measurements) and sparse 512 MiB BigTIFF with Clang in Debug and with AddressSanitizer and UndefinedBehaviorSanitizer |
 | Android | Ubuntu 24.04 with KVM | API 35 Google APIs x86_64 emulator, app instrumentation and KMP storage tests |
 | iOS | macOS 26 ARM64 | `iosSimulatorArm64Test` across modules, including common tests and native Keychain, DEM, SQLite and repository scenarios |
+| Distribution | macOS 26 ARM64 | [Mir isolation and consumption](../scripts/ci/mir_distribution.sh) on full runs |
 
-Quality uses JDK 21 and Maven to resolve the Kotlin compiler runtime pinned by the Mir catalog. It exports `MIR_KDOC_CLASSPATH` for the KDoc checker tests so they can run without a local Kotlin/Native installation.
+The distribution job exports Mir and Bmaps into separate directories from the same commit. It uses the repository Gradle launcher and copies pinned graphics archives into the Mir export. It checks the [ABI baselines](../mir/GUIDE.md#api-stability), publishes to a fresh temporary Maven directory, verifies the AAR and Apple variants, runs the independent JVM consumer and builds the Android consumer and iOS executables. The standalone consumer compiles in process with a 3 GiB Gradle heap and 1 GiB of metaspace for the Android build and both Kotlin/Native links. The [Bmaps consumer](9_MAP_ENGINE.md#bmaps-with-maven-artifacts) assembles an ARM64 Android debug APK and links the shared iOS simulator framework without the Mir source tree. No artifacts leave the runner.
+
+Quality uses JDK 21 and Maven to resolve the Kotlin compiler runtime pinned by the Mir catalog. The Maven repository cache key includes the Mir catalog and [resolver](../scripts/ci/kdoc_maven.py). Transient transfer failures, including HTTP 429, allow two retries after 15 and 30 seconds. A failed resolution or empty classpath fails the job. Quality exports `MIR_KDOC_CLASSPATH` for the KDoc checker tests so they can run without a local Kotlin/Native installation.
 
 The [CI preparation helper](../scripts/ci/prepare_mir.py) reads the [Bmaps](../gradle/libs.versions.toml) and [Mir](../mir/gradle/libs.versions.toml) catalogs. The Gradle jobs install the distinct Android platforms, NDKs and CMake versions, check CMake and Ninja, and add the Android SDK’s Mir-pinned CMake directory to `PATH` for later steps.
 
-Host, Android and iOS jobs download missing source archives at the revisions in the [bgfx lock](../mir/deps/bgfx.lock.json). The helper checks SHA-256 before publishing each download. Mir’s [offline verifier](../mir/verification/prepare_bgfx.py) checks all archives, revision agreement and notices before making the source tree available. Renderer builds without a host shader compiler use the [pinned shader variants](../mir/native/shaders/prebuilt) after CMake checks the inputs and binaries. CI does not build `shaderc`.
+Host, Android, iOS and distribution jobs download missing source archives at the revisions in the [bgfx lock](../mir/deps/bgfx.lock.json). The helper checks SHA-256 before publishing each download. Mir’s [offline verifier](../mir/verification/prepare_bgfx.py) checks all archives, revision agreement and notices before making the source tree available. Renderer builds without a host shader compiler use the [pinned shader variants](../mir/native/shaders/prebuilt) after CMake checks the inputs and binaries. CI does not build `shaderc`.
 
 Android instrumentation uses the installed SDK tools. The emulator API is independent of the compile SDK. The [UI test convention](../build-logic/src/main/kotlin/app.android.ui-test.gradle.kts) selects Espresso from the version catalog because the older Compose test dependency calls a missing input API on Android 16. The debug app and its test APK resolve matching Error Prone annotations. The raster test samples the map bounds in a composited display screenshot so that the scan includes Mir’s separate Android surface. The [connected test script](../scripts/ci/android.sh) runs `:androidApp:connectedDebugAndroidTest` and `connectedAndroidDeviceTest` for `:core:storage`, `:domain:activity` and `:domain:map-builder`. Include new modules with device tests in that script. The activity job covers the reopen scenario associated with [BM-01](KNOWN_ISSUES.md#bm-01).
 

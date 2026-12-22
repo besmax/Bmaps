@@ -63,4 +63,6 @@
     <string name="lab_graphics_city">Здания</string>
     <string name="lab_graphics_flight">Пролёт</string>
     <string name="lab_tilt">Наклон двумя пальцами</string>
+    <string name="lab_sun">Солнце рельефа</string>
+    <string name="lab_field_credit">Карта — OpenFreeMap © OpenMapTiles · © участники OpenStreetMap · Рельеф — Mapzen Terrain Tiles</string>
 </resources>

@@ -290,6 +290,8 @@ val view = PerspectiveView(600, 400, 44)
 val surface = grid.drape(frame, view, ScenePoint(0.0, 0.0), ScenePoint(600.0, 400.0), 1.0)
 ```
 
+For dynamic lighting, prepare a [relief tile](#light-a-height-tile) with the same sample dimensions as the grid and a one-sample halo. Reuse its normals as the sun moves. Pass `light = relief.shade(ReliefLight(315.0, 40.0))` as the final argument to `grid.drape`. Brightness modulates existing textured vertices without adding a texture slot or changing the depth mesh.
+
 Submit `surface.composition` directly when available. Resolve terrain taps with `surface.pick(pixel)` on the submitted surface. Keep draws in paint order. Rectangles must be axis-aligned. Each shared tile edge splits every overlapping grid, including coarse fallback coverage. A missing sample uses zero. Preparation declines frames above 512 rectangles or 49,152 transient vertices. The host can fall back to ordinary raster rendering.
 
 For terrain panning, use `surface.anchors(previous, current)` on each submitted frame. Both locations use the elevation under the previous centroid. A missed ray allows the host to fall back to the plane for both locations together.
@@ -304,7 +306,11 @@ val city = surface?.decorate {
 }
 ```
 
-Mir shades walls using a fixed directional light and shares the primary depth buffer with the terrain. The optional projected roof shadow assumes a horizontal receiver at the base. It uses a small elevation bias and leaves receiver depth intact. It can cut through a slope, so the Lab city leaves it disabled. Split concave footprints before extrusion. Terrain picking ignores solids.
+For screen-aligned labels, project anchors with the same view and sampled heights used for this frame. Call `surface.composition.withScreenOverlays(listOf(labelQuad), 0xff202020.toInt())` on a staged surface, or call it on the decorated result. The second pass preserves glyph size and ignores depth. Filter occluded anchors before submission when needed.
+
+`extrude` requires a strictly convex footprint. For concave roofs or courtyards, triangulate the cap with its holes and add only perimeter walls. For example, `surface?.decorate { triangle(ScenePoint(10.0, 10.0), 0.0, ScenePoint(30.0, 10.0), 0.0, ScenePoint(10.0, 10.0), 25.0, 0xffc7b9aa.toInt()) }` draws half a vertical wall.
+
+Mir shades walls using a fixed directional light and shares the primary depth buffer with the terrain. The optional projected roof shadow assumes a horizontal receiver at the base. It uses a small elevation bias and leaves receiver depth intact. It can cut through a slope, so the Lab city leaves it disabled. Terrain picking ignores solids.
 
 Use one distance profile for drawing and playback. In this example the input uses the frame's pre-tilt pixel coordinates.
 
@@ -321,3 +327,47 @@ val target = path.camera(.5)
 For a moving camera keep the original profile in world units. Use `camera(progress)` to sample a smoothed target in that space and convert the profile to the current frame for drawing. Use `sample(progress)` for the exact position along the polyline. The caller owns elapsed time, zoom, interruption and conversion of elevations. Each round join or cap costs 12 triangles and each segment costs two. Geometry shares the terrain vertex budget.
 
 Use `surface.composition.withSurfaceBackground(0xff101318.toInt())` to clear the entire viewport before drawing. The same call works on a tilted plane or decorated terrain. Omit the solid background quad from the source mesh so it cannot receive terrain hits.
+
+## Project overlays and pick geometry
+
+Use a single transform for a rectangular world window and both interaction directions. The elevation passed to projection is in pixels. Ground inversion intersects the zero-height plane. Use the terrain mesh for an elevated hit.
+
+```kotlin
+val transform = OverlayProjection(900, 600, -2.0, 0.0, 8.0, 3.0, 39.0, PerspectiveView(900, 600, 55))
+val screen = checkNotNull(transform.project(3.2, 1.1))
+val world = checkNotNull(transform.ground(screen.x, screen.y))
+val hit = frame.draws.lastOrNull { it.hitGeometry(screen.x, screen.y, margin = 2.0) }
+```
+
+Use `PlacedPoi.contains` for alpha-aware icon hits. See the [round-trip and edge tests](mir-core/src/commonTest/kotlin/bes/max/mir/graphics/OverlayProjectionTest.kt).
+
+## Place point and road labels
+
+Use `bes.max.mir.compose.vector` with Compose pixel offsets or a caller-owned world type. Pass a new source key when the data or theme changes and a new pose key when the camera moves. Keep both keys stable while additional tiles arrive.
+
+```kotlin
+val history = LabelHistory<String, Int, Offset>()
+val layout = VectorLabelLayout<Offset>(100, 100, { it }, { it })
+val visible = mutableListOf<LabelCandidate<Offset>>()
+val draws = layout.place(
+    listOf(LabelCandidate("Tokyo", Offset(50f, 50f), 1f)),
+    previous = history.anchors("cities", 1),
+    accepted = { name, _ -> visible.add(name) },
+) { text -> textures[text] }
+history.present("cities", 1, visible)
+```
+
+Here `textures` is a caller-owned map from text to a premultiplied `TextureImage`. Submit all strips of a name together and reserve their bounds when placing icons. [Executable cases](mir-compose/src/commonTest/kotlin/bes/max/mir/compose/vector/VectorLabelLayoutTest.kt) cover measurement, roads, forks and priority history.
+
+## Extrude a footprint with holes
+
+Pass simple rings in world coordinates with the closing point omitted. With a zero base, walls follow each ground sample. Roofs use the highest sampled corner plus the requested height. Color the faces according to `roof`. Preserve consistent ring orientation when using one-sided materials.
+
+```kotlin
+fun square(a: Double, b: Double) = listOf(
+    ScenePoint(a, a), ScenePoint(b, a), ScenePoint(b, b), ScenePoint(a, b)
+)
+val faces = extrudeRings(listOf(square(0.0, 1.0), square(.25, .75).reversed()), 0.0, 8.0, 256) { it.x }
+```
+
+[Courtyard tests](mir-core/src/commonTest/kotlin/bes/max/mir/graphics/RingExtrusionTest.kt) verify area, wall count, narrow strips and atomic rejection when the complete mesh cannot fit.

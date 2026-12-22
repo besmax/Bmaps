@@ -8,6 +8,11 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.constructor.map.ui
 
+import bes.max.bmaps.core.mapengine.integration.MapRenderer
+import bes.max.bmaps.core.mapengine.integration.MapView
+
+import bes.max.bmaps.core.mapengine.overlay.CurrentLocationMarker
+import bes.max.bmaps.core.mapengine.overlay.currentLocationOverlays
 import bes.max.bmaps.feature.constructor.location.ui.LocationNotice
 import bes.max.bmaps.feature.constructor.location.ui.locationMessage
 import bes.max.bmaps.feature.constructor.map.presentation.OnlineMapViewModel
@@ -51,7 +56,7 @@ fun FullScreenMap(
     onBack: () -> Unit,
     onSettings: () -> Unit,
     onCredentials: (String) -> Unit,
-    vectorLabControls: @Composable (RasterMapRenderer) -> Unit = {},
+    vectorLabControls: @Composable (MapRenderer) -> Unit = {},
 ) {
     val model = metroViewModel<OnlineMapViewModel>()
     val area = metroViewModel<AreaSelectionViewModel>()
@@ -113,7 +118,7 @@ fun FullScreenMap(
     BoxWithConstraints(Modifier.fillMaxSize().testTag("full-screen-map")) {
         val margin = if (maxWidth < 600.dp) 16.dp else 24.dp
         if (ready && state.session != null) {
-            RasterMap(
+            MapView(
                 renderer,
                 Modifier.fillMaxSize().testTag(if (showFixture) "sample-map" else "online-map"),
                 markers = locationOverlays.markers,

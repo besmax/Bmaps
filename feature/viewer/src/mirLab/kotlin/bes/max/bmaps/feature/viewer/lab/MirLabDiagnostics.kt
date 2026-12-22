@@ -34,11 +34,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
-import bes.max.bmaps.core.mapengine.MapMarkerStats
-import bes.max.bmaps.core.mapengine.MapPresentationProfile
-import bes.max.bmaps.core.mapengine.MapPresentationSource
-import bes.max.bmaps.core.mapengine.MapPresentationTiming
-import bes.max.bmaps.core.mapengine.RasterMapRenderer
+import bes.max.bmaps.core.mapengine.overlay.MapMarkerStats
+import bes.max.bmaps.core.mapengine.metrics.MapPresentationProfile
+import bes.max.bmaps.core.mapengine.metrics.MapPresentationSource
+import bes.max.bmaps.core.mapengine.metrics.MapPresentationTiming
+import bes.max.bmaps.core.mapengine.integration.MapRenderer
 import bmaps.feature.viewer.generated.resources.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -53,7 +53,7 @@ internal fun MirLabDiagnostics(
     omitted: Int,
     tiles: Int,
     modifier: Modifier = Modifier,
-    renderer: RasterMapRenderer? = null,
+    renderer: MapRenderer? = null,
     refreshRateHz: Double? = null,
 ) {
     val lifecycle = LocalLifecycleOwner.current.lifecycle

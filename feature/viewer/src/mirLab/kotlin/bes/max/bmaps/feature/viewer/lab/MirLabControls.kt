@@ -8,6 +8,9 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.viewer.lab
 
+import bes.max.bmaps.core.mapengine.diagnostics.MapGraphicsMode
+import bes.max.bmaps.core.mapengine.diagnostics.tilted
+import bes.max.bmaps.core.mapengine.overlay.MapMarkerMode
 import bes.max.mir.ClusterLod
 import bes.max.mir.ClusterExpansionMode
 import androidx.compose.foundation.background
@@ -24,7 +27,6 @@ import bmaps.feature.viewer.generated.resources.*
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import kotlinx.coroutines.*
 import org.jetbrains.compose.resources.stringResource
-
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import org.jetbrains.compose.resources.StringResource
@@ -67,8 +69,18 @@ internal fun labModeLabel(mode: MapMarkerMode): StringResource = when (mode) {
     MapMarkerMode.Hybrid -> Res.string.lab_mode_hybrid
 }
 
+internal fun surfaceModes(demo: Boolean, field: Boolean, buildings: Boolean, route: Boolean) =
+    MapGraphicsMode.entries.filter {
+        demo || when (it) {
+            MapGraphicsMode.Terrain -> field
+            MapGraphicsMode.City -> buildings
+            MapGraphicsMode.Flight -> route
+            else -> true
+        }
+    }
+
 @Composable
-internal fun LabControls(options: LabOptions, bundled: Boolean, update: (LabOptions) -> Unit) {
+internal fun LabControls(options: LabOptions, bundled: Boolean, modes: List<MapGraphicsMode>, update: (LabOptions) -> Unit) {
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         LabToggle(Res.string.lab_composition, options.composition) {
@@ -81,7 +93,7 @@ internal fun LabControls(options: LabOptions, bundled: Boolean, update: (LabOpti
             update(options.choose(it))
         }
         if (options.preset == MirLabPreset.RASTER_ONLY) {
-            LabPicker(options.graphics, MapGraphicsMode.entries, { mode ->
+            LabPicker(options.graphics, modes, { mode ->
                 stringResource(when (mode) {
                     MapGraphicsMode.Off -> Res.string.lab_graphics_off
                     MapGraphicsMode.Glow -> Res.string.lab_graphics_glow
@@ -96,7 +108,7 @@ internal fun LabControls(options: LabOptions, bundled: Boolean, update: (LabOpti
                 })
             }) { update(options.copy(graphics = it, composition = false, tiltEnabled = false)) }
         }
-        if (bes.max.bmaps.core.mapengine.supportsMapTilt && options.preset == MirLabPreset.RASTER_ONLY &&
+        if (bes.max.bmaps.core.mapengine.render.supportsMapTilt && options.preset == MirLabPreset.RASTER_ONLY &&
             (options.graphics == MapGraphicsMode.Off || options.graphics.tilted)) {
             LabToggle(Res.string.lab_tilt, options.tiltEnabled) {
                 update(options.toggleTilt())
@@ -106,6 +118,11 @@ internal fun LabControls(options: LabOptions, bundled: Boolean, update: (LabOpti
             Text("${options.pitch}°")
             Slider(options.pitch.toFloat(), { update(options.copy(pitch = it.toInt())) },
                 Modifier.width(144.dp), valueRange = 0f..55f)
+            if (!bundled && MapGraphicsMode.Terrain in modes && options.graphics != MapGraphicsMode.Perspective) {
+                Text(stringResource(Res.string.lab_sun) + " ${options.azimuth}°")
+                Slider(options.azimuth.toFloat(), { update(options.copy(azimuth = it.toInt())) },
+                    Modifier.width(144.dp), valueRange = 0f..360f)
+            }
         }
         if (options.preset == MirLabPreset.TRACK) {
             LabToggle(Res.string.lab_gradient, options.gradient) {

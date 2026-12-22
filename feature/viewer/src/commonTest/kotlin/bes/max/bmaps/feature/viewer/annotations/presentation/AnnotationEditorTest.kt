@@ -8,6 +8,10 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.viewer.annotations.presentation
 
+import bes.max.bmaps.core.mapengine.camera.MapController
+
+import bes.max.bmaps.core.mapengine.camera.MapCameraSnapshot
+import bes.max.bmaps.core.mapengine.camera.mapPosition
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.IntSize
 import bes.max.bmaps.core.datastore.*
@@ -240,7 +244,7 @@ class AnnotationEditorTest {
             val retired = vertex()
             model.replaceVertex(1)
             val before = model.state.value
-            val controller = RasterMapController()
+            val controller = MapController()
             val hit = MapPoint(0.5, 0.5)
             model.cameraChanged(world, null, 1f, switchingRenderer = true)
             model.clickOverlay(retired, hit, controller)
@@ -299,7 +303,7 @@ class AnnotationEditorTest {
             model.cameraChanged(world, rotated, 1f)
             val point = assertNotNull(rotated.mapPosition(Offset(200f, 150f)))
             assertEquals(MapPoint(0.625, 0.5), point)
-            val controller = RasterMapController()
+            val controller = MapController()
             model.clickOverlay(old, point, controller)
             assertNull(model.state.value.activeObject)
             model.clickOverlay(target(), point, controller)

@@ -15,9 +15,9 @@ class OfflineViewerWiringTest(unittest.TestCase):
     def test_every_viewer_uses_the_default_renderer_without_a_selector(self):
         sources = list((SRC / "commonMain").rglob("*.kt")) + list((SRC / "noLab").rglob("*.kt"))
         text = "\n".join(source.read_text() for source in sources)
-        self.assertIn("RasterMapRenderer()", text)
+        self.assertIn("MapRenderer()", text)
         for source in sources:
-            self.assertNotRegex(source.read_text(), r"RasterMapRenderer\(\s*[^)\s]", str(source))
+            self.assertNotRegex(source.read_text(), r"MapRenderer\(\s*[^)\s]", str(source))
         for obsolete in ("OfflineRendererControl", "setOfflineMir", "offlineFallbackMessage", "referenceHandoffMax"):
             self.assertFalse(obsolete in text, obsolete)
 

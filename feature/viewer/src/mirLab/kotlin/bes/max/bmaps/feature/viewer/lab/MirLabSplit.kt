@@ -8,6 +8,14 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.viewer.lab
 
+import bes.max.bmaps.core.mapengine.camera.MapTiltGesture
+import bes.max.bmaps.core.mapengine.diagnostics.MapGraphicsMode
+import bes.max.bmaps.core.mapengine.diagnostics.control
+import bes.max.bmaps.core.mapengine.diagnostics.tilted
+import bes.max.bmaps.core.mapengine.overlay.MapMarkerMode
+import bes.max.bmaps.core.mapengine.terrain.FieldTerrain
+import bes.max.bmaps.core.mapengine.terrain.previewFlightPose
+import bes.max.bmaps.core.mapengine.vector.MapVectorTile
 import bes.max.bmaps.feature.viewer.map.ui.viewerImmersiveGesture
 import bes.max.mir.ClusterExpansion
 import bes.max.mir.ScenePoint
@@ -66,7 +74,7 @@ internal data class LabCameraLimits(
 )
 
 internal fun labCameraLimits(
-    config: RasterMapConfig,
+    config: MapConfig,
     referenceSize: IntSize,
     paneSizes: Map<Pane, IntSize>,
 ): LabCameraLimits? {
@@ -103,7 +111,7 @@ internal fun labCameraLimits(
     return if (minScale <= maxScale) LabCameraLimits(minScale..maxScale, panes) else null
 }
 
-internal fun RasterMapConfig.withLabScaleLimits(range: ClosedFloatingPointRange<Double>): RasterMapConfig = copy(
+internal fun MapConfig.withLabScaleLimits(range: ClosedFloatingPointRange<Double>): MapConfig = copy(
     initialViewport = initialViewport.copy(scale = initialViewport.scale.coerceIn(range)),
     minScale = range.start,
     maxScale = range.endInclusive,
@@ -174,6 +182,17 @@ internal fun LabWorkspace(session: LabSession, state: LabWorkspaceState) {
     var failedPanes by remember(session, host.revision) { mutableStateOf(emptySet<Pane>()) }
     var credits by remember { mutableStateOf(false) }
     var options by state.options
+    val mapOnly = options.preset == MirLabPreset.RASTER_ONLY
+    LaunchedEffect(session,mapOnly) {
+        if (mapOnly) {
+            session.prepareSurface()
+            val mode = session.availableMode(options.graphics)
+            if (mode != options.graphics) {
+                playing = false
+                options = options.copy(graphics = mode)
+            }
+        }
+    }
     val vectors = if (options.showVectors(session.bundled)) key(session) {
         produceState<List<MapVectorTile>?>(null) { value = labVectorTiles() }.value
     } else null
@@ -223,7 +242,7 @@ internal fun LabWorkspace(session: LabSession, state: LabWorkspaceState) {
                 }
                 TextButton({ credits = true }) { Text(stringResource(Res.string.lab_credits)) }
             }
-            if (!options.immersive) LabControls(options, session.bundled) {
+            if (!options.immersive) LabControls(options, session.bundled, session.modes) {
                 if (options.preset != it.preset || options.density != it.density || options.cluster != it.cluster ||
                     options.stressMarkers != it.stressMarkers || options.trackSize != it.trackSize) {
                     host = host.copy(playback = host.playback.copy(selectedId = null, expandedId = null))
@@ -275,11 +294,14 @@ internal fun LabWorkspace(session: LabSession, state: LabWorkspaceState) {
                         }
                     }
                 }
-                val region = remember(camera, options.graphics) { camera.terrainWindow() }
+                val region = remember(camera, options.graphics, session.terrain) {
+                    session.terrain?.bounds ?: camera.terrainWindow()
+                }
                 val startScale = remember(camera, options.graphics) { camera.viewport.scale }
-                LaunchedEffect(camera, playing, options.graphics) {
+                LaunchedEffect(camera, playing, options.graphics, session.terrain) {
                     if (playing && options.graphics == MapGraphicsMode.Flight) {
-                        val flight = LabFlight(region, startScale)
+                        if (session.availableMode(options.graphics) != MapGraphicsMode.Flight) return@LaunchedEffect
+                        val flight = LabFlight(region, startScale, session.terrain)
                         try {
                             labFrameDeltas { delta ->
                                 if (playing) {
@@ -399,12 +421,12 @@ private fun LabPane(session: LabSession, pane: Pane, handle: MutableState<Offset
     expand: (LabGroup) -> Unit, zoomGroup: (MapPoint, Double) -> Unit, onTouch: () -> Unit, onExpand: () -> Unit, onMove: (Offset, Offset, Float) -> Unit, onError: (Int) -> Unit) {
     val paneSession = remember(session, scaleLimits) { LabPaneSession(session, scaleLimits) }
     val renderer = paneSession.renderer
-    val mode = options.graphics
+    val mode = session.availableMode(options.graphics)
     val center = handle.value
     val accepted by renderer.acceptedGraphics.collectAsStateWithLifecycle()
-    LaunchedEffect(renderer, options.composition, mode, center, options.pitch, area) {
+    LaunchedEffect(renderer, options.composition, mode, center, options.pitch, area, options.azimuth, session.terrain) {
         if (mode == MapGraphicsMode.Off) renderer.setCompositionPreview(options.composition)
-        else renderer.setGraphicsPreview(mode, center.x, center.y, options.pitch, area)
+        else renderer.setGraphicsPreview(mode, center.x, center.y, options.pitch, area, session.terrain, options.azimuth)
     }
     val snapshot by renderer.camera.collectAsStateWithLifecycle()
     val unit = LocalDensity.current.density
@@ -518,6 +540,9 @@ private fun LabPane(session: LabSession, pane: Pane, handle: MutableState<Offset
         spider?.let { active ->
             SpiderOverlay(active) { id -> spider = null; select(id) }
         }
+        if (session.map.vector && !options.immersive) {
+            LabPoiPanel(renderer, Modifier.align(Alignment.TopEnd).padding(8.dp))
+        }
         if (failed) Surface(Modifier.align(Alignment.Center), color = MaterialTheme.colorScheme.errorContainer) {
             Text(stringResource(Res.string.lab_error), Modifier.padding(12.dp))
         }
@@ -586,7 +611,7 @@ internal fun MapGraphicsMode.captures(size: IntSize, center: Offset, pixel: Offs
         ?.hitHandle(ScenePoint(pixel.x.toDouble(), pixel.y.toDouble()), tolerance.toDouble()) == true
 }
 
-internal class LabFlight(private val area: MapWindow, private val initialScale: Double) {
+internal class LabFlight(private val area: MapWindow, private val initialScale: Double, private val field: FieldTerrain? = null) {
     private var elapsed = 0L
     private var running = true
 
@@ -594,7 +619,7 @@ internal class LabFlight(private val area: MapWindow, private val initialScale: 
         if (!running) return null
         elapsed += deltaMillis.coerceIn(0L, 16000L-elapsed)
         if (elapsed == 16000L) stop()
-        return previewFlightPose(area, initialScale, elapsed/16000.0)
+        return previewFlightPose(area, initialScale, elapsed/16000.0, field)
     }
 
     fun stop() { running = false }

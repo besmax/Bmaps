@@ -14,6 +14,10 @@ plugins {
 val catalog = extensions.getByType<VersionCatalogsExtension>().named("libs")
 
 kotlin {
+    if (providers.gradleProperty("mir.checkAbi").orNull == "true") {
+        @OptIn(org.jetbrains.kotlin.gradle.dsl.abi.ExperimentalAbiValidation::class)
+        abiValidation()
+    }
     jvmToolchain(21)
     jvm()
     sourceSets {
