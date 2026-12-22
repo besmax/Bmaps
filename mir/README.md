@@ -61,7 +61,7 @@ sh mir/verification/publication-smoke.sh portable
 sh mir/verification/publication-smoke.sh mobile
 ```
 
-The default smoke scope is mobile. Set `GRADLE` to the executable if needed. Each run publishes into a temporary directory, checks artifact contents, copies the [consumer](verification/publication-consumer) into a clean build without included builds and resolves the Mir group exclusively from that repository. Both runs execute JVM camera and fixture code. Mobile also assembles an Android consumer, checks the transitive native library in all four ABIs and links arm64 iOS executables for the device and simulator.
+The default smoke scope is mobile. Set `GRADLE` to the executable if needed. Each run publishes into a temporary directory, checks artifact contents, copies the [consumer](verification/publication-consumer) into a clean build without included builds and resolves the Mir group exclusively from that repository. Both runs execute JVM camera and fixture code plus a [floor plan](verification/publication-consumer/src/commonMain/kotlin/smoke/FloorPlan.kt) with local coordinates, room extrusion, tilted projection and label history. Mobile also assembles an Android consumer, checks the transitive native library in all four ABIs and links arm64 iOS executables for the device and simulator.
 
 The mobile profile uses the catalog version for `mir-compose`, `mir-core`, `mir-android-native` and `mir-test-support`. The portable profile inserts `-portable` before the snapshot suffix, currently `0.1.0-portable-SNAPSHOT`. Use matching versions for every dependency. The [independent consumer](verification/publication-consumer) exercises the transitive API without composite substitution.
 
