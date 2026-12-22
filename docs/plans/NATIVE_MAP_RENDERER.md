@@ -1,6 +1,6 @@
 # Mir native map renderer implementation plan
 
-This proposal describes future work. [Map engine contracts](../9_MAP_ENGINE.md) and [viewer lifetime](../13_LIBRARY_AND_OFFLINE_VIEWER.md#offline-rendering-and-lifetime) remain authoritative. MapComposeMP remains the standard build default until the Stage 6.4 migration. Keep Compose Multiplatform responsible for UI.
+This plan describes proposed work and retains earlier migration steps for traceability. [Map engine contracts](../9_MAP_ENGINE.md) and [viewer lifetime](../13_LIBRARY_AND_OFFLINE_VIEWER.md#offline-rendering-and-lifetime) remain authoritative. Mir renders the standard app. Use [implementation status](../5_IMPLEMENTATION_PLAN.md#mir-distribution) for delivery evidence. Keep Compose Multiplatform responsible for UI.
 
 ## Agreed scope
 
@@ -22,7 +22,7 @@ Give the included build its own settings, convention plugins, version catalog, C
 | Graphics implementation | Surface and device lifetime, shaders, uploads, drawing, presentation and recovery. |
 | C ABI and bindings | Opaque handles, explicit buffer ownership, typed errors, cancellation and batched commands. JNI on Android and Kotlin/Native interop on iOS. Keep exceptions inside C++. |
 | Kotlin and Compose | Camera commands, layer updates by stable ID, event flows, gestures, surface attachment and interactive UI overlays. |
-| Bmaps adapter | Translate existing map contracts, package sessions and tile reads. Retain the current renderer as a comparison option. |
+| Bmaps adapter | Translate existing map contracts, package sessions and tile reads. Keep product policy in Bmaps. |
 
 The library must work without Bmaps imports, Metro, application build logic, credentials, networking, package formats, MBTiles or Compose in the native core. The host chooses how to supply bytes. Close outstanding reads before releasing their source. Reject late completions by session and source revision. Keep app-specific storage, navigation and recording policy in Bmaps. Preserve the [umbrella boundary](../2_ARCHITECTURE.md#2-the-umbrella-pattern-shared) for iOS framework generation.
 
@@ -95,7 +95,7 @@ Use OpenGL ES 3.0 through EGL as the Android fallback in both implementations. K
 
 ## Delivery sequence
 
-Each step ID represents one atomic commit. Write the focused failing tests first and preserve their assertions. Use the English imperative subject as its commit subject. Within a stage, apply rows in order. Follow stage order, preserving existing IDs for traceability. After M61.1 proceed through 6.1–6.6, then 7–10. M62–M74 are conditional Stage 11 work. M56 remains open for production acceptance while opt-in development continues. The final extraction row also requires separate owner authorization. Host evidence comes from focused device-free tests run by agents. Owner evidence comes from user-run builds and mobile acceptance. Record missing evidence as pending and keep dependent gates open until it is supplied.
+Each step ID represents one atomic commit. Write the focused failing tests first and preserve their assertions. Use the English imperative subject as its commit subject. Within a stage, apply rows in order. Follow stage order, preserving existing IDs for traceability. After M61.1 proceed through 6.1–6.7, then 7–10 including 9.1. M62–M74 are conditional Stage 11 work. M56 remains open for production acceptance. Follow the [Stage 10 order and review rules](#order-and-review-rules) for distribution. Record missing evidence as pending and keep dependent gates open until it is supplied.
 
 The owner accepted [M40](../5_IMPLEMENTATION_PLAN.md#mir-raster-evidence) for marker work with the [raster transition defaults](../../mir/README.md#raster-replacement-transitions). Carry the outstanding load and matched budget measurements to M56.
 
@@ -103,7 +103,7 @@ The owner limits iOS verification to the simulator because no physical iOS devic
 
 The owner approved starting Stage 2 with M04 physical measurements outstanding. Collect them before measured renderer comparisons. The owner also approved provisional surface choices for M16 and M17 while physical checks remain open. Require physical acceptance and M27 reconfirmation before treating synchronization as proven.
 
-Model and effort recommendations follow delivery risk. GPT-6.2 Sol Medium suits routine work, GPT-6.2 Sol High and GPT-6.2 Astra High suit work requiring more analysis, and GPT-6.3 Astra High suits the highest-risk work, decisions and escalations. These are recommendations only. Owner evidence and approval requirements still apply.
+Model and effort recommendations follow delivery risk. Use the recommendations in each stage for its own checkpoints. Owner evidence and approval requirements still apply.
 
 The [implementation reviews](#implementation-reviews) section lists the recommended checkpoints.
 
@@ -714,12 +714,70 @@ The preceding 9.1–9.5 numbers are local to the Stage 9 field checks. The follo
 
 ### Stage 10. Prepare independent Maven distribution (M79–M80)
 
-Source hosting and artifact delivery are separate decisions. Keep joint development in the composite. Publication and any repository move each require explicit owner approval.
+Use the [M79.1 audit](MIR_DISTRIBUTION_AUDIT.md) as the risk register and [implementation status](../5_IMPLEMENTATION_PLAN.md#mir-distribution) for completed work. Keep Mir in its independent Gradle composite in Bmaps. A move remains an open, separately authorized decision. Keep bgfx as the supported mobile renderer, CPU vector painting as the default and Direct experimental in source builds.
 
-| ID | Commit subject | Scope | Check or exit evidence | Recommended model |
+**Proposed first release.** Aim for an explicitly scoped 0.x preview. A developer with a supported Gradle KMP project should add one Compose dependency to display and pick content, or use core alone without UI. Start with a plane in local units. Cartography adds projection and tile addressing. Keep provider, storage and application policy in Bmaps. Make the promised JVM subset safe on a machine without native libraries. Select a repository that permits anonymous reads, subject to the [rights and hosting decision](MIR_DISTRIBUTION_AUDIT.md#rights-and-repository-choice).
+
+#### Order and review rules
+
+Keep the agreed IDs in order with four changes to how work starts.
+
+1. Check redistribution rights, hosting terms and namespace feasibility in M79.2. Settle the product scope before designing the API. M79.6 and M79.7 finish compliance and implement the chosen identity. Keep unresolved choices local.
+2. Capture the old signatures and write external usage tests before M79.3. Design from the call sites, exercise the API through M79.4 and freeze the supported subset in M79.5. Work on examples alongside the API. M79.9 verifies the installation experience from scratch.
+3. Rehearse Bmaps consumption and the complete regression matrix on the local candidate in M79.10. M80.2 and M80.3 repeat the checks through the published dependency graph. Public release is too late to discover a broken variant or renderer.
+4. Keep [TS6](MIR_TILE_STREAMING.md#delivery-and-exit-tests) independent. Run differential traces before any scheduler transfer. Require a working standalone GPU consumer even if Bmaps still owns its existing queue. Do not start a second scheduler in the app.
+
+Each row names the proposed commit, its completion evidence, model and reasoning effort. Start with failing checks, preserve existing tests unless the owner approves changes and update the owning documentation with each commit. When a row contains independently deliverable changes, assign subordinate IDs and commit them separately before closing the row. Keep implementation, automated evidence and owner acceptance distinct.
+
+**Paired review** means Claude Opus High followed by Gemini Neon High. Start each in fresh context with the same revision, question, relevant sources and evidence. Withhold the first verdict from the second reviewer. Wait for completion, repair any missing input and repeat incomplete runs. Use GPT-6.3 Astra with Persistent reasoning to verify substantive findings against code and experiments, record disagreements and repeat review on material fixes. Include the cumulative changes since the prior checkpoint. Keep secrets and personal data out of review material.
+
+#### M79. Prepare and accept a local candidate
+
+| ID | Commit subject and scope | Completion evidence | Model and reasoning | Review point |
 | --- | --- | --- | --- | --- |
-| M79 | Prepare a versioned Mir distribution | Review coordinates, API stability, provenance, repository choice, signing and release automation. | Isolated build, clean consumer and mobile verification pass before any publication. | GPT-6.2 Sol High |
-| M80 | Verify Bmaps against a pinned Mir release | After authorized publication, verify consumption from the chosen repository. Retain the composite for local development. | Owner verifies both hosts and decides separately whether to move source hosting. | GPT-6.2 Sol Medium |
+| M79.1 | Audit Mir readiness for independent Maven distribution | Inspect both sides of the boundary, build an isolated repository, run external probes and rank verified blockers separately from hypotheses. Record reproducible failures and evidence limits. | GPT-6.3 Astra · Persistent | Paired review of source before prioritization. [Findings and adjudication](MIR_DISTRIBUTION_AUDIT.md#independent-reviews). |
+| M79.2 | Define the Mir distribution architecture | Decide the preview scope, target and toolchain matrix, artifact graph, support tiers, ownership and fallback channel. Trace core and Compose resolution through every variant. Record rights and namespace prerequisites, the size cost of optional features and alternatives rejected. Establish pre-change API and performance baselines. | GPT-6.3 Astra · Persistent | Paired review before locking the architecture. Owner decides scope and any change to rights or hosting commitments. |
+| M79.3 | Design the public Mir API around independent consumers | Compile plane and map clients against the proposed API. Cover camera, ordered layers, source identity, hit testing, typed failure, teardown and capability discovery. Classify existing entry points with migration examples. Inventory JNI, C and backend-only exposure. Verify English KDoc and public headers. | GPT-6.3 Astra · Persistent | Paired review of first-use examples before implementation and of the proposed API diff before migration. |
+| M79.4 | Implement safe presentation and repair ownership boundaries | Complete the [architecture checks](#m794-architecture-checks) with independent and Bmaps consumers. Show matched images, input and recovery evidence. Keep one owner for each resource, demand queue and accepted frame. | GPT-6.3 Astra · Persistent | Paired review at the ownership design, after native lifetime changes and on integrated parity before freezing signatures. |
+| M79.5 | Establish Mir versioning and compatibility checks | Define compatible patches, breaking 0.x increments, opt-ins, deprecation windows and upgrade guidance. Compare old source and compiled clients, all supported Kotlin targets, JNI descriptors, C layouts, symbols and wire versions. A deliberately mixed native pair fails safely. Record reviewed baselines. | GPT-6.3 Astra · Ultra | Paired review before baseline acceptance, including one incompatible change detected by each applicable check. |
+| M79.6 | Verify redistribution rights and package Mir notices | Resolve distribution terms with the owner. Match a component and license inventory to actual linked objects, generated assets and source archives. Verify the notices and permission guidance available to AAR, KLIB, JVM and downstream app recipients. Block unresolved rights. | GPT-6.3 Astra · Ultra | Paired review of the inventory and packaged evidence. Owner confirms permissions. Any license change needs separate authorization. |
+| M79.7 | Assign the Mir release coordinates and repository | Record authorized ownership evidence and channel eligibility. Update both catalogs, conventions, substitution and repository filtering consistently. A file repository rehearses the exact groups, versions, native dependencies and variant graph. Missing metadata, stale snapshots and conflicting sources fail the appropriate checks. | GPT-6.3 Astra · Persistent | Paired review before committing permanent names and after resolution tests. Account or namespace actions require separate owner permission. |
+| M79.8 | Automate Mir signing and publication | Build once on pinned macOS from an isolated committed export. Produce a local bundle with source and API archives, metadata, checksums, signatures, dependency inventory and provenance manifest. Test the separate upload, validation and promotion workflow against a local service with disposable keys. Reject corruption, omitted variants and duplicate versions. Recover interrupted runs without rebuilding. | GPT-6.3 Astra · Persistent | Paired review of trust boundaries before automation and of the dry run before enabling any release path. |
+| M79.9 | Prepare Mir installation guides and executable examples | Run the exact instructions in independent projects using only the staged artifacts. Show a pickable floor plan, image tiles and a map from local data. Verify recovery, visible output, compatibility, license guidance, migration, versioned Dokka and all links outside Bmaps. | GPT-6.3 Astra · High | Fresh first-time integration from the guide, then paired review of public claims and executable examples. |
+| M79.10 | Rehearse the Mir release and record acceptance | Apply the [candidate matrix](#candidate-and-release-verification) with substitution disabled. Review every audit finding against the actual scope. Record the commit, version, destination, manifest digest, outstanding limits and owner decision. No external upload. | GPT-6.3 Astra · Persistent | Paired review of the exact candidate and failures before sign-off. Owner acceptance here grants no publication authority. |
+
+#### M79.4 architecture checks
+
+* **Target capabilities.** Exercise each supported entry point on a clean JVM and with host JNI. Keep optional native functions out of unsupported paths. Preserve the Kotlin-only plane and the transitive mobile runtime.
+* **Mobile host.** Share typed startup, presentation, recovery and release through Mir. Provide a default Compose host and a lower-level presenter. Test competing leases, same-size surface replacement, stale detach, failed stop, context loss, an empty styled frame and reattachment. Keep UI policy and navigation in Bmaps.
+* **Streaming.** Negotiate cache and upload limits. Check source reconstruction, replacement during work, worker cancellation, borrow completion, presenter termination and drained readers. Verify camera-only recomposition preserves work. Check that clipped geometry, labels and hit targets match the accepted frame.
+* **Application boundary.** Adapt Bmaps to the shared host. Separate package compatibility from visual style. Verify fixture imports and avoid duplicating geometry or implicit status constants. Use the [ownership comparisons](MIR_DISTRIBUTION_AUDIT.md#ownership-after-stage-91) to decide which remaining algorithms can move safely.
+
+#### Candidate and release verification
+
+Run the same matrix against the local candidate and the pinned public version. Compare with the composite at the same Mir revision. Record commands, environments, counts, skips and artifact hashes. Keep unavailable evidence explicit.
+
+| Surface | Required evidence |
+| --- | --- |
+| Producer and registry | Isolated build with verified inputs. Check every coordinate, POM, Gradle module, redirect, archive, classifier, signature, checksum and notice. Resolve with an empty dependency cache and no source tree or Maven Local fallback. Test minimum and current supported toolchains. |
+| Library and consumers | Standalone CTest, sanitizer, Kotlin, JNI, Compose, ABI and sample checks. Run Kotlin-only and Compose clients without Bmaps build logic, test support or publisher catalog. Verify documented failure states and public dependency versions. |
+| Android and Apple | Validate every shipped ABI, API floor, R8, final symbols, native coexistence and 16 KB ELF, ZIP and runtime behavior. Launch an optimized Android client and exercise automatic Vulkan/GLES recovery. Link both Apple ARM64 targets, inspect release dependencies and run the Metal consumer on the iOS simulator. Keep physical iOS timings unavailable. |
+| Bmaps and performance | Run the full applicable regression suites and both mobile hosts. Compare debug and optimized output, gestures, offline packages, labels, picking, recovery and repeated navigation. Record matched [visual and performance evidence](#verification-and-decision-criteria) for the advertised scope. Report residual M56 work separately. |
+
+Block M80 on open P0s, uncovered supported P1 paths, unknown redistribution rights, incomplete target evidence or unexplained regressions. Track deferred work with its affected feature and a reproducible check.
+
+Preserve the [local publisher](../../mir/build-logic/src/main/kotlin/mir.local-publishing.gradle.kts) restrictions. A separate protected workflow accepts only reviewed commits and immutable candidate inputs. Restrict signing and deployment credentials to their own jobs. Verify that PRs, logs, caches and failure artifacts cannot expose them. Production signing with protected credentials requires separate authorization. Verify the final signed bundle and record its digest before requesting upload. Any byte change invalidates prior bundle approval.
+
+#### M80. Deliver and verify the approved version
+
+| ID | Commit subject and scope | Completion evidence | Model and reasoning | Review point |
+| --- | --- | --- | --- | --- |
+| M80.1 | Record the authorized Mir publication | Obtain explicit authorization for the exact destination, version, revision and signed bundle digest before any remote validation or upload. Validate and promote the same bytes under the approved scope. Record deployment identity and verify anonymous retrieval, hashes, signatures and all variants after propagation. | GPT-6.3 Astra · Persistent | Paired review before upload. Check validation results and owner authority before promotion. Stop on any mismatch. |
+| M80.2 | Connect Bmaps to the pinned Mir release | Support explicit published consumption alongside the default composite and existing local file mode. Resolve only the pinned group and versions from the approved channel. Build both hosts without the Mir checkout. Prove missing variants cannot fall back to source or a stale repository. Verify switchback. | GPT-6.3 Astra · Ultra | Paired review of repository isolation, resolved graphs and host linkage before wider regression. |
+| M80.3 | Record full regression against published Mir | Repeat the candidate matrix using anonymous public resolution. Compare provenance, behavior, images and measurements with M79.10. Account for all skipped or failed tests and retest fixes. Retain the last working consumer configuration. | GPT-6.3 Astra · Ultra | Paired review of deltas and missing evidence before acceptance. Owner reviews mobile results and exceptions. |
+| M80.4 | Reaudit Mir independence after release | Recheck dependencies both ways, sole ownership, non-map reuse, API compatibility, upgrade and rollback using a clean third-party setup. Close the risk register with evidence and owners for deferred items. Record a separate recommendation on source hosting. | GPT-6.3 Astra · Persistent | Paired review of the cumulative stage and remaining risks. Owner decides acceptance and any later repository move. |
+
+Keep validation uploads, account and token actions, publication, pushes, PRs and repository moves within their separately authorized scope. Keep PR verification free of release credentials. Never overwrite published bytes. On failure, stop adoption, restore a known good pin or the composite, and prepare a new version through the same checks.
 
 ### Stage 11. Reassess Direct graphics (conditional)
 
@@ -802,8 +860,8 @@ Record missing required evidence as pending and keep the gate open. Resolve revi
 | 7.2.11–7.2.12 | 7.2.12 | Review integration, fallback and performance evidence. | Require matched release runs, simulator parity and owner acceptance. |
 | M78d–M78g | M78g | Review visual effects and GPU resource budgets. | Require deterministic images and fallback tests. |
 | M78h–M78k | M78k | Review perspective, terrain and depth. | Preserve 2D parity and bounded memory. |
-| M79 | M79, before M80 | Audit isolated export, API stability, CI independence, provenance and Bmaps consumption. | Require separate publication authorization. |
-| M80 | M80 | Verify pinned release resolution and both mobile hosts without local substitution. | Block completion on consumption regressions. |
+| M79.1–M79.10 | [Preparation checkpoints](#m79-prepare-and-accept-a-local-candidate) | Apply the [paired review sequence](#order-and-review-rules). | Require local candidate acceptance before seeking publication authorization. |
+| M80.1–M80.4 | [Delivery checkpoints](#m80-deliver-and-verify-the-approved-version) | Check publication authority, artifact identity and pinned consumption. | Block adoption on missing evidence or regressions. |
 | M62–M65 | M65 | Review direct GLES parity, context recovery and Vulkan fallback. | Require bounded retries and preserved scenes from one APK. |
 | M66–M68 | M68 | Review direct Metal resource lifetimes, drawable handling and reconstruction. | Require parity captures and concurrent recovery evidence. |
 | M69 | M69 | Audit release isolation, native dependencies, ABI packaging and 16 KB ELF, ZIP and runtime compatibility. | Block contaminated comparison artifacts. |
