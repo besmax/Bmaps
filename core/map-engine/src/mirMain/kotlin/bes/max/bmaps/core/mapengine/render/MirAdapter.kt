@@ -16,7 +16,7 @@ import androidx.compose.ui.Modifier
 
 @Composable
 internal expect fun MirGraphicsSurface(
-    session: Long?, frame: MirGraphicsFrame?, capture: MapPresentationCapture?, modifier: Modifier, lab: MapVectorLab, preview: LabGraphicsPreview?, unavailable: () -> Unit,
+    session: Long?, frame: MirGraphicsFrame?, capture: MapPresentationCapture?, modifier: Modifier, frames: FrameSubmission, lab: MapVectorLab, preview: LabGraphicsPreview?, unavailable: () -> Unit,
 )
 
 internal expect val supportsVectorPair: Boolean

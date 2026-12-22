@@ -100,6 +100,8 @@ The [OpenFreeMap source](8_PROVIDER_NETWORKING_AND_CREDENTIALS.md#online-constru
 
 The Lab panel reports the prepared overlay before native staging. It shows the POI zoom tier, pitch, inspected and evicted tile counts, ordered input after any overflow sample, admitted icons and label strips, and quads rejected during frame assembly. These are frame counts. They do not measure display timing or unique roads.
 
+Each renderer owns its accepted frame. Both mobile surfaces publish the source identity and projection after a successful submission. Each confirmation returns a distinct token, even for the same source frame. Detaching an older surface cannot clear a replacement. Only active inspection retains staged pixels for feature queries.
+
 Evicted inspection data becomes eligible on the next camera plan. Visible siblings share one recovery attempt per continuous visit through the existing queue, after the missing pixels in that plan. Backoff retries join the queue when ready. Cancellation releases the attempt. A failed refresh keeps the cached image. Parents larger than the 32 MiB inspection budget are excluded from recovery.
 
 In a build with `-Pmir.lab=true`, open the information button on an online vector map or a downloaded automatic vector map. Closing settings keeps inspection active. Exit diagnostics to restore CPU drawing, all categories and ordinary map taps. Changing maps clears the selection. The ordinary build omits these controls.

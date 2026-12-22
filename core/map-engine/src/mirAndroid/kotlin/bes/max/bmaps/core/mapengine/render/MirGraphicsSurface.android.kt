@@ -36,7 +36,7 @@ internal actual val supportsVectorPair = mirAndroidDriver != bes.max.mir.recover
 
 @Composable
 internal actual fun MirGraphicsSurface(
-    session: Long?, frame: MirGraphicsFrame?, capture: MapPresentationCapture?, modifier: Modifier, lab: MapVectorLab, preview: LabGraphicsPreview?, unavailable: () -> Unit,
+    session: Long?, frame: MirGraphicsFrame?, capture: MapPresentationCapture?, modifier: Modifier, frames: FrameSubmission, lab: MapVectorLab, preview: LabGraphicsPreview?, unavailable: () -> Unit,
 ) {
     val currentUnavailable = rememberUpdatedState(unavailable)
     AndroidView(
@@ -44,6 +44,7 @@ internal actual fun MirGraphicsSurface(
         modifier = modifier,
         onRelease = MirRasterView::release,
         update = {
+            it.frames = frames
             it.lab = lab
             it.preview = preview
             it.observe(capture)
@@ -125,12 +126,13 @@ private class MirRasterView(context: Context, private val unavailable: () -> Uni
         super.onDetachedFromWindow()
     }
 
+    lateinit var frames: FrameSubmission
     lateinit var lab: MapVectorLab
     var preview: LabGraphicsPreview? = null
     private var confirmed: Any? = null
 
     private fun releaseConfirmation() {
-        confirmed?.let { lab.detachToken(it) }
+        confirmed?.let { if (frames.detach(it)) lab.clearInspection() }
         confirmed = null
     }
 
@@ -225,8 +227,7 @@ private class MirRasterView(context: Context, private val unavailable: () -> Uni
                 result == AndroidMirStatus.OK
             })
         } ?: return retrySubmission(result, frame)
-        lab.confirm(frame, staged, source)
-        confirmed = frame.identity
+        confirmed = frames.confirm(frame, staged, source?.takeIf { it.staged.frame === staged }?.handle, lab.active.value)
         if (timed != null) {
             val elapsed = timed.elapsedNow().inWholeNanoseconds
             val stats = LongArray(4).takeIf { MirAndroidNative.indexedStats(owner, it) == AndroidMirStatus.OK }

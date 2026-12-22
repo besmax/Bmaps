@@ -12,7 +12,7 @@ import bes.max.bmaps.core.mapengine.MapPoint
 import bes.max.bmaps.core.mapengine.MirPresentation
 import bes.max.bmaps.core.mapengine.diagnostics.CompositionPreview
 import bes.max.bmaps.core.mapengine.diagnostics.LabGraphicsPreview
-import bes.max.bmaps.core.mapengine.diagnostics.MapGraphicsHandle
+import bes.max.bmaps.core.mapengine.render.FrameSubmission
 import bes.max.bmaps.core.mapengine.diagnostics.MapPresentationCapture
 import bes.max.bmaps.core.mapengine.render.MirGraphicsFrame
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -31,8 +31,8 @@ data class MapVectorStats(
     val uploadedBytes: Long? = null,
 )
 
-internal class MapVectorLab {
-    val acceptedGraphics = MutableStateFlow<MapGraphicsHandle?>(null)
+internal class MapVectorLab(private val frames: FrameSubmission = FrameSubmission()) {
+    val acceptedGraphics get() = frames.projection
     val preview = MutableStateFlow<LabGraphicsPreview?>(null)
     val paired = MutableStateFlow(false)
     val active = MutableStateFlow(false)
@@ -43,30 +43,23 @@ internal class MapVectorLab {
     val visibility = MutableStateFlow<VectorVisibility?>(null)
     val stats = MutableStateFlow(MapVectorStats())
     val hit = MutableStateFlow<VectorHit?>(null)
-    private val submittedSource = MutableStateFlow<Any?>(null)
-    @kotlin.concurrent.Volatile private var displayed: MirGraphicsFrame? = null
-    fun wasSubmitted(frame: MirGraphicsFrame) = submittedSource.value === frame.identity
 
-    fun detach(frame: MirGraphicsFrame?) = detachToken(frame?.identity)
+    fun wasSubmitted(frame: MirGraphicsFrame) = frames.wasSubmitted(frame)
 
-    fun detachToken(token: Any?) {
-        if (token != null && submittedSource.compareAndSet(token, null)) clearInspection()
+    fun detach(frame: MirGraphicsFrame?) {
+        val token = frame?.let(frames::accepted)?.token ?: return
+        if (frames.detach(token)) clearInspection()
     }
 
-    fun confirm(source: MirGraphicsFrame, staged: MirGraphicsFrame, admission: CompositionPreview.Admission? = null) {
-        acceptedGraphics.value = admission?.takeIf { it.staged.frame === staged }?.handle
-        displayed = staged.takeIf { active.value }
-        submittedSource.value = source.identity
-    }
+    fun confirm(source: MirGraphicsFrame, staged: MirGraphicsFrame, admission: CompositionPreview.Admission? = null) =
+        frames.confirm(source, staged, admission?.takeIf { it.staged.frame === staged }?.handle, active.value)
 
     fun clear() {
-        submittedSource.value = null
+        frames.clear()
         clearInspection()
     }
 
-    private fun clearInspection() {
-        acceptedGraphics.value = null
-        displayed = null
+    fun clearInspection() {
         visibility.value = null
         stats.value = MapVectorStats()
         dismiss()
@@ -78,9 +71,10 @@ internal class MapVectorLab {
     }
 
     fun tap(scene: MirPresentation, frame: MirGraphicsFrame, point: MapPoint, pois: List<PlacedVectorPoi>): Boolean {
-        if (!active.value || !wasSubmitted(frame)) return false
-        val current = displayed ?: return false
-        val selected = queryDisplayed(scene, current, point, pois, hit.value, acceptedGraphics.value) ?: return false
+        if (!active.value) return false
+        val record = frames.accepted(frame) ?: return false
+        val current = record.staged ?: return false
+        val selected = queryDisplayed(scene, current, point, pois, hit.value, record.projection) ?: return false
         hit.value = selected
         val feature = selected.feature
         selection.value = MapVectorFeature(feature.layer, feature.id?.toString(),
@@ -109,6 +103,7 @@ internal class MapVectorLab {
         if (!enabled) {
             path.value = MapVectorPath.Cpu
             hidden.value = emptySet()
+            frames.stopInspection()
             clearInspection()
         }
     }

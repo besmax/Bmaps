@@ -208,13 +208,13 @@ private fun MapViewContent(
     val paired by renderer.comparingMaps.collectAsStateWithLifecycle()
     if (paired) {
         Layout(modifier = modifier.onSizeChanged { renderer.resize(comparisonPane(it)) }, content = {
-            MirGraphicsSurface(scene?.camera?.session, overlays?.frame, capture, Modifier, renderer.lab, null,
+            MirGraphicsSurface(scene?.camera?.session, overlays?.frame, capture, Modifier, renderer.frames, renderer.lab, null,
                 scene?.unavailable ?: {})
             repeat(2) {
                 val gestures = if (scene == null || overlays == null) Modifier else mirInteractionModifier(
                     scene.camera, scene.interactions.copy(rotation = rotationEnabled == true), overlays,
                     onOverlayClick, renderer.controller, onGestureStart, onLongPress, onPan,
-                    { renderer.state.value.mir }, {}, emptyMap(), renderer.lab::wasSubmitted,
+                    { renderer.state.value.mir }, {}, emptyMap(), renderer.frames::wasSubmitted,
                 )
                 Box(gestures)
             }
@@ -246,7 +246,7 @@ private fun MapViewContent(
             surface = { surfaceModifier ->
                 if (generation != null) {
                     if (canvasPreview) MirCanvasPreview(overlays?.frame)
-                    else MirGraphicsSurface(scene?.camera?.session, overlays?.frame, capture, surfaceModifier, renderer.lab, submission,
+                    else MirGraphicsSurface(scene?.camera?.session, overlays?.frame, capture, surfaceModifier, renderer.frames, renderer.lab, submission,
                         scene?.unavailable ?: {})
                 }
             },
@@ -258,7 +258,7 @@ private fun MapViewContent(
                     { renderer.state.value.mir }, { point ->
                         if (renderer.state.value.mir === scene &&
                             !renderer.lab.tap(scene, overlays.frame, point, pois)) scene.tap(point)
-                    }, sizes, if (canvasPreview) ({ true }) else renderer.lab::wasSubmitted,
+                    }, sizes, if (canvasPreview) ({ true }) else renderer.frames::wasSubmitted,
                     if (tiltEnabled) ({ renderer.viewerPitch.value = it }) else null,
                 )
             },

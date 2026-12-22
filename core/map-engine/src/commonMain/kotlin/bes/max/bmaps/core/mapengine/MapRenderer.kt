@@ -34,6 +34,7 @@ import bes.max.bmaps.core.mapengine.tiles.TileSession
 import bes.max.bmaps.core.mapengine.tiles.TileTrial
 import bes.max.bmaps.core.mapengine.tiles.TileTrialControls
 import bes.max.bmaps.core.mapengine.vector.InspectedTile
+import bes.max.bmaps.core.mapengine.render.FrameSubmission
 import bes.max.bmaps.core.mapengine.vector.MapVectorLab
 import bes.max.bmaps.core.mapengine.vector.MapVectorName
 import bes.max.bmaps.core.mapengine.vector.MapVectorPath
@@ -197,9 +198,10 @@ class MapRenderer internal constructor(private val tileBudget: bes.max.mir.tiles
 
     val usesMir: Boolean get() = true
     internal val viewerPitch = MutableStateFlow(0)
-    internal val lab = MapVectorLab()
+    internal val frames = FrameSubmission()
+    internal val lab = MapVectorLab(frames)
     val supportsPairedMaps get() = supportsVectorPair
-    val acceptedGraphics = lab.acceptedGraphics.asStateFlow()
+    val acceptedGraphics = frames.projection
     val comparingMaps = lab.paired.asStateFlow()
 
     fun compareMaps(enabled: Boolean) {
