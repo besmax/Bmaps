@@ -60,6 +60,8 @@ The platform adapters submit ordered premultiplied RGBA quads with at most 64 te
 
 The default build includes the Mir source tree. To exercise the consumer boundary, first [publish the standard mobile artifacts](../mir/README.md#local-publication) into a fresh local directory. Pass the same absolute directory to Bmaps with `-Pbmaps.mirRepository=/absolute/path`. The catalog pins the version. This setting excludes the Mir composite, restricts all `bes.max.mir` modules to that repository and rejects Direct graphics. A missing artifact fails resolution. No public repository or credentials are required.
 
+For a [local preview candidate](../mir/DISTRIBUTION.md) add `-Pbmaps.mirCandidate=true` to the same command. This requires an explicit local repository and selects the pinned `io.github.besmax.mir` catalog entries. Candidate mode never enables Direct. Remove both properties to return to the composite.
+
 ```sh
 repository=$(mktemp -d)
 ./gradlew -p mir -Pmir.publicationRepository="$repository" publishAllPublicationsToMirLocalRepository

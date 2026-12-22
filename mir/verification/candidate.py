@@ -1,0 +1,182 @@
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# Required Notice: Copyright (c) 2026 Maksim Bespalov.
+# Required Notice: Bmaps — https://github.com/besmax/Bmaps
+# License: https://polyformproject.org/licenses/noncommercial/1.0.0
+# Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
+
+"""Prepare and validate the local, pinned mobile preview from the Gradle staging tree."""
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import shutil
+import tomllib
+import xml.etree.ElementTree as ET
+from zipfile import ZipFile, ZIP_DEFLATED
+
+from notices import MIR, package_notices, verify_notices
+from publication_check import verify_android, verify_android_core, verify_interop, IOS_TARGETS
+
+CATALOG = tomllib.loads((MIR / 'gradle/libs.versions.toml').read_text())
+GROUP = CATALOG['libraries']['preview-mir-core']['module'].split(':')[0]
+VERSION = CATALOG['versions']['mirPreview']
+BASE = Path(*GROUP.split('.'))
+TARGETS = ('jvm', 'android', 'iosarm64', 'iossimulatorarm64')
+ROOTS = ('mir-core', 'mir-compose')
+MODULES = {*ROOTS, 'mir-android-native'} | {f'{root}-{target}' for root in ROOTS for target in TARGETS}
+HASHES = ('md5', 'sha1', 'sha256', 'sha512')
+
+
+def require(ok, label):
+    if not ok:
+        raise ValueError(f'Invalid candidate: {label}')
+
+
+def check_dependency(dep):
+    group = dep['group']
+    require(group != 'bes.max.mir', dep)
+    if group == GROUP:
+        version = dep['version']
+        if isinstance(version, dict):
+            version = version['requires']
+        require(version == VERSION and dep['module'] in MODULES, dep)
+
+
+def hashes(path):
+    data = path.read_bytes()
+    return {name: hashlib.new(name, data).hexdigest() for name in HASHES}
+
+
+def expected(module):
+    stem = f'{module}-{VERSION}'
+    ext = 'aar' if module.endswith(('-android', '-native')) else 'klib' if '-ios' in module else 'jar'
+    suffixes = ['.pom', '.module', '.' + ext, '-sources.jar', '-javadoc.jar']
+    if module in ROOTS:
+        suffixes.append('-kotlin-tooling-metadata.json')
+    if '-ios' in module:
+        suffixes.append('-metadata.jar')
+    if module.startswith('mir-compose-ios'):
+        suffixes.append('-kotlin_resources.kotlin_resources.zip')
+    if module.startswith('mir-core-ios'):
+        suffixes.append('-cinterop-mir.klib')
+    return {stem + suffix for suffix in suffixes}
+
+
+def check_pom(path, module):
+    pom = ET.parse(path)
+    for key in ('name', 'url', 'description', 'scm', 'developers', 'licenses'):
+        require(pom.find('{*}' + key) is not None, (path, key))
+    for key, value in (('groupId', GROUP), ('artifactId', module), ('version', VERSION)):
+        require(pom.findtext('{*}' + key) == value, (path, key))
+    for dep in pom.findall('.//{*}dependency'):
+        check_dependency(dict(group=dep.findtext('{*}groupId'), module=dep.findtext('{*}artifactId'),
+                              version=dep.findtext('{*}version')))
+
+
+def metadata(path, module, update=False):
+    data = json.loads(path.read_text())
+    check_dependency(data['component'])
+    require(data['component']['group'] == GROUP, path)
+    targets = set()
+    for variant in data['variants']:
+        for dep in variant.get('dependencies', []):
+            check_dependency(dep)
+        redirect = variant.get('available-at')
+        if redirect:
+            check_dependency(redirect)
+            target = redirect['module']
+            require(redirect['group'] == GROUP and
+                    redirect['url'] == f'../../{target}/{VERSION}/{target}-{VERSION}.module', redirect)
+            targets.add(target)
+        for file in variant.get('files', []):
+            require(file['url'] in expected(module), file['url'])
+            artifact = path.parent / file['url']
+            values = dict(size=artifact.stat().st_size, **hashes(artifact))
+            if update:
+                file.update(values)
+            else:
+                require(all(file.get(k) == v for k, v in values.items()), artifact)
+    if module in ROOTS:
+        require(targets == {f'{module}-{target}' for target in TARGETS}, targets)
+    if update:
+        path.write_text(json.dumps(data, indent=2) + '\n')
+
+
+def validate(repository):
+    require((repository / BASE).is_dir(), BASE)
+    allowed = set()
+    for module in sorted(MODULES):
+        folder = repository / BASE / module / VERSION
+        for name in sorted(expected(module)):
+            path = folder / name
+            require(path.is_file(), path)
+            allowed.add(path)
+            if path.suffix == '.pom':
+                check_pom(path, module)
+            elif path.suffix == '.module':
+                metadata(path, module)
+            elif path.suffix in ('.jar', '.aar', '.klib'):
+                verify_notices(path, module)
+                if name.endswith('-cinterop-mir.klib'):
+                    target, = [t for t in IOS_TARGETS if module.endswith(t.replace('_', ''))]
+                    verify_interop(path, target)
+                if path.suffix == '.aar' and module == 'mir-android-native':
+                    verify_android(path)
+                if path.suffix == '.aar' and module == 'mir-core-android':
+                    verify_android_core(path)
+            for ext, digest in hashes(path).items():
+                sidecar = folder / f'{name}.{ext}'
+                require(sidecar.is_file() and sidecar.read_text().strip() == digest, sidecar)
+                allowed.add(sidecar)
+    entries = list(repository.rglob('*'))
+    require(not any(p.is_symlink() for p in entries), 'symlink')
+    require({p for p in entries if p.is_file()} == allowed, 'unexpected files')
+
+
+def write_archive(path, sources):
+    with ZipFile(path, 'x', compression=ZIP_DEFLATED) as archive:
+        for directory in sources:
+            for file in sorted(directory.rglob('*')):
+                if file.is_file():
+                    archive.write(file, file.relative_to(directory.parent))
+
+
+def stage(source, repository):
+    docs = MIR / 'build/dokka/html'
+    require((docs / 'index.html').is_file(), docs)
+    require({p.name for p in (source / BASE).iterdir()} == MODULES, 'module list')
+    repository.mkdir(parents=True, exist_ok=False)
+    for module in sorted(MODULES):
+        relative = BASE / module / VERSION
+        output = repository / relative
+        output.mkdir(parents=True)
+        for filename in sorted(expected(module)):
+            target = output / filename
+            original = source / relative / filename
+            if filename.endswith('-javadoc.jar'):
+                write_archive(target, [docs])
+            elif module == 'mir-android-native' and filename.endswith('-sources.jar'):
+                write_archive(target, [MIR / 'native', MIR / 'deps'])
+            else:
+                for ext, digest in hashes(original).items():
+                    require((original.parent / f'{filename}.{ext}').read_text().strip() == digest, original)
+                shutil.copyfile(original, target)
+            if target.suffix in ('.jar', '.aar', '.klib'):
+                package_notices(target, module)
+        metadata(output / f'{module}-{VERSION}.module', module, update=True)
+        for name in expected(module):
+            for ext, digest in hashes(output / name).items():
+                (output / f'{name}.{ext}').write_text(digest)
+    validate(repository)
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('repository', type=Path)
+    parser.add_argument('--stage-from', type=Path)
+    args = parser.parse_args()
+    if args.stage_from:
+        stage(args.stage_from, args.repository)
+    else:
+        validate(args.repository)
+    print(f'{len(MODULES)} Mir modules checked at {GROUP}:{VERSION}')

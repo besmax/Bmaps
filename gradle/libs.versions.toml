@@ -1,5 +1,6 @@
 [versions]
 mir = "0.1.0-SNAPSHOT"
+mirPreview = "0.1.0-alpha01"
 mir-ios-minVersion = "16.0"
 xmlutil = "1.0.1"
 proj = "9.6.2"
@@ -46,6 +47,8 @@ robolectric = "4.16.1"
 play-services-location = "21.4.0"
 
 [libraries]
+preview-mir-core = { module = "io.github.besmax.mir:mir-core", version.ref = "mirPreview" }
+preview-mir-compose = { module = "io.github.besmax.mir:mir-compose", version.ref = "mirPreview" }
 mir-core = { module = "bes.max.mir:mir-core", version.ref = "mir" }
 mir-compose = { module = "bes.max.mir:mir-compose", version.ref = "mir" }
 google-play-services-location = { module = "com.google.android.gms:play-services-location", version.ref = "play-services-location" }
