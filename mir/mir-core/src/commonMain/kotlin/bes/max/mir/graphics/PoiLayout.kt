@@ -91,3 +91,10 @@ private fun Map<Long, Box>.overlapsNeighbor(slot: Long, stride: Long, bounds: Bo
     }
     return false
 }
+/**
+ * Return contiguous texture runs for one non-overlapping [placePois] result.
+ * Submit these quads together, preserving their identities for frame-based picking.
+ * Combining independent placements here can change the stacking of overlapping icons.
+ */
+fun List<PlacedPoi<*>>.poiDrawsByPage(): List<TexturedQuad> =
+    groupBy({ it.draw.image }, { it.draw }).values.flatten()

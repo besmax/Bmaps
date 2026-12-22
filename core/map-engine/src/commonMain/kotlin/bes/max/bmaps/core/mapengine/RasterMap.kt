@@ -8,6 +8,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.core.mapengine
 
+import bes.max.mir.graphics.poiDrawsByPage
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.unit.IntSize
@@ -147,7 +148,7 @@ private fun RasterMapContent(
         val vectors = remember(labelCamera, vectorTiles) { projectVectors(requireNotNull(labelCamera), vectorTiles) }
         remember(base, it.camera, paths, markers, vectors, names, pois, preview, canvasPreview, faces) {
             val foreground = geometry.render(base, requireNotNull(labelCamera), paths, markers)
-            val named = foreground.insertVectors(base.draws.size, names + pois.map { poi -> poi.draw })
+            val named = foreground.insertVectors(base.draws.size, names + pois.poiDrawsByPage())
             val result = named.insertVectors(base.draws.size, vectors)
             if (preview == null) result else MirOverlayFrame(
                 if (canvasPreview) checkNotNull(preview).reference(result.frame) else result.frame.copy(),

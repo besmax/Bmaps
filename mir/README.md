@@ -278,10 +278,11 @@ val grid = PoiGrid.forSpan(worldWidth, worldHeight)
 val ordered = grid.order(points.filter { StandardPoi.visible(it.icon, zoom) })
 val placed = pages.placePois(ordered, viewport.width, viewport.height, 24f, labels,
     project = { viewport.project(ScenePoint(it.x, it.y)) })
+val draws = placed.poiDrawsByPage()
 val hit = placed.asReversed().firstOrNull { it.contains(tapX, tapY) }?.poi
 ```
 
-Cache the order while the grid and eligible data stay equal. For large inputs use `grid.prepare` and stream visible points into `PoiCandidates` on overflow. Submit each returned `draw` after the labels and retain the accepted list with its frame for picking. A projection may return null to exclude an occluded anchor. Placement reserves visible label bounds and uses one icon size per call. Custom catalogs keep two recent pages between calls and share each touched page throughout a placement. The standard catalog keeps all four pages. See [placement tests](mir-core/src/commonTest/kotlin/bes/max/mir/graphics/PoiLayoutTest.kt).
+Cache the order while the grid and eligible data stay equal. For large inputs use `grid.prepare` and stream visible points into `PoiCandidates` on overflow. Submit the grouped `draws` from one placement after the labels and retain the accepted list with its frame for picking. A projection may return null to exclude an occluded anchor. Placement reserves visible label bounds and uses one icon size per call. Custom catalogs keep two recent pages between calls and share each touched page throughout a placement. The standard catalog keeps all four pages. See [placement tests](mir-core/src/commonTest/kotlin/bes/max/mir/graphics/PoiLayoutTest.kt).
 
 For connected text, pass the original layer order to `paths.namesForChild(scale, x, y, layers)`. See [child labels](mir-core/src/nativeClusterTest/kotlin/bes/max/mir/VectorNameTest.kt), [shaped runs](mir-compose/src/jvmTest/kotlin/bes/max/mir/compose/vector/CurvedVectorNameTest.kt) and [icon recycling](mir-core/src/commonTest/kotlin/bes/max/mir/graphics/PoiIconPagesTest.kt).
 
