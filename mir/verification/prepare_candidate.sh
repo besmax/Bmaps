@@ -26,4 +26,5 @@ cd "$out"
     -Pmir.candidate=true -Pmir.publicationRepository="$out/raw" -I "$out/scripts/check_mir_dokka.gradle" \
     checkKotlinAbi :verifyMirDokka publishAllPublicationsToMirLocalRepository
 python3 -B mir/verification/candidate.py "$out/repo" --stage-from "$out/raw"
+python3 -B mir/verification/android_abi.py "$out/repo"
 python3 -B mir/verification/rehearsal.py "$out/deployment" prepare "$out/repo" "$revision"

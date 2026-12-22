@@ -18,7 +18,12 @@ BASELINE = Path(__file__).with_name("android-bindings.api")
 
 
 def bindings(repository):
-    artifact, = (repository / "bes/max/mir/mir-core-android").glob("*/*.aar")
+    groups = ("bes/max/mir", "io/github/besmax/mir")
+    candidates = [path for group in groups
+                  for path in (repository / group / "mir-core-android").glob("*/*.aar")]
+    if len(candidates) != 1:
+        raise ValueError(f"Expected one Android core AAR, found {candidates}")
+    artifact = candidates[0]
     with tempfile.TemporaryDirectory() as root:
         with ZipFile(artifact) as archive:
             jar = archive.extract("classes.jar", root)
