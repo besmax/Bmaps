@@ -30,9 +30,11 @@ internal class TerrainPreview(area: MapWindow, window: MapWindow, private val vi
     }
 
     fun flight(terrain: TerrainSurface): ComposedFrame? {
-        val path = FlightPath(samples.map { FlightPoint(point(it.point.x,it.point.y), it.height?.times(scale)) })
+        val path = FlightPath((field?.flight ?: samples).map {
+            FlightPoint(point(it.point.x,it.point.y), it.height?.times(scale))
+        })
         return terrain.decorate {
-            track(path, 12.0, 0xffffb41f.toInt())
+            track(path, 12.0, if (field == null) 0xffffb41f.toInt() else 0xffc62059.toInt())
         }
     }
 
@@ -80,10 +82,11 @@ private val samples = listOf(
 )
 private val route = FlightPath(samples)
 
-fun previewFlightPose(area: MapWindow, initialScale: Double, progress: Double): MapViewport {
-    val sample = route.camera(progress)
+fun previewFlightPose(area: MapWindow, initialScale: Double, progress: Double, field: FieldTerrain? = null): MapViewport {
+    val sample = (field?.route ?: route).camera(progress)
     val x = area.left + sample.point.x*(area.right-area.left)
     val y = area.top + sample.point.y*(area.bottom-area.top)
-    val zoom = initialScale * 2.2 / (1 + 3*checkNotNull(sample.height))
+    val height = checkNotNull(sample.height) / (field?.metres ?: 1.0)
+    val zoom = initialScale * 2.2 / (1 + 3*height).coerceAtLeast(.5)
     return MapViewport(MapPoint(x.coerceIn(0.0,1.0), y.coerceIn(0.0,1.0)), zoom)
 }

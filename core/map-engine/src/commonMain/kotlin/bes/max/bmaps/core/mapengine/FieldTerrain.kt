@@ -8,6 +8,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.core.mapengine
 
+import bes.max.mir.ScenePoint
 import bes.max.mir.graphics.*
 import kotlin.math.*
 
@@ -34,7 +35,10 @@ class FieldTerrain(
     private val samples = heights.copyOf()
     internal val grid = TerrainGrid(37, 37, samples)
     internal val buildings = faces.toList()
-    internal val points = route.toList()
+    internal val flight = route.map {
+        FlightPoint(ScenePoint(it.x,it.y), elevation(it.x,it.y) + 8.0)
+    }
+    internal val route = FlightPath(flight)
     private val relief = ReliefTile(37, 37, FloatArray(39*39) {
         samples[(it/39-1).coerceIn(0,36)*37 + (it%39-1).coerceIn(0,36)]
     }, metres/36, metres/36)

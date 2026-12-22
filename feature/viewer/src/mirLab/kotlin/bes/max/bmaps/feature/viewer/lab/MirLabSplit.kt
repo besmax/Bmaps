@@ -281,7 +281,7 @@ internal fun LabWorkspace(session: LabSession, state: LabWorkspaceState) {
                 val startScale = remember(camera, options.graphics) { camera.viewport.scale }
                 LaunchedEffect(camera, playing, options.graphics) {
                     if (playing && options.graphics == MapGraphicsMode.Flight) {
-                        val flight = LabFlight(region, startScale)
+                        val flight = LabFlight(region, startScale, session.map.terrain)
                         try {
                             labFrameDeltas { delta ->
                                 if (playing) {
@@ -588,7 +588,7 @@ internal fun MapGraphicsMode.captures(size: IntSize, center: Offset, pixel: Offs
         ?.hitHandle(ScenePoint(pixel.x.toDouble(), pixel.y.toDouble()), tolerance.toDouble()) == true
 }
 
-internal class LabFlight(private val area: MapWindow, private val initialScale: Double) {
+internal class LabFlight(private val area: MapWindow, private val initialScale: Double, private val field: FieldTerrain? = null) {
     private var elapsed = 0L
     private var running = true
 
@@ -596,7 +596,7 @@ internal class LabFlight(private val area: MapWindow, private val initialScale: 
         if (!running) return null
         elapsed += deltaMillis.coerceIn(0L, 16000L-elapsed)
         if (elapsed == 16000L) stop()
-        return previewFlightPose(area, initialScale, elapsed/16000.0)
+        return previewFlightPose(area, initialScale, elapsed/16000.0, field)
     }
 
     fun stop() { running = false }
