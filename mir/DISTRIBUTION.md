@@ -38,3 +38,15 @@ Run the [ABI checks](GUIDE.md#api-stability) and compare the previous source and
 Read [LICENSE](LICENSE), [NOTICE](NOTICE) and [commercial permissions](COMMERCIAL-LICENSE.md) before use. Preserve the required notices and deliver the terms to recipients. For Android include the native AAR assets under `mir-android-native` and `mir/third-party/bgfx` in the app notices screen. For an Apple app extract the corresponding `default/resources` trees from the classified core KLIB and copy them into the final app resources. Static linking alone cannot deliver text. JVM and source JARs carry module-specific documents in `META-INF`.
 
 Match the packaged [graphics lock](deps/bgfx.lock.json) to [third-party notices](sample-assets/third-party/bgfx). The native libraries include Mir, bgfx, bx, bimg and compiled shaders. Check the linked objects, bundled codecs and toolchain runtimes for every release. The rehearsal verifies copied texts, archive membership and input identities. It cannot grant permissions or settle Central eligibility.
+
+## Local rehearsal
+
+Use macOS, Python 3.11+, GnuPG, the toolchain above and a populated offline dependency cache. From a clean checkout with pinned graphics inputs, run the following with a new absolute scratch directory. The script exports the committed producer, generates Dokka and binaries, checks ABI, adds notices, validates all eleven modules and signs them with a disposable key. Gradle project identity remains `bes.max.mir` to preserve JVM and KLIB signatures. Maven publication identity is independent.
+
+```sh
+bash mir/verification/prepare_candidate.sh "$out"
+python3 -B mir/verification/rehearsal.py "$out/deployment" validate "$fingerprint" "$digest"
+python3 -B mir/verification/rehearsal.py "$out/deployment" promote "$fingerprint" "$digest"
+```
+
+Record the fingerprint and manifest digest printed during preparation outside the deployment. Supply those exact values to both later steps. The local service uses separate immutable directories for upload, validation and promotion. Resume a failed validation from the upload, or a failed promotion from the validated copy. Never replace an activated version. The final file repository is `$out/deployment/published/maven`. Every signature is for rehearsal only. No account, release key or remote endpoint is configured.

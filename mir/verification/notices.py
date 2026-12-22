@@ -5,11 +5,12 @@
 # Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 """Package original permissions and native attribution in a staged copy."""
+import json
 from pathlib import Path
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
 MIR = Path(__file__).resolve().parents[1]
-TERMS = ('LICENSE', 'NOTICE', 'COMMERCIAL-LICENSE.md')
+TERMS = ('LICENSE', 'NOTICE', 'COMMERCIAL-LICENSE.md', 'THIRD-PARTY-NOTICES.md')
 
 
 def notices(path, module):
@@ -18,7 +19,13 @@ def notices(path, module):
         yield f'{prefix}/{module}/{name}', (MIR / name).read_bytes()
     if module == 'mir-android-native' or 'cinterop' in path.name:
         yield f'{prefix}/{module}/bgfx.lock.json', (MIR / 'deps/bgfx.lock.json').read_bytes()
-        for source in sorted((MIR / 'sample-assets/third-party/bgfx').glob('*.txt')):
+        directory = MIR / 'sample-assets/third-party/bgfx'
+        locked = json.loads((MIR / 'deps/bgfx.lock.json').read_text())['notices']
+        if not locked or set(locked) != {p.name for p in directory.glob('*.txt')}:
+            raise ValueError('The notice inventory differs from the graphics lock')
+        for source in sorted(directory.glob('*.txt')):
+            if not source.read_bytes().strip():
+                raise ValueError(f'Empty notice {source}')
             yield f'{prefix}/mir/third-party/bgfx/{source.name}', source.read_bytes()
 
 

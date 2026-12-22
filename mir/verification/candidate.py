@@ -12,7 +12,7 @@ from pathlib import Path
 import shutil
 import tomllib
 import xml.etree.ElementTree as ET
-from zipfile import ZipFile, ZIP_DEFLATED
+from zipfile import ZipInfo, ZipFile, ZIP_DEFLATED
 
 from notices import MIR, package_notices, verify_notices
 from publication_check import verify_android, verify_android_core, verify_interop, IOS_TARGETS
@@ -102,7 +102,7 @@ def metadata(path, module, update=False):
         path.write_text(json.dumps(data, indent=2) + '\n')
 
 
-def validate(repository):
+def validate(repository, signed=False):
     require((repository / BASE).is_dir(), BASE)
     allowed = set()
     for module in sorted(MODULES):
@@ -111,6 +111,8 @@ def validate(repository):
             path = folder / name
             require(path.is_file(), path)
             allowed.add(path)
+            if signed:
+                allowed.add(folder / (name + '.asc'))
             if path.suffix == '.pom':
                 check_pom(path, module)
             elif path.suffix == '.module':
@@ -137,8 +139,13 @@ def write_archive(path, sources):
     with ZipFile(path, 'x', compression=ZIP_DEFLATED) as archive:
         for directory in sources:
             for file in sorted(directory.rglob('*')):
+                require(not file.is_symlink(), file)
                 if file.is_file():
-                    archive.write(file, file.relative_to(directory.parent))
+                    base = directory if directory.name == 'html' else directory.parent
+                    if base != directory and file.suffix in ('.gz', '.o', '.dylib', '.so', '.a'):
+                        raise ValueError(f'Unexpected native build product {file}')
+                    entry = ZipInfo(file.relative_to(base).as_posix())
+                    archive.writestr(entry, file.read_bytes(), compress_type=ZIP_DEFLATED)
 
 
 def stage(source, repository):

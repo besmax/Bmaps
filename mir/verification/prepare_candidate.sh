@@ -1,0 +1,28 @@
+#!/bin/bash
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# Required Notice: Copyright (c) 2026 Maksim Bespalov.
+# Required Notice: Bmaps — https://github.com/besmax/Bmaps
+# License: https://polyformproject.org/licenses/noncommercial/1.0.0
+# Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
+
+set -euo pipefail
+
+root=$(git rev-parse --show-toplevel)
+cd "$root"
+test -z "$(git status --porcelain -- mir)" || { echo 'Commit Mir changes first' >&2; exit 1; }
+revision=$(git rev-parse HEAD)
+out=${1:?Pass a new absolute scratch directory}
+case "$out" in /*) ;; *) exit 2 ;; esac
+mkdir "$out"
+git archive "$revision" mir scripts/check_mir_dokka.gradle | tar -xf - -C "$out"
+mkdir -p "$out/mir/build/deps"
+cp "${MIR_DEPS_DIR:-$root/mir/build/deps}"/*.tar.gz "$out/mir/build/deps/"
+unset MIR_DEPS_DIR
+python3 -B "$out/mir/verification/prepare_bgfx.py"
+cd "$out"
+"$root/gradlew" -p mir --offline --no-build-cache --no-configuration-cache --max-workers=2 \
+    -Pkotlin.compiler.execution.strategy=in-process -Pmir.dokka=true -Pmir.checkAbi=true \
+    -Pmir.candidate=true -Pmir.publicationRepository="$out/raw" -I "$out/scripts/check_mir_dokka.gradle" \
+    checkKotlinAbi :verifyMirDokka publishAllPublicationsToMirLocalRepository
+python3 -B mir/verification/candidate.py "$out/repo" --stage-from "$out/raw"
+python3 -B mir/verification/rehearsal.py "$out/deployment" prepare "$out/repo" "$revision"
