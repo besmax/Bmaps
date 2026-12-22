@@ -74,9 +74,16 @@ def textures(groups):
             if layer == 'landuse' and props.get('class') not in ('grass', 'cemetery', 'recreation_ground'):
                 continue
             for polygon in polygons(geometry):
-                draw.polygon(coords(polygon.exterior), color)
+                outline = coords(polygon.exterior)
+                if not polygon.interiors:
+                    draw.polygon(outline, color)
+                    continue
+                mask = Image.new("1", base.size)
+                brush = ImageDraw.Draw(mask)
+                brush.polygon(outline, 1)
                 for hole in polygon.interiors:
-                    draw.polygon(coords(hole), "#ede9db")
+                    brush.polygon(coords(hole), 0)
+                base.paste(color, (0, 0, *base.size), mask)
     for props, road in groups['transportation']:
         main = props.get('class') in ('primary', 'secondary', 'trunk', 'motorway')
         for line in getattr(road, 'geoms', [road]):

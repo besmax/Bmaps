@@ -18,7 +18,7 @@ internal class TerrainPreview(area: MapWindow, window: MapWindow, private val vi
     private val top = (area.top-window.top) * view.height / (window.bottom-window.top)
     private val width = (area.right-area.left) * view.width / (window.right-window.left)
     private val height = (area.bottom-area.top) * view.height / (window.bottom-window.top)
-    private val scale = field?.let { width/it.metres } ?: min(width, height).coerceAtMost(view.height.toDouble())
+    private val scale = field?.verticalScale(width, view.height) ?: min(width, height).coerceAtMost(view.height.toDouble())
     private fun point(u: Double, v: Double) = ScenePoint(left + u*width, top + v*height)
 
     fun surface(frame: MirGraphicsFrame): TerrainSurface? {
@@ -30,8 +30,9 @@ internal class TerrainPreview(area: MapWindow, window: MapWindow, private val vi
     }
 
     fun flight(terrain: TerrainSurface): ComposedFrame? {
+        val bias = field?.ribbonBias(width, scale) ?: 0.0
         val path = FlightPath((field?.flight ?: samples).map {
-            FlightPoint(point(it.point.x,it.point.y), it.height?.times(scale))
+            FlightPoint(point(it.point.x,it.point.y), it.height?.let { z -> z*scale + bias })
         })
         return terrain.decorate {
             track(path, 12.0, if (field == null) 0xffffb41f.toInt() else 0xffc62059.toInt())

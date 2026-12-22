@@ -40,8 +40,28 @@ class FieldTerrain(
     }
     internal val route = FlightPath(flight)
     private val relief = ReliefTile(37, 37, FloatArray(39*39) {
-        samples[(it/39-1).coerceIn(0,36)*37 + (it%39-1).coerceIn(0,36)]
+        val x = it%39-1
+        val y = it/39-1
+        val i = x.coerceIn(0,36)
+        val j = y.coerceIn(0,36)
+        val edge = samples[j*37+i]
+        2*edge - samples[(2*j-y)*37 + (2*i-x)]
     }, metres/36, metres/36)
+
+    private val peak = maxOf(1.0, samples.max().toDouble() + 8.0,
+        buildings.maxOfOrNull { maxOf(it.a.metres, it.b.metres, it.c.metres) } ?: 0.0)
+
+    // Bound the rise across a ribbon radius on either triangle of every grid cell.
+    private val rise = (0 until 36*36).maxOf {
+        val k = it + it/36
+        fun gradient(i: Int) = hypot(samples[k]-samples[i], samples[k+38]-samples[i])
+        max(gradient(k+1), gradient(k+37)).toDouble()
+    }
+
+    internal fun verticalScale(width: Double, height: Int) = min(width/metres, .55*height/peak)
+
+    internal fun ribbonBias(width: Double, scale: Double): Double =
+        max(0.0, (6*rise*36/width - 8)*scale + .5)
 
     internal fun light(azimuth: Int) = relief.shade(ReliefLight(azimuth.toDouble(), 45.0, .45))
 

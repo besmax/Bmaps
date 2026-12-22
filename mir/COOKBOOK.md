@@ -306,7 +306,7 @@ val city = surface?.decorate {
 }
 ```
 
-For concave roofs or courtyards, triangulate the cap with its holes and add only perimeter walls. For example, `surface?.decorate { triangle(ScenePoint(10.0, 10.0), 0.0, ScenePoint(30.0, 10.0), 0.0, ScenePoint(10.0, 10.0), 25.0, 0xffc7b9aa.toInt()) }` draws half a vertical wall.
+`extrude` requires a strictly convex footprint. For concave roofs or courtyards, triangulate the cap with its holes and add only perimeter walls. For example, `surface?.decorate { triangle(ScenePoint(10.0, 10.0), 0.0, ScenePoint(30.0, 10.0), 0.0, ScenePoint(10.0, 10.0), 25.0, 0xffc7b9aa.toInt()) }` draws half a vertical wall.
 
 Mir shades walls using a fixed directional light and shares the primary depth buffer with the terrain. The optional projected roof shadow assumes a horizontal receiver at the base. It uses a small elevation bias and leaves receiver depth intact. It can cut through a slope, so the Lab city leaves it disabled. Terrain picking ignores solids.
 
