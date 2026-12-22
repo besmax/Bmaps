@@ -52,3 +52,10 @@ internal fun MapWindow.supportsPoiLayout(): Boolean {
     val height = bottom - top
     return width.isFinite() && height.isFinite() && width > 0 && height > 0
 }
+
+private const val POI_MIN_ZOOM = 16
+
+internal fun MapCameraSnapshot.poiLayerZoom(): Int? {
+    if (layout.width <= 0 || layout.height <= 0 || !visibleWindow.supportsPoiLayout()) return null
+    return poiZoom().takeIf { it >= POI_MIN_ZOOM }
+}

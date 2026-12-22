@@ -112,11 +112,10 @@ private fun RasterMapContent(
     val terrain = labelCamera?.terrain
     val names = scene?.let { projectedVectorNames(it.names, requireNotNull(labelCamera)) }.orEmpty()
     val inspecting by renderer.lab.active.collectAsStateWithLifecycle()
-    val pois = if (!inspecting || scene == null || scene.inspected.isEmpty() ||
-        labelCamera?.visibleWindow?.supportsPoiLayout() != true) emptyList() else {
+    val zoom = labelCamera?.poiLayerZoom()
+    val pois = if (!inspecting || scene == null || scene.inspected.isEmpty() || zoom == null) emptyList() else {
         val camera = requireNotNull(labelCamera)
         val grid = camera.poiGrid()
-        val zoom = camera.poiZoom()
         val prepared = remember(scene.inspected, grid, hidden, zoom) {
             preparePois(grid) { add -> scene.inspected.forEach { tile -> tile.forEachPoi(hidden, zoom, add) } }
         }
