@@ -9,7 +9,8 @@
 import io
 import math
 import struct
-import sys
+import argparse
+import re
 import zipfile
 from pathlib import Path
 
@@ -87,7 +88,21 @@ def vector_packet(level, x, y, columns, rows, width, height, samples, route, til
     return bytes(data)
 
 
-def prepare(source, gpx, target, level=14, x=8709, y=5743, columns=3, rows=3):
+def index_scene(output, title):
+    if not re.fullmatch(r'[A-Za-z0-9_-]+[.]bin', output.name) or not title.strip() or any(c in title for c in '\n\r\t'):
+        raise ValueError("Invalid local scene name")
+    catalog = output.with_name("catalog.txt")
+    entries = {}
+    if catalog.exists():
+        for line in catalog.read_text().splitlines():
+            name, _, old = line.partition('\t')
+            if re.fullmatch(r'[A-Za-z0-9_-]+[.]bin', name) and output.with_name(name).is_file():
+                entries[name] = old
+    entries[output.name] = title
+    catalog.write_text(''.join(f'{name}\t{entries[name]}\n' for name in sorted(entries)))
+
+
+def prepare(source, gpx, target, level, x, y, columns, rows, title):
     side = 2**level
     if not (0 <= level <= 27 and 1 <= columns <= 8 and 1 <= rows <= 8 and
             0 <= x <= side-columns and 0 <= y <= side-rows):
@@ -122,9 +137,15 @@ def prepare(source, gpx, target, level=14, x=8709, y=5743, columns=3, rows=3):
     output = Path(target)
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_bytes(data)
-    output.with_suffix(".index").write_bytes(data[:4])
+    index_scene(output, title or output.stem)
     print(len(data), 'bytes', metres, 'metres', len(tiles), 'MVT tiles', width, height, len(route), 'points')
 
 
 if __name__ == '__main__':
-    prepare(*sys.argv[1:4], *map(int, sys.argv[4:]))
+    parser = argparse.ArgumentParser(description=__doc__)
+    for argument in ('source','gpx','target'):
+        parser.add_argument(argument)
+    parser.add_argument('area', type=int, nargs=5, help="zoom x y columns rows")
+    parser.add_argument('--title')
+    args = parser.parse_args()
+    prepare(args.source,args.gpx,args.target,*args.area,args.title)

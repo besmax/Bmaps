@@ -9,6 +9,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 package bes.max.bmaps.feature.viewer.lab
 
 import bes.max.bmaps.core.mapengine.*
+import bes.max.bmaps.domain.mapbuilder.model.PackageLayer
 import bmaps.feature.viewer.generated.resources.Res
 import bes.max.bmaps.feature.viewer.map.presentation.SurfaceExtent
 import kotlinx.coroutines.*
@@ -16,31 +17,29 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.io.bytestring.ByteString
 import org.jetbrains.compose.resources.ExperimentalResourceApi
 
+private val fileName = Regex("[A-Za-z0-9_-]+[.]bin")
+
+internal fun fieldCatalog(text: String): List<LabSource> = text.lineSequence().mapNotNull { line ->
+    val asset = line.substringBefore('\t')
+    val title = line.substringAfter('\t',"").trim()
+    if (asset.matches(fileName) && title.isNotEmpty()) LabSource(null,title,field = true,asset = asset) else null
+}.distinctBy { it.asset }.toList()
+
 @OptIn(ExperimentalResourceApi::class)
-internal suspend fun hasField(): Boolean = withContext(Dispatchers.IO) {
+internal suspend fun localFields(): List<LabSource> = withContext(Dispatchers.IO) {
     try {
-        Res.readBytes("files/terrain/innsbruck.index").isNotEmpty()
+        fieldCatalog(Res.readBytes("files/terrain/catalog.txt").decodeToString())
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (_: Exception) {
-        false
+        emptyList()
     }
 }
 
 @OptIn(ExperimentalResourceApi::class)
-internal suspend fun loadField(): LabMap? = withContext(Dispatchers.Default) {
-    val data = try {
-        Res.readBytes("files/terrain/innsbruck.bin")
-    } catch (cancelled: CancellationException) {
-        throw cancelled
-    } catch (_: Exception) {
-        return@withContext null
-    }
-    try {
-        readField(data)
-    } catch (_: IllegalArgumentException) {
-        null
-    }
+internal suspend fun loadField(asset: String): LabMap = withContext(Dispatchers.IO) {
+    require(asset.matches(fileName))
+    readField(Res.readBytes("files/terrain/$asset"))
 }
 
 internal fun readField(data: ByteArray): LabMap {
@@ -78,7 +77,7 @@ internal fun readField(data: ByteArray): LabMap {
         }
         require(offset == data.size)
         val layer = RasterLayer("vector", TileSourceFactory {
-            VectorDetailSource(FieldTiles(pyramid, tiles, true), level)
+            surfaceTileSource(FieldTiles(pyramid, tiles, true), level)
         })
         return LabMap(RasterMapConfig(pyramid, MapViewport(scale = 2.4), maxScale = 32.0),
             listOf(layer), field, vector = true)
@@ -127,3 +126,17 @@ private class FieldTiles(
         return if (vector) TileReadResult.Vector(tile, dense = true) else TileReadResult.Available(tile, RasterTileFormat.PNG)
     }
 }
+
+internal fun List<PackageLayer>.supportsSurfaceDetail(): Boolean {
+    val layer = singleOrNull { it.visible && it.opacity > 0 } ?: return false
+    return layer.content.isBasicVector && layer.tileWidth == 512 && layer.tileHeight == 512 &&
+        layer.coordinateSystem == CoordinateSystemId.WebMercator && layer.zoomRange.max <= 27
+}
+
+internal fun surfaceTileSource(source: TileSource, level: Int): TileSource =
+    VectorDetailSource(object : TileSource by source {
+        override suspend fun read(key: TileKey): TileReadResult = when (val tile = source.read(key)) {
+            is TileReadResult.Vector -> if (tile.dense) tile else tile.copy(dense = true)
+            else -> tile
+        }
+    },level)

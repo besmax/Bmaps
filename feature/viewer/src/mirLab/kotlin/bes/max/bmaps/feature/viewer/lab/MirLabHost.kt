@@ -34,7 +34,7 @@ internal data class MirLabHost(
 }
 
 internal fun labPackageQuery() = PackageQuery(states = setOf(PackageState.READY))
-internal data class LabSource(val id: String?, val name: String, val field: Boolean = false)
+internal data class LabSource(val id: String?, val name: String, val field: Boolean = false, val asset: String? = null)
 internal class LabMap(val config: RasterMapConfig, val layers: List<RasterLayer>, val terrain: FieldTerrain? = null, val vector: Boolean = false)
 
 @Inject
@@ -50,13 +50,14 @@ class MirLabViewModel(
             .map { LabSource(it.id.value, it.name) }.toPersistentList()
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList<LabSource>().toPersistentList())
 
-    internal val fieldAvailable = flow { emit(hasField()) }.stateIn(viewModelScope, SharingStarted.Lazily, false)
+    internal val fields = flow { emit(localFields().toPersistentList()) }
+        .stateIn(viewModelScope, SharingStarted.Lazily, emptyList<LabSource>().toPersistentList())
 
     private val atlas = viewModelScope.async(start = CoroutineStart.LAZY) { MirLabAtlas.load() }
 
     internal suspend fun withMap(source: LabSource, display: suspend (LabMap) -> Unit) {
         if (source.field) {
-            display(requireNotNull(loadField()))
+            display(loadField(requireNotNull(source.asset)))
             return
         }
         if (source.id == null) {
@@ -70,7 +71,7 @@ class MirLabViewModel(
             val layers = opened.manifest.layers.sortedBy { it.renderOrder }
             require(alignedLayers(layers))
             val first = layers.first()
-            val coverage = requireNotNull(offlineCoverage(first, layers.supportsVectorDetail()))
+            val coverage = requireNotNull(offlineCoverage(first, layers.supportsSurfaceDetail()))
             val pyramid = requireNotNull(coverage.mirPyramid())
             val initial = offlineInitialViewport(first, 0, pyramid, 1.0).copy(scale = 2.4)
             val config = RasterMapConfig(pyramid, initial, maxScale = 262144.0, availableLevels = coverage.displayLevels())
@@ -78,7 +79,7 @@ class MirLabViewModel(
             display(LabMap(config, layers.map { layer ->
                 RasterLayer(layer.id.value, TileSourceFactory {
                     val source = (opened.openTiles(layer.id) as? PackageResult.Success)?.value ?: error("Layer open failed")
-                    if (coverage.detail && layer.isDownloadedVector) VectorDetailSource(source, coverage.levels.last()) else source
+                    if (coverage.detail && layer.content.isBasicVector) surfaceTileSource(source, coverage.levels.last()) else source
                 }, layer.opacity.toFloat(), layer.visible)
             }, terrain, vector = coverage.detail))
         } finally {
@@ -94,7 +95,7 @@ internal class LabComparison {
     private var retained: LabWorkspaceState? = null
 
     fun select(next: LabSource) {
-        if (source?.id != next.id || (source?.field == true) != next.field) retained = null
+        if (source?.id != next.id || source?.asset != next.asset || (source?.field == true) != next.field) retained = null
         source = next
     }
 

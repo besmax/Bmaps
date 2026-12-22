@@ -63,7 +63,6 @@
     <string name="lab_graphics_city">Здания</string>
     <string name="lab_graphics_flight">Пролёт</string>
     <string name="lab_tilt">Наклон двумя пальцами</string>
-    <string name="lab_innsbruck">Инсбрук · 3D</string>
     <string name="lab_sun">Солнце рельефа</string>
-    <string name="lab_innsbruck_credit">OpenFreeMap © OpenMapTiles · © OpenStreetMap contributors · Mapzen Terrain Tiles</string>
+    <string name="lab_field_credit">OpenFreeMap © OpenMapTiles · © OpenStreetMap contributors · Mapzen Terrain Tiles</string>
 </resources>
