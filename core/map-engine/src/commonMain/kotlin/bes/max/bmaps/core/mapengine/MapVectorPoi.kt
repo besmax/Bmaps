@@ -14,6 +14,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalDensity
 import bes.max.mir.VectorFeature
 import bes.max.mir.graphics.PoiIconPages
+import kotlin.math.*
 
 internal data class MapVectorPoi(
     val category: String,
@@ -98,13 +99,24 @@ internal fun vectorPoiDraws(
 
 internal fun distributedPois(pois: List<MapVectorPoi>, camera: MapCameraSnapshot): List<MapVectorPoi> {
     if (pois.size < 2) return pois
+    val window = camera.visibleWindow
+    // Keep cells fixed in map space while the camera pans. Quantize spans to avoid drift.
+    fun step(span: Double) = 2.0.pow(round(log2(span)) - 3)
+    val width = step(window.right - window.left)
+    val height = step(window.bottom - window.top)
     val groups = pois.groupBy {
-        val point = camera.screenPosition(it.point)
-        val x = (point.x*8/camera.layout.width).toInt().coerceIn(0,7)
-        val y = (point.y*8/camera.layout.height).toInt().coerceIn(0,7)
-        y*8 + x
+        floor(it.point.x / width).toLong() to floor(it.point.y / height).toLong()
     }
-    val iterators = groups.values.map { it.iterator() }.toMutableList()
+    val iterators = groups.entries.sortedWith(compareBy({ it.key.first * 73856093L xor (it.key.second * 19349663L) },
+        { it.key.first }, { it.key.second })).map { (cell, items) ->
+        val x = cell.first + .5
+        val y = cell.second + .5
+        items.sortedWith(compareBy<MapVectorPoi> {
+            val dx = it.point.x / width - x
+            val dy = it.point.y / height - y
+            dx*dx + dy*dy
+        }.thenBy { it.point.x }.thenBy { it.point.y }.thenBy { it.category }).iterator()
+    }.toMutableList()
     return buildList {
         while (iterators.isNotEmpty()) {
             iterators.removeAll {
