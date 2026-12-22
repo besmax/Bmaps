@@ -54,14 +54,14 @@ internal class VectorInspection(
     val source: VectorFeatures, val drawing: VectorDrawing, val detail: VectorDetail,
 )
 
-internal class InspectedTile(
+internal data class InspectedTile(
     val image: MirPixels, val inspection: VectorInspection,
     private val column: Long, private val row: Long,
     private val columns: Double, private val rows: Double, val opacity: Float, private val layer: String,
 ) {
     fun buildingSource() = BuildingSource(parentWindow(column,row,columns,rows,inspection.detail), inspection.source, layer)
 
-    fun appendPois(output: PoiCandidates, camera: MapCameraSnapshot, hidden: Set<String>) {
+    fun forEachPoi(hidden: Set<String>, offer: (MapVectorPoi) -> Unit) {
         if (opacity !in 0f..1f || opacity == 0f) return
         val detail = inspection.detail
         for (feature in inspection.source.features) {
@@ -75,11 +75,7 @@ internal class InspectedTile(
                     val y = feature.y(start+i) * detail.factor - detail.y
                     if (x >= 0 && x < 1 && y >= 0 && y < 1) {
                         val point = MapPoint((column + x.toDouble()) / columns, (row + y.toDouble()) / rows)
-                        val center = camera.screenPosition(point)
-                        if (center.x >= 0 && center.x < camera.layout.width &&
-                            center.y >= 0 && center.y < camera.layout.height) {
-                            output.offer(MapVectorPoi(category, point, opacity, feature))
-                        }
+                        offer(MapVectorPoi(category, point, opacity, feature))
                     }
                 }
             }

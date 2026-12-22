@@ -132,13 +132,25 @@ private fun Map<Int, Rect>.overlapsNeighbor(slot: Int, stride: Int, bounds: Rect
     return false
 }
 
-internal fun distributedPois(pois: List<MapVectorPoi>, camera: MapCameraSnapshot): List<MapVectorPoi> {
-    if (pois.size < 2) return pois
-    val window = camera.visibleWindow
+internal data class PoiGrid(val width: Double, val height: Double)
+
+internal fun MapCameraSnapshot.poiGrid(): PoiGrid {
     // Keep cells fixed in map space while the camera pans. Quantize spans to avoid drift.
-    fun step(span: Double) = 2.0.pow(round(log2(span)) - 3)
-    val width = step(window.right - window.left)
-    val height = step(window.bottom - window.top)
+    fun step(span: Double) = if (span > 0 && span.isFinite()) 2.0.pow(round(log2(span)) - 3) else 1.0
+    return PoiGrid(step(visibleWindow.right - visibleWindow.left), step(visibleWindow.bottom - visibleWindow.top))
+}
+
+internal fun preparePois(grid: PoiGrid, collect: ((MapVectorPoi) -> Unit) -> Unit): List<MapVectorPoi>? {
+    val points = ArrayList<MapVectorPoi>()
+    val limit = POI_CANDIDATES * 8
+    collect { if (points.size <= limit) points.add(it) }
+    return if (points.size > limit) null else grid.order(points)
+}
+
+internal fun distributedPois(pois: List<MapVectorPoi>, camera: MapCameraSnapshot) = camera.poiGrid().order(pois)
+
+private fun PoiGrid.order(pois: List<MapVectorPoi>): List<MapVectorPoi> {
+    if (pois.size < 2) return pois
     val groups = pois.groupBy {
         floor(it.point.x / width).toLong() to floor(it.point.y / height).toLong()
     }

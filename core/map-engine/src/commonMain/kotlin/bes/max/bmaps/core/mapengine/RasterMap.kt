@@ -113,13 +113,20 @@ private fun RasterMapContent(
     val names = scene?.let { projectedVectorNames(it.names, requireNotNull(labelCamera)) }.orEmpty()
     val inspecting by renderer.lab.active.collectAsStateWithLifecycle()
     val pois = if (!inspecting || scene == null || scene.inspected.isEmpty()) emptyList() else {
-        val candidates = remember(scene.inspected, labelCamera, hidden) {
-            val visible = PoiCandidates()
-            scene.inspected.forEach { it.appendPois(visible, requireNotNull(labelCamera), hidden) }
-            visible.entries
-        }
         val camera = requireNotNull(labelCamera)
-        val ordered = if (terrain == null) candidates else remember(candidates,camera) { distributedPois(candidates,camera) }
+        val grid = terrain?.let { camera.poiGrid() }
+        val prepared = remember(scene.inspected, grid, hidden) {
+            grid?.let { preparePois(it) { add -> scene.inspected.forEach { tile -> tile.forEachPoi(hidden, add) } } }
+        }
+        val ordered = prepared ?: remember(scene.inspected, camera, hidden) {
+            val visible = PoiCandidates()
+            for (tile in scene.inspected) tile.forEachPoi(hidden) { poi ->
+                val center = camera.screenPosition(poi.point)
+                if (center.x >= 0 && center.x < camera.layout.width && center.y >= 0 && center.y < camera.layout.height)
+                    visible.offer(poi)
+            }
+            if (grid == null) visible.entries else distributedPois(visible.entries, camera)
+        }
         projectedVectorPois(ordered, camera, names, categories - hidden)
     }
     DisposableEffect(renderer, tiltEnabled) {
