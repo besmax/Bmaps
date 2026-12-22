@@ -13,7 +13,7 @@ import bes.max.bmaps.core.mapengine.overlay.MapPath
 import bes.max.bmaps.core.mapengine.overlay.MapStroke
 import bes.max.bmaps.core.mapengine.overlay.MapStrokeStyle
 import bes.max.bmaps.core.mapengine.render.MirGeometryCache
-import bes.max.bmaps.core.mapengine.render.MirGraphicsFrame
+import bes.max.bmaps.core.mapengine.graphics.MirGraphicsFrame
 import bes.max.bmaps.core.mapengine.render.mirHitPath
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color

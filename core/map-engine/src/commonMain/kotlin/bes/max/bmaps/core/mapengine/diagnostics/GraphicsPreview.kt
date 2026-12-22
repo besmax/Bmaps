@@ -8,14 +8,14 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.core.mapengine.diagnostics
 
-import bes.max.bmaps.core.mapengine.render.texture
-import bes.max.bmaps.core.mapengine.render.tilePixel as projectedTilePixel
+import bes.max.bmaps.core.mapengine.graphics.texture
+import bes.max.bmaps.core.mapengine.graphics.tilePixel as projectedTilePixel
 import bes.max.bmaps.core.mapengine.MapWindow
 import bes.max.bmaps.core.mapengine.camera.MapCameraSnapshot
-import bes.max.bmaps.core.mapengine.render.MirGraphicsFrame
-import bes.max.bmaps.core.mapengine.render.MirGraphicsQuad
-import bes.max.bmaps.core.mapengine.render.MirPixels
-import bes.max.bmaps.core.mapengine.render.MirSlotCache
+import bes.max.bmaps.core.mapengine.graphics.MirGraphicsFrame
+import bes.max.bmaps.core.mapengine.graphics.MirGraphicsQuad
+import bes.max.bmaps.core.mapengine.graphics.MirPixels
+import bes.max.bmaps.core.mapengine.graphics.MirSlotCache
 import bes.max.bmaps.core.mapengine.terrain.FieldTerrain
 import bes.max.bmaps.core.mapengine.terrain.TerrainFace
 import bes.max.bmaps.core.mapengine.terrain.TerrainPreview
@@ -24,8 +24,8 @@ import bes.max.mir.*
 import bes.max.mir.graphics.*
 import kotlin.math.*
 
-typealias MapGraphicsMode = bes.max.bmaps.core.mapengine.render.MapGraphicsMode
-typealias MapGraphicsHandle = bes.max.bmaps.core.mapengine.render.MapGraphicsHandle
+typealias MapGraphicsMode = bes.max.bmaps.core.mapengine.graphics.MapGraphicsMode
+typealias MapGraphicsHandle = bes.max.bmaps.core.mapengine.graphics.MapGraphicsHandle
 
 internal fun MapGraphicsHandle?.tilePixel(pixel: Offset) = projectedTilePixel(pixel)
 

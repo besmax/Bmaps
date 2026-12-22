@@ -9,8 +9,8 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 package bes.max.bmaps.core.mapengine.vector
 
 import bes.max.bmaps.core.mapengine.MapWindow
-import bes.max.bmaps.core.mapengine.render.MirGraphicsFrame
-import bes.max.bmaps.core.mapengine.render.MirGraphicsQuad
+import bes.max.bmaps.core.mapengine.graphics.MirGraphicsFrame
+import bes.max.bmaps.core.mapengine.graphics.MirGraphicsQuad
 
 // Crop in the unrotated camera plane so the same edges apply to all three grids.
 internal fun MirGraphicsFrame.clipDenseGrid(bounds: MapWindow, window: MapWindow): MirGraphicsFrame {

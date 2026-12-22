@@ -18,10 +18,10 @@ import bes.max.bmaps.core.mapengine.integration.MirTileTransition
 import bes.max.bmaps.core.mapengine.camera.MapCameraSnapshot
 import bes.max.bmaps.core.mapengine.camera.cameraDestination
 import bes.max.bmaps.core.mapengine.overlay.MapPath
-import bes.max.bmaps.core.mapengine.render.MirGraphicsFrame
-import bes.max.bmaps.core.mapengine.render.MirGraphicsQuad
-import bes.max.bmaps.core.mapengine.render.MirPixels
-import bes.max.bmaps.core.mapengine.render.MirSlotCache
+import bes.max.bmaps.core.mapengine.graphics.MirGraphicsFrame
+import bes.max.bmaps.core.mapengine.graphics.MirGraphicsQuad
+import bes.max.bmaps.core.mapengine.graphics.MirPixels
+import bes.max.bmaps.core.mapengine.graphics.MirSlotCache
 import bes.max.bmaps.core.mapengine.render.MirZoomBlend
 import bes.max.bmaps.core.mapengine.render.mirCamera
 import bes.max.bmaps.core.mapengine.camera.point

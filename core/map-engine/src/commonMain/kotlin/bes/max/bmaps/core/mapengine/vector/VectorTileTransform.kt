@@ -9,7 +9,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 package bes.max.bmaps.core.mapengine.vector
 
 import bes.max.bmaps.core.mapengine.MapWindow
-import bes.max.bmaps.core.mapengine.render.MirGraphicsQuad
+import bes.max.bmaps.core.mapengine.graphics.MirGraphicsQuad
 import bes.max.bmaps.core.mapengine.VectorDetail
 
 internal data class VectorTileTransform(

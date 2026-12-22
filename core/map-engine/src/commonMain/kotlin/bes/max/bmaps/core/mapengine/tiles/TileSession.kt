@@ -22,7 +22,7 @@ import bes.max.bmaps.core.mapengine.TileReadFailure
 import bes.max.bmaps.core.mapengine.TileReadResult
 import bes.max.bmaps.core.mapengine.TileSource
 import bes.max.bmaps.core.mapengine.metrics.MapPresentationCapture
-import bes.max.bmaps.core.mapengine.render.MirPixels
+import bes.max.bmaps.core.mapengine.graphics.MirPixels
 import bes.max.bmaps.core.mapengine.vector.DENSE_TILE_BYTES
 import bes.max.bmaps.core.mapengine.vector.InspectedSources
 import bes.max.bmaps.core.mapengine.vector.OfflineVectorStyle

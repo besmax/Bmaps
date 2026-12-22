@@ -8,6 +8,9 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.core.mapengine.render
 
+import bes.max.bmaps.core.mapengine.graphics.FrameSubmission
+import bes.max.bmaps.core.mapengine.graphics.MirGraphicsFrame
+
 import bes.max.bmaps.core.mapengine.diagnostics.LabGraphicsPreview
 import bes.max.bmaps.core.mapengine.metrics.MapPresentationCapture
 import bes.max.bmaps.core.mapengine.vector.MapVectorLab
@@ -21,5 +24,3 @@ internal expect fun MirGraphicsSurface(
 
 internal expect val supportsVectorPair: Boolean
 expect val supportsMapTilt: Boolean
-
-internal expect fun decodeMirPixels(bytes: ByteArray): MirPixels?

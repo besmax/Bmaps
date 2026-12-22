@@ -20,7 +20,7 @@ import bes.max.bmaps.core.mapengine.overlay.MapMarker
 import bes.max.bmaps.core.mapengine.overlay.MapMarkerAnchor
 import bes.max.bmaps.core.mapengine.overlay.MapMarkerLayer
 import bes.max.bmaps.core.mapengine.overlay.MapMarkerMode
-import bes.max.bmaps.core.mapengine.render.MirGraphicsFrame
+import bes.max.bmaps.core.mapengine.graphics.MirGraphicsFrame
 import bes.max.bmaps.core.mapengine.render.mirCamera
 import bes.max.bmaps.core.mapengine.render.withGeometry
 import bes.max.bmaps.core.mapengine.tiles.localViewport

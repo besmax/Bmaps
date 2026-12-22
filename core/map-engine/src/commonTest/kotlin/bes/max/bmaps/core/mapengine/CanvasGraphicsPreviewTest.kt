@@ -9,9 +9,9 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 package bes.max.bmaps.core.mapengine
 
 import bes.max.bmaps.core.mapengine.diagnostics.canvasDraws
-import bes.max.bmaps.core.mapengine.render.MirGraphicsFrame
-import bes.max.bmaps.core.mapengine.render.MirGraphicsQuad
-import bes.max.bmaps.core.mapengine.render.MirPixels
+import bes.max.bmaps.core.mapengine.graphics.MirGraphicsFrame
+import bes.max.bmaps.core.mapengine.graphics.MirGraphicsQuad
+import bes.max.bmaps.core.mapengine.graphics.MirPixels
 import kotlin.test.*
 
 class CanvasGraphicsPreviewTest {

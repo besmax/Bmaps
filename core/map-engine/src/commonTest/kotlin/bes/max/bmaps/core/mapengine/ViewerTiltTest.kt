@@ -16,10 +16,10 @@ import bes.max.bmaps.core.mapengine.camera.screenPosition
 import bes.max.bmaps.core.mapengine.camera.withViewport
 import bes.max.bmaps.core.mapengine.diagnostics.GraphicsPreview
 import bes.max.bmaps.core.mapengine.diagnostics.MapGraphicsMode
-import bes.max.bmaps.core.mapengine.render.MirGraphicsFrame
-import bes.max.bmaps.core.mapengine.render.MirGraphicsQuad
-import bes.max.bmaps.core.mapengine.render.MirPixels
-import bes.max.bmaps.core.mapengine.render.MirSlotCache
+import bes.max.bmaps.core.mapengine.graphics.MirGraphicsFrame
+import bes.max.bmaps.core.mapengine.graphics.MirGraphicsQuad
+import bes.max.bmaps.core.mapengine.graphics.MirPixels
+import bes.max.bmaps.core.mapengine.graphics.MirSlotCache
 import bes.max.bmaps.core.mapengine.render.mirCamera
 import bes.max.bmaps.core.mapengine.render.withBackground
 import androidx.compose.runtime.MonotonicFrameClock

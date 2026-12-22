@@ -13,7 +13,7 @@ ENGINE = Path(__file__).resolve().parents[1] / "core/map-engine/src/commonMain/k
 
 class RenderingOwnershipTest(unittest.TestCase):
     def test_frame_and_label_code_do_not_import_diagnostic_controls(self):
-        for name in ("render/FrameSubmission.kt", "vector/MapVectorName.kt", "render/SceneTexture.kt"):
+        for name in ("graphics/FrameSubmission.kt", "vector/MapVectorName.kt", "graphics/SceneTexture.kt"):
             with self.subTest(name=name):
                 self.assertNotIn("mapengine.diagnostics.", (ENGINE / name).read_text(encoding="utf-8"))
 

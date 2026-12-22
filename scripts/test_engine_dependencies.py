@@ -44,3 +44,9 @@ class EngineDependenciesTest(unittest.TestCase):
         self.assertNotIn("vector", graph["terrain"])
         self.assertNotIn("diagnostics", graph["tiles"])
         self.assertFalse(graph["metrics"] - {"root"})
+
+    def test_graphics_primitives_precede_overlay_assembly_on_both_hosts(self):
+        graph = dependencies()
+        self.assertNotIn("render", graph["overlay"])
+        self.assertEqual(graph["graphics"], set())
+        self.assertEqual(cycles(graph), [])

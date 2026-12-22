@@ -10,11 +10,11 @@ package bes.max.bmaps.core.mapengine
 
 import bes.max.bmaps.core.mapengine.render.AndroidMirRenderer
 import bes.max.bmaps.core.mapengine.render.AndroidMirStatus
-import bes.max.bmaps.core.mapengine.render.MirGraphicsFrame
+import bes.max.bmaps.core.mapengine.graphics.MirGraphicsFrame
 import bes.max.bmaps.core.mapengine.render.MirSurfaceSession
 import bes.max.bmaps.core.mapengine.render.MirSurfaceStart
 import bes.max.bmaps.core.mapengine.render.MirSurfaceUpdate
-import bes.max.bmaps.core.mapengine.render.packMirPremultipliedPixels
+import bes.max.bmaps.core.mapengine.graphics.packMirPremultipliedPixels
 import bes.max.mir.recovery.RendererBackend
 import bes.max.mir.recovery.RendererImplementation
 import bes.max.mir.recovery.RendererLaunch

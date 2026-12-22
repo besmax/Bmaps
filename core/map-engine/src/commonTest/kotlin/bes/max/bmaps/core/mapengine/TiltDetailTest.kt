@@ -11,8 +11,8 @@ package bes.max.bmaps.core.mapengine
 import bes.max.bmaps.core.mapengine.camera.MapCameraSnapshot
 import bes.max.bmaps.core.mapengine.camera.mapPosition
 import bes.max.bmaps.core.mapengine.camera.screenPosition
-import bes.max.bmaps.core.mapengine.render.MirGraphicsQuad
-import bes.max.bmaps.core.mapengine.render.MirPixels
+import bes.max.bmaps.core.mapengine.graphics.MirGraphicsQuad
+import bes.max.bmaps.core.mapengine.graphics.MirPixels
 import bes.max.bmaps.core.mapengine.render.mirCamera
 import bes.max.bmaps.core.mapengine.tiles.MirTileFrames
 import bes.max.bmaps.core.mapengine.tiles.TileSession

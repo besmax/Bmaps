@@ -8,8 +8,8 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.core.mapengine
 
-import bes.max.bmaps.core.mapengine.render.FrameSubmission
-import bes.max.bmaps.core.mapengine.render.MirGraphicsFrame
+import bes.max.bmaps.core.mapengine.graphics.FrameSubmission
+import bes.max.bmaps.core.mapengine.graphics.MirGraphicsFrame
 import kotlin.test.*
 
 class FrameSubmissionTest {

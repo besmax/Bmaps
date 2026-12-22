@@ -21,9 +21,9 @@ import bes.max.bmaps.core.mapengine.overlay.artworkOverscanPx
 import bes.max.bmaps.core.mapengine.overlay.artworkVisible
 import bes.max.bmaps.core.mapengine.overlay.decodeMarkerImage
 import bes.max.bmaps.core.mapengine.overlay.hitArtwork
-import bes.max.bmaps.core.mapengine.render.MirGraphicsFrame
-import bes.max.bmaps.core.mapengine.render.MirPixels
-import bes.max.bmaps.core.mapengine.render.MirSlotCache
+import bes.max.bmaps.core.mapengine.graphics.MirGraphicsFrame
+import bes.max.bmaps.core.mapengine.graphics.MirPixels
+import bes.max.bmaps.core.mapengine.graphics.MirSlotCache
 import bes.max.bmaps.core.mapengine.render.withGeometry
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color

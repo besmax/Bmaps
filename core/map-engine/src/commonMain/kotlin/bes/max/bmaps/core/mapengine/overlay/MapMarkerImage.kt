@@ -8,8 +8,8 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.core.mapengine.overlay
 
-import bes.max.bmaps.core.mapengine.render.MirPixels
-import bes.max.bmaps.core.mapengine.render.decodeMirPixels
+import bes.max.bmaps.core.mapengine.graphics.MirPixels
+import bes.max.bmaps.core.mapengine.graphics.decodeMirPixels
 import androidx.compose.ui.graphics.Color
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException

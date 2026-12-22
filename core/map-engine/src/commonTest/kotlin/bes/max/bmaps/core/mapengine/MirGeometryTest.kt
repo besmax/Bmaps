@@ -17,12 +17,12 @@ import bes.max.bmaps.core.mapengine.overlay.MapMarkerLayer
 import bes.max.bmaps.core.mapengine.overlay.MapMarkerMode
 import bes.max.bmaps.core.mapengine.overlay.MapMarkerPose
 import bes.max.bmaps.core.mapengine.overlay.MapPath
-import bes.max.bmaps.core.mapengine.render.MAX_QUADS
+import bes.max.bmaps.core.mapengine.graphics.MAX_QUADS
 import bes.max.bmaps.core.mapengine.render.MirGeometryCache
-import bes.max.bmaps.core.mapengine.render.MirGraphicsFrame
-import bes.max.bmaps.core.mapengine.render.MirGraphicsQuad
+import bes.max.bmaps.core.mapengine.graphics.MirGraphicsFrame
+import bes.max.bmaps.core.mapengine.graphics.MirGraphicsQuad
 import bes.max.bmaps.core.mapengine.render.MirOverlayFrame
-import bes.max.bmaps.core.mapengine.render.MirPixels
+import bes.max.bmaps.core.mapengine.graphics.MirPixels
 import bes.max.bmaps.core.mapengine.render.insertVectors
 import bes.max.bmaps.core.mapengine.render.mirHitMarker
 import bes.max.bmaps.core.mapengine.render.mirHitPath

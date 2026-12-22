@@ -8,7 +8,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.core.mapengine.overlay
 
-import bes.max.bmaps.core.mapengine.render.MirGraphicsQuad
+import bes.max.bmaps.core.mapengine.graphics.MirGraphicsQuad
 import androidx.compose.ui.geometry.Offset
 import kotlin.math.abs
 import kotlin.math.ceil

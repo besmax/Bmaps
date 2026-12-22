@@ -9,7 +9,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 package bes.max.bmaps.core.mapengine.vector
 
 import bes.max.bmaps.core.mapengine.overlay.coverage
-import bes.max.bmaps.core.mapengine.render.MirPixels
+import bes.max.bmaps.core.mapengine.graphics.MirPixels
 import bes.max.mir.VectorMesh
 import kotlin.math.ceil
 import kotlin.math.max

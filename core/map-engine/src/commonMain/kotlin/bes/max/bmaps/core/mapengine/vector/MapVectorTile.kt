@@ -14,8 +14,8 @@ import bes.max.bmaps.core.mapengine.camera.MapCameraSnapshot
 import bes.max.bmaps.core.mapengine.camera.MirGestureRotation
 import bes.max.bmaps.core.mapengine.camera.coverageWindow
 import bes.max.bmaps.core.mapengine.camera.surfaceHeight
-import bes.max.bmaps.core.mapengine.render.MAX_QUADS
-import bes.max.bmaps.core.mapengine.render.MirGraphicsQuad
+import bes.max.bmaps.core.mapengine.graphics.MAX_QUADS
+import bes.max.bmaps.core.mapengine.graphics.MirGraphicsQuad
 import bes.max.mir.ScenePoint
 import bes.max.mir.VectorTileBatch
 

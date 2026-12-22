@@ -10,6 +10,11 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.core.mapengine.render
 
+import bes.max.bmaps.core.mapengine.graphics.FrameSubmission
+import bes.max.bmaps.core.mapengine.graphics.MirGraphicsFrame
+import bes.max.bmaps.core.mapengine.graphics.MirGraphicsQuad
+import bes.max.bmaps.core.mapengine.graphics.MirSlotCache
+
 import bes.max.bmaps.core.mapengine.diagnostics.LabGraphicsPreview
 import bes.max.bmaps.core.mapengine.metrics.MapPresentationCapture
 import bes.max.bmaps.core.mapengine.diagnostics.MetalPresentationObservation

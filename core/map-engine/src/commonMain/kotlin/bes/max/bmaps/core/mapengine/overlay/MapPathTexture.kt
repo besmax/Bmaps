@@ -10,9 +10,9 @@ package bes.max.bmaps.core.mapengine.overlay
 
 import bes.max.bmaps.core.mapengine.MapPoint
 import bes.max.bmaps.core.mapengine.MapWindow
-import bes.max.bmaps.core.mapengine.render.MAX_PATH_POINTS
-import bes.max.bmaps.core.mapengine.render.MirGraphicsQuad
-import bes.max.bmaps.core.mapengine.render.MirPixels
+import bes.max.bmaps.core.mapengine.graphics.MAX_PATH_POINTS
+import bes.max.bmaps.core.mapengine.graphics.MirGraphicsQuad
+import bes.max.bmaps.core.mapengine.graphics.MirPixels
 import androidx.compose.ui.geometry.Offset
 import bes.max.mir.Camera
 import bes.max.mir.SceneViewport

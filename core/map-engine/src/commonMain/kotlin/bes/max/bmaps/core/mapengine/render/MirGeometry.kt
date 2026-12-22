@@ -8,6 +8,14 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.core.mapengine.render
 
+import bes.max.bmaps.core.mapengine.graphics.MAX_PATH_POINTS
+import bes.max.bmaps.core.mapengine.graphics.MAX_QUADS
+import bes.max.bmaps.core.mapengine.graphics.MIR_PIN_SIZE
+import bes.max.bmaps.core.mapengine.graphics.MirGraphicsFrame
+import bes.max.bmaps.core.mapengine.graphics.MirGraphicsQuad
+import bes.max.bmaps.core.mapengine.graphics.MirPixels
+import bes.max.bmaps.core.mapengine.graphics.texture
+
 
 import bes.max.bmaps.core.mapengine.MapPoint
 import bes.max.bmaps.core.mapengine.MapWindow
@@ -28,17 +36,14 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.updateAndGet
 
-internal const val MAX_QUADS = 10_000
 private const val MAX_OVERLAY_TEXTURES = 16
 private const val MAX_OVERLAY_BYTES = 2 * 1024 * 1024L
 internal const val MAX_RASTER_TEXTURES = 64
 private const val MAX_RASTER_UPLOAD_BYTES = 8 * 1024 * 1024L
 private const val MAX_OVERLAY_INPUTS = 100_000
-internal const val MAX_PATH_POINTS = 100_000
 private const val MAX_FILL_EDGE_VISITS = 1_048_576L
 internal const val MIR_STROKE_RADIUS = 1.5
 private const val FILL_OPACITY = 0.22f
-internal const val MIR_PIN_SIZE = 16
 private const val PIN_TEXTURE_BYTES = MIR_PIN_SIZE * MIR_PIN_SIZE * 4
 private const val PIN_KEY_FLAG = 1 shl 24
 

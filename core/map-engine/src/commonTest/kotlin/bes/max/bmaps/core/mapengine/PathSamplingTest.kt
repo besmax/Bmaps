@@ -9,8 +9,8 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 package bes.max.bmaps.core.mapengine
 
 import bes.max.bmaps.core.mapengine.overlay.hitPathTexture
-import bes.max.bmaps.core.mapengine.render.MirGraphicsQuad
-import bes.max.bmaps.core.mapengine.render.MirPixels
+import bes.max.bmaps.core.mapengine.graphics.MirGraphicsQuad
+import bes.max.bmaps.core.mapengine.graphics.MirPixels
 import androidx.compose.ui.geometry.Offset
 import kotlin.test.Test
 import kotlin.test.assertFalse

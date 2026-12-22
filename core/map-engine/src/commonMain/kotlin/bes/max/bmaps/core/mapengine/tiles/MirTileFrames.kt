@@ -20,9 +20,9 @@ import bes.max.bmaps.core.mapengine.camera.contains
 import bes.max.bmaps.core.mapengine.camera.content
 import bes.max.bmaps.core.mapengine.camera.coverageWindow
 import bes.max.bmaps.core.mapengine.metrics.MapPresentationCapture
-import bes.max.bmaps.core.mapengine.render.MirGraphicsFrame
-import bes.max.bmaps.core.mapengine.render.MirGraphicsQuad
-import bes.max.bmaps.core.mapengine.render.MirPixels
+import bes.max.bmaps.core.mapengine.graphics.MirGraphicsFrame
+import bes.max.bmaps.core.mapengine.graphics.MirGraphicsQuad
+import bes.max.bmaps.core.mapengine.graphics.MirPixels
 import bes.max.bmaps.core.mapengine.vector.InspectedTile
 import bes.max.bmaps.core.mapengine.vector.MapVectorName
 import bes.max.bmaps.core.mapengine.vector.VectorOptions

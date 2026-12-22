@@ -20,8 +20,8 @@ import bes.max.bmaps.core.mapengine.overlay.MapMarkerMode
 import bes.max.bmaps.core.mapengine.overlay.MapMarkerPose
 import bes.max.bmaps.core.mapengine.overlay.MapMarkerStats
 import bes.max.bmaps.core.mapengine.overlay.MarkerSelection
-import bes.max.bmaps.core.mapengine.render.MAX_QUADS
-import bes.max.bmaps.core.mapengine.render.MirGraphicsFrame
+import bes.max.bmaps.core.mapengine.graphics.MAX_QUADS
+import bes.max.bmaps.core.mapengine.graphics.MirGraphicsFrame
 import bes.max.bmaps.core.mapengine.render.mirHitMarker
 import bes.max.bmaps.core.mapengine.render.withBackground
 import bes.max.bmaps.core.mapengine.render.withGeometry

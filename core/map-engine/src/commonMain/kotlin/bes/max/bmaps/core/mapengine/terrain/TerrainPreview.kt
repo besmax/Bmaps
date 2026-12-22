@@ -11,7 +11,7 @@ package bes.max.bmaps.core.mapengine.terrain
 import bes.max.bmaps.core.mapengine.MapPoint
 import bes.max.bmaps.core.mapengine.MapViewport
 import bes.max.bmaps.core.mapengine.MapWindow
-import bes.max.bmaps.core.mapengine.render.MirGraphicsFrame
+import bes.max.bmaps.core.mapengine.graphics.MirGraphicsFrame
 import bes.max.bmaps.core.mapengine.camera.point
 import bes.max.mir.*
 import bes.max.mir.graphics.*

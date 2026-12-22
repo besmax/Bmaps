@@ -10,9 +10,9 @@ package bes.max.bmaps.core.mapengine.diagnostics
 
 import bes.max.bmaps.core.mapengine.overlay.MapMarkerImage
 import bes.max.bmaps.core.mapengine.overlay.toMarkerBitmap
-import bes.max.bmaps.core.mapengine.render.MirGraphicsFrame
-import bes.max.bmaps.core.mapengine.render.MirGraphicsQuad
-import bes.max.bmaps.core.mapengine.render.MirPixels
+import bes.max.bmaps.core.mapengine.graphics.MirGraphicsFrame
+import bes.max.bmaps.core.mapengine.graphics.MirGraphicsQuad
+import bes.max.bmaps.core.mapengine.graphics.MirPixels
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable

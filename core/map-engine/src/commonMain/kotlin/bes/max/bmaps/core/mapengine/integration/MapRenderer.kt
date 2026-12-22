@@ -26,10 +26,10 @@ import bes.max.bmaps.core.mapengine.diagnostics.MapGraphicsMode
 import bes.max.bmaps.core.mapengine.metrics.MapPresentationCapture
 import bes.max.bmaps.core.mapengine.metrics.MapPresentationProfile
 import bes.max.bmaps.core.mapengine.diagnostics.tilted
-import bes.max.bmaps.core.mapengine.render.MirGraphicsFrame
+import bes.max.bmaps.core.mapengine.graphics.MirGraphicsFrame
 import bes.max.bmaps.core.mapengine.render.MirZoomBlend
 import bes.max.bmaps.core.mapengine.render.canReveal
-import bes.max.bmaps.core.mapengine.render.decodeMirPixels
+import bes.max.bmaps.core.mapengine.graphics.decodeMirPixels
 import bes.max.bmaps.core.mapengine.render.mirCamera
 import bes.max.bmaps.core.mapengine.render.reproject
 import bes.max.bmaps.core.mapengine.render.supportsVectorPair
@@ -41,7 +41,7 @@ import bes.max.bmaps.core.mapengine.tiles.TileSession
 import bes.max.bmaps.core.mapengine.tiles.TileTrial
 import bes.max.bmaps.core.mapengine.tiles.TileTrialControls
 import bes.max.bmaps.core.mapengine.vector.InspectedTile
-import bes.max.bmaps.core.mapengine.render.FrameSubmission
+import bes.max.bmaps.core.mapengine.graphics.FrameSubmission
 import bes.max.bmaps.core.mapengine.vector.MapVectorLab
 import bes.max.bmaps.core.mapengine.vector.MapVectorName
 import bes.max.bmaps.core.mapengine.vector.VectorOptions

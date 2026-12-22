@@ -10,7 +10,7 @@ package bes.max.bmaps.core.mapengine.tiles
 
 import bes.max.bmaps.core.mapengine.camera.MapCameraSnapshot
 import bes.max.bmaps.core.mapengine.camera.MirGestureRotation
-import bes.max.bmaps.core.mapengine.render.MirGraphicsQuad
+import bes.max.bmaps.core.mapengine.graphics.MirGraphicsQuad
 import bes.max.mir.ScenePoint
 import kotlin.math.*
 

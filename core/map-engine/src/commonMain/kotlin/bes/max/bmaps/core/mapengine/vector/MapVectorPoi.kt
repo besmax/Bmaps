@@ -11,7 +11,7 @@ package bes.max.bmaps.core.mapengine.vector
 import bes.max.bmaps.core.mapengine.MapPoint
 import bes.max.bmaps.core.mapengine.camera.MapCameraSnapshot
 import bes.max.bmaps.core.mapengine.camera.screenPosition
-import bes.max.bmaps.core.mapengine.render.MirGraphicsQuad
+import bes.max.bmaps.core.mapengine.graphics.MirGraphicsQuad
 import bes.max.bmaps.core.mapengine.camera.contentPoint
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember

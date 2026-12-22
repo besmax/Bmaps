@@ -10,11 +10,11 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.core.mapengine
 
-import bes.max.bmaps.core.mapengine.render.MirGraphicsQuad
+import bes.max.bmaps.core.mapengine.graphics.MirGraphicsQuad
 import bes.max.bmaps.core.mapengine.render.MirIosGraphicsHost
 import bes.max.bmaps.core.mapengine.render.MirIosRecovery
 import bes.max.bmaps.core.mapengine.render.MirSurfaceStart
-import bes.max.bmaps.core.mapengine.render.decodeMirPixels
+import bes.max.bmaps.core.mapengine.graphics.decodeMirPixels
 import bes.max.bmaps.core.mapengine.render.mirCamera
 import bes.max.bmaps.core.mapengine.tiles.MirTileFrames
 import bes.max.bmaps.core.mapengine.tiles.TileSession

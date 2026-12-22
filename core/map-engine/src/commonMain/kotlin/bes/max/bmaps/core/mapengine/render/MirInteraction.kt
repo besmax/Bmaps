@@ -8,6 +8,10 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.core.mapengine.render
 
+import bes.max.bmaps.core.mapengine.graphics.MIR_PIN_SIZE
+import bes.max.bmaps.core.mapengine.graphics.MirGraphicsFrame
+import bes.max.bmaps.core.mapengine.graphics.texture
+
 import bes.max.bmaps.core.mapengine.camera.mirScreenPosition
 import bes.max.bmaps.core.mapengine.camera.mirTapPosition
 

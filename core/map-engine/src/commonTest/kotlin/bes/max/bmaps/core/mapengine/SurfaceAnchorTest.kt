@@ -13,7 +13,7 @@ import bes.max.bmaps.core.mapengine.camera.screenPosition
 import bes.max.bmaps.core.mapengine.overlay.MapMarker
 import bes.max.bmaps.core.mapengine.overlay.MapMarkerAnchor
 import bes.max.bmaps.core.mapengine.render.MirGeometryCache
-import bes.max.bmaps.core.mapengine.render.MirGraphicsFrame
+import bes.max.bmaps.core.mapengine.graphics.MirGraphicsFrame
 import bes.max.bmaps.core.mapengine.terrain.FieldTerrain
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.IntSize
