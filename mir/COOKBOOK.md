@@ -340,3 +340,21 @@ val hit = frame.draws.lastOrNull { it.hitGeometry(screen.x, screen.y, margin = 2
 ```
 
 Use `PlacedPoi.contains` for alpha-aware icon hits. See the [round-trip and edge tests](mir-core/src/commonTest/kotlin/bes/max/mir/graphics/OverlayProjectionTest.kt).
+
+## Place point and road labels
+
+Use `bes.max.mir.compose.vector` with Compose pixel offsets or a caller-owned world type. Pass a new source key when the data or theme changes and a new pose key when the camera moves. Keep both keys stable while additional tiles arrive.
+
+```kotlin
+val history = LabelHistory<String, Int, Offset>()
+val layout = VectorLabelLayout<Offset>(100, 100, { it }, { it })
+val visible = mutableListOf<LabelCandidate<Offset>>()
+val draws = layout.place(
+    listOf(LabelCandidate("Tokyo", Offset(50f, 50f), 1f)),
+    previous = history.anchors("cities", 1),
+    accepted = { name, _ -> visible.add(name) },
+) { text -> textures[text] }
+history.present("cities", 1, visible)
+```
+
+Here `textures` is a caller-owned map from text to a premultiplied `TextureImage`. Submit all strips of a name together and reserve their bounds when placing icons. [Executable cases](mir-compose/src/commonTest/kotlin/bes/max/mir/compose/vector/VectorLabelLayoutTest.kt) cover measurement, roads, forks and priority history.

@@ -6,38 +6,36 @@ License: https://polyformproject.org/licenses/noncommercial/1.0.0
 Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 */
 
-package bes.max.bmaps.core.mapengine.vector
+package bes.max.mir.compose.vector
 
-import bes.max.bmaps.core.mapengine.MapPoint
-import bes.max.bmaps.core.mapengine.camera.MapCameraSnapshot
-import bes.max.bmaps.core.mapengine.camera.screenPosition
 import androidx.compose.ui.geometry.Offset
 import kotlin.math.floor
 
 private data class RoadKey(val text: String, val source: String, val priority: Int)
 
-internal fun connectedNames(names: List<MapVectorName>, camera: MapCameraSnapshot): List<MapVectorName> {
-    val result = mutableListOf<MapVectorName>()
-    val roads = linkedMapOf<RoadKey, MutableList<MapVectorName>>()
+internal fun <P : Any> connectedNames(names: List<LabelCandidate<P>>, project: (P) -> Offset): List<LabelCandidate<P>> {
+    val result = mutableListOf<LabelCandidate<P>>()
+    val roads = linkedMapOf<RoadKey, MutableList<LabelCandidate<P>>>()
     for (name in names.take(2048)) {
         if (name.opacity !in 0f..1f || name.opacity == 0f) continue
         if (name.path.isEmpty()) result.add(name)
         else if (name.path.size in 2..2048) {
+            if (!project(name.path.first()).validAnchor() || !project(name.path.last()).validAnchor()) continue
             val key = RoadKey(name.text, name.source, name.priority)
             roads.getOrPut(key) { mutableListOf() }.add(name)
         }
     }
     for (parts in roads.values) {
         if (parts.size == 1) result.add(parts.first())
-        else joinRoad(parts, camera, result)
+        else joinRoad(parts, project, result)
     }
     return result
 }
 
 // Endpoint 2*i starts part i, 2*i+1 ends it. Require a unique mutual match so
 // crossing streets and forks cannot splice unrelated arms together.
-private fun joinRoad(parts: List<MapVectorName>, camera: MapCameraSnapshot, result: MutableList<MapVectorName>) {
-    val ends = parts.flatMap { listOf(camera.screenPosition(it.path.first()), camera.screenPosition(it.path.last())) }
+private fun <P : Any> joinRoad(parts: List<LabelCandidate<P>>, project: (P) -> Offset, result: MutableList<LabelCandidate<P>>) {
+    val ends = parts.flatMap { listOf(project(it.path.first()), project(it.path.last())) }
     val cells = mutableMapOf<Pair<Int, Int>, MutableList<Int>>()
     fun cell(point: Offset) = floor(point.x).toInt() to floor(point.y).toInt()
     ends.forEachIndexed { index, point -> cells.getOrPut(cell(point)) { mutableListOf() }.add(index) }
@@ -68,7 +66,7 @@ private fun joinRoad(parts: List<MapVectorName>, camera: MapCameraSnapshot, resu
         if (used[start/2]) return
         val first = parts[start/2]
         var opacity = first.opacity
-        val path = mutableListOf<MapPoint>()
+        val path = mutableListOf<P>()
         var i = start
         while (i >= 0 && !used[i/2]) {
             val part = parts[i/2]
@@ -85,3 +83,5 @@ private fun joinRoad(parts: List<MapVectorName>, camera: MapCameraSnapshot, resu
     for (i in ends.indices) if (neighbor(i) < 0) appendChain(i)
     for (i in parts.indices) appendChain(2*i)
 }
+
+internal fun Offset.validAnchor() = x.isFinite() && y.isFinite()

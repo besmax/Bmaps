@@ -8,6 +8,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.core.mapengine.diagnostics
 
+import bes.max.bmaps.core.mapengine.render.texture
 import bes.max.bmaps.core.mapengine.render.MirGraphicsFrame
 import bes.max.bmaps.core.mapengine.render.MirGraphicsQuad
 import bes.max.bmaps.core.mapengine.render.MirPixels
@@ -88,15 +89,6 @@ internal class CompositionPreview : LabGraphicsPreview {
         }
         return MirPixels(size, size, bytes)
     }
-}
-
-internal fun SceneImage.texture(): MirPixels {
-    val bytes = copyRgba()
-    for (i in bytes.indices step 4) {
-        val alpha = bytes[i+3].toInt() and 255
-        for (j in i..i+2) bytes[j] = (((bytes[j].toInt() and 255)*alpha+127)/255).toByte()
-    }
-    return MirPixels(width, height, bytes)
 }
 
 internal inline fun CompositionPreview.Admission?.submitPreview(
