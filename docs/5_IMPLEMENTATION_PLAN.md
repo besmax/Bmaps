@@ -24,7 +24,7 @@
 | Mir · Stage 8 | [Map graphics](#map-graphics) | M78d–g implemented. Styled tracks, composition, density, comparison and relief have Lab examples. Device acceptance remains partial. |
 | Mir · Stage 9 | [Perspective camera](#perspective-camera) | Optional offline viewer tilt. Perspective, terrain, buildings and flyovers in Mir Lab. Device acceptance remains open. |
 | Mir · Stage 9.1 | [Rendering ownership and correctness](#rendering-ownership-and-correctness) | Merged in PR #12. Stream migration remains conditional. |
-| Mir · Stage 10 | [Mir distribution](#mir-distribution) | M79.1 complete. Local Maven artifacts only. |
+| Mir · Stage 10 | [Mir distribution](#mir-distribution) | M79 local preview rehearsed. Release acceptance pending. |
 
 This table describes the source tree. The [roadmap](ROADMAP.md) lists planned features. The [issue register](KNOWN_ISSUES.md) distinguishes reports, observed test failures and risks identified in code. The [raster layer size policy](6_CONTRACTS_AND_PACKAGE_FORMAT.md#raster-layer-size-policy) is disabled across the application. Device storage and transfer limits still apply.
 
@@ -232,7 +232,50 @@ The [distribution job](../scripts/ci/mir_distribution.sh) passed locally at `24c
 
 #### Mir distribution
 
-The [M79.1 audit](plans/MIR_DISTRIBUTION_AUDIT.md) covers the merged Stage 9.1 sources at `76fd48b9`. The owner reported passing CI for PR #12. The [local experiments](plans/MIR_DISTRIBUTION_AUDIT.md#local-evidence) include a fresh mobile repository, ABI checks, JVM execution, Android packaging and iOS linkage. No mobile runtime acceptance was added. [Stage 10](plans/NATIVE_MAP_RENDERER.md#stage-10-prepare-independent-maven-distribution-m79m80) continues with distribution architecture. The composite remains the default. Public coordinates, repository, signing and publication are pending.
+The [M79.1 audit](plans/MIR_DISTRIBUTION_AUDIT.md) covers the merged Stage 9.1 sources at `76fd48b9`. The owner reported passing CI for PR #12. The [distribution contract](../mir/DISTRIBUTION.md) defines the preview. The [candidate profile](9_MAP_ENGINE.md#bmaps-with-maven-artifacts) disables substitution. Bmaps still defaults to the composite.
+
+**Local candidate.** On 2026-12-22 the committed export at `82a083ee93cc71ac7e57376e9ce0f9e3e88e4832` produced eleven modules under `io.github.besmax.mir` at `0.1.0-alpha01`. The [local rehearsal](../mir/DISTRIBUTION.md#local-rehearsal) used the disposable fingerprint `14E3DF24A3AE6FAE36D945757E26738E77294326` and manifest SHA-256 `6332a934d14f5635552ce56ec5293f6f31246990a079fa646250013e5da68502`. The destination was a temporary file repository under `deployment/published/maven`. The manifest identifies a test deployment. The owner confirmed the original code rights and control of the GitHub name. No public deployment, account action, license change or release key was involved.
+
+| Audit risk | Result and limit |
+| --- | --- |
+| JVM linkage | A fresh Gradle user home resolved core without Bmaps, Compose or JNI. Projection worked. Removing the JVM module from a repository copy failed offline despite the populated cache. The [plane example](../mir/examples/preview/plane/src/jvmMain/kotlin/Plane.kt) verified picking and typed refusal with absent and Stage 9.1 JNI. A previously compiled plane client ran against the candidate with current JNI. |
+| Mobile presentation | The [external example](../mir/GUIDE.md#run-the-maven-preview) displayed a selectable floor plan and local Mercator grid. On an ARM64 API 36 emulator launched with `-feature -Vulkan`, selection changed the gate color and the grid returned after surface replacement. The iPhone 17 Pro simulator on iOS 26.0 showed both panels after background and foreground in the same process. The Android APK also displayed both panels on Honor ROD2-W09. An earlier build also ran on CPH2645. The emulator still advertised Vulkan features. The screenshots establish visible output without identifying the selected backend. |
+| Streaming and ownership | The old compiled probe now accepts equivalent vector declarations and stops waiting when the owner terminates. The managed presenter limits cold uploads to 8 MiB. The manual 16 MiB probe still exceeds the standard cache. Package v1 validation has a separate style profile. Bmaps retains its own graphics host and demand queue. Compare accepted picks, labels, frame identity and recovery before migrating the host. Require differential replay for [TS6](plans/MIR_TILE_STREAMING.md#delivery-and-exit-tests). |
+| ABI | Kotlin baselines, selected Android descriptors and Dokka passed. Clang parsed 22 C headers for four Android ABIs and both Apple ARM64 targets. Compared record layouts matched Stage 9.1. Widening a field in a copy was detected, as was an altered JVM descriptor. The only added C or JNI export on each Android ABI and the host was the JNI protocol probe. The ARM64 library still exports 5,884 definitions. Coexistence with another bgfx dependency remains unverified. |
+| Redistribution | The R8 APK preserved all four native libraries and 17 notice and lock assets byte for byte. The simulator installer copied 17 matching resources from the interop KLIB. Each Apple interop KLIB contains 97 object files in five archives covering Mir, bgfx, bx, bimg with ASTC and shaders. Complete the linked component and runtime license inventory before distribution. |
+| Packaging | The local stages verified 390 repository files including 65 signed payloads. Wrong revision, wrong manifest digest, modified AAR and missing KLIB were rejected. The R8 APK passed 16 KiB ZIP and ELF alignment for all four ABIs. Runtime pages were 4 KiB. Both Apple debug executables and the device release executable (`linkReleaseExecutableIosArm64`) linked with iOS 16 deployment targets and system load paths. |
+| Performance | Across five pairs of JVM processes the [plane workload](plans/MIR_DISTRIBUTION_AUDIT.md#a-plane-outside-cartography) retained every offscreen marker. At 10,000 objects the medians of frame construction p50/p95 were 0.809/0.937 ms on Stage 9.1 and 0.822/0.934 ms on this candidate. This comparison excludes display timing. The half-pixel round-trip loss at a center of 10¹² persisted. |
+
+**Review decisions.** Claude Opus High followed by Gemini Neon High reviewed design, API, lifecycle, packaging and rehearsal independently. Findings led to synchronous stop before draining readers, single failure delivery on overlapping cancellation and detach, build-specific graphics failure records, variant checks and revision-bound activation. A regression test lost the stop error before the final correction. It now covers two devices and prevents a new start until the previous device releases ownership. The suspected missing test-support dependency did not reproduce. Real Gradle metadata disproved a proposed equality check between logical names and URLs. The verifier checks each against its own expected value.
+
+Both final reviews found no blocking defect in the supported local rehearsal. They identified two limits of the committed tests. In a separate JVM experiment with JNI, a live tile reader suspended until cancellation. Ten repetitions with a simulated failed device stop reported one driver failure before the reader began cleanup. The owner waited for the reader even when the window was invalidated during cleanup. In a second experiment, replacing each differing logical name with its URL individually in a copy of the real metadata produced 16 rejections. Neither probe covers fatal hardware failures. The managed host still discards the result of stream closure. Wrong-thread and outstanding-borrow errors are diagnostic risks if confinement changes.
+
+**Local regression.** The producer used macOS ARM64 and the [pinned toolchain](../mir/DISTRIBUTION.md#release-boundary). Mobile dependencies were cached. AGP 9.1.0 reported testing up to compile SDK 36.1 while this build used 37. Kotlin/Native emitted cache member warnings during debug linking. The consumer used an exported example with its own catalog. All 130 local links from the guide, cookbook and distribution contract resolved inside the export. Seven contributor links in the README and graphics history still require the parent checkout. The verbatim third-party overview also uses a repository-relative link. The native packages include the actual texts. The [producer commands](../mir/DISTRIBUTION.md#local-rehearsal) and [consumer commands](../mir/GUIDE.md#run-the-maven-preview) used a fresh directory for this revision.
+
+| Check | Local result |
+| --- | --- |
+| Native | `ctest --test-dir "$build" --output-on-failure` passed 80/80 in Release with host JNI and 80/80 in Debug with AddressSanitizer and UndefinedBehaviorSanitizer. The DEM tests passed in both configurations including 512 MiB random access. |
+| Mir source suites | 676 tests passed with no XML skips. Core JVM and simulator contributed 258 and 262, Compose 35 and 29, sample 69 and 12, test support 11. The sample JVM used the local Skiko library path. KDoc covered 909 declarations in 108 files. |
+| Python | 142 script checks and 93 Mir verification checks passed. The latter used both discovery patterns, the pinned archives for `test_bgfx_dependencies` and the real shader compiler. |
+| Bmaps candidate | 771 Android host, 3 debug unit, 154 emulator and 802 iOS simulator tests passed. The debug APK and shared simulator framework built. Repeating the host tests with both Maven properties removed passed the same 774 test cases by class and name. No remote CI run was requested. |
+
+The Bmaps runs used the following tasks with JDK 21, the local repository and the simulator UDID. For instrumentation, install the debug app and four test APKs on the selected emulator and run each Bmaps runner with `adb shell am instrument -w`.
+
+```sh
+./gradlew --offline --no-build-cache --no-configuration-cache --max-workers=1 \
+    -Pkotlin.compiler.execution.strategy=in-process -Pandroid.builder.sdkDownload=false \
+    -Pbmaps.mirRepository="$repo" -Pbmaps.mirCandidate=true -Pbmaps.cmake="$(command -v cmake)" \
+    -Pandroid.injected.build.abi=arm64-v8a -Pandroid.injected.testOnly=false \
+    testAndroidHostTest --rerun testDebugUnitTest --rerun :androidApp:assembleDebug \
+    :androidApp:assembleDebugAndroidTest :core:storage:assembleAndroidDeviceTest \
+    :domain:activity:assembleAndroidDeviceTest :domain:map-builder:assembleAndroidDeviceTest --continue
+./gradlew --offline --no-build-cache --no-configuration-cache --max-workers=1 \
+    -Pkotlin.compiler.execution.strategy=in-process -Pandroid.builder.sdkDownload=false \
+    -Pbmaps.mirRepository="$repo" -Pbmaps.mirCandidate=true -Pbmaps.cmake="$(command -v cmake)" \
+    -Pbmaps.test.iosDevice="$udid" iosSimulatorArm64Test --rerun :shared:linkDebugFrameworkIosSimulatorArm64 --continue
+```
+
+**Acceptance pending.** Keep [M80](plans/NATIVE_MAP_RENDERER.md#m80-deliver-and-verify-the-approved-version) blocked. Outstanding evidence includes minimum OS runs, a 16 KiB Android runtime, real driver failure recovery, full native inventory and matched production map and gesture comparisons against the composite. Physical Apple measurements are unavailable. Channel eligibility, public namespace, production signing and owner acceptance remain open. Local acceptance would confer no permission to publish.
 
 #### Perspective camera
 
