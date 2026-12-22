@@ -19,7 +19,7 @@ import bes.max.bmaps.core.mapengine.render.MirOverlayFrame
 import bes.max.bmaps.core.mapengine.graphics.MirPixels
 import bes.max.bmaps.core.mapengine.render.insertVectors
 import bes.max.bmaps.core.mapengine.render.mirHitPath
-import bes.max.bmaps.core.mapengine.vector.MapVectorLab
+import bes.max.bmaps.core.mapengine.vector.VectorInspectionState
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.IntSize
@@ -41,7 +41,7 @@ class StrokeSubmissionTest {
     }
 
     @Test fun submissionsAreScopedBySourceIdentityAndSurfaceLifetime() {
-        val lab = MapVectorLab()
+        val lab = VectorInspectionState()
         assertFalse(lab.wasSubmitted(frame))
         lab.confirm(frame,frame.copy())
         assertTrue(lab.wasSubmitted(frame))
@@ -55,7 +55,7 @@ class StrokeSubmissionTest {
     }
 
     @Test fun inspectionDoesNotInvalidateAnExistingSubmission() {
-        val lab = MapVectorLab()
+        val lab = VectorInspectionState()
         lab.inspection(true)
         lab.confirm(frame, frame)
         lab.inspection(false)

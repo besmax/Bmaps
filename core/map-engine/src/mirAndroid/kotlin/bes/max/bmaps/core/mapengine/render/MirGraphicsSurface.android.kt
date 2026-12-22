@@ -13,12 +13,12 @@ import bes.max.bmaps.core.mapengine.graphics.MirGraphicsFrame
 import bes.max.bmaps.core.mapengine.graphics.MirSlotCache
 import bes.max.bmaps.core.mapengine.graphics.MirVertexBuffer
 
-import bes.max.bmaps.core.mapengine.diagnostics.LabGraphicsPreview
+import bes.max.bmaps.core.mapengine.graphics.FrameEffect
 import bes.max.bmaps.core.mapengine.metrics.MapPresentationCapture
-import bes.max.bmaps.core.mapengine.diagnostics.canRefine
+import bes.max.bmaps.core.mapengine.graphics.canRefine
 import bes.max.bmaps.core.mapengine.metrics.measureUpload
-import bes.max.bmaps.core.mapengine.diagnostics.submitPreview
-import bes.max.bmaps.core.mapengine.vector.MapVectorLab
+import bes.max.bmaps.core.mapengine.graphics.submitPreview
+import bes.max.bmaps.core.mapengine.vector.VectorInspectionState
 import bes.max.bmaps.core.mapengine.vector.MapVectorPath
 import android.content.Context
 import android.os.Trace
@@ -40,7 +40,7 @@ internal actual val supportsVectorPair = mirAndroidDriver != bes.max.mir.recover
 
 @Composable
 internal actual fun MirGraphicsSurface(
-    session: Long?, frame: MirGraphicsFrame?, capture: MapPresentationCapture?, modifier: Modifier, frames: FrameSubmission, lab: MapVectorLab, preview: LabGraphicsPreview?, unavailable: () -> Unit,
+    session: Long?, frame: MirGraphicsFrame?, capture: MapPresentationCapture?, modifier: Modifier, frames: FrameSubmission, inspection: VectorInspectionState, preview: FrameEffect?, unavailable: () -> Unit,
 ) {
     val currentUnavailable = rememberUpdatedState(unavailable)
     AndroidView(
@@ -49,7 +49,7 @@ internal actual fun MirGraphicsSurface(
         onRelease = MirRasterView::release,
         update = {
             it.frames = frames
-            it.lab = lab
+            it.inspection = inspection
             it.preview = preview
             it.observe(capture)
             it.update(session, frame)
@@ -131,12 +131,12 @@ private class MirRasterView(context: Context, private val unavailable: () -> Uni
     }
 
     lateinit var frames: FrameSubmission
-    lateinit var lab: MapVectorLab
-    var preview: LabGraphicsPreview? = null
+    lateinit var inspection: VectorInspectionState
+    var preview: FrameEffect? = null
     private var confirmed: Any? = null
 
     private fun releaseConfirmation() {
-        confirmed?.let { if (frames.detach(it)) lab.clearInspection() }
+        confirmed?.let { if (frames.detach(it)) inspection.clearInspection() }
         confirmed = null
     }
 
@@ -199,14 +199,14 @@ private class MirRasterView(context: Context, private val unavailable: () -> Uni
     private fun submitLatest() {
         val frame = latest ?: return
         if (owner == 0L || frame === submitted) return
-        val paired = lab.paired.value
+        val paired = inspection.paired.value
         val full = androidx.compose.ui.unit.IntSize(widthPixels, heightPixels)
         val expected = if (paired) comparisonPane(full) else full
         if (frame.width != expected.width || frame.height != expected.height) return
         var result = AndroidMirStatus.OK
         val source = preview?.takeIf { supportsVectorPair }?.admit(frame, slots)
-        val timed = if (lab.active.value) kotlin.time.TimeSource.Monotonic.markNow() else null
-        MirAndroidNative.indexedSplit(owner, lab.path.value == MapVectorPath.Split)
+        val timed = if (inspection.active.value) kotlin.time.TimeSource.Monotonic.markNow() else null
+        MirAndroidNative.indexedSplit(owner, inspection.path.value == MapVectorPath.Split)
         val staged = source.submitPreview(frame, slots) { staged, composed ->
             slots.render(staged, upload = { slot, pixels ->
                 val ok = capture.measureUpload(pixels.rgba.size) {
@@ -231,15 +231,15 @@ private class MirRasterView(context: Context, private val unavailable: () -> Uni
                 result == AndroidMirStatus.OK
             })
         } ?: return retrySubmission(result, frame)
-        confirmed = frames.confirm(frame, staged, source?.takeIf { it.staged.frame === staged }?.handle, lab.active.value)
+        confirmed = frames.confirm(frame, staged, source?.takeIf { it.staged.frame === staged }?.handle, inspection.active.value)
         if (timed != null) {
             val elapsed = timed.elapsedNow().inWholeNanoseconds
             val stats = LongArray(4).takeIf { MirAndroidNative.indexedStats(owner, it) == AndroidMirStatus.OK }
-            lab.submitted(staged, elapsed, stats, capture)
+            inspection.submitted(staged, elapsed, stats, capture)
             val now = System.nanoTime()
             if (now >= nextSample && stats != null) {
-                val mode = if (paired) "Pair" else lab.path.value.name
-                val metrics = lab.stats.value
+                val mode = if (paired) "Pair" else inspection.path.value.name
+                val metrics = inspection.stats.value
                 android.util.Log.i("MirVectorLab", "mode=$mode ns=$now submit=$elapsed indexed=${stats[0]} " +
                     "fallback=${metrics.fallbackTiles} resident=${stats[2]} uploaded=${stats[3]}")
                 nextSample = now + 200_000_000L

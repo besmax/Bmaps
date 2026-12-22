@@ -15,14 +15,14 @@ import bes.max.bmaps.core.mapengine.graphics.MirGraphicsFrame
 import bes.max.bmaps.core.mapengine.graphics.MirGraphicsQuad
 import bes.max.bmaps.core.mapengine.graphics.MirSlotCache
 
-import bes.max.bmaps.core.mapengine.diagnostics.LabGraphicsPreview
+import bes.max.bmaps.core.mapengine.graphics.FrameEffect
 import bes.max.bmaps.core.mapengine.metrics.MapPresentationCapture
-import bes.max.bmaps.core.mapengine.diagnostics.MetalPresentationObservation
-import bes.max.bmaps.core.mapengine.diagnostics.canRefine
+import bes.max.bmaps.core.mapengine.metrics.MetalPresentationObservation
+import bes.max.bmaps.core.mapengine.graphics.canRefine
 import bes.max.bmaps.core.mapengine.metrics.measureUpload
-import bes.max.bmaps.core.mapengine.diagnostics.observeMetalDrawable
-import bes.max.bmaps.core.mapengine.diagnostics.submitPreview
-import bes.max.bmaps.core.mapengine.vector.MapVectorLab
+import bes.max.bmaps.core.mapengine.metrics.observeMetalDrawable
+import bes.max.bmaps.core.mapengine.graphics.submitPreview
+import bes.max.bmaps.core.mapengine.vector.VectorInspectionState
 import bes.max.bmaps.core.mapengine.vector.MapVectorPath
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.rememberUpdatedState
@@ -65,7 +65,7 @@ internal actual val supportsVectorPair = false
 
 @Composable
 internal actual fun MirGraphicsSurface(
-    session: Long?, frame: MirGraphicsFrame?, capture: MapPresentationCapture?, modifier: Modifier, frames: FrameSubmission, lab: MapVectorLab, preview: LabGraphicsPreview?, unavailable: () -> Unit,
+    session: Long?, frame: MirGraphicsFrame?, capture: MapPresentationCapture?, modifier: Modifier, frames: FrameSubmission, inspection: VectorInspectionState, preview: FrameEffect?, unavailable: () -> Unit,
 ) {
     val onUnavailable = rememberUpdatedState(unavailable)
     UIKitView(
@@ -74,7 +74,7 @@ internal actual fun MirGraphicsSurface(
         properties = UIKitInteropProperties(interactionMode = null),
         update = {
             it.frames = frames
-            it.lab = lab
+            it.inspection = inspection
             it.preview = preview
             it.observe(capture)
             it.update(session, frame)
@@ -130,12 +130,12 @@ private class MirMetalRasterView(private val unavailable: () -> Unit) : UIView(f
     }
 
     lateinit var frames: FrameSubmission
-    lateinit var lab: MapVectorLab
-    var preview: LabGraphicsPreview? = null
+    lateinit var inspection: VectorInspectionState
+    var preview: FrameEffect? = null
     private var confirmed: Any? = null
 
     private fun releaseConfirmation() {
-        confirmed?.let { if (frames.detach(it)) lab.clearInspection() }
+        confirmed?.let { if (frames.detach(it)) inspection.clearInspection() }
         confirmed = null
     }
 
@@ -220,7 +220,7 @@ private class MirMetalRasterView(private val unavailable: () -> Unit) : UIView(f
                 }
                 val source = preview?.admit(frame, cache)
                 val staged = source.submitPreview(frame, cache, ::render) ?: return stopSurface(failed = true)
-                confirmed = frames.confirm(frame, staged, source?.takeIf { it.staged.frame === staged }?.handle, lab.active.value)
+                confirmed = frames.confirm(frame, staged, source?.takeIf { it.staged.frame === staged }?.handle, inspection.active.value)
                 val more = source.canRefine(cache, frame, staged)
                 capture?.recordSubmission(more = more)
                 submitted = if (more) staged else frame
@@ -248,8 +248,8 @@ private class MirMetalRasterView(private val unavailable: () -> Unit) : UIView(f
 
     private fun render(frame: MirGraphicsFrame, composed: bes.max.mir.graphics.ComposedFrame?): Boolean {
         if (!raster.resize(frame.width, frame.height)) return false
-        val timed = if (lab.active.value) kotlin.time.TimeSource.Monotonic.markNow() else null
-        raster.indexedSplit(lab.path.value == MapVectorPath.Split)
+        val timed = if (inspection.active.value) kotlin.time.TimeSource.Monotonic.markNow() else null
+        raster.indexedSplit(inspection.path.value == MapVectorPath.Split)
         val rendered = cache.render(frame, upload = { slot, pixels ->
             capture.measureUpload(pixels.rgba.size) {
                 raster.upload(slot, pixels.width, pixels.height, pixels.rgba)
@@ -260,7 +260,7 @@ private class MirMetalRasterView(private val unavailable: () -> Unit) : UIView(f
             if (composed == null) raster.submit(slots, MirFrameGeometry(frame.draws), cache.atlasSlots)
             else raster.submitComposed(slots, composed, cache.atlasSlots)
         })
-        if (rendered && timed != null) lab.submitted(frame, timed.elapsedNow().inWholeNanoseconds, raster.indexedStats(), capture)
+        if (rendered && timed != null) inspection.submitted(frame, timed.elapsedNow().inWholeNanoseconds, raster.indexedStats(), capture)
         return rendered
     }
 

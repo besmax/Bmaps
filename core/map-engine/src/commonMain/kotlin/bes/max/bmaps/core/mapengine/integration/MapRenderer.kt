@@ -20,6 +20,7 @@ import bes.max.bmaps.core.mapengine.camera.MapCameraSnapshot
 import bes.max.bmaps.core.mapengine.camera.cameraDestination
 import bes.max.bmaps.core.mapengine.camera.centerInside
 import bes.max.bmaps.core.mapengine.camera.content
+import bes.max.bmaps.core.mapengine.diagnostics.LabGraphicsPreview
 import bes.max.bmaps.core.mapengine.diagnostics.CompositionPreview
 import bes.max.bmaps.core.mapengine.diagnostics.GraphicsPreview
 import bes.max.bmaps.core.mapengine.diagnostics.MapGraphicsMode
@@ -42,7 +43,7 @@ import bes.max.bmaps.core.mapengine.tiles.TileTrial
 import bes.max.bmaps.core.mapengine.tiles.TileTrialControls
 import bes.max.bmaps.core.mapengine.vector.InspectedTile
 import bes.max.bmaps.core.mapengine.graphics.FrameSubmission
-import bes.max.bmaps.core.mapengine.vector.MapVectorLab
+import bes.max.bmaps.core.mapengine.vector.VectorInspectionState
 import bes.max.bmaps.core.mapengine.vector.MapVectorName
 import bes.max.bmaps.core.mapengine.vector.VectorOptions
 import bes.max.bmaps.core.mapengine.tiles.TileRequest
@@ -196,18 +197,19 @@ class MapRenderer internal constructor(private val tileBudget: bes.max.mir.tiles
     val usesMir: Boolean get() = true
     internal val viewerPitch = MutableStateFlow(0)
     internal val frames = FrameSubmission()
-    internal val lab = MapVectorLab(frames)
+    internal val inspection = VectorInspectionState(frames)
+    internal val preview = MutableStateFlow<LabGraphicsPreview?>(null)
     val supportsPairedMaps get() = supportsVectorPair
     val acceptedGraphics = frames.projection
-    val comparingMaps = lab.paired.asStateFlow()
+    val comparingMaps = inspection.paired.asStateFlow()
 
     fun compareMaps(enabled: Boolean) {
         if (enabled && !supportsPairedMaps) return
         if (enabled) viewerPitch.value = 0
-        lab.paired.value = enabled
+        inspection.paired.value = enabled
         if (enabled) trials.requested.value = TileTrial.Standard
         setVectorInspection(enabled)
-        lab.path.value = if (enabled) MapVectorPath.Indexed else MapVectorPath.Cpu
+        inspection.path.value = if (enabled) MapVectorPath.Indexed else MapVectorPath.Cpu
     }
 
     private val trials = TileTrialControls()
@@ -225,20 +227,20 @@ class MapRenderer internal constructor(private val tileBudget: bes.max.mir.tiles
     val trialBusy = trials.busy.asStateFlow()
 
     fun setTileTrial(trial: TileTrial) {
-        if (lab.active.value && !lab.paired.value) trials.requested.value = trial
+        if (inspection.active.value && !inspection.paired.value) trials.requested.value = trial
     }
 
-    val vectorPath = lab.path.asStateFlow()
-    val vectorVisibility = lab.visibility.asStateFlow()
-    val vectorStats = lab.stats.asStateFlow()
-    val vectorCategories = lab.categories.asStateFlow()
-    val hiddenVectorCategories = lab.hidden.asStateFlow()
-    val selectedVectorFeature = lab.selection.asStateFlow()
+    val vectorPath = inspection.path.asStateFlow()
+    val vectorVisibility = inspection.visibility.asStateFlow()
+    val vectorStats = inspection.stats.asStateFlow()
+    val vectorCategories = inspection.categories.asStateFlow()
+    val hiddenVectorCategories = inspection.hidden.asStateFlow()
+    val selectedVectorFeature = inspection.selection.asStateFlow()
 
     private var labCapture: MapPresentationCapture? = null
 
     fun setVectorInspection(enabled: Boolean) {
-        if (!enabled && lab.paired.value) return
+        if (!enabled && inspection.paired.value) return
         if (enabled && presentationCapture.value == null) labCapture = startPresentationProfiling()
         if (!enabled) {
             trials.requested.value = TileTrial.Adaptive
@@ -246,23 +248,23 @@ class MapRenderer internal constructor(private val tileBudget: bes.max.mir.tiles
             labCapture?.let { stopPresentationProfiling(it) }
             labCapture = null
         }
-        lab.inspection(enabled)
+        inspection.inspection(enabled)
     }
     fun setCompositionPreview(enabled: Boolean) {
-        lab.preview.value = if (enabled) (lab.preview.value as? CompositionPreview) ?: CompositionPreview() else null
+        preview.value = if (enabled) (preview.value as? CompositionPreview) ?: CompositionPreview() else null
     }
 
     fun setGraphicsPreview(mode: MapGraphicsMode, x: Float, y: Float, pitch: Int = 0, area: MapWindow? = null,
         field: FieldTerrain? = null, azimuth: Int = 315) {
-        lab.preview.value = if (mode == MapGraphicsMode.Off) null else GraphicsPreview(mode, x, y, if (mode.tilted) pitch else 0, area, field, azimuth)
+        preview.value = if (mode == MapGraphicsMode.Off) null else GraphicsPreview(mode, x, y, if (mode.tilted) pitch else 0, area, field, azimuth)
     }
 
     fun setVectorPath(path: MapVectorPath) {
-        if (!lab.paired.value) lab.path.value = path
+        if (!inspection.paired.value) inspection.path.value = path
     }
-    fun clearVectorFeature() = lab.dismiss()
+    fun clearVectorFeature() = inspection.dismiss()
     fun setVectorCategoryVisible(id: String, visible: Boolean) {
-        lab.hidden.update { if (visible) it - id else it + id }
+        inspection.hidden.update { if (visible) it - id else it + id }
     }
 
     private val night = MutableStateFlow(false)
@@ -296,7 +298,7 @@ class MapRenderer internal constructor(private val tileBudget: bes.max.mir.tiles
     val adaptiveInertia = controller.adaptiveInertia.asStateFlow()
 
     fun setAdaptiveInertia(enabled: Boolean) {
-        controller.adaptiveInertia.value = enabled && lab.active.value
+        controller.adaptiveInertia.value = enabled && inspection.active.value
     }
 
     private val mutablePresentationCapture = MutableStateFlow<MapPresentationCapture?>(null)
@@ -369,13 +371,13 @@ class MapRenderer internal constructor(private val tileBudget: bes.max.mir.tiles
 
     fun setContent(generation: Int, config: MapConfig, layers: List<TileLayer>) {
         require(layers.map { it.id }.distinct().size == layers.size)
-        lab.clear()
+        inspection.clear()
         content.value = Content(generation, config, layers)
         mutableCamera.value = null
         controller.cancelMove()
     }
 
-    fun clearContent() { lab.clear(); content.value = null; mutableCamera.value = null; controller.cancelMove() }
+    fun clearContent() { inspection.clear(); content.value = null; mutableCamera.value = null; controller.cancelMove() }
     internal fun resize(value: IntSize) {
         if (value.width > 0 && value.height > 0) size.value = value
     }
@@ -514,11 +516,11 @@ class MapRenderer internal constructor(private val tileBudget: bes.max.mir.tiles
                         val frames = MirTileFrames(sourceSession, layers, ::decodeMirPixels, config.availableLevels,
                             trials = trials)
                         val plans = if (sourceSession.denseGrid) {
-                            combine(viewport, economy, night, lab.path, lab.active) { value, saving, dark, path, inspect ->
+                            combine(viewport, economy, night, inspection.path, inspection.active) { value, saving, dark, path, inspect ->
                                 TileRequest(camera(value), VectorOptions(saving, dark, path, inspect))
                             }
                         } else viewport.map { TileRequest(camera(it)) }
-                        val angles = combine(viewerPitch, lab.preview) { pitch, preview ->
+                        val angles = combine(viewerPitch, preview) { pitch, preview ->
                             val graphics = preview as? GraphicsPreview
                             (graphics?.pitch ?: pitch) to (graphics?.elevatedSurface == true)
                         }.distinctUntilChanged()

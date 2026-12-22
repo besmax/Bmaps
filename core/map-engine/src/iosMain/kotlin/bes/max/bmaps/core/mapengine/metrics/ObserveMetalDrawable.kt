@@ -8,7 +8,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 @file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
 
-package bes.max.bmaps.core.mapengine.diagnostics
+package bes.max.bmaps.core.mapengine.metrics
 
 import platform.QuartzCore.CAMetalDrawableProtocol
 

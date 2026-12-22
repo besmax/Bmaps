@@ -8,6 +8,8 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.core.mapengine.diagnostics
 
+import bes.max.bmaps.core.mapengine.graphics.FrameAdmission
+import bes.max.bmaps.core.mapengine.graphics.admitPerspective
 import bes.max.bmaps.core.mapengine.graphics.texture
 import bes.max.bmaps.core.mapengine.graphics.tilePixel as projectedTilePixel
 import bes.max.bmaps.core.mapengine.MapWindow
@@ -73,54 +75,24 @@ internal class GraphicsPreview(private val mode: MapGraphicsMode, private val x:
 
     override fun admit(frame: MirGraphicsFrame, cache: MirSlotCache) = admit(frame, cache, placement)
 
-    private fun admit(frame: MirGraphicsFrame, cache: MirSlotCache, placement: Placement?): CompositionPreview.Admission? {
+    private fun admit(frame: MirGraphicsFrame, cache: MirSlotCache, placement: Placement?): FrameAdmission? {
         val start = frame.draws.size
         if (start > 9997) return null
+        if (mode == MapGraphicsMode.Perspective) return admitPerspective(frame, cache, pitch, mode, x, y)
         if (mode.tilted) {
-            val view = PerspectiveView(frame.width, frame.height, pitch)
-            if (mode == MapGraphicsMode.Perspective && pitch == 0) return null
-            val staged = cache.stageTiles(frame)
-            val background = staged.draws.firstOrNull()?.image?.takeIf {
-                frame.rasterStart > 0 && it.width == 1 && it.height == 1 && it.opaque
-            }
-            val content = if (background == null) staged else staged.copy(
-                draws = staged.draws.drop(1), rasterStart = staged.rasterStart-1, rasterEnd = staged.rasterEnd-1,
-            )
-            if (background != null && content.draws.isEmpty()) return null
-            // Staging inserts retained tiles before the original screen overlays.
-            val overlays = frame.draws.size - frame.rasterEnd
-            val groundEnd = content.draws.size - overlays
-            fun present(result: ComposedFrame, surface: TerrainSurface? = null): CompositionPreview.Admission? {
-                val suffix = if (surface != null) content.draws.drop(groundEnd) else emptyList()
-                if (suffix.size > 10000 - result.frame.draws.size) return null
-                val rendered = if (background == null && suffix.isEmpty()) result else {
-                    val rgb = background?.rgba ?: byteArrayOf(0x11,0x22,0x33,-1)
-                    fun byte(i: Int) = rgb[i].toInt() and 255
-                    val color = 0xff000000.toInt() or (byte(0) shl 16) or (byte(1) shl 8) or byte(2)
-                    val split = if (surface == null && overlays > 0) groundEnd else null
-                    if (suffix.isEmpty()) result.withSurfaceBackground(color, split)
-                    else result.withScreenOverlays(suffix, color)
-                }
-                if (surface != null && !cache.fits(rendered.frame)) return null
-                val handle = MapGraphicsHandle(mode, x, y, frame.width, frame.height, view, surface)
-                return CompositionPreview.Admission(rendered, rendered, handle, staged)
-            }
-            if (mode != MapGraphicsMode.Perspective) {
-                if (content.rasterEnd == 0 || mode == MapGraphicsMode.Flight && field?.hasRoute == false) return null
-                val bound = placement?.takeIf { it.token === frame.identity } ?: return null
-                val region = area ?: return null
+            return admitPerspective(frame, cache, pitch, mode, x, y) { view, ground ->
+                if (ground.rasterEnd == 0 || mode == MapGraphicsMode.Flight && field?.hasRoute == false) return@admitPerspective null
+                val bound = placement?.takeIf { it.token === frame.identity } ?: return@admitPerspective null
+                val region = area ?: return@admitPerspective null
                 val scene = TerrainPreview(region, bound.window, view, field, lighting)
-                val ground = if (overlays == 0) content else
-                    content.copy(draws = content.draws.take(groundEnd), rasterEnd = groundEnd)
-                val terrain = scene.surface(ground) ?: return null
+                val terrain = scene.surface(ground) ?: return@admitPerspective null
                 val rendered = when (mode) {
-                    MapGraphicsMode.Flight -> scene.flight(terrain) ?: return null
+                    MapGraphicsMode.Flight -> scene.flight(terrain) ?: return@admitPerspective null
                     MapGraphicsMode.City -> scene.city(terrain,bound.faces) ?: terrain.composition
                     else -> terrain.composition
                 }
-                return present(rendered, terrain)
+                rendered to terrain
             }
-            return present(view.compose(content))
         }
         val handle = MapGraphicsHandle(mode, x, y, frame.width, frame.height)
         val control = mode.control(frame.width, frame.height, x, y)
@@ -133,7 +105,7 @@ internal class GraphicsPreview(private val mode: MapGraphicsMode, private val x:
             if (groups.isEmpty()) return null
             // Keep the primary raster offsets but use the pages admitted under the combined budget.
             val primary = cache.stageTiles(frame).copy(draws = staged.frame.draws.subList(0, groups[1]))
-            return CompositionPreview.Admission(staged, staged, handle, primary)
+            return FrameAdmission(staged, staged, handle, primary)
         }
         val original = when (mode) {
             MapGraphicsMode.Glow -> frame.copy(draws = frame.draws + patch(frame, arrow))
@@ -143,7 +115,7 @@ internal class GraphicsPreview(private val mode: MapGraphicsMode, private val x:
             else -> return null
         }
         val staged = original.stage(cache)
-        return if (cache.fits(staged.frame)) CompositionPreview.Admission(original, staged, handle) else null
+        return if (cache.fits(staged.frame)) FrameAdmission(original, staged, handle) else null
     }
 
     override fun reference(frame: MirGraphicsFrame): MirGraphicsFrame {

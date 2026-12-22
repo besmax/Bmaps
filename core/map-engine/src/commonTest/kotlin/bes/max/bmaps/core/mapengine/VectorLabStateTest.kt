@@ -21,7 +21,7 @@ import bes.max.bmaps.core.mapengine.tiles.PreparationPool
 import bes.max.bmaps.core.mapengine.tiles.TileConstraint
 import bes.max.bmaps.core.mapengine.tiles.TileTrial
 import bes.max.bmaps.core.mapengine.tiles.trialCeiling
-import bes.max.bmaps.core.mapengine.vector.MapVectorLab
+import bes.max.bmaps.core.mapengine.vector.VectorInspectionState
 import bes.max.bmaps.core.mapengine.vector.MapVectorPath
 import bes.max.bmaps.core.mapengine.vector.MapVectorStats
 import bes.max.bmaps.core.mapengine.vector.inspectionImages
@@ -109,7 +109,7 @@ class VectorLabStateTest {
         assertEquals(listOf(1, 1, 1, 2, 3, 4, 4), listOf(0, 1, 2, 3, 4, 8, 12).map(::trialCeiling))
         val viewer = MapRenderer()
         assertEquals(TileTrial.Adaptive, viewer.tileTrial.value)
-        assertEquals(false, viewer.lab.active.value)
+        assertEquals(false, viewer.inspection.active.value)
         assertEquals(false, viewer.adaptiveInertia.value)
         viewer.setVectorInspection(true)
         viewer.setTileTrial(TileTrial.Standard)
@@ -174,7 +174,7 @@ class VectorLabStateTest {
     }
 
     @Test fun quickModeChangesKeepSettledMetricsAndDiscardDetachedFrames() {
-        val lab = MapVectorLab()
+        val lab = VectorInspectionState()
         lab.inspection(true)
         val frame = MirGraphicsFrame(32,32,emptyList())
         lab.submitted(frame, 10, longArrayOf(0,0,0,0), null)
@@ -214,10 +214,10 @@ class VectorLabStateTest {
         renderer.setVectorInspection(true)
         renderer.compareMaps(true)
         renderer.setVectorInspection(false)
-        assertTrue(renderer.lab.active.value)
+        assertTrue(renderer.inspection.active.value)
         assertEquals(MapVectorPath.Indexed, renderer.vectorPath.value)
         renderer.compareMaps(false)
-        assertEquals(false, renderer.lab.active.value)
+        assertEquals(false, renderer.inspection.active.value)
         assertEquals(MapVectorPath.Cpu, renderer.vectorPath.value)
     }
 

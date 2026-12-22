@@ -8,6 +8,8 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.core.mapengine.diagnostics
 
+import bes.max.bmaps.core.mapengine.graphics.FrameAdmission
+import bes.max.bmaps.core.mapengine.graphics.FrameEffect
 import bes.max.bmaps.core.mapengine.graphics.texture
 import bes.max.bmaps.core.mapengine.graphics.MirGraphicsFrame
 import bes.max.bmaps.core.mapengine.graphics.MirGraphicsQuad
@@ -18,8 +20,7 @@ import bes.max.mir.graphics.ComposedFrame
 import bes.max.mir.graphics.composeOverlays
 import kotlin.math.roundToInt
 
-internal interface LabGraphicsPreview {
-    fun admit(frame: MirGraphicsFrame, cache: MirSlotCache): CompositionPreview.Admission?
+internal interface LabGraphicsPreview : FrameEffect {
     fun reference(frame: MirGraphicsFrame): MirGraphicsFrame
 }
 
@@ -40,18 +41,11 @@ internal class CompositionPreview : LabGraphicsPreview {
     private fun mask(x: Int, y: Int) = AlphaMask(maskSource,
         ScenePoint(x+size*.5, y+size*.5), size*1.5, size*1.5, 25.0)
 
-    class Admission(
-        val original: ComposedFrame,
-        val staged: ComposedFrame,
-        val handle: MapGraphicsHandle? = null,
-        val primary: MirGraphicsFrame? = null,
-    )
-
-    override fun admit(frame: MirGraphicsFrame, cache: MirSlotCache): Admission? {
+    override fun admit(frame: MirGraphicsFrame, cache: MirSlotCache): FrameAdmission? {
         if (frame.draws.size > 9997) return null
         val original = compose(frame)
         val staged = original.stage(cache)
-        return if (cache.fits(staged.frame)) Admission(original, staged) else null
+        return if (cache.fits(staged.frame)) FrameAdmission(original, staged) else null
     }
 
     fun compose(frame: MirGraphicsFrame): ComposedFrame {
@@ -89,22 +83,4 @@ internal class CompositionPreview : LabGraphicsPreview {
         }
         return MirPixels(size, size, bytes)
     }
-}
-
-internal inline fun CompositionPreview.Admission?.submitPreview(
-    frame: MirGraphicsFrame,
-    cache: MirSlotCache,
-    render: (MirGraphicsFrame, ComposedFrame?) -> Boolean,
-): MirGraphicsFrame? {
-    if (this != null && render(staged.frame, staged)) return staged.frame
-    val base = cache.stageTiles(frame)
-    return if (render(base, null)) base else null
-}
-
-internal fun CompositionPreview.Admission?.canRefine(
-    cache: MirSlotCache, frame: MirGraphicsFrame, submitted: MirGraphicsFrame,
-): Boolean = when {
-    this == null || staged.frame !== submitted -> cache.canAdvance(frame, submitted)
-    primary != null -> cache.canAdvance(frame, primary)
-    else -> cache.canAdvance(original.frame, submitted)
 }

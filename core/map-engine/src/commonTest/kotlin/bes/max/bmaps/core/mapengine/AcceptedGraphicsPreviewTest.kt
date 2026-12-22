@@ -10,12 +10,12 @@ package bes.max.bmaps.core.mapengine
 
 import bes.max.bmaps.core.mapengine.diagnostics.GraphicsPreview
 import bes.max.bmaps.core.mapengine.diagnostics.MapGraphicsMode
-import bes.max.bmaps.core.mapengine.diagnostics.canRefine
+import bes.max.bmaps.core.mapengine.graphics.canRefine
 import bes.max.bmaps.core.mapengine.graphics.MirGraphicsFrame
 import bes.max.bmaps.core.mapengine.graphics.MirGraphicsQuad
 import bes.max.bmaps.core.mapengine.graphics.MirPixels
 import bes.max.bmaps.core.mapengine.graphics.MirSlotCache
-import bes.max.bmaps.core.mapengine.vector.MapVectorLab
+import bes.max.bmaps.core.mapengine.vector.VectorInspectionState
 import kotlin.test.*
 
 class AcceptedGraphicsPreviewTest {
@@ -29,7 +29,7 @@ class AcceptedGraphicsPreviewTest {
 
     @Test fun onlySuccessfulComparisonOwnsGestures() {
         val frame = MirGraphicsFrame(640, 480, listOf(page()))
-        val lab = MapVectorLab()
+        val lab = VectorInspectionState()
         val source = assertNotNull(preview.admit(frame, cache))
         lab.confirm(frame, source.staged.frame, source)
         assertEquals(MapGraphicsMode.Lens, lab.acceptedGraphics.value?.mode)

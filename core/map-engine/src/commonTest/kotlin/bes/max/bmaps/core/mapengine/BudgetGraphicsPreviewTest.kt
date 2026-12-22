@@ -10,7 +10,7 @@ package bes.max.bmaps.core.mapengine
 
 import bes.max.bmaps.core.mapengine.diagnostics.GraphicsPreview
 import bes.max.bmaps.core.mapengine.diagnostics.MapGraphicsMode
-import bes.max.bmaps.core.mapengine.diagnostics.canRefine
+import bes.max.bmaps.core.mapengine.graphics.canRefine
 import bes.max.bmaps.core.mapengine.graphics.MirGraphicsFrame
 import bes.max.bmaps.core.mapengine.graphics.MirGraphicsQuad
 import bes.max.bmaps.core.mapengine.graphics.MirPixels

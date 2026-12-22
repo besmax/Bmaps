@@ -50,3 +50,7 @@ class EngineDependenciesTest(unittest.TestCase):
         self.assertNotIn("render", graph["overlay"])
         self.assertEqual(graph["graphics"], set())
         self.assertEqual(cycles(graph), [])
+
+    def test_platform_submission_and_vector_selection_do_not_require_lab(self):
+        for name in ("render", "vector", "tiles", "graphics"):
+            self.assertNotIn("diagnostics", dependencies()[name])

@@ -10,7 +10,7 @@ package bes.max.bmaps.core.mapengine
 
 import bes.max.bmaps.core.mapengine.metrics.MapPresentationCapture
 import bes.max.bmaps.core.mapengine.metrics.MapPresentationSource
-import bes.max.bmaps.core.mapengine.diagnostics.MetalPresentationObservation
+import bes.max.bmaps.core.mapengine.metrics.MetalPresentationObservation
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull

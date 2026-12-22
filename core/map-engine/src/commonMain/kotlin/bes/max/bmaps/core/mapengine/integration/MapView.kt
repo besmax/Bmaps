@@ -16,7 +16,7 @@ import bes.max.bmaps.core.mapengine.camera.MapCameraSnapshot
 import bes.max.bmaps.core.mapengine.render.rotateRaster
 import bes.max.bmaps.core.mapengine.camera.screenPosition
 import bes.max.bmaps.core.mapengine.diagnostics.GraphicsPreview
-import bes.max.bmaps.core.mapengine.diagnostics.MapGraphicsMode
+import bes.max.bmaps.core.mapengine.graphics.PerspectiveEffect
 import bes.max.bmaps.core.mapengine.metrics.MapPresentationCapture
 import bes.max.bmaps.core.mapengine.diagnostics.MirCanvasPreview
 import bes.max.bmaps.core.mapengine.diagnostics.overlayCamera
@@ -144,12 +144,12 @@ private fun MapViewContent(
     val background = MaterialTheme.colorScheme.background
     val geometry = remember(renderer, generation) { MirGeometryCache() }
     val hidden by renderer.hiddenVectorCategories.collectAsStateWithLifecycle()
-    val activeHit by renderer.lab.hit.collectAsStateWithLifecycle()
-    val labPreview by renderer.lab.preview.collectAsStateWithLifecycle()
+    val activeHit by renderer.inspection.hit.collectAsStateWithLifecycle()
+    val labPreview by renderer.preview.collectAsStateWithLifecycle()
     val labelCamera = scene?.camera?.overlayCamera(labPreview.takeUnless { canvasPreview })
     val terrain = (labPreview as? GraphicsPreview)?.terrainField.takeIf { labelCamera?.terrain != null }
     val names = scene?.let { projectedVectorNames(it.names, requireNotNull(labelCamera), options = it.options) }.orEmpty()
-    val inspecting by renderer.lab.active.collectAsStateWithLifecycle()
+    val inspecting by renderer.inspection.active.collectAsStateWithLifecycle()
     val zoom = labelCamera?.poiLayerZoom()
     var candidates = 0
     val pois = if (!inspecting || scene == null || scene.inspected.isEmpty() || zoom == null) emptyList() else {
@@ -175,7 +175,7 @@ private fun MapViewContent(
     }
     val pitch = scene?.camera?.pitch ?: 0
     val preview = remember(labPreview, pitch) {
-        if (pitch == 0 || labPreview != null) labPreview else GraphicsPreview(MapGraphicsMode.Perspective, .5f, .5f, pitch)
+        if (pitch == 0 || labPreview != null) labPreview else PerspectiveEffect(pitch)
     }
     val faces = if (terrain != null && scene != null && (labPreview as? GraphicsPreview)?.city == true)
         cityGeometry(terrain, requireNotNull(labelCamera), remember(scene.inspected) {
@@ -187,13 +187,13 @@ private fun MapViewContent(
         }
         val base = highlightedFrame(raw, activeHit)
         val vectors = remember(labelCamera, vectorTiles) { projectVectors(requireNotNull(labelCamera), vectorTiles) }
-        remember(base, it.camera, paths, markers, vectors, names, pois, preview, canvasPreview, faces) {
+        remember(base, labelCamera, paths, markers, vectors, names, pois, preview, canvasPreview, faces) {
             val foreground = geometry.render(base, requireNotNull(labelCamera), paths, markers)
             val content = foreground.insertVectors(base.draws.size, vectors)
             val index = base.draws.size + (content.frame.draws.size - foreground.frame.draws.size)
             val result = content.insertSymbols(index, names, pois.map { it.draw })
             if (preview == null) result else MirOverlayFrame(
-                if (canvasPreview) checkNotNull(preview).reference(result.frame) else result.frame.copy(),
+                if (canvasPreview) checkNotNull(labPreview).reference(result.frame) else result.frame.copy(),
                 result.markers, result.paths,
             )
         }
@@ -204,7 +204,7 @@ private fun MapViewContent(
                 bes.max.bmaps.core.mapengine.vector.vectorVisibility(overlays.frame, names, pois, candidates,
                     scene.inspected.size, scene.evicted, zoom, pitch)
         }
-        androidx.compose.runtime.SideEffect { renderer.lab.visibility.value = visibility }
+        androidx.compose.runtime.SideEffect { renderer.inspection.visibility.value = visibility }
     }
     val submission = remember(preview, overlays) {
         if (!canvasPreview && preview is GraphicsPreview && overlays != null && scene != null)
@@ -215,7 +215,7 @@ private fun MapViewContent(
     val paired by renderer.comparingMaps.collectAsStateWithLifecycle()
     if (paired) {
         Layout(modifier = modifier.onSizeChanged { renderer.resize(comparisonPane(it)) }, content = {
-            MirGraphicsSurface(scene?.camera?.session, overlays?.frame, capture, Modifier, renderer.frames, renderer.lab, null,
+            MirGraphicsSurface(scene?.camera?.session, overlays?.frame, capture, Modifier, renderer.frames, renderer.inspection, null,
                 scene?.unavailable ?: {})
             repeat(2) {
                 val gestures = if (scene == null || overlays == null) Modifier else mirInteractionModifier(
@@ -253,7 +253,7 @@ private fun MapViewContent(
             surface = { surfaceModifier ->
                 if (generation != null) {
                     if (canvasPreview) MirCanvasPreview(overlays?.frame)
-                    else MirGraphicsSurface(scene?.camera?.session, overlays?.frame, capture, surfaceModifier, renderer.frames, renderer.lab, submission,
+                    else MirGraphicsSurface(scene?.camera?.session, overlays?.frame, capture, surfaceModifier, renderer.frames, renderer.inspection, submission,
                         scene?.unavailable ?: {})
                 }
             },
@@ -264,7 +264,7 @@ private fun MapViewContent(
                     onGestureStart, onLongPress, onPan,
                     { renderer.state.value.mir }, { point ->
                         if (renderer.state.value.mir === scene &&
-                            !renderer.lab.tap(scene, overlays.frame, point, pois)) scene.tap(point)
+                            !renderer.inspection.tap(scene, overlays.frame, point, pois)) scene.tap(point)
                     }, sizes, if (canvasPreview) ({ true }) else renderer.frames::wasSubmitted,
                     if (tiltEnabled) ({ renderer.viewerPitch.value = it }) else null,
                 )

@@ -11,15 +11,15 @@ package bes.max.bmaps.core.mapengine.render
 import bes.max.bmaps.core.mapengine.graphics.FrameSubmission
 import bes.max.bmaps.core.mapengine.graphics.MirGraphicsFrame
 
-import bes.max.bmaps.core.mapengine.diagnostics.LabGraphicsPreview
+import bes.max.bmaps.core.mapengine.graphics.FrameEffect
 import bes.max.bmaps.core.mapengine.metrics.MapPresentationCapture
-import bes.max.bmaps.core.mapengine.vector.MapVectorLab
+import bes.max.bmaps.core.mapengine.vector.VectorInspectionState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 
 @Composable
 internal expect fun MirGraphicsSurface(
-    session: Long?, frame: MirGraphicsFrame?, capture: MapPresentationCapture?, modifier: Modifier, frames: FrameSubmission, lab: MapVectorLab, preview: LabGraphicsPreview?, unavailable: () -> Unit,
+    session: Long?, frame: MirGraphicsFrame?, capture: MapPresentationCapture?, modifier: Modifier, frames: FrameSubmission, inspection: VectorInspectionState, preview: FrameEffect?, unavailable: () -> Unit,
 )
 
 internal expect val supportsVectorPair: Boolean

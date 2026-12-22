@@ -6,10 +6,12 @@ License: https://polyformproject.org/licenses/noncommercial/1.0.0
 Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 */
 
-@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class)
+@file:OptIn(kotlinx.cinterop.ExperimentalForeignApi::class, kotlinx.cinterop.BetaInteropApi::class)
 
-package bes.max.bmaps.core.mapengine.diagnostics
+package bes.max.bmaps.core.mapengine.metrics
 
 import platform.QuartzCore.CAMetalDrawableProtocol
 
-internal actual fun observeMetalDrawable(drawable: CAMetalDrawableProtocol, onPresented: (Double) -> Unit) = Unit
+internal actual fun observeMetalDrawable(drawable: CAMetalDrawableProtocol, onPresented: (Double) -> Unit) {
+    drawable.addPresentedHandler { shown -> onPresented(shown?.presentedTime() ?: 0.0) }
+}

@@ -513,7 +513,7 @@ class MirSessionBridgeTest {
                     renderer.events.first { it.generation == count && it.event is MapEvent.TileMissing }
                 }
                 assertEquals(TileTrial.Adaptive, renderer.appliedTrial.value)
-                assertFalse(renderer.lab.active.value)
+                assertFalse(renderer.inspection.active.value)
             }
         } finally {
             job.cancelAndJoin()

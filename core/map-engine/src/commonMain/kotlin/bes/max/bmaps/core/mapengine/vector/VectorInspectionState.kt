@@ -9,8 +9,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 package bes.max.bmaps.core.mapengine.vector
 
 import bes.max.bmaps.core.mapengine.MapPoint
-import bes.max.bmaps.core.mapengine.diagnostics.CompositionPreview
-import bes.max.bmaps.core.mapengine.diagnostics.LabGraphicsPreview
+import bes.max.bmaps.core.mapengine.graphics.FrameAdmission
 import bes.max.bmaps.core.mapengine.graphics.FrameSubmission
 import bes.max.bmaps.core.mapengine.metrics.MapPresentationCapture
 import bes.max.bmaps.core.mapengine.graphics.MirGraphicsFrame
@@ -30,9 +29,8 @@ data class MapVectorStats(
     val uploadedBytes: Long? = null,
 )
 
-internal class MapVectorLab(private val frames: FrameSubmission = FrameSubmission()) {
+internal class VectorInspectionState(private val frames: FrameSubmission = FrameSubmission()) {
     val acceptedGraphics get() = frames.projection
-    val preview = MutableStateFlow<LabGraphicsPreview?>(null)
     val paired = MutableStateFlow(false)
     val active = MutableStateFlow(false)
     val path = MutableStateFlow(MapVectorPath.Cpu)
@@ -50,7 +48,7 @@ internal class MapVectorLab(private val frames: FrameSubmission = FrameSubmissio
         if (frames.detach(token)) clearInspection()
     }
 
-    fun confirm(source: MirGraphicsFrame, staged: MirGraphicsFrame, admission: CompositionPreview.Admission? = null) =
+    fun confirm(source: MirGraphicsFrame, staged: MirGraphicsFrame, admission: FrameAdmission? = null) =
         frames.confirm(source, staged, admission?.takeIf { it.staged.frame === staged }?.handle, active.value)
 
     fun clear() {
