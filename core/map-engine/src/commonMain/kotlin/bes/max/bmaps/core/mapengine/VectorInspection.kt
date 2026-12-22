@@ -65,7 +65,7 @@ internal class InspectedTile(
         if (opacity !in 0f..1f || opacity == 0f) return
         val detail = inspection.detail
         for (feature in inspection.source.features) {
-            if (output.size >= 2048) return
+            if (output.size >= POI_CANDIDATES) return
             if (feature.kind != VectorKind.POINT || feature.layer !in poiLayers) continue
             val tag = feature.properties["class"] ?: feature.properties["subclass"]
             val category = mapPoiCategory((tag as? VectorValue.Text)?.value ?: feature.layer)
@@ -74,7 +74,7 @@ internal class InspectedTile(
                 repeat(count) { i ->
                     val x = feature.x(start+i) * detail.factor - detail.x
                     val y = feature.y(start+i) * detail.factor - detail.y
-                    if (x >= 0 && x < 1 && y >= 0 && y < 1 && output.size < 2048) {
+                    if (x >= 0 && x < 1 && y >= 0 && y < 1 && output.size < POI_CANDIDATES) {
                         val point = MapPoint((column + x.toDouble()) / columns, (row + y.toDouble()) / rows)
                         val center = camera.screenPosition(point)
                         if (center.x >= 0 && center.x < camera.layout.width &&

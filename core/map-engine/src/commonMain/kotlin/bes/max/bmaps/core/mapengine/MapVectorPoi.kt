@@ -16,6 +16,8 @@ import bes.max.mir.VectorFeature
 import bes.max.mir.graphics.PoiIconPages
 import kotlin.math.*
 
+internal const val POI_CANDIDATES = 2048
+
 internal data class MapVectorPoi(
     val category: String,
     val point: MapPoint,
@@ -71,6 +73,10 @@ internal fun vectorPoiDraws(
         Rect(minOf(xy[0], xy[2], xy[4], xy[6]), minOf(xy[1], xy[3], xy[5], xy[7]),
             maxOf(xy[0], xy[2], xy[4], xy[6]), maxOf(xy[1], xy[3], xy[5], xy[7]))
     }
+    // Equal-size icon centres less than one cell apart can only collide in adjacent cells.
+    val cell = half * 2f + 2f
+    val stride = (viewport.width / cell).toInt() + 3
+    val icons = mutableMapOf<Int, Rect>()
     val visible = mutableListOf<PlacedVectorPoi>()
     var eligible = 0
     for (poi in pois) {
@@ -78,10 +84,12 @@ internal fun vectorPoiDraws(
         if (!poi.opacity.isFinite() || poi.opacity <= 0f || poi.opacity > 1f) continue
         val center = camera.screenPosition(poi.point)
         if (!viewport.contains(center)) continue
-        if (++eligible > 2048) break
+        if (++eligible > POI_CANDIDATES) break
         val bounds = Rect(center.x - half, center.y - half, center.x + half, center.y + half)
         val padded = bounds.inflate(2f)
         if (occupied.any(padded::overlaps)) continue
+        val slot = (center.y / cell).toInt() * stride + (center.x / cell).toInt()
+        if (icons.overlapsNeighbor(slot, stride, padded)) continue
         val xy = floatArrayOf(bounds.left, bounds.top, bounds.right, bounds.top,
             bounds.right, bounds.bottom, bounds.left, bounds.bottom)
         if (camera.pyramid.contentBounds != null && (0..6 step 2).any { i ->
@@ -91,10 +99,17 @@ internal fun vectorPoiDraws(
         val uv = floatArrayOf(region.left, region.top, region.right, region.top,
             region.right, region.bottom, region.left, region.bottom)
         visible.add(PlacedVectorPoi(poi, MirGraphicsQuad(region.image, xy, poi.opacity, uv)))
-        occupied.add(bounds)
-        if (visible.size == 64) break
+        icons[slot] = bounds
     }
     return visible
+}
+
+private fun Map<Int, Rect>.overlapsNeighbor(slot: Int, stride: Int, bounds: Rect): Boolean {
+    for (row in -1..1) for (column in -1..1) {
+        val neighbor = get(slot + row * stride + column) ?: continue
+        if (bounds.overlaps(neighbor)) return true
+    }
+    return false
 }
 
 internal fun distributedPois(pois: List<MapVectorPoi>, camera: MapCameraSnapshot): List<MapVectorPoi> {
@@ -107,8 +122,7 @@ internal fun distributedPois(pois: List<MapVectorPoi>, camera: MapCameraSnapshot
     val groups = pois.groupBy {
         floor(it.point.x / width).toLong() to floor(it.point.y / height).toLong()
     }
-    val iterators = groups.entries.sortedWith(compareBy({ it.key.first * 73856093L xor (it.key.second * 19349663L) },
-        { it.key.first }, { it.key.second })).map { (cell, items) ->
+    val iterators = groups.entries.sortedWith(compareBy({ it.key.second }, { it.key.first })).map { (cell, items) ->
         val x = cell.first + .5
         val y = cell.second + .5
         items.sortedWith(compareBy<MapVectorPoi> {

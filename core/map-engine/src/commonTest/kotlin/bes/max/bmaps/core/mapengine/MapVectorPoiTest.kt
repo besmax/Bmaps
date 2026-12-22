@@ -67,14 +67,14 @@ class MapVectorPoiTest {
         }
     }
 
-    @Test fun denseFramesBoundDrawsAndShareTwoTexturePages() {
+    @Test fun denseFramesShowAllSeparatedIconsAndShareTwoTexturePages() {
         val categories = listOf("food", "lodging", "transport", "health", "outdoors", "shopping", "other")
         val visible = List(100) {
             cafe.copy(category = categories[it % categories.size],
                 point = MapPoint(.27 + it % 10 * .049, .27 + it / 10 * .049))
         }
         val draws = vectorPoiDraws(visible, camera.copy(layout = IntSize(512, 512)), emptyList(), null, 16f, pages)
-        assertEquals(visible.take(64), draws.map { it.poi })
+        assertEquals(visible, draws.map { it.poi })
         assertEquals(2, draws.distinctBy { it.draw.image }.size)
     }
 
