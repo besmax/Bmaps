@@ -70,6 +70,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
+private const val INSPECTION_BYTES = 32L * 1024 * 1024
 private const val FRAME_TILES = 48
 private const val FRAME_BYTES = 6 * 1024 * 1024
 private const val REFINEMENT_BYTES = 16 * 1024 * 1024
@@ -377,6 +378,8 @@ internal class MirTileFrames(
         private val ready: Channel<Address>,
     ) {
         private val timers = mutableMapOf<Address, Job>()
+        private val recovery = InspectionRecovery<Address>()
+        private val recovering = mutableMapOf<Address, Address>()
         private val draining = mutableSetOf<Address>()
         private val requests = mutableMapOf<Address, Job>()
         private val waiting = ArrayDeque<Address>()
@@ -437,6 +440,7 @@ internal class MirTileFrames(
                 val request = active.next()
                 if (request.key !in wanted) {
                     val address = request.key
+                    recovering.remove(address)?.let(recovery::cancel)
                     draining.add(address)
                     request.value.invokeOnCompletion { check(drained.trySend(address).isSuccess) }
                     request.value.cancel()
@@ -504,6 +508,17 @@ internal class MirTileFrames(
                     ready.send(address)
                 }
             }
+            if (snapshot.vectorInspection) {
+                val parents = wanted.mapNotNullTo(mutableSetOf()) { cache[it]?.parent }
+                parents.addAll(recovering.values)
+                recovery.retain(parents)
+                val offered = mutableSetOf<Address>()
+                for (key in wanted) {
+                    val entry = cache[key] ?: continue
+                    val parent = entry.parent ?: continue
+                    if (entry.recoverable && key !in requests && recovery.offer(parent, offered)) enqueue(key)
+                }
+            } else recovery.retain(emptySet())
             dispatch(covered = coveredZoom)
         }
 
@@ -560,6 +575,12 @@ internal class MirTileFrames(
         }
 
         private suspend fun dispatch(useful: Boolean = false, covered: Boolean = false) {
+            waiting.removeAll { key ->
+                val entry = cache[key]
+                val skip = entry != null && entry.retry.isEmpty() && !entry.recoverable
+                if (skip) queuedAt.remove(key)
+                skip
+            }
             startupCeiling?.let { ceiling ->
                 val demand = requests.size + waiting.size
                 val controls = requireNotNull(trials)
@@ -596,6 +617,14 @@ internal class MirTileFrames(
                 if (next < 0) return
                 val address = waiting.removeAt(next)
                 val cached = cache[address]
+                if (cached != null && cached.retry.isEmpty()) {
+                    val parent = cached.parent
+                    if (!cached.recoverable || parent == null || !recovery.start(parent)) {
+                        queuedAt.remove(address)
+                        continue
+                    }
+                    recovering[address] = parent
+                }
                 val queued = queuedAt.remove(address)
                 if (queued != null) probe?.dispatched(queued.elapsedNow().inWholeNanoseconds, address in failures)
                 requests[address] = scope.launch {
@@ -608,7 +637,7 @@ internal class MirTileFrames(
                             }
                         }
                     } catch (cancelled: CancellationException) {
-                        if (isActive) completed.send(TileCompletion(address, job, TileImage.Failed))
+                        if (isActive) completed.send(TileCompletion(address, job, TileImage.Failed, cancelled = true))
                         throw cancelled
                     }
                     completed.send(TileCompletion(address, job, result))
@@ -620,6 +649,12 @@ internal class MirTileFrames(
             if (requests[result.address] !== result.job) return false
             requests.remove(result.address)
             val outcome = result.outcome
+            val parent = recovering.remove(result.address)
+            if (parent != null && recovery.keepCached(parent, result.cancelled, result.address in cache,
+                    (outcome as? TileImage.Available)?.inspection != null)) {
+                dispatch()
+                return true
+            }
             if (outcome is TileImage.Available) retain(result.address, outcome)
             when {
                 outcome is TileImage.Available && outcome.retry.isEmpty() -> failures.remove(result.address)
@@ -764,8 +799,18 @@ internal class MirTileFrames(
             cachedBytes -= oldest.next().value.cost
             oldest.remove()
         }
-        if (image.inspection != null) {
-            trimSharedInspections(cache.values, 32L * 1024 * 1024, { it.inspection?.source }, { it.estimatedBytes }) {
+        image.inspection?.let { fresh ->
+            val detail = fresh.detail
+            val parent = address.copy(column = address.column - detail.x, row = address.row - detail.y)
+            image.parent = parent
+            for (sibling in cache.values) {
+                if (sibling.parent == parent && sibling.recoverable) {
+                    sibling.inspection = VectorInspection(fresh.source, fresh.drawing, checkNotNull(sibling.detail))
+                    sibling.evicted = false
+                }
+            }
+            trimSharedInspections(cache.values, INSPECTION_BYTES, { it.inspection?.source }, { it.estimatedBytes }) {
+                it.oversized = checkNotNull(it.inspection).source.estimatedBytes > INSPECTION_BYTES
                 it.evicted = true
                 it.inspection = null
             }
@@ -885,7 +930,7 @@ internal class MirTileFrames(
     )
     private class PlannedFrame(val coarse: MirTileFrame, val addresses: List<Address>, val expected: Int, val refinementLevel: Int, val vector: Boolean)
     private class Placement(val address: Address, val opacity: Float, val xy: FloatArray)
-    private class TileCompletion(val address: Address, val job: Job, val outcome: TileImage)
+    private class TileCompletion(val address: Address, val job: Job, val outcome: TileImage, val cancelled: Boolean = false)
     private class TileFailure(val count: Int, val completedAt: TimeMark)
 
     private sealed interface TileImage {
@@ -897,7 +942,11 @@ internal class MirTileFrames(
             val names: List<bes.max.mir.VectorName> = emptyList(),
             var inspection: VectorInspection? = null,
         ) : TileImage {
+            val detail = inspection?.detail
+            var parent: Address? = null
+            var oversized = false
             var evicted = false
+            val recoverable get() = evicted && !oversized
             val cost = image.rgba.size + (image.indexed?.size ?: 0) + (image.preview?.rgba?.size ?: 0) + names.sumOf { 128 + it.text.length * 2 + it.path.size * 32 } + (batch?.let { 4096 + 80 * it.mesh.size } ?: 0)
         }
         data object Missing : TileImage
