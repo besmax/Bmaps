@@ -63,10 +63,8 @@ fun MirTileSurface(
     val window = target ?: return
     LaunchedEffect(window, limits, budget) {
         gate.withLock {
-            if (!window.valid) return@withLock
-            var issueToReport: MirError? = null
-            try {
-                withRenderer(limits.forSurface(), budget, { issueToReport = it }) { renderer ->
+            window.runWindow({ failed(it) }) { report ->
+                withRenderer(limits.forSurface(), budget, report) { renderer ->
                     var attempts = 0
                     var issue = mobileLease.acquireWindow(window)
                     while (issue == MirError.Busy && window.valid && attempts++ < 60) {
@@ -75,10 +73,10 @@ fun MirTileSurface(
                     }
                     if (!window.valid) return@withRenderer
                     if (issue != null) {
-                        issueToReport = issue
+                        report(issue)
                         return@withRenderer
                     }
-                    mobileLease.present(window, { issueToReport = it }) {
+                    mobileLease.present(window, report) {
                         var rejected: MirError? = null
                         val cache = TextureSlotCache()
                         driveRenderer(renderer, 1L, { SceneViewport(latestCamera, window.width, window.height) },
@@ -95,12 +93,19 @@ fun MirTileSurface(
                         rejected
                     }
                 }
-            } finally {
-                issueToReport?.let { error ->
-                    if (window.valid && (isActive || error == MirError.DriverFailure)) failed(error)
-                }
             }
         }
+    }
+}
+
+internal suspend fun SurfaceTarget.runWindow(
+    failed: (MirError) -> Unit,
+    run: suspend ((MirError) -> Unit) -> Unit,
+) {
+    if (!valid) return
+    val owner = currentCoroutineContext()
+    run { error ->
+        if (valid && (owner.isActive || error == MirError.DriverFailure)) failed(error)
     }
 }
 
