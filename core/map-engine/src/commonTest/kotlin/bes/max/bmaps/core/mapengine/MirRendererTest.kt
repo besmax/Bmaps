@@ -23,13 +23,13 @@ class MirRendererTest {
     }
 
     @Test fun standardBuildStartsWithMir() {
-        assertTrue(RasterMapRenderer().usesMir)
+        assertTrue(MapRenderer().usesMir)
     }
 
     @Test fun cameraTranslationDoesNotMaterializeThePixelPyramid() {
         val pyramid = TilePyramid(ZoomRange(1, 52), columns = 2)
         val viewport = MapViewport(MapPoint(.25,.5), 4.0)
-        val camera = mirCamera(5, 9, RasterMapConfig(pyramid), IntSize(800, 600), viewport)
+        val camera = mirCamera(5, 9, MapConfig(pyramid), IntSize(800, 600), viewport)
         assertEquals(MapWindow(.125,.3125,.375,.6875), camera.visibleWindow)
         assertEquals(5L, camera.session)
         assertEquals(9, camera.generation)

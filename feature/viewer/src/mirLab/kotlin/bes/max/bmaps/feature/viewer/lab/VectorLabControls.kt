@@ -10,7 +10,7 @@ package bes.max.bmaps.feature.viewer.lab
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
-import bes.max.bmaps.core.mapengine.RasterMap
+import bes.max.bmaps.core.mapengine.MapView
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -26,7 +26,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import bes.max.bmaps.core.mapengine.TileConstraint
 import bes.max.bmaps.core.mapengine.TileTrial
 import bes.max.bmaps.core.mapengine.MapVectorPath
-import bes.max.bmaps.core.mapengine.RasterMapRenderer
+import bes.max.bmaps.core.mapengine.MapRenderer
 import bes.max.bmaps.feature.viewer.lab.presentation.VectorLabCategory
 import bes.max.bmaps.feature.viewer.lab.presentation.toLabDetails
 import bes.max.bmaps.feature.viewer.lab.presentation.vectorLabCategories
@@ -37,7 +37,7 @@ import org.jetbrains.compose.resources.stringResource
 
 /** Opens diagnostics for the current vector map and releases inspection when its screen leaves composition. */
 @Composable
-fun VectorLabControls(renderer: RasterMapRenderer) {
+fun VectorLabControls(renderer: MapRenderer) {
     var panel by remember(renderer) { mutableStateOf(VectorLabPanel.Closed) }
     FilledTonalIconButton(onClick = { panel = VectorLabPanel.Settings }) {
         Icon(painterResource(Res.drawable.ic_info), stringResource(Res.string.lab_vector_diagnostics))
@@ -61,7 +61,7 @@ fun VectorLabControls(renderer: RasterMapRenderer) {
 private enum class VectorLabPanel { Closed, Settings, Inspecting }
 
 @Composable
-private fun VectorLabSettings(renderer: RasterMapRenderer, city: Boolean, pitch: Int,
+private fun VectorLabSettings(renderer: MapRenderer, city: Boolean, pitch: Int,
     setCity: (Boolean) -> Unit, setPitch: (Int) -> Unit, onClose: () -> Unit, onExit: () -> Unit) {
     val path by renderer.vectorPath.collectAsStateWithLifecycle()
     val available by renderer.vectorCategories.collectAsStateWithLifecycle()
@@ -95,7 +95,7 @@ private fun VectorLabSettings(renderer: RasterMapRenderer, city: Boolean, pitch:
 }
 
 @Composable
-private fun TileTrials(renderer: RasterMapRenderer) {
+private fun TileTrials(renderer: MapRenderer) {
     val selected by renderer.tileTrial.collectAsStateWithLifecycle()
     val painters by renderer.appliedPainters.collectAsStateWithLifecycle()
     val requests by renderer.appliedRequests.collectAsStateWithLifecycle()
@@ -134,7 +134,7 @@ private fun TileTrialOption(trial: TileTrial, selected: Boolean, change: (TileTr
 }
 
 @Composable
-private fun InertiaOption(renderer: RasterMapRenderer) {
+private fun InertiaOption(renderer: MapRenderer) {
     val adaptive by renderer.adaptiveInertia.collectAsStateWithLifecycle()
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp)
@@ -198,7 +198,7 @@ private fun VectorCategoryItem(category: VectorLabCategory, change: (String, Boo
 }
 
 @Composable
-private fun VectorLabMetrics(renderer: RasterMapRenderer) {
+private fun VectorLabMetrics(renderer: MapRenderer) {
     val stats by renderer.vectorStats.collectAsStateWithLifecycle()
     val unavailable = stringResource(Res.string.lab_diag_unknown_count)
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
@@ -219,20 +219,20 @@ private fun labMillis(nanos: Long?, unavailable: String): String {
 }
 
 @Composable
-internal fun VectorPairButton(renderer: RasterMapRenderer) {
+internal fun VectorPairButton(renderer: MapRenderer) {
     if (renderer.supportsPairedMaps) {
         FilledTonalButton(onClick = { renderer.compareMaps(true) }) { Text("A / B") }
     }
 }
 
 @Composable
-internal fun VectorPairScreen(renderer: RasterMapRenderer, rotation: Boolean) {
+internal fun VectorPairScreen(renderer: MapRenderer, rotation: Boolean) {
     DisposableEffect(renderer) {
         onDispose { renderer.compareMaps(false) }
     }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val landscape = maxWidth > maxHeight
-        RasterMap(renderer, Modifier.fillMaxSize(), rotationEnabled = rotation)
+        MapView(renderer, Modifier.fillMaxSize(), rotationEnabled = rotation)
         val divider = if (landscape) Modifier.fillMaxHeight().width(2.dp) else Modifier.fillMaxWidth().height(2.dp)
         Box(divider.align(Alignment.Center).background(MaterialTheme.colorScheme.outline))
         PaneLabel("A", Modifier.align(Alignment.TopStart).safeDrawingPadding())
@@ -254,7 +254,7 @@ private fun PaneLabel(text: String, modifier: Modifier) {
 }
 
 @Composable
-internal fun LabPoiPanel(renderer: RasterMapRenderer, modifier: Modifier) {
+internal fun LabPoiPanel(renderer: MapRenderer, modifier: Modifier) {
     var open by remember(renderer) { mutableStateOf(false) }
     FilledTonalButton(onClick = { open = true }, modifier = modifier) {
         Text(stringResource(Res.string.lab_poi))
@@ -278,7 +278,7 @@ internal fun LabPoiPanel(renderer: RasterMapRenderer, modifier: Modifier) {
 }
 
 @Composable
-private fun SelectedVectorDetails(renderer: RasterMapRenderer) {
+private fun SelectedVectorDetails(renderer: MapRenderer) {
     val selected by renderer.selectedVectorFeature.collectAsStateWithLifecycle()
     val details = remember(selected) { selected?.toLabDetails() }
     details?.let { VectorFeatureDetails(it, renderer::clearVectorFeature) }

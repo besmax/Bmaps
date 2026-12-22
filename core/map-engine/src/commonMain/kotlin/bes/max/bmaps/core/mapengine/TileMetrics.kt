@@ -69,10 +69,10 @@ internal class TileMetrics {
 
     fun cancelled() = record { copy(cancelled = cancelled + 1) }
 
-    fun completed(outcome: RasterTileBytes) = record {
+    fun completed(outcome: TilePayload) = record {
         when (outcome) {
-            RasterTileBytes.Missing -> copy(missing = missing + 1)
-            is RasterTileBytes.Failed -> copy(failed = failed + 1)
+            TilePayload.Missing -> copy(missing = missing + 1)
+            is TilePayload.Failed -> copy(failed = failed + 1)
             else -> copy(available = available + 1)
         }
     }

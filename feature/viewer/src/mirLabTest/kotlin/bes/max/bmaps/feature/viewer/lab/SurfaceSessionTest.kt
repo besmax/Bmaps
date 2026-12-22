@@ -18,7 +18,7 @@ class SurfaceSessionTest {
         val gate = CompletableDeferred<Unit>()
         var calls = 0
         val field = FieldTerrain(100.0,FloatArray(4),emptyList(),emptyList(),2,2)
-        val map = LabMap(RasterMapConfig(TilePyramid(ZoomRange(0,0))),emptyList(),prepare = {
+        val map = LabMap(MapConfig(TilePyramid(ZoomRange(0,0))),emptyList(),prepare = {
             calls++
             gate.await()
             field

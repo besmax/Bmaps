@@ -15,7 +15,7 @@ def source(source_set, filename):
 
 class MirSurfaceSessionTest(unittest.TestCase):
     def test_resize_retains_the_surface_across_a_pending_presentation(self):
-        raster = source("commonMain", "RasterMap.kt")
+        raster = source("commonMain", "MapView.kt")
         self.assertRegex(raster, r"key\(renderer, generation\)")
         self.assertIn("if (generation != null)", raster)
         self.assertRegex(raster, r"MirGraphicsSurface\(scene\?\.camera\?\.session, overlays\?\.frame")

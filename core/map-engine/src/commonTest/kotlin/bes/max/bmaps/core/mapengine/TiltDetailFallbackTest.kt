@@ -18,9 +18,9 @@ import kotlin.test.*
 class TiltDetailFallbackTest {
     @Test fun missingGrandchildrenKeepTheIntermediateDetailInsteadOfFlashingTheCoarseGrid() = runTest {
         val pyramid = TilePyramid(ZoomRange(0, 9))
-        val view = mirCamera(1, 0, RasterMapConfig(pyramid), IntSize(1024, 768),
+        val view = mirCamera(1, 0, MapConfig(pyramid), IntSize(1024, 768),
             MapViewport(scale = 16.0)).copy(pitch = 55)
-        val layer = RasterLayer("test", TileSourceFactory {
+        val layer = TileLayer("test", TileSourceFactory {
             object : TileSource {
                 override suspend fun close() = Unit
                 override suspend fun read(key: TileKey): TileReadResult {
@@ -29,7 +29,7 @@ class TiltDetailFallbackTest {
                 }
             }
         })
-        val session = RasterTileSession.open(pyramid, listOf(layer), {}) { _, _ -> true }
+        val session = TileSession.open(pyramid, listOf(layer), {}) { _, _ -> true }
         try {
             val frames = MirTileFrames(session, listOf(layer)) {
                 MirPixels(256, 256, ByteArray(256 * 256 * 4) { -1 })

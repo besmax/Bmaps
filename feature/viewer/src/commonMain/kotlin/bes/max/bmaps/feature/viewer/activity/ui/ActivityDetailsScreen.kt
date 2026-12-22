@@ -143,12 +143,12 @@ internal fun reviewMarker(position: MapPoint, label: String, vectorOnly: Boolean
         gpu = vectorOnly)
 
 @Composable
-private fun ActivityDetailsMap(renderer: RasterMapRenderer, paths: List<MapPath>, markers: List<MapMarker>,
+private fun ActivityDetailsMap(renderer: MapRenderer, paths: List<MapPath>, markers: List<MapMarker>,
     vectorOnly: Boolean, error: org.jetbrains.compose.resources.StringResource?, warning: org.jetbrains.compose.resources.StringResource?,
     onSelect: (String, MapPoint) -> Unit, onPan: () -> Unit, onZoomIn: () -> Unit, onZoomOut: () -> Unit,
     onRetry: () -> Unit, onFullPath: () -> Unit, modifier: Modifier) {
     Box(modifier.background(MaterialTheme.colorScheme.surfaceVariant)) {
-        RasterMap(renderer, Modifier.fillMaxSize(), markers, paths, onSelect, onPan = onPan) { marker ->
+        MapView(renderer, Modifier.fillMaxSize(), markers, paths, onSelect, onPan = onPan) { marker ->
             CurrentLocationMarker(marker.label)
         }
         Column(Modifier.align(Alignment.TopStart).padding(12.dp).padding(end = 64.dp)) {

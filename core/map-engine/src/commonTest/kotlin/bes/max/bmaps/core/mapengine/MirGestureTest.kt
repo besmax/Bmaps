@@ -86,7 +86,7 @@ class MirGestureTest {
         repeat(5) { assertEquals(0f, twist.delta(.5f)) }
         assertTrue(twist.delta(5f) > 0f)
         assertEquals(-1f, twist.delta(-1f))
-        val controller = RasterMapController()
+        val controller = MapController()
         val before = controller.inputRevision
         controller.zoomIn()
         assertTrue(before != controller.inputRevision)
@@ -111,7 +111,7 @@ class MirGestureTest {
 
     @Test fun minimumScaleFitsTheSavedFootprintRatherThanItsParent() {
         val grid = TilePyramid(ZoomRange(9,17), contentBounds = MapWindow(.25,.25,.375,.5))
-        val config = RasterMapConfig(grid)
+        val config = MapConfig(grid)
         val center = MapPoint(.3125, .375)
         val portrait = mirCamera(1,1,config, IntSize(512,1024), MapViewport(center))
         assertEquals(8.0, portrait.minScale)
@@ -137,7 +137,7 @@ class MirGestureTest {
 
     @Test fun everyCornerCanReachCrosshairAtFitScale() {
         for (rotation in listOf(0.0, 77.0, 180.0)) {
-            val view = mirCamera(1, 1, RasterMapConfig(camera.pyramid), camera.layout, MapViewport(rotation = rotation))
+            val view = mirCamera(1, 1, MapConfig(camera.pyramid), camera.layout, MapViewport(rotation = rotation))
             for (x in listOf(0.0, 1.0)) for (y in listOf(0.0, 1.0)) {
                 val corner = MapPoint(x, y)
                 val drag = (center - view.screenPosition(corner)) * 2f

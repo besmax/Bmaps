@@ -16,10 +16,10 @@ import kotlinx.io.buffered
 import kotlinx.io.bytestring.ByteString
 import kotlinx.io.readByteArray
 
-class RasterTileSessionTest {
+class TileSessionTest {
     @Test fun secondRasterSessionCannotMultiplyTheActivePreparationLimit() = runTest {
-        val owner = RasterTileSession.open(pyramid, emptyList(), {})
-        val other = RasterTileSession.open(pyramid, emptyList(), {})
+        val owner = TileSession.open(pyramid, emptyList(), {})
+        val other = TileSession.open(pyramid, emptyList(), {})
         val release = CompletableDeferred<Unit>()
         try {
             assertTrue(owner.selectTrial(TileTrial.Adaptive, 1))
@@ -40,7 +40,7 @@ class RasterTileSessionTest {
     }
 
     @Test fun adaptivePreparationSharesOneLimitAcrossRasterAndVectorWork() = runTest {
-        val session = RasterTileSession.open(pyramid, emptyList(), {})
+        val session = TileSession.open(pyramid, emptyList(), {})
         val release = CompletableDeferred<Unit>()
         try {
             assertTrue(session.selectTrial(TileTrial.Adaptive, 1))
@@ -71,8 +71,8 @@ class RasterTileSessionTest {
     }
 
     @Test fun sharingCapacityCannotBypassTheDenseWorkerLimit() = runTest {
-        val ordinary = RasterTileSession.open(pyramid, emptyList(), {})
-        val trial = RasterTileSession.open(pyramid, emptyList(), {}, budget = bes.max.mir.tiles.TileWorkBudget(8, 8))
+        val ordinary = TileSession.open(pyramid, emptyList(), {})
+        val trial = TileSession.open(pyramid, emptyList(), {}, budget = bes.max.mir.tiles.TileWorkBudget(8, 8))
         try {
             val dispatcher = ordinary.vectorWork(dense = true) { coroutineContext[kotlin.coroutines.ContinuationInterceptor] }
             val active = kotlinx.coroutines.flow.MutableStateFlow(0)
@@ -106,7 +106,7 @@ class RasterTileSessionTest {
             }
             override suspend fun close() = Unit
         }
-        val session = RasterTileSession.open(pyramid, listOf(RasterLayer("a", TileSourceFactory { source })), {},
+        val session = TileSession.open(pyramid, listOf(TileLayer("a", TileSourceFactory { source })), {},
             budget = budget)
         val holder = launch(start = CoroutineStart.UNDISPATCHED) { budget.client().read { awaitCancellation() } }
         try {
@@ -123,7 +123,7 @@ class RasterTileSessionTest {
     }
 
     @Test fun tileCaptureCountsOutcomesAndFreezesOnStop() = runTest {
-        val renderer = RasterMapRenderer()
+        val renderer = MapRenderer()
         val capture = renderer.startPresentationProfiling()
         val block = CompletableDeferred<Unit>()
         var call = 0
@@ -136,7 +136,7 @@ class RasterTileSessionTest {
             }
             override suspend fun close() = Unit
         }
-        val session = RasterTileSession.open(pyramid, listOf(RasterLayer("a", TileSourceFactory { source })), {},
+        val session = TileSession.open(pyramid, listOf(TileLayer("a", TileSourceFactory { source })), {},
             validate = { _, _ -> true }, capture = { renderer.presentationCapture.value })
         try {
             repeat(3) { session.readBytes("a", 0, 0, 0) }
@@ -216,7 +216,7 @@ class RasterTileSessionTest {
             }
             override suspend fun close() {}
         }
-        val session = RasterTileSession.open(pyramid, listOf(RasterLayer("a", TileSourceFactory { source })), events::add) { _, _ -> true }
+        val session = TileSession.open(pyramid, listOf(TileLayer("a", TileSourceFactory { source })), events::add) { _, _ -> true }
         val first = session.stream("a", 0, 0, 0)!!.buffered()
         val second = session.stream("a", 0, 0, 0)!!.buffered()
         first.use { assertContentEquals(bytes, it.readByteArray()) }
@@ -236,7 +236,7 @@ class RasterTileSessionTest {
             override suspend fun read(key: TileKey): TileReadResult { started.complete(Unit); awaitCancellation() }
             override suspend fun close() { closed++ }
         }
-        val session = RasterTileSession.open(pyramid, listOf(RasterLayer("a", TileSourceFactory { source })), {}) { _, _ -> true }
+        val session = TileSession.open(pyramid, listOf(TileLayer("a", TileSourceFactory { source })), {}) { _, _ -> true }
         val read = async { session.stream("a", 0, 0, 0) }
         started.await(); session.close(); session.close()
         assertTrue(read.isCancelled); assertEquals(1, closed)
@@ -248,7 +248,7 @@ class RasterTileSessionTest {
             override suspend fun close() { closed = true }
         }
         assertFailsWith<IllegalStateException> {
-            RasterTileSession.open(pyramid, listOf(RasterLayer("a", TileSourceFactory { source }), RasterLayer("b", TileSourceFactory { error("fixture") })), {})
+            TileSession.open(pyramid, listOf(TileLayer("a", TileSourceFactory { source }), TileLayer("b", TileSourceFactory { error("fixture") })), {})
         }
         assertTrue(closed)
     }
@@ -316,13 +316,13 @@ class RasterTileSessionTest {
         var response: TileReadResult = TileReadResult.Missing
         val session = openSession(pyramid, events) { response }
         try {
-            assertEquals(RasterTileBytes.Missing, session.readBytes("a", 0, 0, 0))
+            assertEquals(TilePayload.Missing, session.readBytes("a", 0, 0, 0))
             response = TileReadResult.Failed(TileReadFailure.NETWORK)
-            assertEquals(RasterTileBytes.Failed(TileReadFailure.NETWORK), session.readBytes("a", 0, 0, 0))
+            assertEquals(TilePayload.Failed(TileReadFailure.NETWORK), session.readBytes("a", 0, 0, 0))
             response = TileReadResult.Available(ByteString(byteArrayOf(1)), RasterTileFormat.PNG)
-            assertEquals(RasterTileBytes.Failed(TileReadFailure.CORRUPT_DATA), session.readBytes("a", 0, 0, 0))
+            assertEquals(TilePayload.Failed(TileReadFailure.CORRUPT_DATA), session.readBytes("a", 0, 0, 0))
             response = TileReadResult.Available(ByteString(bytes), RasterTileFormat.PNG)
-            assertContentEquals(bytes, assertIs<RasterTileBytes.Available>(session.readBytes("a", 0, 0, 0)).bytes)
+            assertContentEquals(bytes, assertIs<TilePayload.Available>(session.readBytes("a", 0, 0, 0)).bytes)
             assertEquals(listOf(MapEvent.TileMissing("a", key), MapEvent.TileFailed("a", key, TileReadFailure.NETWORK),
                 MapEvent.TileFailed("a", key, TileReadFailure.CORRUPT_DATA), MapEvent.TileLoaded("a", key)), events)
         } finally {
@@ -393,11 +393,11 @@ class RasterTileSessionTest {
         validate: (ByteArray, Int) -> Boolean = { _, _ -> true },
         onClose: () -> Unit = {},
         readTile: suspend (TileKey) -> TileReadResult,
-    ): RasterTileSession {
+    ): TileSession {
         val source = object : TileSource {
             override suspend fun read(key: TileKey) = readTile(key)
             override suspend fun close() = onClose()
         }
-        return RasterTileSession.open(extent, listOf(RasterLayer("a", TileSourceFactory { source })), events::add, validate = validate)
+        return TileSession.open(extent, listOf(TileLayer("a", TileSourceFactory { source })), events::add, validate = validate)
     }
 }

@@ -150,7 +150,7 @@ internal class LabSession(val map: LabMap, val scope: CoroutineScope, val bundle
 }
 
 internal class LabPaneSession(val session: LabSession, scaleLimits: ClosedFloatingPointRange<Double>) {
-    val renderer = RasterMapRenderer()
+    val renderer = MapRenderer()
     val config = session.map.config.withLabScaleLimits(scaleLimits)
 }
 

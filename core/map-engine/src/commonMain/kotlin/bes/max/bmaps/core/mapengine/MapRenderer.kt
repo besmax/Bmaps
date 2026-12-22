@@ -23,7 +23,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
-internal fun List<RasterLayer>.drawableLayers() = filter { it.visible && it.opacity > 0f }
+internal fun List<TileLayer>.drawableLayers() = filter { it.visible && it.opacity > 0f }
 
 internal data class MirPresentation(
     val camera: MapCameraSnapshot,
@@ -36,8 +36,8 @@ internal data class MirPresentation(
     val inspected: List<InspectedTile> = emptyList(),
 )
 
-internal data class RasterRendererState(val mir: MirPresentation? = null)
-data class RasterRendererEvent(val generation: Int, val event: MapEvent)
+internal data class MapRendererState(val mir: MirPresentation? = null)
+data class MapRendererEvent(val generation: Int, val event: MapEvent)
 
 internal fun seekDestination(snapshot: MapCameraSnapshot, session: Long, viewport: MapViewport): MapViewport? {
     if (snapshot.session != session) return null
@@ -161,7 +161,7 @@ internal class MirTileTransition(
     }
 }
 
-class RasterMapRenderer internal constructor(private val tileBudget: bes.max.mir.tiles.TileWorkBudget?) {
+class MapRenderer internal constructor(private val tileBudget: bes.max.mir.tiles.TileWorkBudget?) {
     constructor() : this(null)
 
     val usesMir: Boolean get() = true
@@ -188,7 +188,7 @@ class RasterMapRenderer internal constructor(private val tileBudget: bes.max.mir
 
     val tileTrial = trials.requested.asStateFlow()
     val tileConstraint = trials.constraint.asStateFlow()
-    val poolLimit = RasterTileSession.poolLimit.asStateFlow()
+    val poolLimit = TileSession.poolLimit.asStateFlow()
     val appliedRequests = trials.requests.asStateFlow()
     val appliedPainters = trials.painters.asStateFlow()
     val appliedTrial = trials.applied.asStateFlow()
@@ -245,7 +245,7 @@ class RasterMapRenderer internal constructor(private val tileBudget: bes.max.mir
     fun setVectorEconomy(enabled: Boolean) { economy.value = enabled }
 
 
-    private data class Content(val generation: Int, val config: RasterMapConfig, val layers: List<RasterLayer>)
+    private data class Content(val generation: Int, val config: MapConfig, val layers: List<TileLayer>)
     private class FrameClockBinding(val clock: MonotonicFrameClock) {
         val identity = Any()
     }
@@ -254,14 +254,14 @@ class RasterMapRenderer internal constructor(private val tileBudget: bes.max.mir
     private val content = MutableStateFlow<Content?>(null)
     internal val mirContentGeneration: Flow<Int?> = content.map { it?.generation }.distinctUntilChanged()
     private val size = MutableStateFlow(IntSize.Zero)
-    private val mutableState = MutableStateFlow(RasterRendererState())
+    private val mutableState = MutableStateFlow(MapRendererState())
     internal val state = mutableState.asStateFlow()
     private val mutableCamera = MutableStateFlow<MapCameraSnapshot?>(null)
     /** Bounded editing and restoration pose. Pointer projections use the transient presentation pose. */
     val camera = mutableCamera.asStateFlow()
-    private val eventChannel = Channel<RasterRendererEvent>(64, BufferOverflow.DROP_OLDEST)
+    private val eventChannel = Channel<MapRendererEvent>(64, BufferOverflow.DROP_OLDEST)
     val events = eventChannel.receiveAsFlow()
-    val controller = RasterMapController()
+    val controller = MapController()
     val adaptiveInertia = controller.adaptiveInertia.asStateFlow()
 
     fun setAdaptiveInertia(enabled: Boolean) {
@@ -336,7 +336,7 @@ class RasterMapRenderer internal constructor(private val tileBudget: bes.max.mir
         }.nanos
     }
 
-    fun setContent(generation: Int, config: RasterMapConfig, layers: List<RasterLayer>) {
+    fun setContent(generation: Int, config: MapConfig, layers: List<TileLayer>) {
         require(layers.map { it.id }.distinct().size == layers.size)
         lab.clear()
         content.value = Content(generation, config, layers)
@@ -374,7 +374,7 @@ class RasterMapRenderer internal constructor(private val tileBudget: bes.max.mir
         var closed = false
         fun active() = !closed && content.value === scene && session == sessionCounter && isActive
         fun emit(event: MapEvent) {
-            if (active()) eventChannel.trySend(RasterRendererEvent(scene.generation, event))
+            if (active()) eventChannel.trySend(MapRendererEvent(scene.generation, event))
         }
         fun camera(value: MapViewport) = mirCamera(session, scene.generation, config, bounds, value).let {
             val pitch = viewerPitch.value
@@ -388,7 +388,7 @@ class RasterMapRenderer internal constructor(private val tileBudget: bes.max.mir
             val visible = mutableState.value.mir
             if (visible?.camera?.session == session) {
                 blend.project(next)?.let { frame ->
-                    mutableState.value = RasterRendererState(mir = visible.copy(camera = next, frame = frame))
+                    mutableState.value = MapRendererState(mir = visible.copy(camera = next, frame = frame))
                 }
             }
             // Only the presentation can move beyond coverage. Retention and editing require a valid center.
@@ -398,9 +398,9 @@ class RasterMapRenderer internal constructor(private val tileBudget: bes.max.mir
             mutableCamera.value = logical
             if (notify) emit(MapEvent.ViewportChanged(logical.viewport, logical.visibleWindow))
         }
-        var tiles: RasterTileSession? = null
+        var tiles: TileSession? = null
         try {
-            val sourceSession = RasterTileSession.open(config.pyramid, layers, ::emit, budget = tileBudget, capture = { presentationCapture.value })
+            val sourceSession = TileSession.open(config.pyramid, layers, ::emit, budget = tileBudget, capture = { presentationCapture.value })
             tiles = sourceSession
             move(retainedViewport.centerInside(config.pyramid.content))
             coroutineScope {
@@ -453,7 +453,7 @@ class RasterMapRenderer internal constructor(private val tileBudget: bes.max.mir
                 fun present(snapshot: MapCameraSnapshot) {
                     if (!active()) return
                     val frame = blend.project(snapshot) ?: return
-                    mutableState.value = RasterRendererState(mir = MirPresentation(
+                    mutableState.value = MapRendererState(mir = MirPresentation(
                         snapshot, frame, config.interactions, { move(it) },
                         { emit(MapEvent.Tap(it)) },
                         { emit(MapEvent.Unavailable(MapUnavailableReason.INITIALIZATION)) },
@@ -507,7 +507,7 @@ class RasterMapRenderer internal constructor(private val tileBudget: bes.max.mir
             emit(MapEvent.Unavailable(MapUnavailableReason.INITIALIZATION))
         } finally {
             closed = true
-            mutableState.value = RasterRendererState()
+            mutableState.value = MapRendererState()
             controller.retire(session)
             if (mutableCamera.value?.session == session) mutableCamera.value = null
             tiles?.close()

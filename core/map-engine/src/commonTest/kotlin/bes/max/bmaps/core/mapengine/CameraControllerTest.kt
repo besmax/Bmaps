@@ -26,9 +26,9 @@ class CameraControllerTest {
         MapWindow(0.0, 0.0, 1.0, 1.0), IntSize(1024, 1024), 0.125, 32.0)
 
     @Test fun catchingElasticMotionKeepsTheDisplayedPoseUntilExplicitCancellation() = runTest {
-        val renderer = RasterMapRenderer()
+        val renderer = MapRenderer()
         val interactions = MapInteractions(cameraBounds = MapCameraBounds.CenterInside, elasticOverscroll = true)
-        renderer.setContent(7, RasterMapConfig(camera.pyramid, interactions = interactions), emptyList())
+        renderer.setContent(7, MapConfig(camera.pyramid, interactions = interactions), emptyList())
         renderer.resize(camera.layout)
         val job = launch { renderer.runMir() }
         try {
@@ -62,7 +62,7 @@ class CameraControllerTest {
     }
 
     @Test fun replacingQueuedMoveReportsCancellationAndOnlyLatestMoveCompletes() = runTest {
-        val controller = RasterMapController()
+        val controller = MapController()
         controller.moveTo(7, 1, MapViewport(scale = 2.0))
         controller.moveTo(7, 2, MapViewport(scale = 8.0))
         assertEquals(CameraMoveResult(1, 7, CameraMoveOutcome.CANCELLED, null), controller.results.first())
@@ -74,7 +74,7 @@ class CameraControllerTest {
     }
 
     @Test fun gestureAndRelativeZoomCancelPendingAbsoluteMove() = runTest {
-        val controller = RasterMapController()
+        val controller = MapController()
         controller.moveTo(7, 1, MapViewport(scale = 2.0))
         controller.cancelMove()
         assertEquals(CameraMoveOutcome.CANCELLED, controller.results.first().outcome)
@@ -85,14 +85,14 @@ class CameraControllerTest {
     }
 
     @Test fun engineRetirementCancelsItsPendingMove() = runTest {
-        val controller = RasterMapController()
+        val controller = MapController()
         controller.moveTo(7, 42, MapViewport(scale = 2.0))
         controller.retire(7)
         assertEquals(CameraMoveResult(42, 7, CameraMoveOutcome.CANCELLED, null), controller.results.first())
     }
 
     @Test fun rapidSeeksAreDeliveredInOrderWithoutMoveResults() = runTest {
-        val controller = RasterMapController()
+        val controller = MapController()
         val poses = List(3) { MapViewport(MapPoint(0.25 + it * 0.125, 0.5), 2.0) }
         poses.forEach { controller.seek(camera.session, it) }
 
@@ -112,7 +112,7 @@ class CameraControllerTest {
     }
 
     @Test fun seekCancelsAnAnimatedMoveAndRetirementDropsQueuedSeeks() = runTest {
-        val controller = RasterMapController()
+        val controller = MapController()
         controller.moveTo(camera.session, 42, MapViewport(scale = 2.0))
         controller.seek(camera.session, MapViewport(scale = 3.0))
         assertEquals(CameraMoveResult(42, camera.session, CameraMoveOutcome.CANCELLED, null), controller.results.first())
@@ -132,8 +132,8 @@ class CameraControllerTest {
     }
 
     @Test fun mirUpdatesTheLatestValidSeekWithoutEmittingViewportFeedback() = runTest {
-        val renderer = RasterMapRenderer()
-        val config = RasterMapConfig(camera.pyramid, maxScale = 4.0, interactions = MapInteractions(false, false))
+        val renderer = MapRenderer()
+        val config = MapConfig(camera.pyramid, maxScale = 4.0, interactions = MapInteractions(false, false))
         renderer.setContent(7, config, emptyList())
         renderer.resize(camera.layout)
         val job = launch { renderer.runMir() }

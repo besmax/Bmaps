@@ -13,7 +13,7 @@ import kotlin.test.*
 
 class PerspectiveGraphicsPreviewTest {
     @Test fun tiltedCoverageAndSubmittedProjection() {
-        val camera = mirCamera(1, 0, RasterMapConfig(TilePyramid(ZoomRange(0, 3))),
+        val camera = mirCamera(1, 0, MapConfig(TilePyramid(ZoomRange(0, 3))),
             IntSize(640, 480), MapViewport(scale = 8.0))
         val expanded = camera.copy(pitch = 55).coverageWindow
         assertTrue(expanded.left < camera.visibleWindow.left)

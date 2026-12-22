@@ -74,7 +74,7 @@ data class MapInteractions(
     /** Applies resistance during CenterInside drags and restores the boundary on release. */
     val elasticOverscroll: Boolean = false,
 )
-data class RasterMapConfig(
+data class MapConfig(
     val pyramid: TilePyramid,
     val initialViewport: MapViewport = MapViewport(),
     val minScale: Double = 1.0,
@@ -95,7 +95,7 @@ data class RasterMapConfig(
 
 fun interface TileSourceFactory { suspend fun open(): TileSource }
 
-class RasterLayer(val id: String, val source: TileSourceFactory, val opacity: Float = 1f, val visible: Boolean = true) {
+class TileLayer(val id: String, val source: TileSourceFactory, val opacity: Float = 1f, val visible: Boolean = true) {
     init { require(id.isNotBlank() && opacity.isFinite() && opacity in 0f..1f) }
 }
 
@@ -111,7 +111,7 @@ sealed interface MapEvent {
 
 data class MapWindow(val left: Double, val top: Double, val right: Double, val bottom: Double)
 
-class RasterMapController {
+class MapController {
     internal val adaptiveInertia = MutableStateFlow(false)
 
     private data class Commands(val current: CameraCommand? = null, val queued: List<CameraCommand> = emptyList())

@@ -16,19 +16,19 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.io.Buffer
 import kotlinx.io.RawSource
 
-internal sealed interface RasterTileBytes {
-    class Available(val bytes: ByteArray) : RasterTileBytes
+internal sealed interface TilePayload {
+    class Available(val bytes: ByteArray) : TilePayload
     class Dense(
         val image: MirPixels,
         val names: List<bes.max.mir.VectorName>,
         val inspection: VectorInspection? = null,
-    ) : RasterTileBytes
-    class Vector(val mesh: bes.max.mir.VectorMesh) : RasterTileBytes
-    data object Missing : RasterTileBytes
-    data class Failed(val reason: TileReadFailure) : RasterTileBytes
+    ) : TilePayload
+    class Vector(val mesh: bes.max.mir.VectorMesh) : TilePayload
+    data object Missing : TilePayload
+    data class Failed(val reason: TileReadFailure) : TilePayload
 }
 
-internal class RasterTileSession private constructor(
+internal class TileSession private constructor(
     private val pyramid: TilePyramid,
     private val sources: Map<String, TileSource>,
     private val onEvent: (MapEvent) -> Unit,
@@ -75,18 +75,18 @@ internal class RasterTileSession private constructor(
         bytes(layer, row.toLong(), column.toLong(), level)?.let { payload -> Buffer().apply { write(payload) } }
 
     suspend fun bytes(layer: String, row: Long, column: Long, level: Int): ByteArray? =
-        (readBytes(layer, row, column, level) as? RasterTileBytes.Available)?.bytes
+        (readBytes(layer, row, column, level) as? TilePayload.Available)?.bytes
 
     suspend fun readBytes(layer: String, row: Long, column: Long, level: Int, night: Boolean = false, indexed: Boolean = false, inspect: Boolean = false,
-                          overviewStep: Int = 1): RasterTileBytes = coroutineScope {
+                          overviewStep: Int = 1): TilePayload = coroutineScope {
         val key = pyramid.sourceKey(level, row, column)
-            ?: return@coroutineScope RasterTileBytes.Failed(TileReadFailure.INVALID_REQUEST)
+            ?: return@coroutineScope TilePayload.Failed(TileReadFailure.INVALID_REQUEST)
         val job = currentCoroutineContext().job
         if (!lock.withLock { !closed && readers.add(job) }) {
-            return@coroutineScope RasterTileBytes.Failed(TileReadFailure.CLOSED)
+            return@coroutineScope TilePayload.Failed(TileReadFailure.CLOSED)
         }
         val probe = metrics
-        suspend fun finish(outcome: RasterTileBytes) = complete(layer, key, outcome).also { probe?.completed(it) }
+        suspend fun finish(outcome: TilePayload) = complete(layer, key, outcome).also { probe?.completed(it) }
         try {
             val group = if (inspect && denseGrid && overviewStep == 1)
                 inspectionGroup(key,requireNotNull(detailSource).maximum) else null
@@ -102,11 +102,11 @@ internal class RasterTileSession private constructor(
                 if (painted != null) return@coroutineScope finish(painted)
             }
             val outcome = when (val result = fetch(layer, key, probe)) {
-                is TileReadResult.Available -> validatedBytes(result)?.let { RasterTileBytes.Available(it) }
-                    ?: RasterTileBytes.Failed(TileReadFailure.CORRUPT_DATA)
+                is TileReadResult.Available -> validatedBytes(result)?.let { TilePayload.Available(it) }
+                    ?: TilePayload.Failed(TileReadFailure.CORRUPT_DATA)
                 is TileReadResult.Vector -> when {
-                    result.bytes.size > (if (result.dense) DENSE_TILE_BYTES else OfflineVectorStyle.MAX_BYTES) -> RasterTileBytes.Failed(TileReadFailure.RESPONSE_TOO_LARGE)
-                    pyramid.tileSize != 512 -> RasterTileBytes.Failed(TileReadFailure.UNSUPPORTED_CONTENT)
+                    result.bytes.size > (if (result.dense) DENSE_TILE_BYTES else OfflineVectorStyle.MAX_BYTES) -> TilePayload.Failed(TileReadFailure.RESPONSE_TOO_LARGE)
+                    pyramid.tileSize != 512 -> TilePayload.Failed(TileReadFailure.UNSUPPORTED_CONTENT)
                     result.dense -> {
                         val retained = group?.let {
                             inspected.decode(it.key) {
@@ -122,24 +122,24 @@ internal class RasterTileSession private constructor(
                                 val bytes = if (retained == null) result.bytes.toByteArray() else ByteArray(0)
                                 denseVectorImage(bytes, result.detail, denseStyle(key.level, night), indexed = indexed,
                                     inspect = inspect && group == null, retained = retained, overviewStep = overviewStep) { ensureActive() }
-                                    ?: RasterTileBytes.Failed(TileReadFailure.CORRUPT_DATA)
+                                    ?: TilePayload.Failed(TileReadFailure.CORRUPT_DATA)
                             }
                         }
                     }
                     else -> vectorWork(dense = false) {
-                        probe.measurePreparation { OfflineVectorStyle.mesh(result.bytes.toByteArray()) }?.let { RasterTileBytes.Vector(it) }
-                            ?: RasterTileBytes.Failed(TileReadFailure.CORRUPT_DATA)
+                        probe.measurePreparation { OfflineVectorStyle.mesh(result.bytes.toByteArray()) }?.let { TilePayload.Vector(it) }
+                            ?: TilePayload.Failed(TileReadFailure.CORRUPT_DATA)
                     }
                 }
-                TileReadResult.Missing -> RasterTileBytes.Missing
-                is TileReadResult.Failed -> RasterTileBytes.Failed(result.reason)
+                TileReadResult.Missing -> TilePayload.Missing
+                is TileReadResult.Failed -> TilePayload.Failed(result.reason)
             }
             finish(outcome)
         } catch (cancelled: CancellationException) {
             probe?.cancelled()
             throw cancelled
         } catch (_: Exception) {
-            finish(RasterTileBytes.Failed(TileReadFailure.IO))
+            finish(TilePayload.Failed(TileReadFailure.IO))
         } finally {
             withContext(NonCancellable) {
                 lock.withLock { readers.remove(job) }
@@ -154,13 +154,13 @@ internal class RasterTileSession private constructor(
         return payload.takeIf { withContext(Dispatchers.Default) { prepare { validate(payload, pyramid.tileSize) } } }
     }
 
-    private suspend fun complete(layer: String, key: TileKey, outcome: RasterTileBytes): RasterTileBytes = lock.withLock {
+    private suspend fun complete(layer: String, key: TileKey, outcome: TilePayload): TilePayload = lock.withLock {
         currentCoroutineContext().ensureActive()
-        if (closed) return@withLock RasterTileBytes.Failed(TileReadFailure.CLOSED)
+        if (closed) return@withLock TilePayload.Failed(TileReadFailure.CLOSED)
         onEvent(when (outcome) {
-            is RasterTileBytes.Available, is RasterTileBytes.Vector, is RasterTileBytes.Dense -> MapEvent.TileLoaded(layer, key)
-            RasterTileBytes.Missing -> MapEvent.TileMissing(layer, key)
-            is RasterTileBytes.Failed -> MapEvent.TileFailed(layer, key, outcome.reason)
+            is TilePayload.Available, is TilePayload.Vector, is TilePayload.Dense -> MapEvent.TileLoaded(layer, key)
+            TilePayload.Missing -> MapEvent.TileMissing(layer, key)
+            is TilePayload.Failed -> MapEvent.TileFailed(layer, key, outcome.reason)
         })
         outcome
     }
@@ -182,16 +182,16 @@ internal class RasterTileSession private constructor(
         internal val poolLimit get() = pool.effective
         private val denseWorkers = Dispatchers.Default.limitedParallelism(2)
 
-        suspend fun open(pyramid: TilePyramid, layers: List<RasterLayer>, onEvent: (MapEvent) -> Unit,
+        suspend fun open(pyramid: TilePyramid, layers: List<TileLayer>, onEvent: (MapEvent) -> Unit,
                          budget: TileWorkBudget? = null,
                          capture: () -> MapPresentationCapture? = { null },
-                         validate: (ByteArray, Int) -> Boolean = ::hasExpectedRasterDimensions): RasterTileSession {
+                         validate: (ByteArray, Int) -> Boolean = ::hasExpectedRasterDimensions): TileSession {
             require(layers.map { it.id }.distinct().size == layers.size)
             val sources = linkedMapOf<String, TileSource>()
             try {
                 for (layer in layers) sources[layer.id] = layer.source.open()
                 currentCoroutineContext().ensureActive()
-                return RasterTileSession(pyramid, sources, onEvent, pool.client(), budget?.client(), capture, validate)
+                return TileSession(pyramid, sources, onEvent, pool.client(), budget?.client(), capture, validate)
             } catch (failure: Throwable) {
                 withContext(NonCancellable) { sources.values.forEach { try { it.close() } catch (_: Exception) { } } }
                 throw failure

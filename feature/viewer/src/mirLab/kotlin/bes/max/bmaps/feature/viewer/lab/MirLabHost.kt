@@ -36,8 +36,8 @@ internal data class MirLabHost(
 internal fun labPackageQuery() = PackageQuery(states = setOf(PackageState.READY))
 internal data class LabSource(val id: String?, val name: String, val field: Boolean = false, val asset: String? = null, val region: Int = 0)
 internal class LabMap(
-    val config: RasterMapConfig,
-    val layers: List<RasterLayer>,
+    val config: MapConfig,
+    val layers: List<TileLayer>,
     val terrain: FieldTerrain? = null,
     val vector: Boolean = false,
     val prepare: (suspend () -> FieldTerrain)? = null,
@@ -72,8 +72,8 @@ class MirLabViewModel(
         }
         if (source.id == null) {
             val world = atlas.await()
-            display(LabMap(RasterMapConfig(MirLabAtlas.pyramid, MapViewport(scale = 2.4), maxScale = 12.0),
-                listOf(RasterLayer("earth", TileSourceFactory { world.open() }))))
+            display(LabMap(MapConfig(MirLabAtlas.pyramid, MapViewport(scale = 2.4), maxScale = 12.0),
+                listOf(TileLayer("earth", TileSourceFactory { world.open() }))))
             return
         }
         val opened = (packages.open(PackageId(source.id)) as? PackageResult.Success)?.value ?: error("Open failed")
@@ -85,10 +85,10 @@ class MirLabViewModel(
             val pyramid = requireNotNull(coverage.mirPyramid(region = source.region))
             val target = offlineInitialViewport(first, source.region, pyramid, 1.0)
             val initial = target.copy(scale = target.scale.coerceIn(2.4,262144.0))
-            val config = RasterMapConfig(pyramid, initial, maxScale = 262144.0, availableLevels = coverage.displayLevels())
+            val config = MapConfig(pyramid, initial, maxScale = 262144.0, availableLevels = coverage.displayLevels())
             val region = requireNotNull(coverage.regions.getOrNull(source.region))
             display(LabMap(config, layers.map { layer ->
-                RasterLayer(layer.id.value, TileSourceFactory {
+                TileLayer(layer.id.value, TileSourceFactory {
                     val source = (opened.openTiles(layer.id) as? PackageResult.Success)?.value ?: error("Layer open failed")
                     if (coverage.detail && layer.content.isBasicVector) surfaceTileSource(source, coverage.levels.last()) else source
                 }, layer.opacity.toFloat(), layer.visible)

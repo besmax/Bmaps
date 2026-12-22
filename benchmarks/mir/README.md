@@ -554,13 +554,13 @@ Use JDK 21, `MIR_JNI_DIR` pointing to the host Mir JNI library directory and a b
     --tests '*VectorLabStateTest' \
     --tests '*MapPresentationProfilerTest' \
     --tests '*MirTileFramesTest' \
-    --tests '*RasterTileSessionTest' -Pmir.lab=true :feature:viewer:testAndroidHostTest \
+    --tests '*TileSessionTest' -Pmir.lab=true :feature:viewer:testAndroidHostTest \
     --tests '*MirLabDiagnosticsTest'
 ./gradlew --offline --console=plain --max-workers=3 :core:map-engine:testAndroidHostTest \
     --tests '*VectorLabStateTest' \
     --tests '*MirTileFramesTest' \
     --tests '*MapPresentationProfilerTest' \
-    --tests '*RasterTileSessionTest' :core:map-engine:iosSimulatorArm64Test \
+    --tests '*TileSessionTest' :core:map-engine:iosSimulatorArm64Test \
     --tests '*MirIosGraphicsTest' \
     --tests '*MirTileFramesTest' \
     --tests '*MapPresentationProfilerTest' \
@@ -699,4 +699,4 @@ For the tilted frame, measure the RMS magnitude of one-pixel forward differences
 
 A single process PSS sample after the zoom round trip increased from 256 to 303 MiB. The existing page and upload caps still apply. More of the page budget is used at high pitch. In a separate five-cycle check on the final build, PSS started at 293 MiB, reached 305, 310, 313, 311 and 314 MiB after successive zoom round trips, then fell to 290 MiB. Thermal status remained zero. The initial and final tilted crops matched each other and the adaptive comparison. These local raster measurements do not establish online traffic or sustained memory use.
 
-**Online tilt probe.** On Honor ROD2-W09 at `6e705248`, an isolated ARM64 release enabled the existing tilt gesture in the online constructor by passing `tiltEnabled = true` to `RasterMap`. The shipped constructor stays flat. Open OSM WorldStreetMap, zoom in three steps from the world view, swipe up with two fingers, pan, zoom in twice and zoom back out. Repeat with OpenFreeMap Vector in High detail and switch to Night while tilted. Both providers returned live tiles. The inspected settled frames showed continuous coverage over the selected area. Raster labels stretched with the ground, while vector labels stayed upright. These screenshots do not measure traffic, transient gaps or frame pacing.
+**Online tilt probe.** On Honor ROD2-W09 at `6e705248`, an isolated ARM64 release enabled the existing tilt gesture in the online constructor by passing `tiltEnabled = true` to `MapView`. The shipped constructor stays flat. Open OSM WorldStreetMap, zoom in three steps from the world view, swipe up with two fingers, pan, zoom in twice and zoom back out. Repeat with OpenFreeMap Vector in High detail and switch to Night while tilted. Both providers returned live tiles. The inspected settled frames showed continuous coverage over the selected area. Raster labels stretched with the ground, while vector labels stayed upright. These screenshots do not measure traffic, transient gaps or frame pacing.

@@ -22,7 +22,7 @@ class PoiStyleTest {
     }
 
     @Test fun defaultExcludesOtherAndPreservesAnExplicitOverrideUntilExit() {
-        val lab = RasterMapRenderer()
+        val lab = MapRenderer()
         lab.setVectorInspection(true)
         assertEquals(setOf("other"), lab.hiddenVectorCategories.value)
         lab.setVectorCategoryVisible("other", true)

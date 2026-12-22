@@ -19,10 +19,10 @@ class ParentInspectionTest {
             override suspend fun read(key: TileKey) = TileReadResult.Vector(ByteString(road),dense = true)
             override suspend fun close() = Unit
         },14)
-        val session = RasterTileSession.open(TilePyramid(ZoomRange(14,17),0,0,1,1,512),
-            listOf(RasterLayer("map",TileSourceFactory { source })),{})
+        val session = TileSession.open(TilePyramid(ZoomRange(14,17),0,0,1,1,512),
+            listOf(TileLayer("map",TileSourceFactory { source })),{})
         try {
-            suspend fun child(x: Long) = assertNotNull(assertIs<RasterTileBytes.Dense>(
+            suspend fun child(x: Long) = assertNotNull(assertIs<TilePayload.Dense>(
                 session.readBytes("map",0,x,1,inspect = true)).inspection)
             val a = child(0)
             val b = child(1)

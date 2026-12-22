@@ -128,7 +128,7 @@ class MirLayerParityTest {
     }
 
     private fun layer(id: String, opacity: Float, visible: Boolean = true, tag: suspend (TileKey) -> Int?) =
-        RasterLayer(id, TileSourceFactory {
+        TileLayer(id, TileSourceFactory {
             object : TileSource {
                 override suspend fun read(key: TileKey): TileReadResult {
                     val value = tag(key) ?: return TileReadResult.Missing
@@ -139,8 +139,8 @@ class MirLayerParityTest {
             }
         }, opacity, visible)
 
-    private suspend fun withFrames(pyramid: TilePyramid, layers: List<RasterLayer>, check: suspend (MirTileFrames) -> Unit) {
-        val session = RasterTileSession.open(pyramid, layers, {}) { _, _ -> true }
+    private suspend fun withFrames(pyramid: TilePyramid, layers: List<TileLayer>, check: suspend (MirTileFrames) -> Unit) {
+        val session = TileSession.open(pyramid, layers, {}) { _, _ -> true }
         try {
             val size = pyramid.tileSize
             check(MirTileFrames(session, layers) { bytes ->

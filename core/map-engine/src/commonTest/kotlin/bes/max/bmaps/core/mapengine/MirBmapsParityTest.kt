@@ -19,7 +19,7 @@ class MirBmapsParityTest {
     @Test
     fun bothAdaptersPreserveViewportSelectionAndLayerOrder() {
         val pyramid = TilePyramid(ZoomRange(2, 5), 1, 1, 2, 1)
-        val config = RasterMapConfig(pyramid, maxScale = 8.0)
+        val config = MapConfig(pyramid, maxScale = 8.0)
         val viewport = MapViewport(MapPoint(.375, .5), 4.0)
         val layout = IntSize(1024, 512)
         val legacy = referenceCamera(1, 12, config, layout, viewport.center, 1.0, .25, 2.0)
@@ -28,8 +28,8 @@ class MirBmapsParityTest {
         val pin = MapMarker("saved", viewport.center, "", Color.Green, "", MapMarkerAnchor.CENTER, gpu = true)
         objects.apply(listOf(pin, pin.copy(id = "gps", gpu = false, zIndex = 5f)))
         val source = TileSourceFactory { error("Filtering must not open sources") }
-        val stack = listOf(RasterLayer("base", source), RasterLayer("invisible", source, visible = false),
-            RasterLayer("muted", source, 0f), RasterLayer("relief", source, .45f))
+        val stack = listOf(TileLayer("base", source), TileLayer("invisible", source, visible = false),
+            TileLayer("muted", source, 0f), TileLayer("relief", source, .45f))
         for ((camera, native) in listOf(legacy to false, mir to true)) {
             assertEquals(viewport, camera.viewport)
             assertEquals(MapWindow(.25, .375, .5, .625), camera.visibleWindow)
@@ -44,7 +44,7 @@ class MirBmapsParityTest {
     fun rotatedScreenAndInverseAgreeAtTheDateLineAndNativePinsStayUpright() {
         val pyramid = TilePyramid(ZoomRange(2, 4), 3, 1)
         val viewport = MapViewport(MapPoint(.5, .5), 2.0, 90.0)
-        val camera = mirCamera(2, 8, RasterMapConfig(pyramid), IntSize(800, 400), viewport)
+        val camera = mirCamera(2, 8, MapConfig(pyramid), IntSize(800, 400), viewport)
         val point = MapPoint(.5, .125)
         val anchor = camera.screenPosition(point)
         assertEquals(700f, anchor.x, .001f)
@@ -66,7 +66,7 @@ class MirBmapsParityTest {
 
 // Frozen camera oracle for historical viewport comparisons.
 private fun referenceCamera(
-    session: Long, generation: Int, config: RasterMapConfig, size: IntSize, center: MapPoint,
+    session: Long, generation: Int, config: MapConfig, size: IntSize, center: MapPoint,
     scale: Double, fit: Double, maximum: Double,
 ): MapCameraSnapshot {
     val (width, height) = requireNotNull(config.pyramid.engineSize())

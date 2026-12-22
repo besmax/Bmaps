@@ -75,10 +75,10 @@ internal fun readField(data: ByteArray): LabMap {
             ByteString(data.copyOfRange(start,offset))
         }
         require(offset == data.size)
-        val layer = RasterLayer("vector", TileSourceFactory {
+        val layer = TileLayer("vector", TileSourceFactory {
             surfaceTileSource(FieldTiles(pyramid, tiles, true), level)
         })
-        return LabMap(RasterMapConfig(pyramid, MapViewport(scale = 2.4), maxScale = 32.0),
+        return LabMap(MapConfig(pyramid, MapViewport(scale = 2.4), maxScale = 32.0),
             listOf(layer), field, vector = true)
     }
     require(format == 0x4d495231)
@@ -102,8 +102,8 @@ internal fun readField(data: ByteArray): LabMap {
     }
     require(offset == data.size)
     val pyramid = TilePyramid(ZoomRange(14,14), x, y, 3, 3, 384)
-    val config = RasterMapConfig(pyramid, MapViewport(scale = 2.4), maxScale = 8.0)
-    val layer = RasterLayer("innsbruck", TileSourceFactory { FieldTiles(pyramid, tiles, false) })
+    val config = MapConfig(pyramid, MapViewport(scale = 2.4), maxScale = 8.0)
+    val layer = TileLayer("innsbruck", TileSourceFactory { FieldTiles(pyramid, tiles, false) })
     return LabMap(config, listOf(layer), terrain)
 }
 

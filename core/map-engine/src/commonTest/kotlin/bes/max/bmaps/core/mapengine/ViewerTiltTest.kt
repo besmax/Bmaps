@@ -16,7 +16,7 @@ import androidx.compose.ui.unit.IntSize
 import kotlin.test.*
 
 class ViewerTiltTest {
-    private val camera = mirCamera(1,0,RasterMapConfig(TilePyramid(ZoomRange(0,6))),
+    private val camera = mirCamera(1,0,MapConfig(TilePyramid(ZoomRange(0,6))),
         IntSize(900,600),MapViewport(scale = 16.0, rotation = 35.0)).copy(pitch = 55)
 
     @Test fun rotatedCornersAndPinchKeepGroundPosition() {

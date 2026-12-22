@@ -164,7 +164,7 @@ internal fun mirInteractionModifier(
     interactions: MapInteractions,
     overlays: MirOverlayFrame,
     onOverlayClick: (String, MapPoint) -> Unit,
-    controller: RasterMapController,
+    controller: MapController,
     onGestureStart: () -> Unit,
     onLongPress: (MapPoint) -> Unit,
     onPan: () -> Unit,

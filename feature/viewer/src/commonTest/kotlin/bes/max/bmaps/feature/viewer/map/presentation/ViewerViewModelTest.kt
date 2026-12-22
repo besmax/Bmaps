@@ -62,7 +62,7 @@ class ViewerViewModelTest {
     }
 
     private fun ViewerViewModel.failRenderer() {
-        handleEvent(renderer, RasterRendererEvent(generation, MapEvent.Unavailable(MapUnavailableReason.INITIALIZATION)))
+        handleEvent(renderer, MapRendererEvent(generation, MapEvent.Unavailable(MapUnavailableReason.INITIALIZATION)))
     }
 
     @Test fun offlineRestartsKeepPackageRegionDraftAndPoseUntilManualRetry() = runTest {
@@ -89,7 +89,7 @@ class ViewerViewModelTest {
             model.toggleImmersive()
             val before = model.state.value
             val pose = MapViewport(MapPoint(.31, .49), 16.0, 73.0)
-            model.handleEvent(model.renderer, RasterRendererEvent(model.generation, MapEvent.ViewportChanged(pose)))
+            model.handleEvent(model.renderer, MapRendererEvent(model.generation, MapEvent.ViewportChanged(pose)))
 
             repeat(2) {
                 val retired = model.renderer
@@ -102,8 +102,8 @@ class ViewerViewModelTest {
                 assertEquals(pose, model.rendererConfig?.initialViewport)
                 assertEquals(false, assertNotNull(model.rendererConfig).interactions.rotation)
                 assertTrue(assertNotNull(model.rendererConfig).interactions.zoom && assertNotNull(model.rendererConfig).interactions.pan)
-                model.handleEvent(retired, RasterRendererEvent(model.generation, MapEvent.Unavailable(MapUnavailableReason.INITIALIZATION)))
-                model.handleEvent(model.renderer, RasterRendererEvent(oldGeneration, MapEvent.ViewportChanged(MapViewport())))
+                model.handleEvent(retired, MapRendererEvent(model.generation, MapEvent.Unavailable(MapUnavailableReason.INITIALIZATION)))
+                model.handleEvent(model.renderer, MapRendererEvent(oldGeneration, MapEvent.ViewportChanged(MapViewport())))
                 assertEquals(oldGeneration + 1, model.generation)
             }
 
@@ -147,11 +147,11 @@ class ViewerViewModelTest {
             repeat(3) {
                 val renderer = model.renderer
                 val generation = model.generation
-                model.handleEvent(renderer, RasterRendererEvent(generation, MapEvent.TileLoaded("base", key)))
+                model.handleEvent(renderer, MapRendererEvent(generation, MapEvent.TileLoaded("base", key)))
                 assertFalse(model.state.value.loading)
                 model.failRenderer()
                 runCurrent()
-                model.handleEvent(renderer, RasterRendererEvent(generation, MapEvent.TileMissing("base", key)))
+                model.handleEvent(renderer, MapRendererEvent(generation, MapEvent.TileMissing("base", key)))
                 assertNull(model.state.value.tileWarning)
             }
             assertEquals(Res.string.viewer_render_error, model.state.value.error)
@@ -172,8 +172,8 @@ class ViewerViewModelTest {
             assertEquals(false, model.rendererConfig?.interactions?.rotation)
             runCurrent()
             val pose = MapViewport(MapPoint(.3, .7), 12_345.0, 315.0)
-            model.handleEvent(model.renderer, RasterRendererEvent(model.generation, MapEvent.ViewportChanged(pose)))
-            model.handleEvent(model.renderer, RasterRendererEvent(model.generation, MapEvent.Tap(MapPoint(.1, .2))))
+            model.handleEvent(model.renderer, MapRendererEvent(model.generation, MapEvent.ViewportChanged(pose)))
+            model.handleEvent(model.renderer, MapRendererEvent(model.generation, MapEvent.Tap(MapPoint(.1, .2))))
             repeat(2) {
                 model.failRenderer()
                 runCurrent()
@@ -182,7 +182,7 @@ class ViewerViewModelTest {
                 assertFalse(model.state.value.loading)
             }
             val fresh = MapEvent.Tap(MapPoint(.4, .5))
-            model.handleEvent(model.renderer, RasterRendererEvent(model.generation, fresh))
+            model.handleEvent(model.renderer, MapRendererEvent(model.generation, fresh))
             assertEquals(fresh, model.annotationEvents.first().second)
             model.failRenderer()
             assertEquals(Res.string.viewer_render_error, model.state.value.error)

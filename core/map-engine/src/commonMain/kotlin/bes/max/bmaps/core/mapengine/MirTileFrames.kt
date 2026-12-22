@@ -62,14 +62,14 @@ internal data class MirTileFrame(val camera: MapCameraSnapshot, val frame: MirGr
 )
 
 internal class MirTileFrames(
-    private val session: RasterTileSession,
-    layers: List<RasterLayer>,
+    private val session: TileSession,
+    layers: List<TileLayer>,
     private val decode: (ByteArray) -> MirPixels?,
     availableLevels: Set<Int>? = null,
     private val timeSource: TimeSource = TimeSource.Monotonic,
     private val trials: TileTrialControls? = null,
 ) {
-    constructor(session: RasterTileSession, layers: List<RasterLayer>, decode: (ByteArray) -> MirPixels?) :
+    constructor(session: TileSession, layers: List<TileLayer>, decode: (ByteArray) -> MirPixels?) :
         this(session, layers, decode, null)
 
     private val layers = layers.filter { it.visible && it.opacity > 0f }
@@ -652,8 +652,8 @@ internal class MirTileFrames(
 
     private suspend fun read(address: Address, size: Int, flatten: Boolean = false, overviewStep: Int = 1): TileImage {
         val bytes = when (val result = session.readBytes(address.layer, address.row, address.column, address.level, address.night, address.indexed, address.inspect, overviewStep)) {
-            is RasterTileBytes.Dense -> return TileImage.Available(result.image, vector = true, names = result.names, inspection = result.inspection)
-            is RasterTileBytes.Vector -> {
+            is TilePayload.Dense -> return TileImage.Available(result.image, vector = true, names = result.names, inspection = result.inspection)
+            is TilePayload.Vector -> {
                 val mesh = result.mesh
                 // At 512 px the planner admits at most six tiles per frame.
                 if (!flatten && layers.size == 1 && layers.first().opacity == 1f && mesh.size <= 1024) {
@@ -662,9 +662,9 @@ internal class MirTileFrames(
                 val image = session.prepare { session.metrics.measurePreparation { mesh.offlinePixels() } } ?: return TileImage.Failed
                 return TileImage.Available(image, vector = true, names = mesh.names)
             }
-            is RasterTileBytes.Available -> result.bytes
-            RasterTileBytes.Missing -> return TileImage.Missing
-            is RasterTileBytes.Failed -> return TileImage.Failed
+            is TilePayload.Available -> result.bytes
+            TilePayload.Missing -> return TileImage.Missing
+            is TilePayload.Failed -> return TileImage.Failed
         }
         currentCoroutineContext().ensureActive()
         val image = try {

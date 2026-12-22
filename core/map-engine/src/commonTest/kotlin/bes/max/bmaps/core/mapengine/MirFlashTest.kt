@@ -14,7 +14,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 class MirFlashTest {
-    private val config = RasterMapConfig(TilePyramid(ZoomRange(0, 4)))
+    private val config = MapConfig(TilePyramid(ZoomRange(0, 4)))
     private val blend = MirZoomBlend()
     private val transition = MirTileTransition()
 
@@ -68,7 +68,7 @@ class MirFlashTest {
     }
 
     @Test fun continuousZoomKeepsTheOriginalOverviewForTheReturnTrip() {
-        val pyramid = RasterMapConfig(TilePyramid(ZoomRange(0, 16)))
+        val pyramid = MapConfig(TilePyramid(ZoomRange(0, 16)))
         fun at(scale: Double) = mirCamera(1, 1, pyramid, IntSize(256, 256), MapViewport(scale = scale))
         for (power in 0..6) {
             show(at((1 shl power).toDouble()), false, tile())
@@ -144,7 +144,7 @@ class MirFlashTest {
     }
 
     @Test fun worldOverviewIsNotProjectedAtExtremeMagnification() {
-        val pyramid = RasterMapConfig(TilePyramid(ZoomRange(0, 16)))
+        val pyramid = MapConfig(TilePyramid(ZoomRange(0, 16)))
         fun at(scale: Double) = mirCamera(1, 1, pyramid, IntSize(256, 256), MapViewport(scale = scale))
         val world = tile()
         show(at(1.0), false, world)
@@ -157,7 +157,7 @@ class MirFlashTest {
     }
 
     @Test fun deepZoomRetainsALocalOverviewAndTheReturnToFit() {
-        val pyramid = RasterMapConfig(TilePyramid(ZoomRange(0, 16)))
+        val pyramid = MapConfig(TilePyramid(ZoomRange(0, 16)))
         fun at(scale: Double) = mirCamera(1, 1, pyramid, IntSize(256, 256), MapViewport(scale = scale))
         for (power in 0..11) {
             show(at((1 shl power).toDouble()), false, tile())
@@ -187,7 +187,7 @@ class MirFlashTest {
     }
 
     @Test fun deepPanDoesNotDiscardTheFitOverviewWhenAllTilesArriveTogether() {
-        val pyramid = RasterMapConfig(TilePyramid(ZoomRange(0, 16)))
+        val pyramid = MapConfig(TilePyramid(ZoomRange(0, 16)))
         fun at(scale: Double, x: Double = .5) =
             mirCamera(1, 1, pyramid, IntSize(256, 256), MapViewport(MapPoint(x, .5), scale))
         for (power in 0..6) {

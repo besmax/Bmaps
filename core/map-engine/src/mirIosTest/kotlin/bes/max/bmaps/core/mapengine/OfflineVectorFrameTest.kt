@@ -28,10 +28,10 @@ class OfflineVectorFrameTest {
             }
             override suspend fun close() = Unit
         }
-        val layers = listOf(RasterLayer("dense", TileSourceFactory { source }))
+        val layers = listOf(TileLayer("dense", TileSourceFactory { source }))
         val pyramid = TilePyramid(ZoomRange(13, 13), 100, 200, 2, 2, 512)
-        val camera = mirCamera(1, 1, RasterMapConfig(pyramid), IntSize(1024, 1024), MapViewport())
-        val session = RasterTileSession.open(pyramid, layers, {})
+        val camera = mirCamera(1, 1, MapConfig(pyramid), IntSize(1024, 1024), MapViewport())
+        val session = TileSession.open(pyramid, layers, {})
         try {
             val frames = MirTileFrames(session, layers, { error("raster decoder called") }, trials = controls)
             val ready = frames.load(flowOf(camera)).first { !it.pending }
@@ -39,7 +39,7 @@ class OfflineVectorFrameTest {
             assertEquals(TileTrial.Standard, controls.applied.value)
             assertEquals(2, controls.painters.value)
         } finally { session.close() }
-        val next = RasterTileSession.open(pyramid, layers, {})
+        val next = TileSession.open(pyramid, layers, {})
         try {
             assertTrue(next.selectTrial(TileTrial.Cpu4Outer4, 4))
         } finally {
@@ -78,10 +78,10 @@ class OfflineVectorFrameTest {
             }
             override suspend fun close() = Unit
         }
-        val layers = listOf(RasterLayer("dense", TileSourceFactory { source }))
+        val layers = listOf(TileLayer("dense", TileSourceFactory { source }))
         val pyramid = TilePyramid(ZoomRange(13, 13), 100, 200, 4, 4, 512)
-        val camera = mirCamera(1, 1, RasterMapConfig(pyramid), IntSize(1024, 1024), MapViewport())
-        val session = RasterTileSession.open(pyramid, layers, {})
+        val camera = mirCamera(1, 1, MapConfig(pyramid), IntSize(1024, 1024), MapViewport())
+        val session = TileSession.open(pyramid, layers, {})
         try {
             val frames = MirTileFrames(session, layers) { error("raster decoder called") }
             val page = frames.loadRefined(flowOf(camera)).first { !it.pending }.frame.draws.first().image
@@ -130,10 +130,10 @@ class OfflineVectorFrameTest {
             }
             override suspend fun close() = Unit
         }, 0)
-        val layers = listOf(RasterLayer("dense", TileSourceFactory { source }))
+        val layers = listOf(TileLayer("dense", TileSourceFactory { source }))
         val pyramid = TilePyramid(ZoomRange(0, 0), tileSize = 512)
-        val camera = mirCamera(1, 1, RasterMapConfig(pyramid), IntSize(512,512), MapViewport())
-        val session = RasterTileSession.open(pyramid, layers, {})
+        val camera = mirCamera(1, 1, MapConfig(pyramid), IntSize(512,512), MapViewport())
+        val session = TileSession.open(pyramid, layers, {})
         try {
             val frames = MirTileFrames(session, layers) { error("raster decoder called") }
             suspend fun color(night: Boolean): Int {
@@ -154,10 +154,10 @@ class OfflineVectorFrameTest {
             override suspend fun read(key: TileKey) = TileReadResult.Vector(road, dense = true)
             override suspend fun close() = Unit
         }, 2)
-        val layers = listOf(RasterLayer("dense", TileSourceFactory { source }))
+        val layers = listOf(TileLayer("dense", TileSourceFactory { source }))
         val pyramid = TilePyramid(ZoomRange(0, 5), tileSize = 512)
-        val camera = mirCamera(1, 1, RasterMapConfig(pyramid), IntSize(2048, 2048), MapViewport())
-        val session = RasterTileSession.open(pyramid, layers, {})
+        val camera = mirCamera(1, 1, MapConfig(pyramid), IntSize(2048, 2048), MapViewport())
+        val session = TileSession.open(pyramid, layers, {})
         try {
             val frames = MirTileFrames(session, layers) { error("raster decoder called") }
             val draws = frames.loadRefined(flowOf(camera)).first { !it.pending }.frame.draws
@@ -250,11 +250,11 @@ class OfflineVectorFrameTest {
             }
             override suspend fun close() = Unit
         }
-        val layers = listOf(RasterLayer("v", TileSourceFactory { source }))
+        val layers = listOf(TileLayer("v", TileSourceFactory { source }))
         val pyramid = TilePyramid(ZoomRange(0,0), tileSize = 512)
-        val camera = mirCamera(1, 1, RasterMapConfig(pyramid), IntSize(512,512), MapViewport())
+        val camera = mirCamera(1, 1, MapConfig(pyramid), IntSize(512,512), MapViewport())
         val events = mutableListOf<MapEvent>()
-        val session = RasterTileSession.open(pyramid, layers, events::add)
+        val session = TileSession.open(pyramid, layers, events::add)
         try {
             val frames = MirTileFrames(session, layers) { error("raster decoder called") }
             repeat(2) {

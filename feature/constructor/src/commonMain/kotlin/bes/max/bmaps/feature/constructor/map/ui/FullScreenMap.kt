@@ -51,7 +51,7 @@ fun FullScreenMap(
     onBack: () -> Unit,
     onSettings: () -> Unit,
     onCredentials: (String) -> Unit,
-    vectorLabControls: @Composable (RasterMapRenderer) -> Unit = {},
+    vectorLabControls: @Composable (MapRenderer) -> Unit = {},
 ) {
     val model = metroViewModel<OnlineMapViewModel>()
     val area = metroViewModel<AreaSelectionViewModel>()
@@ -113,7 +113,7 @@ fun FullScreenMap(
     BoxWithConstraints(Modifier.fillMaxSize().testTag("full-screen-map")) {
         val margin = if (maxWidth < 600.dp) 16.dp else 24.dp
         if (ready && state.session != null) {
-            RasterMap(
+            MapView(
                 renderer,
                 Modifier.fillMaxSize().testTag(if (showFixture) "sample-map" else "online-map"),
                 markers = locationOverlays.markers,

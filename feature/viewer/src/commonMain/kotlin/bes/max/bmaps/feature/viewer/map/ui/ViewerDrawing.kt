@@ -40,7 +40,7 @@ internal fun BoxScope.ViewerDrawing(
     state: AnnotationEditorState,
     position: MapPositionState,
     camera: MapCameraSnapshot?,
-    renderer: RasterMapRenderer,
+    renderer: MapRenderer,
     landscape: Boolean,
     wide: Boolean,
 ) {

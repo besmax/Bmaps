@@ -19,7 +19,7 @@ import kotlin.time.TestTimeSource
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class MirSessionBridgeTest {
-    private val zoomConfig = RasterMapConfig(TilePyramid(ZoomRange(0, 1)))
+    private val zoomConfig = MapConfig(TilePyramid(ZoomRange(0, 1)))
     private fun quad(left: Float, top: Float, right: Float, bottom: Float, opacity: Float) = MirGraphicsQuad(
         MirPixels(1, 1, byteArrayOf(32, 16, 8, -1)),
         floatArrayOf(left, top, right, top, right, bottom, left, bottom), opacity,
@@ -274,7 +274,7 @@ class MirSessionBridgeTest {
     }
 
     @Test fun localOverviewReplacesWorldViewAfterInitialLocationJump() {
-        val config = RasterMapConfig(TilePyramid(ZoomRange(0, 20)))
+        val config = MapConfig(TilePyramid(ZoomRange(0, 20)))
         fun at(scale: Double) = mirCamera(1, 1, config, layout, MapViewport(scale = scale))
         fun frame() = MirGraphicsFrame(256, 256, listOf(quad(0f, 0f, 256f, 256f, 1f)))
         val blend = MirZoomBlend()
@@ -429,7 +429,7 @@ class MirSessionBridgeTest {
     }
 
     @Test fun cameraAndPresentationAdvanceTogetherAndGestureInterruptsButtonZoom() = runTest {
-        val renderer = RasterMapRenderer()
+        val renderer = MapRenderer()
         renderer.setContent(1, zoomConfig, emptyList())
         renderer.resize(layout)
         val job = launch { renderer.runMir() }
@@ -452,8 +452,8 @@ class MirSessionBridgeTest {
     }
 
     @Test fun retainsViewportAcrossResizeAndDropsRetiredCommands() = runTest {
-        val renderer = RasterMapRenderer()
-        renderer.setContent(7, RasterMapConfig(TilePyramid(ZoomRange(0, 3))), emptyList())
+        val renderer = MapRenderer()
+        renderer.setContent(7, MapConfig(TilePyramid(ZoomRange(0, 3))), emptyList())
         renderer.resize(IntSize(500,500))
         val job = launch { renderer.runMir() }
         runCurrent()
@@ -476,7 +476,7 @@ class MirSessionBridgeTest {
     }
 
     @Test fun oneAndTwoRasterLayersUseAdaptiveAdmissionWithoutInspection() = runTest {
-        val renderer = RasterMapRenderer()
+        val renderer = MapRenderer()
         renderer.resize(layout)
         val job = launch { renderer.runMir() }
         try {
@@ -498,7 +498,7 @@ class MirSessionBridgeTest {
     }
 
     @Test fun opensAndReadsOnlyVisibleNonTransparentLayers() = runTest {
-        val renderer = RasterMapRenderer()
+        val renderer = MapRenderer()
         val opened = mutableListOf<String>()
         val closed = mutableListOf<String>()
         fun layer(id: String, visible: Boolean = true, opacity: Float = 1f) = testLayer(
@@ -510,7 +510,7 @@ class MirSessionBridgeTest {
         renderer.resize(layout)
         val job = launch { renderer.runMir() }
         try {
-            assertEquals(RasterRendererEvent(7, MapEvent.TileMissing("visible", TileKey(0, 0, 0))),
+            assertEquals(MapRendererEvent(7, MapEvent.TileMissing("visible", TileKey(0, 0, 0))),
                 renderer.events.first { it.event !is MapEvent.ViewportChanged })
             assertEquals(listOf("visible"), opened)
         } finally {
@@ -520,7 +520,7 @@ class MirSessionBridgeTest {
     }
 
     @Test fun replacingGenerationDrainsReadsAndClosesAllOldSourcesBeforeNewRead() = runTest {
-        val renderer = RasterMapRenderer()
+        val renderer = MapRenderer()
         val oldStarted = List(2) { CompletableDeferred<Unit>() }
         val oldCancelled = List(2) { CompletableDeferred<Unit>() }
         val releaseReads = CompletableDeferred<Unit>()
@@ -574,7 +574,7 @@ class MirSessionBridgeTest {
 
             assertTrue(newReadAfterClose.await())
             assertEquals(listOf(0, 1), oldClosed)
-            assertEquals(RasterRendererEvent(8, MapEvent.TileMissing("new", TileKey(0, 0, 0))),
+            assertEquals(MapRendererEvent(8, MapEvent.TileMissing("new", TileKey(0, 0, 0))),
                 renderer.events.first { it.event !is MapEvent.ViewportChanged })
             val next = assertNotNull(renderer.state.first { it.mir?.camera?.generation == 8 }.mir)
             assertNotEquals(oldSession, next.camera.session)
@@ -586,7 +586,7 @@ class MirSessionBridgeTest {
     }
 
     @Test fun cancellingRunnerCancelsTheReadAndReleasesItsSource() = runTest {
-        val renderer = RasterMapRenderer()
+        val renderer = MapRenderer()
         val reading = CompletableDeferred<Unit>()
         val readCancelled = CompletableDeferred<Unit>()
         var closeCount = 0
@@ -620,7 +620,7 @@ class MirSessionBridgeTest {
     }
 
     @Test fun geometryOnlyPresentationProjectsPathsAndMatchesSharedCameraDestinations() = runTest {
-        val renderer = RasterMapRenderer()
+        val renderer = MapRenderer()
         val bounded = config.copy(initialViewport = MapViewport(scale = 2.0), minScale = 1.5, maxScale = 4.0)
         renderer.setContent(7, bounded, emptyList())
         renderer.resize(layout)
@@ -628,14 +628,14 @@ class MirSessionBridgeTest {
         try {
             runCurrent()
             val presentation = assertNotNull(renderer.state.value.mir)
-            assertEquals(RasterRendererState(mir = presentation), renderer.state.value)
+            assertEquals(MapRendererState(mir = presentation), renderer.state.value)
             assertEquals(MirGraphicsFrame(layout.width, layout.height, emptyList()), presentation.frame)
             val path = MapPath("route", listOf(MapPoint(0.3, 0.5), MapPoint(0.7, 0.5)), Color.Blue)
             assertTrue(presentation.frame.withGeometry(presentation.camera, listOf(path), emptyList()).frame.draws.isNotEmpty())
 
             val center = assertNotNull(presentation.camera.point(layout.width / 2.0, layout.height / 2.0))
             presentation.tap(center)
-            assertEquals(RasterRendererEvent(7, MapEvent.Tap(center)), renderer.events.first { it.event is MapEvent.Tap })
+            assertEquals(MapRendererEvent(7, MapEvent.Tap(center)), renderer.events.first { it.event is MapEvent.Tap })
 
             val camera = presentation.camera
             val point = MapPoint(0.4, 0.6)
@@ -657,7 +657,7 @@ class MirSessionBridgeTest {
     }
 
     @Test fun controllerRejectsStaleSessionsInvalidDestinationsAndDisabledZoom() = runTest {
-        val renderer = RasterMapRenderer()
+        val renderer = MapRenderer()
         renderer.setContent(7, config, emptyList())
         renderer.resize(layout)
         val job = launch { renderer.runMir() }
@@ -696,7 +696,7 @@ class MirSessionBridgeTest {
     }
 
     @Test fun failedMirSessionCannotHandleCommandsWhileClosingAndCanBeReplaced() = runTest {
-        val renderer = RasterMapRenderer()
+        val renderer = MapRenderer()
         val closing = CompletableDeferred<Unit>()
         val finishClose = CompletableDeferred<Unit>()
         val levels = setOf(0)
@@ -720,7 +720,7 @@ class MirSessionBridgeTest {
         try {
             closing.await()
             assertIs<MapEvent.ViewportChanged>(renderer.events.first().event)
-            assertEquals(RasterRendererEvent(7, MapEvent.Unavailable(MapUnavailableReason.INITIALIZATION)),
+            assertEquals(MapRendererEvent(7, MapEvent.Unavailable(MapUnavailableReason.INITIALIZATION)),
                 renderer.events.first())
 
             val unexpectedEvent = async { renderer.events.first() }
@@ -744,7 +744,7 @@ class MirSessionBridgeTest {
         }
     }
 
-    private val config = RasterMapConfig(TilePyramid(ZoomRange(0, 0)))
+    private val config = MapConfig(TilePyramid(ZoomRange(0, 0)))
     private val layout = IntSize(256, 256)
 
     private fun testLayer(
@@ -754,7 +754,7 @@ class MirSessionBridgeTest {
         onOpen: () -> Unit = {},
         onClose: suspend () -> Unit = {},
         readTile: suspend (TileKey) -> TileReadResult,
-    ) = RasterLayer(id, TileSourceFactory {
+    ) = TileLayer(id, TileSourceFactory {
         onOpen()
         object : TileSource {
             override suspend fun read(key: TileKey): TileReadResult = readTile(key)

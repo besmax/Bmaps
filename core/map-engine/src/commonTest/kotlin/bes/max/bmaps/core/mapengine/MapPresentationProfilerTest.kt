@@ -50,8 +50,8 @@ class MapPresentationProfilerTest {
 
     @Test
     fun paneAndCaptureLifetimesKeepMeasurementsIndependent() {
-        val left = RasterMapRenderer()
-        val right = RasterMapRenderer()
+        val left = MapRenderer()
+        val right = MapRenderer()
         assertNull(left.presentationProfile())
         val leftCapture = left.startPresentationProfiling(60.0)
         val rightCapture = right.startPresentationProfiling(120.0)
@@ -74,7 +74,7 @@ class MapPresentationProfilerTest {
 
     @Test
     fun nearestRankAndMissedRefreshSlotsUseOnlyActualTimings() {
-        val capture = RasterMapRenderer().startPresentationProfiling(100.0)
+        val capture = MapRenderer().startPresentationProfiling(100.0)
         var timestamp = 1_000_000_000L
         capture.recordActual(MapPresentationSource.AndroidSurfaceFlinger, timestamp)
         repeat(95) {
@@ -104,7 +104,7 @@ class MapPresentationProfilerTest {
 
     @Test
     fun startingAtTheNewRefreshRateDoesNotBridgeTheOldDisplayMode() {
-        val renderer = RasterMapRenderer()
+        val renderer = MapRenderer()
         val slow = renderer.startPresentationProfiling(50.0)
         slow.recordActual(MapPresentationSource.MetalDrawable, 1_000_000_000)
         slow.recordActual(MapPresentationSource.MetalDrawable, 1_020_000_000)
@@ -123,7 +123,7 @@ class MapPresentationProfilerTest {
 
     @Test
     fun invalidDuplicateAndDifferentClockSamplesDoNotCreateIntervals() {
-        val capture = RasterMapRenderer().startPresentationProfiling(null)
+        val capture = MapRenderer().startPresentationProfiling(null)
         capture.recordActual(MapPresentationSource.MetalDrawable, 0)
         capture.recordActual(MapPresentationSource.AndroidSurfaceFlinger, 100_000_000, 120_000_000)
         capture.recordActual(MapPresentationSource.AndroidSurfaceFlinger, 100_000_000, 90_000_000)

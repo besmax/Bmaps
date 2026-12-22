@@ -18,7 +18,7 @@ import kotlin.test.assertSame
 class AndroidPresentationProfileTest {
     @Test
     fun anOlderConsumerCannotStopThePaneCaptureReceivingEvidence() {
-        val renderer = RasterMapRenderer()
+        val renderer = MapRenderer()
         val old = renderer.startPresentationProfiling()
         val current = renderer.startPresentationProfiling()
         assertNull(renderer.stopPresentationProfiling(old))

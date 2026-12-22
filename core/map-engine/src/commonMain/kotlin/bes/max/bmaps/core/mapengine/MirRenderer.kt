@@ -17,7 +17,7 @@ import kotlin.math.pow
 internal fun mirCamera(
     session: Long,
     generation: Int,
-    config: RasterMapConfig,
+    config: MapConfig,
     layout: IntSize,
     requested: MapViewport,
 ): MapCameraSnapshot {

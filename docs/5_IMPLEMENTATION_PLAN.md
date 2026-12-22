@@ -260,7 +260,7 @@ The [Honor baseline](../benchmarks/mir/README.md#honor-motion-baseline) motivate
 
 Focused checks on 2026-12-20 passed for `FlingTrajectoryTest` on JVM and iOS simulator, `MirGestureTest` and `VectorLabStateTest` on Android host and iOS simulator, and `VectorLabDisplayTest` on Android host. After the dispatch and zoom changes, `MirGestureTest`, `MirSessionBridgeTest` and `MirTileFramesTest` passed on Android host and iOS simulator (80 each). Four further Honor zoom runs, one per worker limit, logged a partially faded incoming tile with 15 backdrop draws, then 12 incoming draws with no backdrop or fade. These are pre-submission observations. Cross-device replay, measuring input latency and coverage, and owner evaluation remain open in [Stage 7.3](plans/NATIVE_MAP_RENDERER.md#stage-73-motion-and-tile-streaming).
 
-**7.3.6.1.** Gemini Neon High and Claude Opus passed the revised [queue audit](plans/NATIVE_MAP_RENDERER.md#adaptive-parallelism) after identifying a cancellation race and missing ownership rules. At `ce1cadb8`, Android host checks passed for MirTileFrames, RasterTileSession and MapPresentationProfiler (43 tests). The initial Mir JVM filter found no stream tests without a JNI host build. With [host JNI enabled](../mir/MOBILE.md), TileStreamLifetime and TileStreamReview passed (7 tests). This review covers the audit only.
+**7.3.6.1.** Gemini Neon High and Claude Opus passed the revised [queue audit](plans/NATIVE_MAP_RENDERER.md#adaptive-parallelism) after identifying a cancellation race and missing ownership rules. At `ce1cadb8`, Android host checks passed for MirTileFrames, TileSession and MapPresentationProfiler (43 tests). The initial Mir JVM filter found no stream tests without a JNI host build. With [host JNI enabled](../mir/MOBILE.md), TileStreamLifetime and TileStreamReview passed (7 tests). This review covers the audit only.
 
 **7.3.6.2–3.** A returning tile now waits for cancellation to drain. Optional [per-pane profiling](9_MAP_ENGINE.md#renderer-profiling) records source, preparation and upload counters. The focused run passed 58 map-engine tests each on Android host and iOS simulator plus six Android host Lab diagnostics tests. New device traces, controller validation and owner acceptance remain pending.
 
@@ -324,7 +324,7 @@ real content, codec and layer parity, labels, picking and release measurements r
 ./gradlew --offline --console=plain --max-workers=2 -Pmir.lab=false :core:map-engine:testAndroidHostTest --tests '*MirTileFramesTest' --tests '*MirLayerParityTest'
 ```
 
-**Tile arrival checks.** An instrumented CPH2645 release showed intermediate surface colors during [tile fade-in](9_MAP_ENGINE.md#raster-api-and-engine-limits) at fit and at 12.52×. Two requests for other starting scales opened at fit and were excluded from scale comparisons. The original APK was restored and matched its SHA-256. Subsequent host checks covered backdrop retention, preview promotion and reprojected camera flags after review. The final fixes still need device and iOS visual acceptance. These checks are separate from the pre-animation scale trials.
+**Tile arrival checks.** An instrumented CPH2645 release showed intermediate surface colors during [tile fade-in](9_MAP_ENGINE.md#map-api-and-engine-limits) at fit and at 12.52×. Two requests for other starting scales opened at fit and were excluded from scale comparisons. The original APK was restored and matched its SHA-256. Subsequent host checks covered backdrop retention, preview promotion and reprojected camera flags after review. The final fixes still need device and iOS visual acceptance. These checks are separate from the pre-animation scale trials.
 
 The [exploratory Android measurements](../benchmarks/mir/README.md#cph2645-offline-sample) used a release Lab build before the control layout fix. Each run restarted the process for each mode, checked the same center after five zoom steps and repeated two opposing swipes and a zoom in/out three times per mode. Each run lasted about 11 seconds. SurfaceFlinger intervals exclude gaps above 200 ms (5–8 per run), which may include stalls. CPU is process time relative to one core. PSS is one end sample. Submission timings and draw counts come from sampled diagnostics.
 
@@ -377,7 +377,7 @@ git diff --check
 
 **Stage 6.4.** The standard app and optional Mir Lab use Mir. Bmaps owns gestures, package access and bounded recovery. Rotation gestures default to off. The prior dual-renderer revision remains the source rollback point. Before review fixes the standard and Lab Android host runs passed 545 and 644 tests respectively, with overlap. Both viewer test sources compiled for the iOS simulator. See [candidate evidence](../benchmarks/mir/README.md#stage-64-migration-check). The final signed arm64 Lab APK opened the 248.7 MB offline map on Honor. A two-pointer gesture with twist zoomed without rotating the map. Both Lab panes followed shared camera commands, and the photo stack advanced to the second photo. Owner acceptance remains open.
 
-**Stage 6.6.** [Mir source profiles](../mir/README.md#connecting-mir) use the same defaults in standalone and composite builds. The [Bmaps adapter](9_MAP_ENGINE.md#raster-api-and-engine-limits) uses the public Compose surface host and Mir’s GPU frame preparation. Bmaps retains package lifetimes, camera policy, marker admission and gesture handling. The local Maven configuration includes the graphics and Compose artifacts. Publication, final linkage, application assembly, device performance and owner acceptance for this revision remain unverified.
+**Stage 6.6.** [Mir source profiles](../mir/README.md#connecting-mir) use the same defaults in standalone and composite builds. The [Bmaps adapter](9_MAP_ENGINE.md#map-api-and-engine-limits) uses the public Compose surface host and Mir’s GPU frame preparation. Bmaps retains package lifetimes, camera policy, marker admission and gesture handling. The local Maven configuration includes the graphics and Compose artifacts. Publication, final linkage, application assembly, device performance and owner acceptance for this revision remain unverified.
 
 Focused host checks passed with JDK 21 from the repository root.
 
@@ -483,7 +483,7 @@ export PATH="$HOME/Library/Android/sdk/cmake/3.22.1/bin:$PATH"
 flags="-Pmir.mobile=true -Pmir.samples=true -Pmir.renderer=true"
 opts="--offline --console=plain --no-configuration-cache --max-workers=3"
 ./gradlew $flags :core:map-engine:compileTestKotlinIosSimulatorArm64 :androidApp:assembleDebug --continue $opts
-tests="MirRendererTest MirSlotCacheTest MirSessionBridgeTest MirGeometryTest MirInteractionTest MirTileFramesTest RasterTileSessionTest TilePyramidTest WorldTileWindowTest CoordinatesTest CameraControllerTest OverlayRegistryTest"
+tests="MirRendererTest MirSlotCacheTest MirSessionBridgeTest MirGeometryTest MirInteractionTest MirTileFramesTest TileSessionTest TilePyramidTest WorldTileWindowTest CoordinatesTest CameraControllerTest OverlayRegistryTest"
 set --
 for test in $tests; do set -- "$@" --tests "*$test*"; done
 ./gradlew :core:map-engine:testAndroidHostTest "$@" $opts

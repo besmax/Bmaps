@@ -87,7 +87,7 @@ class VectorLabStateTest {
 
     @Test fun adaptiveStartupReservesCapacityForInteractionAndReportsTheCurrentLimit() {
         assertEquals(listOf(1, 1, 1, 2, 3, 4, 4), listOf(0, 1, 2, 3, 4, 8, 12).map(::trialCeiling))
-        val viewer = RasterMapRenderer()
+        val viewer = MapRenderer()
         assertEquals(TileTrial.Adaptive, viewer.tileTrial.value)
         assertEquals(false, viewer.lab.active.value)
         assertEquals(false, viewer.adaptiveInertia.value)
@@ -102,13 +102,13 @@ class VectorLabStateTest {
     }
 
     @Test fun fixedWorkersRequireInspectionAndResetOnExit() {
-        val viewer = RasterMapRenderer()
+        val viewer = MapRenderer()
         viewer.setTileTrial(TileTrial.Cpu8Outer8)
         assertEquals(TileTrial.Adaptive, viewer.tileTrial.value)
         viewer.setVectorInspection(true)
         viewer.setTileTrial(TileTrial.Cpu8Outer4)
         assertEquals(4, viewer.tileTrial.value.effective)
-        assertEquals(TileTrial.Adaptive, RasterMapRenderer().tileTrial.value)
+        assertEquals(TileTrial.Adaptive, MapRenderer().tileTrial.value)
         viewer.setVectorInspection(false)
         assertEquals(TileTrial.Adaptive, viewer.tileTrial.value)
     }
@@ -127,13 +127,13 @@ class VectorLabStateTest {
     }
 
     @Test fun adaptiveInertiaOnlyAppliesDuringInspectionOnTheSelectedRenderer() {
-        val lab = RasterMapRenderer()
+        val lab = MapRenderer()
         lab.setAdaptiveInertia(true)
         assertEquals(false, lab.adaptiveInertia.value)
         lab.setVectorInspection(true)
         lab.setAdaptiveInertia(true)
         assertTrue(lab.adaptiveInertia.value)
-        assertEquals(false, RasterMapRenderer().adaptiveInertia.value)
+        assertEquals(false, MapRenderer().adaptiveInertia.value)
         lab.setVectorInspection(false)
         assertEquals(false, lab.adaptiveInertia.value)
     }
@@ -171,7 +171,7 @@ class VectorLabStateTest {
     }
 
     @Test fun pairedComparisonKeepsIndexedGeometryUntilBothPanesClose() {
-        val renderer = RasterMapRenderer()
+        val renderer = MapRenderer()
         if (!renderer.supportsPairedMaps) return
         renderer.compareMaps(true)
         renderer.setTileTrial(TileTrial.Adaptive)
@@ -189,7 +189,7 @@ class VectorLabStateTest {
     }
 
     @Test fun closingThePreviousInspectorKeepsComparisonActive() {
-        val renderer = RasterMapRenderer()
+        val renderer = MapRenderer()
         if (!renderer.supportsPairedMaps) return
         renderer.setVectorInspection(true)
         renderer.compareMaps(true)
@@ -209,8 +209,8 @@ class VectorLabStateTest {
     }
 
     @Test fun comparisonDefaultsToCpuAndDoesNotLeakAcrossViewers() {
-        val viewer = RasterMapRenderer()
-        val lab = RasterMapRenderer()
+        val viewer = MapRenderer()
+        val lab = MapRenderer()
         assertEquals(MapVectorPath.Cpu, lab.vectorPath.value)
         lab.setVectorInspection(true)
         lab.setVectorPath(MapVectorPath.Split)

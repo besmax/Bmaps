@@ -9,14 +9,14 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 package bes.max.bmaps.feature.viewer.lab
 
 import androidx.compose.runtime.Composable
-import bes.max.bmaps.core.mapengine.RasterMapRenderer
+import bes.max.bmaps.core.mapengine.MapRenderer
 
 /** Provides the vector diagnostics slot in the normal profile. */
 @Composable
-fun VectorLabControls(renderer: RasterMapRenderer) = Unit
+fun VectorLabControls(renderer: MapRenderer) = Unit
 
 @Composable
-internal fun VectorPairButton(renderer: RasterMapRenderer) = Unit
+internal fun VectorPairButton(renderer: MapRenderer) = Unit
 
 @Composable
-internal fun VectorPairScreen(renderer: RasterMapRenderer, rotation: Boolean) = Unit
+internal fun VectorPairScreen(renderer: MapRenderer, rotation: Boolean) = Unit

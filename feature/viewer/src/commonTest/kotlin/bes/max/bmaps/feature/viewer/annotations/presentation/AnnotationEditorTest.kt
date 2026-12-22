@@ -240,7 +240,7 @@ class AnnotationEditorTest {
             val retired = vertex()
             model.replaceVertex(1)
             val before = model.state.value
-            val controller = RasterMapController()
+            val controller = MapController()
             val hit = MapPoint(0.5, 0.5)
             model.cameraChanged(world, null, 1f, switchingRenderer = true)
             model.clickOverlay(retired, hit, controller)
@@ -299,7 +299,7 @@ class AnnotationEditorTest {
             model.cameraChanged(world, rotated, 1f)
             val point = assertNotNull(rotated.mapPosition(Offset(200f, 150f)))
             assertEquals(MapPoint(0.625, 0.5), point)
-            val controller = RasterMapController()
+            val controller = MapController()
             model.clickOverlay(old, point, controller)
             assertNull(model.state.value.activeObject)
             model.clickOverlay(target(), point, controller)

@@ -15,7 +15,7 @@ import kotlin.test.*
 
 class SurfaceRestoreTest {
     @Test fun restoredModesFollowCurrentData() = runTest {
-        val map = LabMap(RasterMapConfig(TilePyramid(ZoomRange(0,0))),emptyList(),vector = true,
+        val map = LabMap(MapConfig(TilePyramid(ZoomRange(0,0))),emptyList(),vector = true,
             prepare = { FieldTerrain(100.0,FloatArray(4),emptyList(),emptyList(),2,2,hasElevation = false) })
         val session = LabSession(map,this)
         assertEquals(MapGraphicsMode.Perspective,session.availableMode(MapGraphicsMode.City))

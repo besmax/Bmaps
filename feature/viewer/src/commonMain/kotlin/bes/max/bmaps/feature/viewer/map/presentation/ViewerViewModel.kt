@@ -68,21 +68,21 @@ class ViewerViewModel(private val packages: PackageRepository) : ViewModel() {
     val state = mutableState.asStateFlow()
     private val channel = Channel<StringResource>(Channel.BUFFERED)
     val events = channel.receiveAsFlow()
-    private class QueuedAnnotation(val owner: RasterMapRenderer, val pyramid: TilePyramid, val tagged: RasterRendererEvent)
+    private class QueuedAnnotation(val owner: MapRenderer, val pyramid: TilePyramid, val tagged: MapRendererEvent)
 
     private val annotationChannel = Channel<QueuedAnnotation>(Channel.UNLIMITED)
     val annotationEvents = annotationChannel.receiveAsFlow().mapNotNull { queued ->
         if (queued.owner === renderer && queued.tagged.generation == generation) queued.pyramid to queued.tagged.event
         else null
     }
-    private val renderers = MutableStateFlow(RasterMapRenderer())
+    private val renderers = MutableStateFlow(MapRenderer())
     internal val activeRenderer = renderers.asStateFlow()
-    val renderer: RasterMapRenderer get() = renderers.value
+    val renderer: MapRenderer get() = renderers.value
     private val mutableCamera = MutableStateFlow<MapCameraSnapshot?>(null)
     internal val camera = mutableCamera.asStateFlow()
-    internal var rendererConfig: RasterMapConfig? = null
+    internal var rendererConfig: MapConfig? = null
         private set
-    private var rendererLayers = emptyList<RasterLayer>()
+    private var rendererLayers = emptyList<TileLayer>()
     private val recovery = RendererRetryBudget()
     private var rendererStopped = false
     private var packageId: PackageId? = null
@@ -112,7 +112,7 @@ class ViewerViewModel(private val packages: PackageRepository) : ViewModel() {
         pyramid = next
         viewport = MapViewport()
         mutableState.value = ViewerState(loading = false, annotationPyramid = next, vectorOnly = true)
-        setScene(RasterMapConfig(next, maxScale = 262_144.0), emptyList())
+        setScene(MapConfig(next, maxScale = 262_144.0), emptyList())
         opening = viewModelScope.launch { previous?.join(); runRenderers() }
     }
 
@@ -241,7 +241,7 @@ class ViewerViewModel(private val packages: PackageRepository) : ViewModel() {
         }
     }
 
-    internal fun handleEvent(owner: RasterMapRenderer, tagged: RasterRendererEvent) {
+    internal fun handleEvent(owner: MapRenderer, tagged: MapRendererEvent) {
         if (rendererStopped || owner !== renderer || tagged.generation != generation) return
         if (tagged.event is MapEvent.Tap || tagged.event is MapEvent.ViewportChanged) {
             pyramid?.let { annotationChannel.trySend(QueuedAnnotation(owner, it, tagged)) }
@@ -362,21 +362,21 @@ class ViewerViewModel(private val packages: PackageRepository) : ViewModel() {
 
     private fun resetScene() {
         retireContent()
-        if (rendererStopped) renderers.value = RasterMapRenderer()
+        if (rendererStopped) renderers.value = MapRenderer()
         rendererConfig = null
         rendererLayers = emptyList()
         rendererStopped = false
         recovery.reset()
     }
 
-    private fun setScene(config: RasterMapConfig, layers: List<RasterLayer>) {
+    private fun setScene(config: MapConfig, layers: List<TileLayer>) {
         rendererConfig = config
         rendererLayers = layers
         viewport = config.initialViewport
         renderer.setContent(generation, config, layers)
     }
 
-    private fun rendererFailed(owner: RasterMapRenderer, reason: MapUnavailableReason = MapUnavailableReason.INITIALIZATION) {
+    private fun rendererFailed(owner: MapRenderer, reason: MapUnavailableReason = MapUnavailableReason.INITIALIZATION) {
         if (owner !== renderer || rendererStopped || rendererConfig == null) return
         owner.camera.value?.takeIf { it.generation == generation }?.let { viewport = it.viewport }
         if (reason == MapUnavailableReason.INITIALIZATION && recovery.tryRestart()) {
@@ -392,7 +392,7 @@ class ViewerViewModel(private val packages: PackageRepository) : ViewModel() {
         val config = rendererConfig ?: return
         retireContent()
         rendererStopped = false
-        renderers.value = RasterMapRenderer()
+        renderers.value = MapRenderer()
         setScene(config.copy(initialViewport = viewport), rendererLayers)
         mutableState.update { it.copy(loading = rendererLayers.any { layer -> layer.visible && layer.opacity > 0 }, error = null) }
     }
@@ -428,20 +428,20 @@ class ViewerViewModel(private val packages: PackageRepository) : ViewModel() {
         if (rendererStopped) resetScene() else retireContent(clear = false)
         pyramid = next
         val changed = MapEvent.ViewportChanged(initial, MapWindow(0.0, 0.0, 1.0, 1.0))
-        annotationChannel.trySend(QueuedAnnotation(renderer, next, RasterRendererEvent(generation, changed)))
+        annotationChannel.trySend(QueuedAnnotation(renderer, next, MapRendererEvent(generation, changed)))
         mutableState.update { it.copy(annotationPyramid = next, automaticAvailable = automatic != null,
             selectedLevel = selected, loading = true, error = null, tileWarning = null) }
         val availableLevels = coverage?.displayLevels()?.takeIf {
             selected == null && it.size < next.levels.max - next.levels.min + 1
         }?.toSet()
-        val config = RasterMapConfig(next, initialViewport = initial, minScale = minimumScale, availableLevels = availableLevels,
+        val config = MapConfig(next, initialViewport = initial, minScale = minimumScale, availableLevels = availableLevels,
             interactions = MapInteractions(
                 expandMirPinTargets = true,
                 cameraBounds = MapCameraBounds.CenterInside,
                 elasticOverscroll = true,
             ))
         setScene(config, layers.map { item ->
-            RasterLayer(item.id.value, TileSourceFactory {
+            TileLayer(item.id.value, TileSourceFactory {
                 when (val result = session.openTiles(item.id)) {
                     is PackageResult.Success -> if (item.isDownloadedVector && selected == null) {
                         VectorDetailSource(result.value, requireNotNull(coverage).levels.last())

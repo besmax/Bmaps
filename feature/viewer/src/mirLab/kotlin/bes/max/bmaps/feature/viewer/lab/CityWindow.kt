@@ -29,7 +29,7 @@ internal fun MapCameraSnapshot.cityWindow(): MapWindow? {
 }
 
 @Composable
-internal fun VectorCityPreview(renderer: RasterMapRenderer, pitch: Int) {
+internal fun VectorCityPreview(renderer: MapRenderer, pitch: Int) {
     val camera by renderer.camera.collectAsStateWithLifecycle()
     val paired by renderer.comparingMaps.collectAsStateWithLifecycle()
     val snapshot = camera ?: return

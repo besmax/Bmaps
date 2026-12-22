@@ -1,4 +1,4 @@
-# Coordinates and Raster Renderer
+# Coordinates and Map Rendering
 
 Mir renders Bmaps maps on Android and iOS. `core:map-engine` owns Web Mercator conversion, the raster API and platform surface adapters. The [online constructor](8_PROVIDER_NETWORKING_AND_CREDENTIALS.md#online-constructor-and-provider-availability) and [offline viewer](13_LIBRARY_AND_OFFLINE_VIEWER.md#offline-rendering-and-lifetime) supply different tile sources to the same renderer. The deterministic constructor sample remains a debug fixture.
 
@@ -12,16 +12,16 @@ Mir renders Bmaps maps on Android and iOS. `core:map-engine` owns Web Mercator c
 
 Floating-point geographic/tile conversions support levels 0–52; higher levels return null because Double cannot reliably distinguish every tile boundary. Integer tile addressing supports levels 0–63. These are numeric representation limits, not an application zoom-18 cap. [OSM's coordinate formulas and Hachiko example](https://wiki.openstreetmap.org/wiki/Slippy_map_tilenames) supply independent fixtures.
 
-## Raster API and engine limits
+## Map API and engine limits
 
-`RasterMap` accepts decoded [MapVectorTile](../core/map-engine/src/commonMain/kotlin/bes/max/bmaps/core/mapengine/MapVectorTile.kt) batches with normalized bounds. Supply at most 4,096 candidates with at most 256 in the rotated coverage window. The adapter projects in double precision before packing float vertices. It admits paths and markers first, then inserts all vector draws between raster and foreground if they fit the remaining quad, texture and upload budgets. Otherwise the frame omits this layer. Path hit ranges shift with the insertion. Vector features themselves are currently display-only.
+`MapView` accepts decoded [MapVectorTile](../core/map-engine/src/commonMain/kotlin/bes/max/bmaps/core/mapengine/MapVectorTile.kt) batches with normalized bounds. Supply at most 4,096 candidates with at most 256 in the rotated coverage window. The adapter projects in double precision before packing float vertices. It admits paths and markers first, then inserts all vector draws between raster and foreground if they fit the remaining quad, texture and upload budgets. Otherwise the frame omits this layer. Path hit ranges shift with the insertion. Vector features themselves are currently display-only.
 
 Features configure the map through `core:map-engine`. Camera, tile and event contracts stay independent of the native graphics binding.
 
 - `TilePyramid` describes an inclusive source range, `Long` column and row origins, positive `Int` tile counts at the base level and a square tile side of 1–4096 pixels.
 - `MapViewport` holds a normalized center within that rectangle, a scale relative to fit and clockwise rotation in degrees. Rotation defaults to zero.
-- `RasterMapConfig` sets the initial viewport, display scale limits and interaction policy. A nonempty `availableLevels` set restricts reads to the listed levels within the pyramid. Omitting it allows the whole range.
-- `RasterLayer` provides a stable ID, visibility, opacity and a suspending factory for an independently owned source. Visible layers with positive opacity share a matrix and supply matching PNG/JPEG or MVT tiles. An empty layer list supports a vector-only map.
+- `MapConfig` sets the initial viewport, display scale limits and interaction policy. A nonempty `availableLevels` set restricts reads to the listed levels within the pyramid. Omitting it allows the whole range.
+- `TileLayer` provides a stable ID, visibility, opacity and a suspending factory for an independently owned source. Visible layers with positive opacity share a matrix and supply matching PNG/JPEG or MVT tiles. An empty layer list supports a vector-only map.
 - `MapEvent` reports viewport changes, taps, tile reads and display failures. `positionOf` and `coordinateAt` convert regional map positions to and from geographic coordinates.
 
 `WorldTileCoverage` checks absolute XYZ rows and columns over the requested integer range. `TilePyramid.sourceKey` accepts nonnegative `Int` or `Long` local offsets and checks parent coverage before forming the absolute key. Level 63 can be addressed without representing the full tile count as a signed integer. Geographic conversion remains limited to level 52.
@@ -30,7 +30,7 @@ The Bmaps camera adapter computes the fit scale from the measured layout and the
 
 The effective maximum scale is the configured maximum or, by default, twice the native pixel scale expressed relative to fit, bounded below by the configured minimum. Display scale and source level are independent. The planner uses actual coverage, available levels and the per-frame budgets below.
 
-A screen ViewModel runs `RasterMapRenderer` in its scope. `RasterMap` reports measured size, binds the Compose frame clock, observes scene state and delegates the surface and ordered overlays to [MirSurfaceMap](../mir/GUIDE.md#overlays-on-a-native-surface). Bmaps chooses the camera, marker admission and gesture policy. Only Compose markers enter the measured overlay. The GPU path and the overlay share the same camera and hit-test owner. Mir owns the physical-pixel frame, texture slots and vertex packing. Platform adapters own the texture context and its lifetime. Removing the composable can release the native surface while the ViewModel retains the logical session. Leaving the navigation entry cancels the runner and releases sources. This retention lasts only for the lifetime of the owner.
+A screen ViewModel runs `MapRenderer` in its scope. `MapView` reports measured size, binds the Compose frame clock, observes scene state and delegates the surface and ordered overlays to [MirSurfaceMap](../mir/GUIDE.md#overlays-on-a-native-surface). Bmaps chooses the camera, marker admission and gesture policy. Only Compose markers enter the measured overlay. The GPU path and the overlay share the same camera and hit-test owner. Mir owns the physical-pixel frame, texture slots and vertex packing. Platform adapters own the texture context and its lifetime. Removing the composable can release the native surface while the ViewModel retains the logical session. Leaving the navigation entry cancels the runner and releases sources. This retention lasts only for the lifetime of the owner.
 
 A mutex serializes runner ownership. A change to content or positive layout dimensions cancels and joins the old tile session before its replacement opens. Zero-size layout reports are ignored. Resizing retains the pose for unchanged content. New content supplies an initial viewport. Owners check event generations and the renderer rejects commands targeting a retired session.
 
@@ -84,7 +84,7 @@ A renderer can use a host-supplied [shared work budget](../mir/README.md#shared-
 
 ### Renderer profiling
 
-Start a per-pane capture with `RasterMapRenderer.startPresentationProfiling`. Read `presentationProfile()` on the UI thread. Stopping or replacing the capture freezes its counters, including any in-flight occupancy. There is no polling loop.
+Start a per-pane capture with `MapRenderer.startPresentationProfiling`. Read `presentationProfile()` on the UI thread. Stopping or replacing the capture freezes its counters, including any in-flight occupancy. There is no polling loop.
 
 `tiles` reports cumulative counts and elapsed nanoseconds. Queue time ends at dispatch and excludes retry backoff. A dispatch can cover a whole overview page. Cache hits count complete placement reuse per plan. Source time includes provider waits. Active and peak reads count overlapping source calls. Outcomes are session results before final raster decoding. Inspection reuse can avoid a source read. Preparation counts individual dense paint, mesh, raster decode and flatten calls, including interrupted attempts. It excludes dispatcher waits and page assembly. Overlapping durations are additive and cannot be interpreted as wall time to coverage.
 
@@ -247,7 +247,7 @@ Mir Lab uses the Bmaps map adapter. The cookbook isolates each behavior in the M
 
 ## Ownership and failure handling
 
-`RasterTileSession` owns opened sources and active read jobs. Partial initialization closes already-opened sources. Disposal cancels and joins reads before closing each source, continuing after a close failure. Suspending cancellation propagates. The renderer clears the camera and cancels outstanding commands when a session retires.
+`TileSession` owns opened sources and active read jobs. Partial initialization closes already-opened sources. Disposal cancels and joins reads before closing each source, continuing after a close failure. Suspending cancellation propagates. The renderer clears the camera and cancels outstanding commands when a session retires.
 
 Surface acquisition and screen recovery have separate limits. A known busy owner signals a stop attempt to wake a waiting surface. An external owner cannot signal this host, so the surface retries at 250 ms intervals, up to eight times. Acquisition or a new session resets that count. A retired surface cannot report failure for its replacement. Android’s automatic backend policy can recover from Vulkan to GLES. iOS recreates the Metal surface.
 
@@ -263,13 +263,13 @@ See the [Mir composite and platform linkage](3_MODULES.md#mir-composite-build), 
 
 ## Phase 8 vector overlays
 
-`RasterMap` accepts `MapMarker` values or a `MapMarkerLayer`, `MapPath` values, composable marker content and a selection callback carrying the local map position. Mir draws strokes, translucent polygon fills and admitted GPU markers over the raster. The adapter reserves pin capacity before tessellating paths. Picking uses the emitted geometry, including the displayed portion of a path truncated by the 10,000-quad limit. Plain GPU pins use a tinted disc. Artwork pins use a raster image, anchor, pose and coverage mask. Compose markers draw above the native surface and take precedence on taps. The viewer owns geographic annotations, edit history, visibility and validation.
+`MapView` accepts `MapMarker` values or a `MapMarkerLayer`, `MapPath` values, composable marker content and a selection callback carrying the local map position. Mir draws strokes, translucent polygon fills and admitted GPU markers over the raster. The adapter reserves pin capacity before tessellating paths. Picking uses the emitted geometry, including the displayed portion of a path truncated by the 10,000-quad limit. Plain GPU pins use a tinted disc. Artwork pins use a raster image, anchor, pose and coverage mask. Compose markers draw above the native surface and take precedence on taps. The viewer owns geographic annotations, edit history, visibility and validation.
 
 The renderer exposes the latest `MapCameraSnapshot` with session and content generation, pyramid, viewport, measured layout, fit scale, scale limits and visible window. The camera flow clears on retirement. Consumers project against the current snapshot.
 
-`RasterMapCallout` projects the map anchor through the current camera and places a Compose box at the rounded screen position. The viewer chooses offsets, visibility, dismissal policy and animation lifetime. A card handles taps within its own bounds and can remain composed through an exit animation. Multiple callouts can have distinct IDs.
+`MapCallout` projects the map anchor through the current camera and places a Compose box at the rounded screen position. The viewer chooses offsets, visibility, dismissal policy and animation lifetime. A card handles taps within its own bounds and can remain composed through an exit animation. Multiple callouts can have distinct IDs.
 
-`RasterMap` observes gesture starts on the initial pointer down outside callout cards without consuming map input. Its long-press observer waits for further pointer events only while pointers remain pressed; an already observed release completes that gesture instead of absorbing the next one. This lets the viewer dismiss a selected-object callout as soon as a following pan starts.
+`MapView` observes gesture starts on the initial pointer down outside callout cards without consuming map input. Its long-press observer waits for further pointer events only while pointers remain pressed; an already observed release completes that gesture instead of absorbing the next one. This lets the viewer dismiss a selected-object callout as soon as a following pan starts.
 
 ## Phase 9 PROJ integration — 2026-09-29
 
@@ -299,6 +299,6 @@ The core adapter reports a pan beyond touch slop separately from the initial tou
 
 ## Package-free activity viewer
 
-RasterMapRenderer.setContent accepts zero raster layers. Its map/camera/vector session uses a neutral themed background without a tile-source factory or simulated raster results. The package-free viewer supplies a global level-0–18 Web Mercator pyramid. Activity details can fall back to this map or explicitly fit the full path without raster coverage constraints. Selectable recorded strokes retain source sample IDs and share measured-time selection with charts; Web Mercator/date-line clipping limits remain explicit. Initial geometry fit is presentation-owned and does not restart sensors.
+MapRenderer.setContent accepts zero raster layers. Its map/camera/vector session uses a neutral themed background without a tile-source factory or simulated raster results. The package-free viewer supplies a global level-0–18 Web Mercator pyramid. Activity details can fall back to this map or explicitly fit the full path without raster coverage constraints. Selectable recorded strokes retain source sample IDs and share measured-time selection with charts; Web Mercator/date-line clipping limits remain explicit. Initial geometry fit is presentation-owned and does not restart sensors.
 
 Activity UI/display limits belong to [document 22](22_TRACK_MODE_AND_TELEMETRY.md#811-activity-browsing-review-and-sharing); its [status section](22_TRACK_MODE_AND_TELEMETRY.md#9-current-state-and-evidence) records test results and interface limits.

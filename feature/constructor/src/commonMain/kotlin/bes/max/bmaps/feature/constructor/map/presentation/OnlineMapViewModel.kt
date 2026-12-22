@@ -46,7 +46,7 @@ data class MapChoice(val provider: TileProvider, val style: TileStyle) {
     }
 }
 
-data class OnlineMapSession(val generation: Int, val config: RasterMapConfig, val layers: List<RasterLayer>)
+data class OnlineMapSession(val generation: Int, val config: MapConfig, val layers: List<TileLayer>)
 data class OnlineMapState(
     val choices: List<MapChoice> = emptyList(),
     val selected: MapChoice? = null,
@@ -115,7 +115,7 @@ class OnlineMapViewModel(private val providers: ProviderRepository, private val 
         return true
     }
 
-    val renderer = RasterMapRenderer()
+    val renderer = MapRenderer()
 
     init {
         viewModelScope.launch { renderer.camera.collect { applyRequestedLocation() } }
@@ -188,9 +188,9 @@ class OnlineMapViewModel(private val providers: ProviderRepository, private val 
         renderer.setContent(token, session.config, session.layers)
     }
 
-    private fun mapLayer(choice: MapChoice, fixture: Boolean, token: Int): RasterLayer {
+    private fun mapLayer(choice: MapChoice, fixture: Boolean, token: Int): TileLayer {
         val id = if (fixture) "fixture" else "online:${choice.provider.id.value}:${choice.style.id.value}"
-        return RasterLayer(id, TileSourceFactory {
+        return TileLayer(id, TileSourceFactory {
             ensureCurrent(token)
             val source = try {
                 if (fixture) openFixtureTileSource() else openOnline(choice, token)
@@ -272,7 +272,7 @@ class OnlineMapViewModel(private val providers: ProviderRepository, private val 
     }
 }
 
-internal fun rasterConfig(config: ProviderConfig, viewport: MapViewport? = null): RasterMapConfig? = try {
+internal fun rasterConfig(config: ProviderConfig, viewport: MapViewport? = null): MapConfig? = try {
     val matrix = config.tileMatrix
     val levels = config.levelLimits
     require(matrix.coordinateSystem == CoordinateSystemId.WebMercator && matrix.tileWidth == matrix.tileHeight)
@@ -284,7 +284,7 @@ internal fun rasterConfig(config: ProviderConfig, viewport: MapViewport? = null)
     // same XYZ coordinates with a level-zero root and restrict reads to the source.
     val root = if (minimum <= 30) minimum else 0
     val side = 1 shl root
-    RasterMapConfig(
+    MapConfig(
         pyramid = TilePyramid(ZoomRange(root, maximum), columns = side, rows = side, tileSize = matrix.tileWidth),
         initialViewport = config.scaleLimits.maxScale?.let { world.copy(scale = world.scale.coerceAtMost(it)) } ?: world,
         minScale = config.scaleLimits.minScale ?: 1.0,

@@ -36,8 +36,8 @@ import bes.max.bmaps.feature.viewer.position.presentation.formatCoordinateAxes
 import bes.max.bmaps.feature.viewer.position.presentation.fixedDecimal
 import bes.max.bmaps.core.mapengine.MapCameraSnapshot
 import bes.max.bmaps.core.mapengine.MapPoint
-import bes.max.bmaps.core.mapengine.RasterMapCallout
-import bes.max.bmaps.core.mapengine.RasterMapRenderer
+import bes.max.bmaps.core.mapengine.MapCallout
+import bes.max.bmaps.core.mapengine.MapRenderer
 import bmaps.feature.viewer.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.StringResource
@@ -62,7 +62,7 @@ private data class CalloutContent(
 
 @Composable
 internal fun MapObjectCallout(
-    renderer: RasterMapRenderer,
+    renderer: MapRenderer,
     display: MapObjectCalloutDisplay?,
     position: MapPoint?,
     camera: MapCameraSnapshot?,
@@ -123,7 +123,7 @@ internal fun MapObjectCallout(
             if (point.y >= maxHeightPx / 2f) point.y - size.height - gapPx else point.y + gapPx
         val x = desiredX.coerceIn(0f, (maxWidthPx - size.width).coerceAtLeast(0).toFloat())
         val y = desiredY.coerceIn(0f, (maxHeightPx - size.height).coerceAtLeast(0).toFloat())
-        RasterMapCallout(
+        MapCallout(
             renderer = renderer,
             id = "annotation-callout:${content.display.id}",
             position = content.position,

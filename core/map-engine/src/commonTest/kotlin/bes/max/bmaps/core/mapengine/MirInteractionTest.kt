@@ -120,10 +120,10 @@ class MirInteractionTest {
     }
 
     private fun portraitCamera(viewport: MapViewport = MapViewport()): MapCameraSnapshot =
-        mirCamera(1, 0, RasterMapConfig(TilePyramid(ZoomRange(0, 3))), IntSize(1920, 3000), viewport)
+        mirCamera(1, 0, MapConfig(TilePyramid(ZoomRange(0, 3))), IntSize(1920, 3000), viewport)
 
     @Test fun repeatedOffCenterPinchKeepsTheSameWorldPointUnderBothFingersMidpoint() {
-        val config = RasterMapConfig(TilePyramid(ZoomRange(0, 20)))
+        val config = MapConfig(TilePyramid(ZoomRange(0, 20)))
         val size = IntSize(1920, 3000)
         var snapshot = mirCamera(1, 1, config, size, MapViewport(scale = 8.0))
         val midpoint = Offset(670f, 1160f)
@@ -303,7 +303,7 @@ class MirInteractionTest {
     }
 
     @Test fun frameWaitUsesTheBoundClockAndFallsBackWhenItDetaches() = runTest {
-        val renderer = RasterMapRenderer()
+        val renderer = MapRenderer()
         val frames = Channel<Long>(Channel.UNLIMITED)
         val detach = renderer.bindFrameClock(object : MonotonicFrameClock {
             override suspend fun <R> withFrameNanos(onFrame: (Long) -> R): R = onFrame(frames.receive())

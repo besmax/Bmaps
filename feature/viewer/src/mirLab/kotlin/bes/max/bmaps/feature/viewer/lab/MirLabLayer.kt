@@ -52,9 +52,9 @@ import androidx.compose.runtime.collectAsState
 import bmaps.feature.viewer.generated.resources.lab_adaptive
 import bmaps.feature.viewer.generated.resources.lab_fallback
 import bes.max.bmaps.core.mapengine.MapWindow
-import bes.max.bmaps.core.mapengine.RasterMap
+import bes.max.bmaps.core.mapengine.MapView
 import bes.max.bmaps.core.mapengine.MapGraphicsMode
-import bes.max.bmaps.core.mapengine.RasterMapRenderer
+import bes.max.bmaps.core.mapengine.MapRenderer
 import bmaps.feature.viewer.generated.resources.Res
 import bmaps.feature.viewer.generated.resources.lab_admission_badge_fallback
 import bmaps.feature.viewer.generated.resources.lab_admission_candidates
@@ -124,7 +124,7 @@ internal fun labLayerQueryScene(scene: MirLabScene, admission: LabLayerAdmission
 
 @Composable
 internal fun LabLayer(
-    renderer: RasterMapRenderer, scene: MirLabScene, stroke: ScreenStroke?, artwork: MirLabNativeArt?, options: LabOptions,
+    renderer: MapRenderer, scene: MirLabScene, stroke: ScreenStroke?, artwork: MirLabNativeArt?, options: LabOptions,
     time: MirLabPlayback, draft: MirLabEdit?, tiles: Int, select: (Int) -> Unit, expand: (LabGroup) -> Unit,
     gestures: Modifier, canvasPreview: Boolean, vectorTiles: List<bes.max.bmaps.core.mapengine.MapVectorTile>,
 ) {
@@ -238,7 +238,7 @@ internal fun LabLayer(
             }
         }
     }
-    RasterMap(renderer, layer, Modifier.fillMaxSize().then(gestures), paths = paths,
+    MapView(renderer, layer, Modifier.fillMaxSize().then(gestures), paths = paths,
         canvasPreview = canvasPreview, vectorTiles = vectorTiles, markerMode = presentation.mode,
         onMarkerStats = { stats = it },
         onOverlayClick = { id, _ -> id.toIntOrNull()?.let(activate) }) { marker ->

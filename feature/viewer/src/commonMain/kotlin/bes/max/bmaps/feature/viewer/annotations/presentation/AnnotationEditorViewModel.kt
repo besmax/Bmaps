@@ -110,7 +110,7 @@ class AnnotationEditorViewModel(
     private val display = MutableStateFlow(AnnotationDisplay())
     private var expansionJob: Job? = null
     private var expansion: ClusterExpansion? = null
-    private var expansionController: RasterMapController? = null
+    private var expansionController: MapController? = null
     private var requestId = 0L
     private var markerColor = "#E53935"
     private var markerIcon = "place"
@@ -179,7 +179,7 @@ class AnnotationEditorViewModel(
         }
     }
 
-    internal fun clickOverlay(target: AnnotationHit, position: MapPoint, controller: RasterMapController) {
+    internal fun clickOverlay(target: AnnotationHit, position: MapPoint, controller: MapController) {
         val editor = state.value
         if (awaitingRenderer || editor.busy || editor.propertiesOpen || target.revision != editor.overlayRevision) return
         when (target) {

@@ -15,7 +15,7 @@ import kotlin.test.*
 
 class TiltPathTest {
     @Test fun linePassingBehindEyeKeepsItsVisibleSegment() {
-        val camera = mirCamera(1, 0, RasterMapConfig(TilePyramid(ZoomRange(0,6))),
+        val camera = mirCamera(1, 0, MapConfig(TilePyramid(ZoomRange(0,6))),
             IntSize(900,600), MapViewport(scale = 16.0)).copy(pitch = 55)
         val path = MapPath("line", listOf(camera.viewport.center, MapPoint(.5,.95)), Color.Red)
         val frame = MirGraphicsFrame(900,600,emptyList()).withGeometry(camera, listOf(path), emptyList())

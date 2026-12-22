@@ -38,7 +38,7 @@ internal fun denseVectorImage(
     retained: VectorFeatures? = null,
     overviewStep: Int = 1,
     checkActive: () -> Unit = {},
-): RasterTileBytes.Dense? {
+): TilePayload.Dense? {
     if (overviewStep !in 1..64 || overviewStep.countOneBits() != 1) return null
     val overview = overviewStep > 1
     val source = retained ?: if (inspect && !overview) decodeVectorFeatures(bytes, inspectionLayers, style.lineNames) else null
@@ -49,7 +49,7 @@ internal fun denseVectorImage(
         checkActive()
         if (reduced != null) {
             val edge = SIDE / overviewStep
-            return RasterTileBytes.Dense(MirPixels(edge, edge, reduced), emptyList())
+            return TilePayload.Dense(MirPixels(edge, edge, reduced), emptyList())
         }
     }
     val pixels = if (native && !overview) {
@@ -57,13 +57,13 @@ internal fun denseVectorImage(
     } else null
     checkActive()
     val rgba = pixels ?: canvasPixels(contours, detail, style, checkActive)
-    if (overview) return RasterTileBytes.Dense(MirPixels(SIDE, SIDE, rgba), emptyList())
+    if (overview) return TilePayload.Dense(MirPixels(SIDE, SIDE, rgba), emptyList())
     val geometry = if (indexed) contours.indexed(style.palette, detail.factor, detail.x, detail.y) else null
     checkActive()
     val names = contours.namesForChild(detail.factor, detail.x, detail.y,
         if (source == null) denseVectorLayers else inspectionLayers)
     val inspection = source?.let { VectorInspection(it, it.evaluate(style.palette), detail) }
-    return RasterTileBytes.Dense(
+    return TilePayload.Dense(
         MirPixels(SIDE, SIDE, rgba, preview(rgba), quadrantAtlas = false, indexed = geometry),
         names, inspection,
     )

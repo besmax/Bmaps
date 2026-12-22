@@ -30,8 +30,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import bes.max.mir.compose.MirSurfaceMap
 
 @Composable
-fun RasterMap(
-    renderer: RasterMapRenderer,
+fun MapView(
+    renderer: MapRenderer,
     modifier: Modifier = Modifier,
     markers: List<MapMarker> = emptyList(),
     paths: List<MapPath> = emptyList(),
@@ -44,13 +44,13 @@ fun RasterMap(
     vectorTiles: List<MapVectorTile> = emptyList(),
     markerContent: @Composable (MapMarker) -> Unit = {},
 ) {
-    RasterMapContent(renderer, modifier, markers, null, MapMarkerMode.Hybrid, {}, paths,
+    MapViewContent(renderer, modifier, markers, null, MapMarkerMode.Hybrid, {}, paths,
         onOverlayClick, onGestureStart, onLongPress, onPan, false, rotationEnabled, tiltEnabled, vectorTiles, markerContent)
 }
 
 @Composable
-fun RasterMap(
-    renderer: RasterMapRenderer,
+fun MapView(
+    renderer: MapRenderer,
     markerLayer: MapMarkerLayer,
     modifier: Modifier = Modifier,
     canvasPreview: Boolean = false,
@@ -65,13 +65,13 @@ fun RasterMap(
     vectorTiles: List<MapVectorTile> = emptyList(),
     markerContent: @Composable (MapMarker) -> Unit = {},
 ) {
-    RasterMapContent(renderer, modifier, emptyList(), markerLayer, markerMode, onMarkerStats, paths,
+    MapViewContent(renderer, modifier, emptyList(), markerLayer, markerMode, onMarkerStats, paths,
         onOverlayClick, onGestureStart, onLongPress, onPan, canvasPreview, rotationEnabled, false, vectorTiles, markerContent)
 }
 
 @Composable
-private fun RasterMapContent(
-    renderer: RasterMapRenderer,
+private fun MapViewContent(
+    renderer: MapRenderer,
     modifier: Modifier,
     listMarkers: List<MapMarker>,
     markerLayer: MapMarkerLayer?,

@@ -30,7 +30,7 @@ data class FixtureState(val error: StringResource? = null)
 class FixtureViewModel : ViewModel() {
     private val mutableState = MutableStateFlow(FixtureState())
     val state = mutableState.asStateFlow()
-    val renderer = RasterMapRenderer()
+    val renderer = MapRenderer()
 
     private var generation = -1
     private val recovery = RendererRetryBudget()
@@ -52,8 +52,8 @@ class FixtureViewModel : ViewModel() {
         renderer.camera.value?.takeIf { it.generation == generation }?.let { viewport = it.viewport }
         retired = false
         mutableState.value = FixtureState()
-        renderer.setContent(++generation, RasterMapConfig(TilePyramid(ZoomRange(0, 3)), viewport),
-            listOf(RasterLayer("sample", TileSourceFactory { openFixtureTileSource() })))
+        renderer.setContent(++generation, MapConfig(TilePyramid(ZoomRange(0, 3)), viewport),
+            listOf(TileLayer("sample", TileSourceFactory { openFixtureTileSource() })))
     }
 
     internal fun onEvent(token: Int, event: MapEvent) {

@@ -66,7 +66,7 @@ internal data class LabCameraLimits(
 )
 
 internal fun labCameraLimits(
-    config: RasterMapConfig,
+    config: MapConfig,
     referenceSize: IntSize,
     paneSizes: Map<Pane, IntSize>,
 ): LabCameraLimits? {
@@ -103,7 +103,7 @@ internal fun labCameraLimits(
     return if (minScale <= maxScale) LabCameraLimits(minScale..maxScale, panes) else null
 }
 
-internal fun RasterMapConfig.withLabScaleLimits(range: ClosedFloatingPointRange<Double>): RasterMapConfig = copy(
+internal fun MapConfig.withLabScaleLimits(range: ClosedFloatingPointRange<Double>): MapConfig = copy(
     initialViewport = initialViewport.copy(scale = initialViewport.scale.coerceIn(range)),
     minScale = range.start,
     maxScale = range.endInclusive,

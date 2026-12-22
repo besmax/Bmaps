@@ -18,8 +18,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 @Composable
-fun RasterMapCallout(
-    renderer: RasterMapRenderer,
+fun MapCallout(
+    renderer: MapRenderer,
     id: String,
     position: MapPoint,
     modifier: Modifier = Modifier,
