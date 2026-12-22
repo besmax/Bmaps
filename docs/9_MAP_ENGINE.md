@@ -177,7 +177,7 @@ In **Map only**, choosing an effect next to the preset switches off Composition 
 | Lens | Drag the ring to magnify the tinted map 2× | Original map |
 | Relief | Drag from inside the two-tile patch to change light direction and altitude | CPU shading with the same light |
 | Perspective | Tilt the raster plane | Flat map |
-| Terrain | Drape the raster over synthetic heights | Flat map |
+| Terrain | Drape the raster over the selected height field | Flat map |
 | Buildings | Show lit extrusions over terrain | Flat map |
 | Flyover | Replay the altitude profile and interrupt with a touch | Flat map following the camera |
 
@@ -189,9 +189,9 @@ On Android and iOS, the native preview is optional. Skip the sample before uploa
 
 #### Innsbruck field scene
 
-The optional **Innsbruck · 3D** source opens in Terrain with a 42° pitch. Select City to see buildings. Change Sun to rotate the terrain light. Wall tints stay fixed. The same 37 × 37 grid spans all nine tiles. Its centre height defines zero and its projected width uses the centre latitude. Roof elevation uses the highest perimeter vertex plus the source height. Ground walls follow sampled corners. Long edges approximate intervening slopes. Raised parts use the source minimum height above the roof datum. A 7,000-triangle cap keeps whole selected buildings. Other footprints remain flat.
+The optional **Innsbruck · 3D** source opens in Terrain with a 42° pitch. Select Buildings to see extrusions. Change Sun to rotate the terrain light. Wall tints stay fixed. The same 37 × 37 grid spans all nine tiles. Its centre height defines zero and its projected width uses the centre latitude. Roof elevation uses the highest perimeter vertex plus the source height. Ground walls follow sampled corners. Long edges approximate intervening slopes. Raised parts use the source minimum height above the roof datum. A 7,000-triangle cap keeps whole selected buildings. Other footprints remain flat.
 
-Select **Flight** and press **Play** for a 16-second replay. The packer selects the longest contiguous GPX span inside the scene, splits gaps over 100 m, removes 5% at each end and resamples at most 256 points. It discards timestamps, metadata and recorded elevations. The ribbon follows the mesh diagonal with 8 m of display clearance. The camera smooths the same profile. This is a ground-following preview, without GPS altitude validation or building avoidance.
+Select **Flyover** and press **Replay** for a 16-second replay. The packer selects the longest contiguous GPX span inside the scene, splits gaps over 100 m, removes 5% at each end and resamples at most 256 points. It discards timestamps, metadata and recorded elevations. The ribbon follows the mesh diagonal with 8 m of display clearance. The camera smooths the same profile. This is a ground-following preview, without GPS altitude validation or building avoidance.
 
 Prepare local inputs only. The ZIP contains XYZ tiles at zoom 14, columns 8709–8711 and rows 5743–5745, under `openfreemap/14/{x}/{y}.pbf` and `terrarium/14/{x}/{y}.png`. Supply a GPX crossing this area. Use a virtual environment and run from the project root.
 

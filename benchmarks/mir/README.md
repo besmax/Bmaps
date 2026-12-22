@@ -625,6 +625,19 @@ The ARM64 Android 36.1 Medium Tablet emulator ran the release Lab profile with b
 
 Buildings showed lit roofs and shaded walls before and after a zoom and pan at 42 and 52 degrees. Flyover showed a continuous orange ribbon at 42 degrees. Replay followed the route and a swipe interrupted playback. These checks cover a synthetic scene. Real elevation data and owner acceptance remain open.
 
+### Innsbruck on Honor
+
+On Honor ROD2-W09 at `00909a38`, an isolated ARM64 release Lab APK ran the [Innsbruck scene](../../docs/9_MAP_ENGINE.md#innsbruck-field-scene) at 3000 × 1920 in one pane. The local 2,152,592-byte packet contained nine 384 px textures (5.06 MiB decoded RGBA), 6,996 building triangles and 256 route points. The 4,979 m mosaic had 563.83–1,416.05 m source elevations and zero repaired pixels. The 2.41 km route used a trimmed segment of [public OSM trackpoints](https://www.openstreetmap.org/copyright) from page zero within 11.382–11.408° E and 47.260–47.275° N. This feed changes over time.
+
+Use the SurfaceFlinger procedure below. One warm 16-second replay per pitch, sun at 115°. Flyover includes terrain and a depth-tested ribbon. Buildings run separately.
+
+| Pitch | Presentations | p50 / p95 / p99 (ms) | Maximum (ms) | Intervals over 25 ms |
+| --- | ---: | --- | ---: | ---: |
+| 0° | 962 | 16.63 / 16.63 / 16.63 | 33.26 | 1 |
+| 55° | 959 | 16.63 / 16.63 / 16.63 | 33.26 | 3 |
+
+After the 55° run, Android reported 273,304 KiB PSS and thermal status 0. A swipe interrupted a third flight and two latency dumps a second apart matched. Perspective at zero pitch matched Effects off in RGB from row 470 down. Screenshots showed changing terrain light, shaded walls and a continuous route. The source boundary becomes visible at high pitch and the fixed texture resolution softens detail at high zoom. These short checks do not measure input latency, sustained load, live streaming or physical iPhone performance.
+
 ### Honor perspective checks
 
 On ROD2-W09 at `e323a787`, the ARM64 release Lab profile ran the bundled Blue Marble scene in one pane at 3000 × 1920. At zero pitch, raw RGBA screenshots from row 440 to the bottom matched Effects off byte for byte. Buildings showed lit roofs and shaded walls at 55 degrees. A swipe interrupted a fourth flyover and the last presentation timestamp stayed fixed for the next second.

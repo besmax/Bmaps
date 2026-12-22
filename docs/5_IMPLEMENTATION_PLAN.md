@@ -216,13 +216,15 @@ This short replay supports keeping High detail as the default. The difference in
 
 #### Perspective camera
 
-**Field checks 9.1.** The offline field tools decode Terrarium pixels and resample a shared elevation grid. [Terrain draping](../mir/COOKBOOK.md#perspective-surfaces) accepts optional vertex lighting. Focused Python and Mir JVM tests cover height decoding, seams, missing samples and depth parity. Device evidence remains pending.
+**Field checks 9.1.** The offline field tools decode Terrarium pixels and resample a shared elevation grid. [Terrain draping](../mir/COOKBOOK.md#perspective-surfaces) accepts optional vertex lighting. Focused Python and Mir JVM tests cover height decoding, seams, missing samples and depth parity.
 
 **Field checks 9.2.** Offline preparation joins matching height bands, omits hidden parts and triangulates roofs around courtyards. Mir accepts opaque depth-tested triangles within the existing shared vertex limit. Python and JVM tests cover courtyard area, perimeter edges, overlap and rejection on overflow.
 
 **Field checks 9.3.** Mir Lab can open the optional [Innsbruck scene](9_MAP_ENGINE.md#innsbruck-field-scene). Buildings and terrain share one metric frame. Android host checks cover the mesh diagonal, lighting, source changes and malformed packets.
 
 **Field checks 9.4.** A prepared GPX segment drives the terrain ribbon and flight camera. Synthetic flight remains available on other sources.
+
+**Field checks 9.5.** The Lab profile passed 612 Android host and 622 iOS simulator tests across the map engine and viewer. [Honor measurements](../benchmarks/mir/README.md#innsbruck-on-honor) cover two short replays, interruption and flat parity. User acceptance remains open.
 
 **M78h.1.** The internal [native projection](../mir/native/src/camera/perspective.hpp) uses center-relative physical pixels and the existing split-coordinate camera. It supports a 45 degree vertical field of view and experimental pitch from 0 to 55 degrees. Ground hits and projection share a depth interval from 1/16 to 4 times the camera-to-target distance. The focused host suite passed flat parity, tilted landmarks, horizon rejection, round trips and extreme tile origins. The default camera remains flat.
 
@@ -238,11 +240,11 @@ This short replay supports keeping High detail as the default. The difference in
 
 **Adaptive tilt detail.** The [Honor comparison](../benchmarks/mir/README.md#honor-perspective-checks) measured local contrast, flat-frame identity and memory during zoom cycles. Opus High and Neon High reviewed coverage and refinement. Focused map-engine and viewer tests passed on Android host (490 ordinary, 607 Lab) and iOS simulator (617 Lab). Online traffic and sustained motion still need evaluation.
 
-**M78i.** Mir Lab 3D terrain drapes raster imagery over an anchored synthetic height field. Mir accepts caller-supplied [height samples](../mir/COOKBOOK.md#perspective-surfaces). The same triangles drive terrain picking and depth-tested rendering. JVM checks cover missing samples, mixed-resolution edges and peak picking. Native Noop checks exercise packet validation. Saved DEM loading is outside this experiment.
+**M78i.** Outside Innsbruck, Mir Lab 3D terrain drapes raster imagery over an anchored synthetic height field. Mir accepts caller-supplied [height samples](../mir/COOKBOOK.md#perspective-surfaces). The same triangles drive terrain picking and depth-tested rendering. JVM checks cover missing samples, mixed-resolution edges and peak picking. Native Noop checks exercise packet validation. Saved DEM loading is outside this experiment.
 
-**M78j.** The Buildings preset adds 20 synthetic extrusions. Host tests check wall shading, roof height, optional planar shadows and rejection above the shared mesh budget. The rendering path uses the existing primary D24S8 depth attachment.
+**M78j.** The synthetic Buildings preset adds 20 extrusions. Host tests check wall shading, roof height, optional planar shadows and rejection above the shared mesh budget. The rendering path uses the existing primary D24S8 depth attachment.
 
-**M78k.** In Mir Lab choose Map only, Flyover and Replay. A 16-second replay moves the shared map center along a synthetic route, adjusting scale with altitude and preserving north up. Touch or Stop interrupts playback. The primary pane draws the altitude ribbon. The flat pane remains a reference. Missing heights, reversals, late ticks and invalid projections have focused regression tests.
+**M78k.** In Mir Lab choose Map only, Flyover and Replay. A 16-second replay moves the shared map center along the selected route (synthetic outside Innsbruck), adjusting scale with altitude and preserving north up. Touch or Stop interrupts playback. The primary pane draws the altitude ribbon. The flat pane remains a reference. Missing heights, reversals, late ticks and invalid projections have focused regression tests.
 
 **Verification through `ee899e36`.** Sequential Opus High and Neon High reviews covered the projection, mesh and 3D pipeline. The [Android emulator comparison](../benchmarks/mir/README.md#stage-9-perspective-checks) checked zero tilt, buildings and interruption. The [Honor replay](../benchmarks/mir/README.md#honor-perspective-checks) covered zero tilt, zoom, panning and three complete flights. The perspective and terrain passes now clear the entire surface to the theme background.
 
