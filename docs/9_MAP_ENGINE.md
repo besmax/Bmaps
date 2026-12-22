@@ -189,7 +189,7 @@ On Android and iOS, the native preview is optional. Skip the sample before uploa
 
 #### Terrain and screen overlays
 
-A terrain field describes a rectangular footprint in the pyramid, horizontal distances in metres and a regular height grid with 2–65 samples per axis. The mesh, route and label anchors use the same northwest to southeast diagonal and vertical scale. The primary pane stages tile textures once, drapes the raster prefix and submits projected label and icon quads in a second bgfx view. These overlays keep their screen size and do not test ridge or building occlusion.
+A terrain field describes a rectangular footprint in the pyramid, horizontal distances in metres and a regular height grid with 2–65 samples per axis. The mesh, route, GPU pins, path vertices and label anchors use the same northwest to southeast diagonal and vertical scale. The primary pane stages tile textures once, drapes the raster prefix and submits projected label and icon quads in a second bgfx view. These overlays keep their screen size and do not test ridge or building occlusion.
 
 In Mir Lab, a saved Web Mercator package uses its actual geographic bounds. Selecting Map only samples the package DEM off the main thread through the existing reader. Split panes share one result. Regions across the antimeridian have separate menu entries. The grid has at most 49 samples per side. Unavailable, invalid, mixed-datum or incomplete coverage selects a plane. The first stored annotation line entirely inside the region supplies the flight path. A line crossing the boundary is skipped to avoid joining unrelated spans. Only the bundled world demo uses synthetic terrain, buildings and flight when data is absent. The 2D relief patch remains a synthetic light test.
 

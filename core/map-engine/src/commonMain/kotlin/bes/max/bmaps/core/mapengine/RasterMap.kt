@@ -134,9 +134,9 @@ private fun RasterMapContent(
             it.frame.copy(rasterEnd = it.frame.draws.size).rotateRaster(it.camera).withBackground(background)
         }
         val base = highlightedFrame(raw, activeHit)
-        val vectors = remember(it.camera, vectorTiles) { projectVectors(it.camera, vectorTiles) }
+        val vectors = remember(labelCamera, vectorTiles) { projectVectors(requireNotNull(labelCamera), vectorTiles) }
         remember(base, it.camera, paths, markers, vectors, names, pois, preview, canvasPreview, faces) {
-            val foreground = geometry.render(base, it.camera, paths, markers)
+            val foreground = geometry.render(base, requireNotNull(labelCamera), paths, markers)
             val named = foreground.insertVectors(base.draws.size, names + pois.map { poi -> poi.draw })
             val result = named.insertVectors(base.draws.size, vectors)
             if (preview == null) result else MirOverlayFrame(

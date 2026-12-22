@@ -33,6 +33,8 @@ internal fun projectVectors(camera: MapCameraSnapshot, tiles: List<MapVectorTile
         val px = width * .5 + rotation.c * dx - rotation.s * dy
         val py = height * .5 + rotation.s * dx + rotation.c * dy
         if (!(px.toFloat() * 8).isFinite() || !(py.toFloat() * 8).isFinite()) return null
+        if (camera.terrain != null) return camera.perspective?.project(ScenePoint(px,py),
+            camera.surfaceHeight(MapPoint(x,y)))
         return ScenePoint(px, py)
     }
     var visible = 0

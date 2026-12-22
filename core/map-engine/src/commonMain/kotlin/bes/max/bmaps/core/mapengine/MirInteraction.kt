@@ -45,12 +45,7 @@ internal fun mirScreenPosition(camera: MapCameraSnapshot, point: MapPoint): Offs
     val ry = cy + rotation.s * x + rotation.c * y
     val view = camera.perspective ?: return Offset(rx.toFloat(), ry.toFloat())
     if (!rx.isFinite() || !ry.isFinite()) return Offset(-1e7f, -1e7f)
-    val z = camera.terrain?.let {
-        val area = it.bounds
-        val width = (area.right-area.left)*camera.layout.width/(window.right-window.left)
-        it.elevation((point.x-area.left)/(area.right-area.left), (point.y-area.top)/(area.bottom-area.top)) *
-            it.verticalScale(width, camera.layout.height)
-    } ?: 0.0
+    val z = camera.surfaceHeight(point)
     val hit = view.project(bes.max.mir.ScenePoint(rx, ry), z) ?: return Offset(-1e7f, -1e7f)
     return Offset(hit.x.toFloat(), hit.y.toFloat())
 }

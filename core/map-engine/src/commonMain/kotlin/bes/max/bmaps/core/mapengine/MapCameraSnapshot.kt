@@ -38,3 +38,11 @@ internal fun cameraDestination(snapshot: MapCameraSnapshot, viewport: MapViewpor
     if (!viewport.rotation.isFinite() || !snapshot.zoomEnabled || !viewport.center.isValid || !viewport.scale.isFinite() || viewport.scale <= 0) return null
     return viewport.copy(scale = viewport.scale.coerceIn(snapshot.minScale, snapshot.maxScale))
 }
+
+internal fun MapCameraSnapshot.surfaceHeight(point: MapPoint): Double {
+    val field = terrain ?: return 0.0
+    val area = field.bounds
+    val width = (area.right-area.left)*layout.width/(visibleWindow.right-visibleWindow.left)
+    return field.elevation((point.x-area.left)/(area.right-area.left), (point.y-area.top)/(area.bottom-area.top)) *
+        field.verticalScale(width, layout.height)
+}

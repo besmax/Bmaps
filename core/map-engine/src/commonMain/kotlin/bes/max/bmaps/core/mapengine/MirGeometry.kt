@@ -407,7 +407,12 @@ private class MirGeometry(
             }
         }
         return points.map { point ->
-            point?.let { view.project(bes.max.mir.ScenePoint(it.x,it.y)) }?.let { Pixel(it.x,it.y) }
+            point?.let {
+                val z = if (projection.camera.terrain == null) 0.0 else projection.camera.surfaceHeight(
+                    MapPoint(window.left + it.x/width*(window.right-window.left),
+                        window.top + it.y/height*(window.bottom-window.top)))
+                view.project(bes.max.mir.ScenePoint(it.x,it.y), z)
+            }?.let { Pixel(it.x,it.y) }
         }
     }
 
@@ -416,7 +421,7 @@ private class MirGeometry(
     private inline fun <T> project(point: MapPoint, result: (Double, Double) -> T): T? {
         val view = projection.camera.perspective ?: return flatPixel(point, result)
         val pixel = flatPixel(point, ::Pixel) ?: return null
-        val projected = view.project(bes.max.mir.ScenePoint(pixel.x, pixel.y)) ?: return null
+        val projected = view.project(bes.max.mir.ScenePoint(pixel.x, pixel.y), projection.camera.surfaceHeight(point)) ?: return null
         return result(projected.x, projected.y)
     }
 
