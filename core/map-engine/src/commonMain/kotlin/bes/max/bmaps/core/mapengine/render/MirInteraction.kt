@@ -14,7 +14,7 @@ import bes.max.bmaps.core.mapengine.MapPoint
 import bes.max.bmaps.core.mapengine.MirPresentation
 import bes.max.bmaps.core.mapengine.camera.MapCameraSnapshot
 import bes.max.bmaps.core.mapengine.camera.MapTiltGesture
-import bes.max.bmaps.core.mapengine.camera.MirGestureRotation
+import bes.max.mir.graphics.hitGeometry
 import bes.max.bmaps.core.mapengine.camera.MirReleaseMotion
 import bes.max.bmaps.core.mapengine.camera.MirTwist
 import bes.max.bmaps.core.mapengine.camera.centerInside
@@ -53,21 +53,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
 internal fun mirScreenPosition(camera: MapCameraSnapshot, point: MapPoint): Offset {
-    val window = camera.visibleWindow
-    val px = (point.x - window.left) / (window.right - window.left) * camera.layout.width
-    val py = (point.y - window.top) / (window.bottom - window.top) * camera.layout.height
-    if (camera.viewport.rotation == 0.0 && camera.pitch == 0 && camera.terrain == null) return Offset(px.toFloat(), py.toFloat())
-    val cx = camera.layout.width / 2.0
-    val cy = camera.layout.height / 2.0
-    val x = px - cx
-    val y = py - cy
-    val rotation = MirGestureRotation(camera.viewport.rotation)
-    val rx = cx + rotation.c * x - rotation.s * y
-    val ry = cy + rotation.s * x + rotation.c * y
-    val view = camera.perspective ?: return Offset(rx.toFloat(), ry.toFloat())
-    if (!rx.isFinite() || !ry.isFinite()) return Offset(-1e7f, -1e7f)
-    val z = camera.surfaceHeight(point)
-    val hit = view.project(bes.max.mir.ScenePoint(rx, ry), z) ?: return Offset(-1e7f, -1e7f)
+    val hit = camera.projection?.project(point.x, point.y, camera.surfaceHeight(point)) ?: return Offset(-1e7f, -1e7f)
     return Offset(hit.x.toFloat(), hit.y.toFloat())
 }
 
@@ -145,38 +131,11 @@ internal fun mirHitPath(overlays: MirOverlayFrame, pixel: Offset, tolerance: Flo
                 if (draw.hitPathTexture(pixel, tolerance)) return drawn.path
                 continue
             }
-            val xy = draw.xy
             val margin = if (index >= drawn.strokeStart) strokeMargin else 0.0
-            if (hitTriangle(xy, 0, 2, 4, pixel, margin) || hitTriangle(xy, 0, 4, 6, pixel, margin)) return drawn.path
+            if (draw.hitGeometry(pixel.x.toDouble(), pixel.y.toDouble(), margin)) return drawn.path
         }
     }
     return null
-}
-
-private fun hitTriangle(xy: FloatArray, a: Int, b: Int, c: Int, pixel: Offset, margin: Double): Boolean {
-    fun side(i: Int, j: Int, x: Double, y: Double): Double =
-        (xy[j].toDouble() - xy[i]) * (y - xy[i + 1]) - (xy[j + 1].toDouble() - xy[i + 1]) * (x - xy[i])
-    val winding = side(a, b, xy[c].toDouble(), xy[c + 1].toDouble())
-    if (winding == 0.0) return false
-    val x = pixel.x.toDouble()
-    val y = pixel.y.toDouble()
-    val ab = side(a, b, x, y)
-    val bc = side(b, c, x, y)
-    val ca = side(c, a, x, y)
-    if (if (winding > 0) minOf(ab, bc, ca) >= 0 else maxOf(ab, bc, ca) <= 0) return true
-    if (margin == 0.0) return false
-
-    fun nearEdge(i: Int, j: Int): Boolean {
-        val dx = xy[j].toDouble() - xy[i]
-        val dy = xy[j + 1].toDouble() - xy[i + 1]
-        val px = x - xy[i]
-        val py = y - xy[i + 1]
-        val t = ((px * dx + py * dy) / (dx * dx + dy * dy)).coerceIn(0.0, 1.0)
-        val gapX = px - t * dx
-        val gapY = py - t * dy
-        return gapX * gapX + gapY * gapY <= margin * margin
-    }
-    return nearEdge(a, b) || nearEdge(b, c) || nearEdge(c, a)
 }
 
 @Composable

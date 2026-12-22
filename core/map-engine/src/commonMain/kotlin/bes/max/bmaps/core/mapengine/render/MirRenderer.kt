@@ -61,19 +61,8 @@ internal fun MapCameraSnapshot.point(x: Double, y: Double): MapPoint? {
 
 internal fun MapCameraSnapshot.contentPoint(x: Double, y: Double): MapPoint? {
     if (x == layout.width / 2.0 && y == layout.height / 2.0) return viewport.center.takeIf { it in pyramid.content }
-    val rotation = MirGestureRotation(viewport.rotation)
-    val cx = layout.width / 2.0
-    val cy = layout.height / 2.0
-    if (!x.isFinite() || !y.isFinite()) return null
-    val ground = perspective?.let { it.ground(bes.max.mir.ScenePoint(x,y)) ?: return null }
-    val dx = (ground?.x ?: x) - cx
-    val dy = (ground?.y ?: y) - cy
-    val px = cx + rotation.inverseX(dx, dy)
-    val py = cy + rotation.inverseY(dx, dy)
-    return with(visibleWindow) {
-        MapPoint(left + (right-left) * px / layout.width, top + (bottom-top) * py / layout.height)
-            .takeIf { it in pyramid.content }
-    }
+    val world = projection?.ground(x, y) ?: return null
+    return MapPoint(world.x, world.y).takeIf { it in pyramid.content }
 }
 
 internal fun MirGraphicsFrame.reproject(previous: MapWindow, next: MapWindow): MirGraphicsFrame {

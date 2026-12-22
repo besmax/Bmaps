@@ -327,3 +327,16 @@ val target = path.camera(.5)
 For a moving camera keep the original profile in world units. Use `camera(progress)` to sample a smoothed target in that space and convert the profile to the current frame for drawing. Use `sample(progress)` for the exact position along the polyline. The caller owns elapsed time, zoom, interruption and conversion of elevations. Each round join or cap costs 12 triangles and each segment costs two. Geometry shares the terrain vertex budget.
 
 Use `surface.composition.withSurfaceBackground(0xff101318.toInt())` to clear the entire viewport before drawing. The same call works on a tilted plane or decorated terrain. Omit the solid background quad from the source mesh so it cannot receive terrain hits.
+
+## Project overlays and pick geometry
+
+Use a single transform for a rectangular world window and both interaction directions. The elevation passed to projection is in pixels. Ground inversion intersects the zero-height plane. Use the terrain mesh for an elevated hit.
+
+```kotlin
+val transform = OverlayProjection(900, 600, -2.0, 0.0, 8.0, 3.0, 39.0, PerspectiveView(900, 600, 55))
+val screen = checkNotNull(transform.project(3.2, 1.1))
+val world = checkNotNull(transform.ground(screen.x, screen.y))
+val hit = frame.draws.lastOrNull { it.hitGeometry(screen.x, screen.y, margin = 2.0) }
+```
+
+Use `PlacedPoi.contains` for alpha-aware icon hits. See the [round-trip and edge tests](mir-core/src/commonTest/kotlin/bes/max/mir/graphics/OverlayProjectionTest.kt).

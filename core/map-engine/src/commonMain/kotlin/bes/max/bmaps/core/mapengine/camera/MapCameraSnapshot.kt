@@ -38,6 +38,13 @@ data class MapCameraSnapshot(
 ) {
     internal val perspective = if ((pitch > 0 || terrain != null) && layout.width > 0 && layout.height > 0)
         bes.max.mir.graphics.PerspectiveView(layout.width, layout.height, pitch) else null
+
+    internal val projection = with(visibleWindow) {
+        if (layout.width <= 0 || layout.height <= 0 || !(right - left).isFinite() || !(bottom - top).isFinite() ||
+            right <= left || bottom <= top || !viewport.rotation.isFinite()) null
+        else bes.max.mir.graphics.OverlayProjection(layout.width, layout.height, left, top, right, bottom,
+            viewport.rotation, perspective)
+    }
 }
 
 internal fun cameraDestination(snapshot: MapCameraSnapshot, viewport: MapViewport): MapViewport? {
