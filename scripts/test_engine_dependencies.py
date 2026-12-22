@@ -1,0 +1,31 @@
+# SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+# Required Notice: Copyright (c) 2026 Maksim Bespalov.
+# Required Notice: Bmaps — https://github.com/besmax/Bmaps
+# License: https://polyformproject.org/licenses/noncommercial/1.0.0
+# Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
+
+from pathlib import Path
+import tempfile
+import unittest
+
+from scripts.engine_dependencies import dependencies, cycles
+
+
+class EngineDependenciesTest(unittest.TestCase):
+    def test_detects_indirect_cycles_across_hosts_and_qualified_references(self):
+        with tempfile.TemporaryDirectory() as root:
+            for host, group, code in [
+                ("commonMain", "", "import engine.camera.*"),
+                ("commonMain", ".camera", "import engine.tiles.Source as Adapter"),
+                ("mirIos", ".tiles", "val config = engine.Config()"),
+                ("commonTest", ".camera", "import engine.diagnostics.Debug"),
+            ]:
+                path = Path(root) / host / "kotlin" / f"Test{group}.kt"
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text(f"package engine{group}\n{code}\n")
+            graph = dependencies(Path(root), "engine")
+            self.assertEqual(graph, {"root": {"camera"}, "camera": {"tiles"}, "tiles": {"root"}})
+            self.assertEqual(cycles(graph), [{"camera", "root", "tiles"}])
+
+    def test_diamond_and_self_imports_are_acyclic(self):
+        self.assertEqual(cycles({"view": {"tiles", "camera"}, "tiles": {"model"}, "camera": {"model"}}), [])
