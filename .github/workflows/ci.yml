@@ -201,10 +201,23 @@ jobs:
             --predicate 'messageType == error OR messageType == fault' | tail -n 1500 > build/ci/ios.log
       - *diagnostics
 
+  distribution:
+    name: Mir artifacts and Bmaps consumer
+    if: *full
+    runs-on: macos-26
+    timeout-minutes: 75
+    steps:
+      - *checkout
+      - *java
+      - *gradle
+      - *android-sdk
+      - *mir
+      - run: bash scripts/ci/mir_distribution.sh
+
   passed:
     name: CI Passed
     if: always()
-    needs: [quality, host, native, android, ios]
+    needs: [quality, host, native, android, ios, distribution]
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     steps:
@@ -216,8 +229,8 @@ jobs:
           python3 - <<'PY' >> "$GITHUB_STEP_SUMMARY"
           import json, os
           jobs = json.loads(os.environ["JOBS"])
-          required = {"quality", "host", "native", "android", "ios"}
-          optional = set() if os.environ["FULL"] == "true" else {"android", "ios"}
+          required = {"quality", "host", "native", "android", "ios", "distribution"}
+          optional = set() if os.environ["FULL"] == "true" else {"android", "ios", "distribution"}
           passed = required <= jobs.keys()
           print("| Job | Result |\n| --- | --- |")
           for name, job in jobs.items():

@@ -77,7 +77,9 @@ dependencyResolutionManagement {
                 includeGroupAndSubgroups("com.google")
             }
         }
-        mavenCentral()
+        mavenCentral {
+            content { excludeGroup("bes.max.mir") }
+        }
     }
 }
 

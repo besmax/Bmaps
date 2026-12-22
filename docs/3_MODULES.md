@@ -18,7 +18,7 @@ This document serves as the single source of truth for the project's module topo
 
 ## Mir composite build
 
-The root settings substitute the catalog coordinates for `mir-core`, `mir-compose`, `mir-android-native` and `mir-test-support` from the [independent Mir build](../mir/README.md#connecting-mir). Standalone and composite builds use the same defaults under any inclusion name. Mir owns its catalog and convention plugins.
+By default the root settings substitute the catalog coordinates for `mir-core`, `mir-compose`, `mir-android-native` and `mir-test-support` from the [independent Mir build](../mir/README.md#connecting-mir). Standalone and composite builds use the same defaults under any inclusion name. Mir owns its catalog and convention plugins. [Maven mode](9_MAP_ENGINE.md#bmaps-with-maven-artifacts) omits this composite.
 
 `app.mir-renderer` connects `:core:map-engine` to `mir-core` and `mir-compose`. Android gets the native AAR through Mir’s Android runtime variant. The iOS cinterop embeds the native archives and supplies renderer link options. Only `:shared` creates the Bmaps application framework. See [mobile targets and linkage](../mir/MOBILE.md) and [renderer setup](9_MAP_ENGINE.md#mir-renderer).
 

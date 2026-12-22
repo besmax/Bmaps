@@ -1,1 +1,4 @@
 sample-assets/third-party/bgfx/*.txt -text -whitespace
+
+# Kotlin ABI dumps end with a generated blank line.
+mir-*/api/jvm/*.api whitespace=-blank-at-eof

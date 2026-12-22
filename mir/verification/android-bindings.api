@@ -1,0 +1,28 @@
+public final class bes.max.mir.AndroidMirDriverKt {
+  public static final bes.max.mir.MirResult<bes.max.mir.MirSession> createMirSession();
+    descriptor: ()Lbes/max/mir/MirResult;
+}
+public final class bes.max.mir.graphics.MirBgfxAndroidNative {
+  public static final bes.max.mir.graphics.MirBgfxAndroidNative INSTANCE;
+    descriptor: Lbes/max/mir/graphics/MirBgfxAndroidNative;
+  public final native int start(android.view.Surface, int, int, int, java.lang.String, java.lang.String, long[]);
+    descriptor: (Landroid/view/Surface;IIILjava/lang/String;Ljava/lang/String;[J)I
+  public final native int resize(long, int, int);
+    descriptor: (JII)I
+  public final native int upload(long, int, int, int, byte[]);
+    descriptor: (JIII[B)I
+  public final native int frame(long, int, int, int[], float[], long);
+    descriptor: (JII[I[FJ)I
+  public final native int pairedFrame(long, int, int, int[], float[], long);
+    descriptor: (JII[I[FJ)I
+  public final native int composedFrame(long, int, int, int[], float[], long, int[], boolean);
+    descriptor: (JII[I[FJ[IZ)I
+  public final native int indexedUpload(long, int, byte[]);
+    descriptor: (JI[B)I
+  public final native int indexedSplit(long, boolean);
+    descriptor: (JZ)I
+  public final native int indexedStats(long, long[]);
+    descriptor: (J[J)I
+  public final native int stop(long);
+    descriptor: (J)I
+}

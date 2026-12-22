@@ -1,0 +1,2111 @@
+public final class bes/max/mir/AlphaMask {
+	public fun <init> (Lbes/max/mir/SceneImage;Lbes/max/mir/ScenePoint;DDD)V
+	public synthetic fun <init> (Lbes/max/mir/SceneImage;Lbes/max/mir/ScenePoint;DDDILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun alphaAt (II)I
+	public final fun getBounds ()Ljava/util/List;
+	public final fun getCoverage ()Lbes/max/mir/SceneImage;
+}
+
+public final class bes/max/mir/Camera {
+	public fun <init> (DDDD)V
+	public final fun component1 ()D
+	public final fun component2 ()D
+	public final fun component3 ()D
+	public final fun component4 ()D
+	public final fun copy (DDDD)Lbes/max/mir/Camera;
+	public static synthetic fun copy$default (Lbes/max/mir/Camera;DDDDILjava/lang/Object;)Lbes/max/mir/Camera;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCenterX ()D
+	public final fun getCenterY ()D
+	public final fun getClockwiseDegrees ()D
+	public final fun getPixelsPerUnit ()D
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/CameraBoundsKt {
+	public static final fun centerInside (Lbes/max/mir/SceneBounds;Lbes/max/mir/Camera;)Lbes/max/mir/Camera;
+	public static final fun elasticAxis (DDDDD)D
+}
+
+public abstract interface class bes/max/mir/CameraCommand {
+}
+
+public final class bes/max/mir/CameraCommand$Pan : bes/max/mir/CameraCommand {
+	public fun <init> (DD)V
+	public final fun component1 ()D
+	public final fun component2 ()D
+	public final fun copy (DD)Lbes/max/mir/CameraCommand$Pan;
+	public static synthetic fun copy$default (Lbes/max/mir/CameraCommand$Pan;DDILjava/lang/Object;)Lbes/max/mir/CameraCommand$Pan;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDxPixels ()D
+	public final fun getDyPixels ()D
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/CameraCommand$Pinch : bes/max/mir/CameraCommand {
+	public fun <init> (DDD)V
+	public final fun component1 ()D
+	public final fun component2 ()D
+	public final fun component3 ()D
+	public final fun copy (DDD)Lbes/max/mir/CameraCommand$Pinch;
+	public static synthetic fun copy$default (Lbes/max/mir/CameraCommand$Pinch;DDDILjava/lang/Object;)Lbes/max/mir/CameraCommand$Pinch;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAnchorX ()D
+	public final fun getAnchorY ()D
+	public final fun getMultiplier ()D
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/CameraCommand$Rotate : bes/max/mir/CameraCommand {
+	public fun <init> (DDD)V
+	public final fun component1 ()D
+	public final fun component2 ()D
+	public final fun component3 ()D
+	public final fun copy (DDD)Lbes/max/mir/CameraCommand$Rotate;
+	public static synthetic fun copy$default (Lbes/max/mir/CameraCommand$Rotate;DDDILjava/lang/Object;)Lbes/max/mir/CameraCommand$Rotate;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAnchorX ()D
+	public final fun getAnchorY ()D
+	public final fun getClockwiseDegrees ()D
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/CameraCommand$Set : bes/max/mir/CameraCommand {
+	public fun <init> (Lbes/max/mir/Camera;)V
+	public final fun component1 ()Lbes/max/mir/Camera;
+	public final fun copy (Lbes/max/mir/Camera;)Lbes/max/mir/CameraCommand$Set;
+	public static synthetic fun copy$default (Lbes/max/mir/CameraCommand$Set;Lbes/max/mir/Camera;ILjava/lang/Object;)Lbes/max/mir/CameraCommand$Set;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCamera ()Lbes/max/mir/Camera;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/CameraSnapshot {
+	public fun <init> (IJLbes/max/mir/Camera;J)V
+	public final fun component1 ()I
+	public final fun component2 ()J
+	public final fun component3 ()Lbes/max/mir/Camera;
+	public final fun component4 ()J
+	public final fun copy (IJLbes/max/mir/Camera;J)Lbes/max/mir/CameraSnapshot;
+	public static synthetic fun copy$default (Lbes/max/mir/CameraSnapshot;IJLbes/max/mir/Camera;JILjava/lang/Object;)Lbes/max/mir/CameraSnapshot;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCamera ()Lbes/max/mir/Camera;
+	public final fun getRevision ()J
+	public final fun getTimestampNanos ()J
+	public final fun getVersion ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class bes/max/mir/ClusterExpansion {
+}
+
+public final class bes/max/mir/ClusterExpansion$ListMembers : bes/max/mir/ClusterExpansion {
+	public static final field INSTANCE Lbes/max/mir/ClusterExpansion$ListMembers;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/ClusterExpansion$Spider : bes/max/mir/ClusterExpansion {
+	public final fun component1 ()Ljava/util/List;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getPositions ()Ljava/util/List;
+	public fun hashCode ()I
+	public final fun hitTest (Lbes/max/mir/ClusterPoint;D)Ljava/lang/Integer;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/ClusterExpansion$Zoom : bes/max/mir/ClusterExpansion {
+	public fun <init> (D)V
+	public final fun component1 ()D
+	public final fun copy (D)Lbes/max/mir/ClusterExpansion$Zoom;
+	public static synthetic fun copy$default (Lbes/max/mir/ClusterExpansion$Zoom;DILjava/lang/Object;)Lbes/max/mir/ClusterExpansion$Zoom;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getScale ()D
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/ClusterExpansionMode : java/lang/Enum {
+	public static final field AUTO Lbes/max/mir/ClusterExpansionMode;
+	public static final field LIST Lbes/max/mir/ClusterExpansionMode;
+	public static final field SPIDER Lbes/max/mir/ClusterExpansionMode;
+	public static final field ZOOM Lbes/max/mir/ClusterExpansionMode;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lbes/max/mir/ClusterExpansionMode;
+	public static fun values ()[Lbes/max/mir/ClusterExpansionMode;
+}
+
+public final class bes/max/mir/ClusterExpansionPolicy {
+	public fun <init> ()V
+	public fun <init> (Lbes/max/mir/ClusterExpansionMode;IDDDD)V
+	public synthetic fun <init> (Lbes/max/mir/ClusterExpansionMode;IDDDDILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun plan (Lbes/max/mir/ClusterPoint;IDDDDD)Lbes/max/mir/ClusterExpansion;
+}
+
+public final class bes/max/mir/ClusterLod : java/lang/Enum {
+	public static final field DETAIL Lbes/max/mir/ClusterLod;
+	public static final field DOT Lbes/max/mir/ClusterLod;
+	public static final field ICON Lbes/max/mir/ClusterLod;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lbes/max/mir/ClusterLod;
+	public static fun values ()[Lbes/max/mir/ClusterLod;
+}
+
+public final class bes/max/mir/ClusterLodPolicy {
+	public fun <init> ()V
+	public fun <init> (DDD)V
+	public synthetic fun <init> (DDDILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun resolve (DLbes/max/mir/ClusterLod;ZZLbes/max/mir/ClusterLod;)Lbes/max/mir/ClusterLod;
+	public static synthetic fun resolve$default (Lbes/max/mir/ClusterLodPolicy;DLbes/max/mir/ClusterLod;ZZLbes/max/mir/ClusterLod;ILjava/lang/Object;)Lbes/max/mir/ClusterLod;
+}
+
+public final class bes/max/mir/ClusterPoint {
+	public fun <init> (DD)V
+	public final fun component1 ()D
+	public final fun component2 ()D
+	public final fun copy (DD)Lbes/max/mir/ClusterPoint;
+	public static synthetic fun copy$default (Lbes/max/mir/ClusterPoint;DDILjava/lang/Object;)Lbes/max/mir/ClusterPoint;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getX ()D
+	public final fun getY ()D
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/ClusterPose {
+	public fun <init> (Lbes/max/mir/ClusterPoint;DD)V
+	public synthetic fun <init> (Lbes/max/mir/ClusterPoint;DDILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lbes/max/mir/ClusterPoint;
+	public final fun component2 ()D
+	public final fun component3 ()D
+	public final fun copy (Lbes/max/mir/ClusterPoint;DD)Lbes/max/mir/ClusterPose;
+	public static synthetic fun copy$default (Lbes/max/mir/ClusterPose;Lbes/max/mir/ClusterPoint;DDILjava/lang/Object;)Lbes/max/mir/ClusterPose;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getOpacity ()D
+	public final fun getPoint ()Lbes/max/mir/ClusterPoint;
+	public final fun getScale ()D
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/ClusterTransition {
+	public fun <init> ()V
+	public fun <init> (J)V
+	public synthetic fun <init> (JILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun isRunning ()Z
+	public final fun retarget (Ljava/util/Map;JLjava/util/Map;Ljava/util/Map;ZZ)V
+	public static synthetic fun retarget$default (Lbes/max/mir/ClusterTransition;Ljava/util/Map;JLjava/util/Map;Ljava/util/Map;ZZILjava/lang/Object;)V
+	public final fun sample (J)Ljava/util/Map;
+}
+
+public final class bes/max/mir/ColorRamp {
+	public fun <init> ([Lkotlin/Pair;)V
+	public final fun colorAt (D)I
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun get (I)Lkotlin/Pair;
+	public final fun getStopCount ()I
+	public fun hashCode ()I
+}
+
+public final class bes/max/mir/DecoratedImage {
+	public final fun getImage ()Lbes/max/mir/SceneImage;
+	public final fun getLeft ()I
+	public final fun getTop ()I
+	public final fun hit (II)Z
+}
+
+public final class bes/max/mir/FlingTrajectory {
+	public fun <init> (D)V
+	public final fun distanceAt (D)D
+	public final fun getDurationSeconds ()D
+}
+
+public final class bes/max/mir/ImageItem : bes/max/mir/SceneItem {
+	public fun <init> (Ljava/lang/String;DLbes/max/mir/SceneImage;Lbes/max/mir/ScenePoint;DDD)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()D
+	public final fun component3 ()Lbes/max/mir/SceneImage;
+	public final fun component4 ()Lbes/max/mir/ScenePoint;
+	public final fun component5 ()D
+	public final fun component6 ()D
+	public final fun component7 ()D
+	public final fun copy (Ljava/lang/String;DLbes/max/mir/SceneImage;Lbes/max/mir/ScenePoint;DDD)Lbes/max/mir/ImageItem;
+	public static synthetic fun copy$default (Lbes/max/mir/ImageItem;Ljava/lang/String;DLbes/max/mir/SceneImage;Lbes/max/mir/ScenePoint;DDDILjava/lang/Object;)Lbes/max/mir/ImageItem;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCenter ()Lbes/max/mir/ScenePoint;
+	public final fun getHeightPx ()D
+	public fun getId ()Ljava/lang/String;
+	public final fun getImage ()Lbes/max/mir/SceneImage;
+	public fun getOpacity ()D
+	public final fun getRotation ()D
+	public final fun getWidthPx ()D
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/ImageLayer : bes/max/mir/LayerNode {
+	public fun <init> (Ljava/lang/String;Lbes/max/mir/SceneImage;Lbes/max/mir/SceneBounds;ZD)V
+	public synthetic fun <init> (Ljava/lang/String;Lbes/max/mir/SceneImage;Lbes/max/mir/SceneBounds;ZDILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Lbes/max/mir/SceneImage;
+	public final fun component3 ()Lbes/max/mir/SceneBounds;
+	public final fun component4 ()Z
+	public final fun component5 ()D
+	public final fun copy (Ljava/lang/String;Lbes/max/mir/SceneImage;Lbes/max/mir/SceneBounds;ZD)Lbes/max/mir/ImageLayer;
+	public static synthetic fun copy$default (Lbes/max/mir/ImageLayer;Ljava/lang/String;Lbes/max/mir/SceneImage;Lbes/max/mir/SceneBounds;ZDILjava/lang/Object;)Lbes/max/mir/ImageLayer;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBounds ()Lbes/max/mir/SceneBounds;
+	public fun getId ()Ljava/lang/String;
+	public final fun getImage ()Lbes/max/mir/SceneImage;
+	public fun getOpacity ()D
+	public fun getVisible ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/LayerBlend : java/lang/Enum {
+	public static final field Multiply Lbes/max/mir/LayerBlend;
+	public static final field Normal Lbes/max/mir/LayerBlend;
+	public static final field Screen Lbes/max/mir/LayerBlend;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lbes/max/mir/LayerBlend;
+	public static fun values ()[Lbes/max/mir/LayerBlend;
+}
+
+public final class bes/max/mir/LayerComposition {
+	public fun <init> ()V
+	public fun <init> (DLbes/max/mir/AlphaMask;Lbes/max/mir/LayerBlend;)V
+	public synthetic fun <init> (DLbes/max/mir/AlphaMask;Lbes/max/mir/LayerBlend;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()D
+	public final fun component2 ()Lbes/max/mir/AlphaMask;
+	public final fun component3 ()Lbes/max/mir/LayerBlend;
+	public final fun copy (DLbes/max/mir/AlphaMask;Lbes/max/mir/LayerBlend;)Lbes/max/mir/LayerComposition;
+	public static synthetic fun copy$default (Lbes/max/mir/LayerComposition;DLbes/max/mir/AlphaMask;Lbes/max/mir/LayerBlend;ILjava/lang/Object;)Lbes/max/mir/LayerComposition;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBlend ()Lbes/max/mir/LayerBlend;
+	public final fun getMask ()Lbes/max/mir/AlphaMask;
+	public final fun getOpacity ()D
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/LayerDecoration {
+	public fun <init> (IIII)V
+	public synthetic fun <init> (IIIIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun component3 ()I
+	public final fun component4 ()I
+	public final fun copy (IIII)Lbes/max/mir/LayerDecoration;
+	public static synthetic fun copy$default (Lbes/max/mir/LayerDecoration;IIIIILjava/lang/Object;)Lbes/max/mir/LayerDecoration;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getColorArgb ()I
+	public final fun getDx ()I
+	public final fun getDy ()I
+	public final fun getRadius ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/LayerDecorationKt {
+	public static final fun decorate (Lbes/max/mir/SceneImage;Lbes/max/mir/LayerDecoration;Lbes/max/mir/AlphaMask;I)Lbes/max/mir/DecoratedImage;
+	public static synthetic fun decorate$default (Lbes/max/mir/SceneImage;Lbes/max/mir/LayerDecoration;Lbes/max/mir/AlphaMask;IILjava/lang/Object;)Lbes/max/mir/DecoratedImage;
+}
+
+public final class bes/max/mir/LayerGroup : bes/max/mir/LayerNode {
+	public fun <init> (Ljava/lang/String;Ljava/util/List;ZD)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;ZDILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/util/List;
+	public final fun component3 ()Z
+	public final fun component4 ()D
+	public final fun copy (Ljava/lang/String;Ljava/util/List;ZD)Lbes/max/mir/LayerGroup;
+	public static synthetic fun copy$default (Lbes/max/mir/LayerGroup;Ljava/lang/String;Ljava/util/List;ZDILjava/lang/Object;)Lbes/max/mir/LayerGroup;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getChildren ()Ljava/util/List;
+	public fun getId ()Ljava/lang/String;
+	public fun getOpacity ()D
+	public fun getVisible ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/LayerId {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lbes/max/mir/LayerId;
+	public static synthetic fun copy$default (Lbes/max/mir/LayerId;Ljava/lang/String;ILjava/lang/Object;)Lbes/max/mir/LayerId;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getValue ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class bes/max/mir/LayerNode {
+	public abstract fun getId ()Ljava/lang/String;
+	public abstract fun getOpacity ()D
+	public abstract fun getVisible ()Z
+}
+
+public final class bes/max/mir/MarkerItem : bes/max/mir/SceneItem {
+	public fun <init> (Ljava/lang/String;Lbes/max/mir/ScenePoint;Lbes/max/mir/SceneImage;DDDLbes/max/mir/ClusterLod;Ljava/util/List;Lbes/max/mir/SceneImage;DLjava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Lbes/max/mir/ScenePoint;Lbes/max/mir/SceneImage;DDDLbes/max/mir/ClusterLod;Ljava/util/List;Lbes/max/mir/SceneImage;DLjava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component10 ()D
+	public final fun component11 ()Ljava/lang/String;
+	public final fun component2 ()Lbes/max/mir/ScenePoint;
+	public final fun component3 ()Lbes/max/mir/SceneImage;
+	public final fun component4 ()D
+	public final fun component5 ()D
+	public final fun component6 ()D
+	public final fun component7 ()Lbes/max/mir/ClusterLod;
+	public final fun component8 ()Ljava/util/List;
+	public final fun component9 ()Lbes/max/mir/SceneImage;
+	public final fun copy (Ljava/lang/String;Lbes/max/mir/ScenePoint;Lbes/max/mir/SceneImage;DDDLbes/max/mir/ClusterLod;Ljava/util/List;Lbes/max/mir/SceneImage;DLjava/lang/String;)Lbes/max/mir/MarkerItem;
+	public static synthetic fun copy$default (Lbes/max/mir/MarkerItem;Ljava/lang/String;Lbes/max/mir/ScenePoint;Lbes/max/mir/SceneImage;DDDLbes/max/mir/ClusterLod;Ljava/util/List;Lbes/max/mir/SceneImage;DLjava/lang/String;ILjava/lang/Object;)Lbes/max/mir/MarkerItem;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCenter ()Lbes/max/mir/ScenePoint;
+	public final fun getDetail ()Lbes/max/mir/ClusterLod;
+	public fun getId ()Ljava/lang/String;
+	public final fun getImage ()Lbes/max/mir/SceneImage;
+	public final fun getImageMix ()D
+	public final fun getLayerId ()Ljava/lang/String;
+	public final fun getMembers ()Ljava/util/List;
+	public fun getOpacity ()D
+	public final fun getPreviousImage ()Lbes/max/mir/SceneImage;
+	public final fun getRotation ()D
+	public final fun getSizePx ()D
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/MarkerLayer : bes/max/mir/LayerNode {
+	public fun <init> (Ljava/lang/String;Ljava/util/List;ZD)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;ZDILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/util/List;
+	public final fun component3 ()Z
+	public final fun component4 ()D
+	public final fun copy (Ljava/lang/String;Ljava/util/List;ZD)Lbes/max/mir/MarkerLayer;
+	public static synthetic fun copy$default (Lbes/max/mir/MarkerLayer;Ljava/lang/String;Ljava/util/List;ZDILjava/lang/Object;)Lbes/max/mir/MarkerLayer;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getId ()Ljava/lang/String;
+	public final fun getMarkers ()Ljava/util/List;
+	public fun getOpacity ()D
+	public fun getVisible ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/MarkerLayerState {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun add (Lbes/max/mir/SceneMarker;)V
+	public final fun get (Ljava/lang/String;)Lbes/max/mir/SceneMarker;
+	public final fun getId ()Ljava/lang/String;
+	public final fun getMarkers ()Ljava/util/Collection;
+	public final fun getOpacity ()D
+	public final fun getRevision ()J
+	public final fun getRevisions ()Lkotlinx/coroutines/flow/StateFlow;
+	public final fun getSelectedId ()Ljava/lang/String;
+	public final fun getVisible ()Z
+	public final fun remove (Ljava/lang/String;)V
+	public final fun select (Ljava/lang/String;)V
+	public final fun setOpacity (D)V
+	public final fun setSelectedId (Ljava/lang/String;)V
+	public final fun setVisible (Z)V
+	public final fun snapshot ()Lbes/max/mir/SceneLayer;
+	public final fun transaction (Lkotlin/jvm/functions/Function1;)V
+	public final fun update (Lbes/max/mir/SceneMarker;)V
+	public final fun update (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)V
+}
+
+public abstract interface class bes/max/mir/MarkerLayerState$Transaction {
+	public abstract fun add (Lbes/max/mir/SceneMarker;)V
+	public abstract fun get (Ljava/lang/String;)Lbes/max/mir/SceneMarker;
+	public abstract fun getOpacity ()D
+	public abstract fun getSelectedId ()Ljava/lang/String;
+	public abstract fun getVisible ()Z
+	public abstract fun remove (Ljava/lang/String;)V
+	public fun select (Ljava/lang/String;)V
+	public abstract fun setOpacity (D)V
+	public abstract fun setSelectedId (Ljava/lang/String;)V
+	public abstract fun setVisible (Z)V
+	public abstract fun update (Lbes/max/mir/SceneMarker;)V
+	public fun update (Ljava/lang/String;Lkotlin/jvm/functions/Function1;)V
+}
+
+public final class bes/max/mir/MarkerLayerState$Transaction$DefaultImpls {
+	public static fun select (Lbes/max/mir/MarkerLayerState$Transaction;Ljava/lang/String;)V
+	public static fun update (Lbes/max/mir/MarkerLayerState$Transaction;Ljava/lang/String;Lkotlin/jvm/functions/Function1;)V
+}
+
+public abstract interface class bes/max/mir/MirByteSource {
+	public abstract fun read (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class bes/max/mir/MirClusterIndex {
+	public fun <init> ()V
+	public final fun close ()V
+	public final fun members (J)[J
+	public final fun query (DDDDDDDLjava/lang/Long;)Ljava/util/List;
+	public static synthetic fun query$default (Lbes/max/mir/MirClusterIndex;DDDDDDDLjava/lang/Long;ILjava/lang/Object;)Ljava/util/List;
+	public final fun replace (Ljava/util/List;)V
+}
+
+public final class bes/max/mir/MirClusterNode {
+	public fun <init> (JJDDID)V
+	public final fun component1 ()J
+	public final fun component2 ()J
+	public final fun component3 ()D
+	public final fun component4 ()D
+	public final fun component5 ()I
+	public final fun component6 ()D
+	public final fun copy (JJDDID)Lbes/max/mir/MirClusterNode;
+	public static synthetic fun copy$default (Lbes/max/mir/MirClusterNode;JJDDIDILjava/lang/Object;)Lbes/max/mir/MirClusterNode;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCount ()I
+	public final fun getId ()J
+	public final fun getKey ()J
+	public final fun getRadiusPx ()D
+	public final fun getX ()D
+	public final fun getY ()D
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/MirClusterPoint {
+	public fun <init> (JDDJZ)V
+	public synthetic fun <init> (JDDJZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()J
+	public final fun component2 ()D
+	public final fun component3 ()D
+	public final fun component4 ()J
+	public final fun component5 ()Z
+	public final fun copy (JDDJZ)Lbes/max/mir/MirClusterPoint;
+	public static synthetic fun copy$default (Lbes/max/mir/MirClusterPoint;JDDJZILjava/lang/Object;)Lbes/max/mir/MirClusterPoint;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getClusterable ()Z
+	public final fun getGroup ()J
+	public final fun getId ()J
+	public final fun getX ()D
+	public final fun getY ()D
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/MirError : java/lang/Enum {
+	public static final field AlreadyAttached Lbes/max/mir/MirError;
+	public static final field Busy Lbes/max/mir/MirError;
+	public static final field Closed Lbes/max/mir/MirError;
+	public static final field Detached Lbes/max/mir/MirError;
+	public static final field DriverFailure Lbes/max/mir/MirError;
+	public static final field InvalidArgument Lbes/max/mir/MirError;
+	public static final field Missing Lbes/max/mir/MirError;
+	public static final field SourceFailure Lbes/max/mir/MirError;
+	public static final field StaleSource Lbes/max/mir/MirError;
+	public static final field WrongThread Lbes/max/mir/MirError;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lbes/max/mir/MirError;
+	public static fun values ()[Lbes/max/mir/MirError;
+}
+
+public abstract interface class bes/max/mir/MirEvent {
+}
+
+public final class bes/max/mir/MirEvent$CameraChanged : bes/max/mir/MirEvent {
+	public fun <init> (Lbes/max/mir/CameraSnapshot;)V
+	public final fun component1 ()Lbes/max/mir/CameraSnapshot;
+	public final fun copy (Lbes/max/mir/CameraSnapshot;)Lbes/max/mir/MirEvent$CameraChanged;
+	public static synthetic fun copy$default (Lbes/max/mir/MirEvent$CameraChanged;Lbes/max/mir/CameraSnapshot;ILjava/lang/Object;)Lbes/max/mir/MirEvent$CameraChanged;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getSnapshot ()Lbes/max/mir/CameraSnapshot;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/MirEvent$SurfaceAttached : bes/max/mir/MirEvent {
+	public static final field INSTANCE Lbes/max/mir/MirEvent$SurfaceAttached;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/MirEvent$SurfaceDetached : bes/max/mir/MirEvent {
+	public static final field INSTANCE Lbes/max/mir/MirEvent$SurfaceDetached;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class bes/max/mir/MirResult {
+}
+
+public final class bes/max/mir/MirResult$Err : bes/max/mir/MirResult {
+	public fun <init> (Lbes/max/mir/MirError;)V
+	public final fun component1 ()Lbes/max/mir/MirError;
+	public final fun copy (Lbes/max/mir/MirError;)Lbes/max/mir/MirResult$Err;
+	public static synthetic fun copy$default (Lbes/max/mir/MirResult$Err;Lbes/max/mir/MirError;ILjava/lang/Object;)Lbes/max/mir/MirResult$Err;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getReason ()Lbes/max/mir/MirError;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/MirResult$Ok : bes/max/mir/MirResult {
+	public fun <init> (Ljava/lang/Object;)V
+	public final fun component1 ()Ljava/lang/Object;
+	public final fun copy (Ljava/lang/Object;)Lbes/max/mir/MirResult$Ok;
+	public static synthetic fun copy$default (Lbes/max/mir/MirResult$Ok;Ljava/lang/Object;ILjava/lang/Object;)Lbes/max/mir/MirResult$Ok;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getValue ()Ljava/lang/Object;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/MirScene {
+	public fun <init> ()V
+	public fun <init> (DLbes/max/mir/ClusterLodPolicy;)V
+	public synthetic fun <init> (DLbes/max/mir/ClusterLodPolicy;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun frame (Lbes/max/mir/SceneViewport;Ljava/lang/String;)Lbes/max/mir/SceneFrame;
+	public static synthetic fun frame$default (Lbes/max/mir/MirScene;Lbes/max/mir/SceneViewport;Ljava/lang/String;ILjava/lang/Object;)Lbes/max/mir/SceneFrame;
+	public final fun replace (Ljava/util/List;)V
+	public final fun replaceComposedLayers (Ljava/util/List;Ljava/util/Map;)V
+	public final fun replaceLayers (Ljava/util/List;)V
+}
+
+public final class bes/max/mir/MirSession {
+	public final fun attach (Lbes/max/mir/SurfaceToken;II)Lbes/max/mir/MirResult;
+	public final fun close (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun detach ()Lbes/max/mir/MirResult;
+	public final fun getEvents ()Lkotlinx/coroutines/flow/Flow;
+	public final fun setLayer (Lbes/max/mir/LayerId;Lbes/max/mir/MirByteSource;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun snapshot ()Lbes/max/mir/MirResult;
+	public final fun submit (Ljava/util/List;J)Lbes/max/mir/MirResult;
+}
+
+public final class bes/max/mir/OverlayGroup {
+	public fun <init> (IILbes/max/mir/LayerComposition;)V
+	public synthetic fun <init> (IILbes/max/mir/LayerComposition;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun component3 ()Lbes/max/mir/LayerComposition;
+	public final fun copy (IILbes/max/mir/LayerComposition;)Lbes/max/mir/OverlayGroup;
+	public static synthetic fun copy$default (Lbes/max/mir/OverlayGroup;IILbes/max/mir/LayerComposition;ILjava/lang/Object;)Lbes/max/mir/OverlayGroup;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getComposition ()Lbes/max/mir/LayerComposition;
+	public final fun getEnd ()I
+	public final fun getFirst ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/PathDetail {
+	public fun <init> (Lbes/max/mir/PathGeometry;Lbes/max/mir/PathValues;D)V
+	public synthetic fun <init> (Lbes/max/mir/PathGeometry;Lbes/max/mir/PathValues;DILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun edges (Lbes/max/mir/ScenePoint;Lbes/max/mir/ScenePoint;DI)[I
+	public final fun getGeometry ()Lbes/max/mir/PathGeometry;
+}
+
+public final class bes/max/mir/PathGeometry {
+	public static final field Companion Lbes/max/mir/PathGeometry$Companion;
+	public fun <init> (Ljava/util/List;[I)V
+	public synthetic fun <init> (Ljava/util/List;[IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun get (I)Lbes/max/mir/ScenePoint;
+	public final fun getRunCount ()I
+	public final fun getSegmentCount ()I
+	public final fun getVertexCount ()I
+	public final fun runStart (I)I
+	public final fun startVertex (I)I
+}
+
+public final class bes/max/mir/PathGeometry$Companion {
+	public final fun packed ([D)Lbes/max/mir/PathGeometry;
+}
+
+public final class bes/max/mir/PathItem : bes/max/mir/SceneItem {
+	public fun <init> (Ljava/lang/String;Ljava/util/List;IDZD)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/util/List;
+	public final fun component3 ()I
+	public final fun component4 ()D
+	public final fun component5 ()Z
+	public final fun component6 ()D
+	public final fun copy (Ljava/lang/String;Ljava/util/List;IDZD)Lbes/max/mir/PathItem;
+	public static synthetic fun copy$default (Lbes/max/mir/PathItem;Ljava/lang/String;Ljava/util/List;IDZDILjava/lang/Object;)Lbes/max/mir/PathItem;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getClosed ()Z
+	public final fun getColorArgb ()I
+	public fun getId ()Ljava/lang/String;
+	public fun getOpacity ()D
+	public final fun getPoints ()Ljava/util/List;
+	public final fun getWidthPx ()D
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/PathLayer : bes/max/mir/LayerNode {
+	public fun <init> (Ljava/lang/String;Ljava/util/List;ZD)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;ZDILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/util/List;
+	public final fun component3 ()Z
+	public final fun component4 ()D
+	public final fun copy (Ljava/lang/String;Ljava/util/List;ZD)Lbes/max/mir/PathLayer;
+	public static synthetic fun copy$default (Lbes/max/mir/PathLayer;Ljava/lang/String;Ljava/util/List;ZDILjava/lang/Object;)Lbes/max/mir/PathLayer;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getId ()Ljava/lang/String;
+	public fun getOpacity ()D
+	public final fun getPaths ()Ljava/util/List;
+	public fun getVisible ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/PathRasterKt {
+	public static final fun rasterize (Lbes/max/mir/StyledPath;Lbes/max/mir/SceneViewport;I)Lbes/max/mir/graphics/TextureImage;
+	public static synthetic fun rasterize$default (Lbes/max/mir/StyledPath;Lbes/max/mir/SceneViewport;IILjava/lang/Object;)Lbes/max/mir/graphics/TextureImage;
+}
+
+public final class bes/max/mir/PathValues {
+	public static final field Companion Lbes/max/mir/PathValues$Companion;
+	public final fun getName ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/PathValues$Companion {
+	public final fun segments (Ljava/lang/String;[D)Lbes/max/mir/PathValues;
+	public final fun vertices (Ljava/lang/String;[D)Lbes/max/mir/PathValues;
+}
+
+public final class bes/max/mir/PolygonLayer : bes/max/mir/LayerNode {
+	public fun <init> (Ljava/lang/String;Ljava/util/List;ZD)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;ZDILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/util/List;
+	public final fun component3 ()Z
+	public final fun component4 ()D
+	public final fun copy (Ljava/lang/String;Ljava/util/List;ZD)Lbes/max/mir/PolygonLayer;
+	public static synthetic fun copy$default (Lbes/max/mir/PolygonLayer;Ljava/lang/String;Ljava/util/List;ZDILjava/lang/Object;)Lbes/max/mir/PolygonLayer;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getId ()Ljava/lang/String;
+	public fun getOpacity ()D
+	public final fun getPolygons ()Ljava/util/List;
+	public fun getVisible ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/RasterLayer : bes/max/mir/LayerNode {
+	public fun <init> (Ljava/lang/String;Ljava/util/List;ZD)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;ZDILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/util/List;
+	public final fun component3 ()Z
+	public final fun component4 ()D
+	public final fun copy (Ljava/lang/String;Ljava/util/List;ZD)Lbes/max/mir/RasterLayer;
+	public static synthetic fun copy$default (Lbes/max/mir/RasterLayer;Ljava/lang/String;Ljava/util/List;ZDILjava/lang/Object;)Lbes/max/mir/RasterLayer;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getId ()Ljava/lang/String;
+	public fun getOpacity ()D
+	public final fun getTiles ()Ljava/util/List;
+	public fun getVisible ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/SceneBounds {
+	public fun <init> (DDDD)V
+	public final fun component1 ()D
+	public final fun component2 ()D
+	public final fun component3 ()D
+	public final fun component4 ()D
+	public final fun copy (DDDD)Lbes/max/mir/SceneBounds;
+	public static synthetic fun copy$default (Lbes/max/mir/SceneBounds;DDDDILjava/lang/Object;)Lbes/max/mir/SceneBounds;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBottom ()D
+	public final fun getLeft ()D
+	public final fun getRight ()D
+	public final fun getTop ()D
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/SceneFrame {
+	public final fun getGroups ()Ljava/util/List;
+	public final fun getItems ()Ljava/util/List;
+	public final fun getViewport ()Lbes/max/mir/SceneViewport;
+	public final fun pick (Lbes/max/mir/ScenePoint;)Ljava/lang/String;
+}
+
+public final class bes/max/mir/SceneImage {
+	public fun <init> (II[B)V
+	public final fun copyRgba ()[B
+	public final fun getHeight ()I
+	public final fun getWidth ()I
+}
+
+public abstract interface class bes/max/mir/SceneItem {
+	public abstract fun getId ()Ljava/lang/String;
+	public abstract fun getOpacity ()D
+}
+
+public final class bes/max/mir/SceneLayer {
+	public fun <init> (Ljava/lang/String;Ljava/util/List;ZD)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;ZDILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/util/List;
+	public final fun component3 ()Z
+	public final fun component4 ()D
+	public final fun copy (Ljava/lang/String;Ljava/util/List;ZD)Lbes/max/mir/SceneLayer;
+	public static synthetic fun copy$default (Lbes/max/mir/SceneLayer;Ljava/lang/String;Ljava/util/List;ZDILjava/lang/Object;)Lbes/max/mir/SceneLayer;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getId ()Ljava/lang/String;
+	public final fun getObjects ()Ljava/util/List;
+	public final fun getOpacity ()D
+	public final fun getVisible ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/SceneMarker : bes/max/mir/SceneObject {
+	public fun <init> (Ljava/lang/String;Lbes/max/mir/ScenePoint;Lbes/max/mir/SceneImage;DDDLjava/lang/String;Lbes/max/mir/ClusterLod;Ljava/util/Map;)V
+	public synthetic fun <init> (Ljava/lang/String;Lbes/max/mir/ScenePoint;Lbes/max/mir/SceneImage;DDDLjava/lang/String;Lbes/max/mir/ClusterLod;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Lbes/max/mir/ScenePoint;
+	public final fun component3 ()Lbes/max/mir/SceneImage;
+	public final fun component4 ()D
+	public final fun component5 ()D
+	public final fun component6 ()D
+	public final fun component7 ()Ljava/lang/String;
+	public final fun component8 ()Lbes/max/mir/ClusterLod;
+	public final fun component9 ()Ljava/util/Map;
+	public final fun copy (Ljava/lang/String;Lbes/max/mir/ScenePoint;Lbes/max/mir/SceneImage;DDDLjava/lang/String;Lbes/max/mir/ClusterLod;Ljava/util/Map;)Lbes/max/mir/SceneMarker;
+	public static synthetic fun copy$default (Lbes/max/mir/SceneMarker;Ljava/lang/String;Lbes/max/mir/ScenePoint;Lbes/max/mir/SceneImage;DDDLjava/lang/String;Lbes/max/mir/ClusterLod;Ljava/util/Map;ILjava/lang/Object;)Lbes/max/mir/SceneMarker;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getClusterGroup ()Ljava/lang/String;
+	public final fun getDetail ()Lbes/max/mir/ClusterLod;
+	public fun getId ()Ljava/lang/String;
+	public final fun getImage ()Lbes/max/mir/SceneImage;
+	public final fun getImages ()Ljava/util/Map;
+	public fun getOpacity ()D
+	public final fun getPoint ()Lbes/max/mir/ScenePoint;
+	public final fun getRotation ()D
+	public final fun getSizePx ()D
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class bes/max/mir/SceneObject {
+	public abstract fun getId ()Ljava/lang/String;
+	public abstract fun getOpacity ()D
+}
+
+public final class bes/max/mir/ScenePath : bes/max/mir/SceneObject {
+	public fun <init> (Ljava/lang/String;Ljava/util/List;IDZD)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;IDZDILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/util/List;
+	public final fun component3 ()I
+	public final fun component4 ()D
+	public final fun component5 ()Z
+	public final fun component6 ()D
+	public final fun copy (Ljava/lang/String;Ljava/util/List;IDZD)Lbes/max/mir/ScenePath;
+	public static synthetic fun copy$default (Lbes/max/mir/ScenePath;Ljava/lang/String;Ljava/util/List;IDZDILjava/lang/Object;)Lbes/max/mir/ScenePath;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getClosed ()Z
+	public final fun getColorArgb ()I
+	public fun getId ()Ljava/lang/String;
+	public fun getOpacity ()D
+	public final fun getPoints ()Ljava/util/List;
+	public final fun getWidthPx ()D
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/ScenePoint {
+	public fun <init> (DD)V
+	public final fun component1 ()D
+	public final fun component2 ()D
+	public final fun copy (DD)Lbes/max/mir/ScenePoint;
+	public static synthetic fun copy$default (Lbes/max/mir/ScenePoint;DDILjava/lang/Object;)Lbes/max/mir/ScenePoint;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getX ()D
+	public final fun getY ()D
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/ScenePose {
+	public fun <init> ()V
+	public fun <init> (DDDDDDD)V
+	public synthetic fun <init> (DDDDDDDILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()D
+	public final fun component2 ()D
+	public final fun component3 ()D
+	public final fun component4 ()D
+	public final fun component5 ()D
+	public final fun component6 ()D
+	public final fun component7 ()D
+	public final fun copy (DDDDDDD)Lbes/max/mir/ScenePose;
+	public static synthetic fun copy$default (Lbes/max/mir/ScenePose;DDDDDDDILjava/lang/Object;)Lbes/max/mir/ScenePose;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getImageMix ()D
+	public final fun getOpacity ()D
+	public final fun getReveal ()D
+	public final fun getRotation ()D
+	public final fun getScale ()D
+	public final fun getX ()D
+	public final fun getY ()D
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/SceneTile {
+	public fun <init> (Lbes/max/mir/SceneImage;Lbes/max/mir/SceneBounds;)V
+	public final fun component1 ()Lbes/max/mir/SceneImage;
+	public final fun component2 ()Lbes/max/mir/SceneBounds;
+	public final fun copy (Lbes/max/mir/SceneImage;Lbes/max/mir/SceneBounds;)Lbes/max/mir/SceneTile;
+	public static synthetic fun copy$default (Lbes/max/mir/SceneTile;Lbes/max/mir/SceneImage;Lbes/max/mir/SceneBounds;ILjava/lang/Object;)Lbes/max/mir/SceneTile;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBounds ()Lbes/max/mir/SceneBounds;
+	public final fun getImage ()Lbes/max/mir/SceneImage;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/SceneTimeline {
+	public fun <init> ()V
+	public final fun animate (Ljava/lang/String;Lbes/max/mir/ScenePose;JJDZZLbes/max/mir/SceneImage;)V
+	public static synthetic fun animate$default (Lbes/max/mir/SceneTimeline;Ljava/lang/String;Lbes/max/mir/ScenePose;JJDZZLbes/max/mir/SceneImage;ILjava/lang/Object;)V
+	public final fun cancel (Ljava/lang/String;J)V
+	public final fun remove (Ljava/lang/String;)V
+	public final fun running (J)Z
+	public final fun sample (Lbes/max/mir/SceneFrame;J)Lbes/max/mir/SceneFrame;
+}
+
+public final class bes/max/mir/SceneViewport {
+	public fun <init> (Lbes/max/mir/Camera;II)V
+	public final fun apply (Lbes/max/mir/CameraCommand;)Lbes/max/mir/SceneViewport;
+	public final fun component1 ()Lbes/max/mir/Camera;
+	public final fun component2 ()I
+	public final fun component3 ()I
+	public final fun copy (Lbes/max/mir/Camera;II)Lbes/max/mir/SceneViewport;
+	public static synthetic fun copy$default (Lbes/max/mir/SceneViewport;Lbes/max/mir/Camera;IIILjava/lang/Object;)Lbes/max/mir/SceneViewport;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCamera ()Lbes/max/mir/Camera;
+	public final fun getHeight ()I
+	public final fun getWidth ()I
+	public fun hashCode ()I
+	public final fun project (Lbes/max/mir/ScenePoint;)Lbes/max/mir/ScenePoint;
+	public fun toString ()Ljava/lang/String;
+	public final fun unproject (Lbes/max/mir/ScenePoint;)Lbes/max/mir/ScenePoint;
+}
+
+public abstract interface class bes/max/mir/StrokePaint {
+}
+
+public final class bes/max/mir/StrokePaint$Gradient : bes/max/mir/StrokePaint {
+	public fun <init> (Ljava/lang/String;Lbes/max/mir/ColorRamp;I)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Lbes/max/mir/ColorRamp;
+	public final fun component3 ()I
+	public final fun copy (Ljava/lang/String;Lbes/max/mir/ColorRamp;I)Lbes/max/mir/StrokePaint$Gradient;
+	public static synthetic fun copy$default (Lbes/max/mir/StrokePaint$Gradient;Ljava/lang/String;Lbes/max/mir/ColorRamp;IILjava/lang/Object;)Lbes/max/mir/StrokePaint$Gradient;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getChannel ()Ljava/lang/String;
+	public final fun getMissingColor ()I
+	public final fun getRamp ()Lbes/max/mir/ColorRamp;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/StrokePaint$Solid : bes/max/mir/StrokePaint {
+	public fun <init> (I)V
+	public final fun component1 ()I
+	public final fun copy (I)Lbes/max/mir/StrokePaint$Solid;
+	public static synthetic fun copy$default (Lbes/max/mir/StrokePaint$Solid;IILjava/lang/Object;)Lbes/max/mir/StrokePaint$Solid;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getArgb ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/StrokeStyle {
+	public fun <init> (DLbes/max/mir/StrokePaint;)V
+	public final fun component1 ()D
+	public final fun component2 ()Lbes/max/mir/StrokePaint;
+	public final fun copy (DLbes/max/mir/StrokePaint;)Lbes/max/mir/StrokeStyle;
+	public static synthetic fun copy$default (Lbes/max/mir/StrokeStyle;DLbes/max/mir/StrokePaint;ILjava/lang/Object;)Lbes/max/mir/StrokeStyle;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getPaint ()Lbes/max/mir/StrokePaint;
+	public final fun getWidthPx ()D
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/StyledPath {
+	public fun <init> (Ljava/lang/String;Lbes/max/mir/PathGeometry;Lbes/max/mir/StrokeStyle;Ljava/util/List;)V
+	public synthetic fun <init> (Ljava/lang/String;Lbes/max/mir/PathGeometry;Lbes/max/mir/StrokeStyle;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun colorAt (ID)I
+	public final fun getGeometry ()Lbes/max/mir/PathGeometry;
+	public final fun getId ()Ljava/lang/String;
+	public final fun getStyle ()Lbes/max/mir/StrokeStyle;
+	public final fun hasChannel (Ljava/lang/String;)Z
+	public final fun withStyle (Lbes/max/mir/StrokeStyle;)Lbes/max/mir/StyledPath;
+}
+
+public abstract interface class bes/max/mir/SurfaceToken {
+}
+
+public final class bes/max/mir/VectorContours {
+	public final fun getPaths ()Lbes/max/mir/VectorPaths;
+	public final fun getStyle ()Lbes/max/mir/VectorStyle;
+}
+
+public final class bes/max/mir/VectorDrawing {
+	public final fun contours ()Lbes/max/mir/VectorContours;
+	public final fun highlight (Lbes/max/mir/VectorFeature;I)Lbes/max/mir/VectorDrawing;
+	public final fun renderRgba (III)[B
+	public static synthetic fun renderRgba$default (Lbes/max/mir/VectorDrawing;IIIILjava/lang/Object;)[B
+}
+
+public final class bes/max/mir/VectorDrawingKt {
+	public static final fun evaluate (Lbes/max/mir/VectorFeatures;Lbes/max/mir/VectorFeatureStyle;D)Lbes/max/mir/VectorDrawing;
+	public static final fun evaluate (Lbes/max/mir/VectorFeatures;Lbes/max/mir/VectorStyle;)Lbes/max/mir/VectorDrawing;
+}
+
+public final class bes/max/mir/VectorFailure : java/lang/Enum, bes/max/mir/VectorResult {
+	public static final field Invalid Lbes/max/mir/VectorFailure;
+	public static final field Limit Lbes/max/mir/VectorFailure;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lbes/max/mir/VectorFailure;
+	public static fun values ()[Lbes/max/mir/VectorFailure;
+}
+
+public final class bes/max/mir/VectorFeature {
+	public final fun forEachPath (Lkotlin/jvm/functions/Function2;)V
+	public final fun getExtent-pVg5ArA ()I
+	public final fun getId-6VbMDqA ()Lkotlin/ULong;
+	public final fun getKind ()Lbes/max/mir/VectorKind;
+	public final fun getLayer ()Ljava/lang/String;
+	public final fun getOrdinal ()I
+	public final fun getProperties ()Ljava/util/Map;
+	public final fun x (I)F
+	public final fun y (I)F
+}
+
+public final class bes/max/mir/VectorFeatureDataKt {
+	public static final fun decodeVectorFeatures ([BLjava/util/List;Z)Lbes/max/mir/VectorFeatures;
+	public static synthetic fun decodeVectorFeatures$default ([BLjava/util/List;ZILjava/lang/Object;)Lbes/max/mir/VectorFeatures;
+}
+
+public final class bes/max/mir/VectorFeatureStyle {
+	public fun <init> (ILjava/util/List;)V
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBackground ()I
+	public fun hashCode ()I
+	public final fun interpolate (Lbes/max/mir/VectorFeatureStyle;D)Lbes/max/mir/VectorFeatureStyle;
+	public final fun recolor (ILjava/util/List;)Lbes/max/mir/VectorFeatureStyle;
+	public final fun withVisibility (Ljava/lang/String;Z)Lbes/max/mir/VectorFeatureStyle;
+}
+
+public final class bes/max/mir/VectorFeatures {
+	public final fun getEstimatedBytes ()I
+	public final fun getFeatures ()Ljava/util/List;
+	public final fun getPaths ()Lbes/max/mir/VectorPaths;
+}
+
+public abstract interface class bes/max/mir/VectorFilter {
+}
+
+public final class bes/max/mir/VectorFilter$All : bes/max/mir/VectorFilter {
+	public static final field INSTANCE Lbes/max/mir/VectorFilter$All;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/VectorFilter$Equal : bes/max/mir/VectorFilter {
+	public fun <init> (Ljava/lang/String;Lbes/max/mir/VectorValue;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Lbes/max/mir/VectorValue;
+	public final fun copy (Ljava/lang/String;Lbes/max/mir/VectorValue;)Lbes/max/mir/VectorFilter$Equal;
+	public static synthetic fun copy$default (Lbes/max/mir/VectorFilter$Equal;Ljava/lang/String;Lbes/max/mir/VectorValue;ILjava/lang/Object;)Lbes/max/mir/VectorFilter$Equal;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getKey ()Ljava/lang/String;
+	public final fun getValue ()Lbes/max/mir/VectorValue;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/VectorFilter$Has : bes/max/mir/VectorFilter {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lbes/max/mir/VectorFilter$Has;
+	public static synthetic fun copy$default (Lbes/max/mir/VectorFilter$Has;Ljava/lang/String;ILjava/lang/Object;)Lbes/max/mir/VectorFilter$Has;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getKey ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/VectorIcon {
+	public fun <init> (Ljava/util/List;)V
+	public final fun image (II)Lbes/max/mir/SceneImage;
+}
+
+public final class bes/max/mir/VectorKind : java/lang/Enum {
+	public static final field LINE Lbes/max/mir/VectorKind;
+	public static final field POINT Lbes/max/mir/VectorKind;
+	public static final field POLYGON Lbes/max/mir/VectorKind;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lbes/max/mir/VectorKind;
+	public static fun values ()[Lbes/max/mir/VectorKind;
+}
+
+public final class bes/max/mir/VectorMesh : bes/max/mir/VectorResult {
+	public final fun color (I)I
+	public final fun coverage (I)F
+	public final fun drawId (I)I
+	public final fun getNames ()Ljava/util/List;
+	public final fun getPixels ()I
+	public final fun getSize ()I
+	public final fun x (II)F
+	public final fun y (II)F
+}
+
+public final class bes/max/mir/VectorMeshKt {
+	public static final fun decodeVectorTile ([BLjava/util/List;II)Lbes/max/mir/VectorResult;
+	public static synthetic fun decodeVectorTile$default ([BLjava/util/List;IIILjava/lang/Object;)Lbes/max/mir/VectorResult;
+}
+
+public final class bes/max/mir/VectorName {
+	public fun <init> (Ljava/lang/String;DDDDLjava/util/List;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;DDDDLjava/util/List;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()D
+	public final fun component3 ()D
+	public final fun component4 ()D
+	public final fun component5 ()D
+	public final fun component6 ()Ljava/util/List;
+	public final fun component7 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;DDDDLjava/util/List;Ljava/lang/String;)Lbes/max/mir/VectorName;
+	public static synthetic fun copy$default (Lbes/max/mir/VectorName;Ljava/lang/String;DDDDLjava/util/List;Ljava/lang/String;ILjava/lang/Object;)Lbes/max/mir/VectorName;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDx ()D
+	public final fun getDy ()D
+	public final fun getLayer ()Ljava/lang/String;
+	public final fun getPath ()Ljava/util/List;
+	public final fun getText ()Ljava/lang/String;
+	public final fun getX ()D
+	public final fun getY ()D
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/VectorNamePathKt {
+	public static final fun namesForChild (Lbes/max/mir/VectorPaths;IIILjava/util/List;)Ljava/util/List;
+}
+
+public final class bes/max/mir/VectorNamePoint {
+	public fun <init> (DD)V
+	public final fun component1 ()D
+	public final fun component2 ()D
+	public final fun copy (DD)Lbes/max/mir/VectorNamePoint;
+	public static synthetic fun copy$default (Lbes/max/mir/VectorNamePoint;DDILjava/lang/Object;)Lbes/max/mir/VectorNamePoint;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getX ()D
+	public final fun getY ()D
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/VectorPaint {
+	public fun <init> (Ljava/lang/String;ILjava/lang/Double;)V
+	public synthetic fun <init> (Ljava/lang/String;ILjava/lang/Double;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()I
+	public final fun component3 ()Ljava/lang/Double;
+	public final fun copy (Ljava/lang/String;ILjava/lang/Double;)Lbes/max/mir/VectorPaint;
+	public static synthetic fun copy$default (Lbes/max/mir/VectorPaint;Ljava/lang/String;ILjava/lang/Double;ILjava/lang/Object;)Lbes/max/mir/VectorPaint;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getArgb ()I
+	public final fun getLayer ()Ljava/lang/String;
+	public final fun getWidth ()Ljava/lang/Double;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/VectorPaths {
+	public final fun forEachPath (Lkotlin/jvm/functions/Function4;)V
+	public final fun getNames ()Ljava/util/List;
+	public final fun indexed (Lbes/max/mir/VectorStyle;III)[B
+	public static synthetic fun indexed$default (Lbes/max/mir/VectorPaths;Lbes/max/mir/VectorStyle;IIIILjava/lang/Object;)[B
+	public final fun renderOverview (Lbes/max/mir/VectorStyle;IIII)[B
+	public static synthetic fun renderOverview$default (Lbes/max/mir/VectorPaths;Lbes/max/mir/VectorStyle;IIIIILjava/lang/Object;)[B
+	public final fun renderRgba (Lbes/max/mir/VectorStyle;III)[B
+	public final fun renderRgba (Ljava/util/List;IIII)[B
+	public static synthetic fun renderRgba$default (Lbes/max/mir/VectorPaths;Lbes/max/mir/VectorStyle;IIIILjava/lang/Object;)[B
+	public static synthetic fun renderRgba$default (Lbes/max/mir/VectorPaths;Ljava/util/List;IIIIILjava/lang/Object;)[B
+	public final fun x (I)F
+	public final fun y (I)F
+}
+
+public final class bes/max/mir/VectorPathsKt {
+	public static final fun decodeVectorPaths ([BLjava/util/List;Z)Lbes/max/mir/VectorPaths;
+	public static synthetic fun decodeVectorPaths$default ([BLjava/util/List;ZILjava/lang/Object;)Lbes/max/mir/VectorPaths;
+}
+
+public final class bes/max/mir/VectorPlacement {
+	public fun <init> (Lbes/max/mir/VectorDrawing;DDDDDDDDDDI)V
+	public synthetic fun <init> (Lbes/max/mir/VectorDrawing;DDDDDDDDDDIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lbes/max/mir/VectorDrawing;
+	public final fun component10 ()D
+	public final fun component11 ()D
+	public final fun component12 ()I
+	public final fun component2 ()D
+	public final fun component3 ()D
+	public final fun component4 ()D
+	public final fun component5 ()D
+	public final fun component6 ()D
+	public final fun component7 ()D
+	public final fun component8 ()D
+	public final fun component9 ()D
+	public final fun copy (Lbes/max/mir/VectorDrawing;DDDDDDDDDDI)Lbes/max/mir/VectorPlacement;
+	public static synthetic fun copy$default (Lbes/max/mir/VectorPlacement;Lbes/max/mir/VectorDrawing;DDDDDDDDDDIILjava/lang/Object;)Lbes/max/mir/VectorPlacement;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBottom ()D
+	public final fun getBottomX ()D
+	public final fun getBottomY ()D
+	public final fun getDrawing ()Lbes/max/mir/VectorDrawing;
+	public final fun getLeft ()D
+	public final fun getOriginX ()D
+	public final fun getOriginY ()D
+	public final fun getRight ()D
+	public final fun getRightX ()D
+	public final fun getRightY ()D
+	public final fun getScale ()I
+	public final fun getTop ()D
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/VectorPresentation {
+	public fun <init> ()V
+	public final fun present (JLjava/util/List;)Z
+	public final fun query (JDDLjava/util/Set;)Ljava/util/List;
+	public static synthetic fun query$default (Lbes/max/mir/VectorPresentation;JDDLjava/util/Set;ILjava/lang/Object;)Ljava/util/List;
+}
+
+public abstract interface class bes/max/mir/VectorResult {
+}
+
+public final class bes/max/mir/VectorRule {
+	public fun <init> (Lbes/max/mir/VectorPaint;Lbes/max/mir/VectorFilter;DDLbes/max/mir/VectorWidth;)V
+	public synthetic fun <init> (Lbes/max/mir/VectorPaint;Lbes/max/mir/VectorFilter;DDLbes/max/mir/VectorWidth;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lbes/max/mir/VectorPaint;
+	public final fun component2 ()Lbes/max/mir/VectorFilter;
+	public final fun component3 ()D
+	public final fun component4 ()D
+	public final fun component5 ()Lbes/max/mir/VectorWidth;
+	public final fun copy (Lbes/max/mir/VectorPaint;Lbes/max/mir/VectorFilter;DDLbes/max/mir/VectorWidth;)Lbes/max/mir/VectorRule;
+	public static synthetic fun copy$default (Lbes/max/mir/VectorRule;Lbes/max/mir/VectorPaint;Lbes/max/mir/VectorFilter;DDLbes/max/mir/VectorWidth;ILjava/lang/Object;)Lbes/max/mir/VectorRule;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFilter ()Lbes/max/mir/VectorFilter;
+	public final fun getMaxZoom ()D
+	public final fun getMinZoom ()D
+	public final fun getPaint ()Lbes/max/mir/VectorPaint;
+	public final fun getWidth ()Lbes/max/mir/VectorWidth;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/VectorStyle {
+	public fun <init> (ILjava/util/List;)V
+	public final fun getBackground ()I
+	public final fun getPaints ()Ljava/util/List;
+	public final fun withVisibility (Ljava/lang/String;Z)Lbes/max/mir/VectorStyle;
+}
+
+public final class bes/max/mir/VectorTileBatch {
+	public fun <init> (Lbes/max/mir/VectorMesh;)V
+	public final fun getMesh ()Lbes/max/mir/VectorMesh;
+	public final fun getQuadCount ()I
+	public final fun project (Lbes/max/mir/ScenePoint;Lbes/max/mir/ScenePoint;Lbes/max/mir/ScenePoint;)Ljava/util/List;
+}
+
+public abstract interface class bes/max/mir/VectorValue {
+	public abstract fun getValue ()Ljava/lang/Object;
+}
+
+public final class bes/max/mir/VectorValue$Flag : bes/max/mir/VectorValue {
+	public fun <init> (Z)V
+	public final fun component1 ()Z
+	public final fun copy (Z)Lbes/max/mir/VectorValue$Flag;
+	public static synthetic fun copy$default (Lbes/max/mir/VectorValue$Flag;ZILjava/lang/Object;)Lbes/max/mir/VectorValue$Flag;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getValue ()Ljava/lang/Boolean;
+	public synthetic fun getValue ()Ljava/lang/Object;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/VectorValue$Float32 : bes/max/mir/VectorValue {
+	public fun <init> (F)V
+	public final fun component1 ()F
+	public final fun copy (F)Lbes/max/mir/VectorValue$Float32;
+	public static synthetic fun copy$default (Lbes/max/mir/VectorValue$Float32;FILjava/lang/Object;)Lbes/max/mir/VectorValue$Float32;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getValue ()Ljava/lang/Float;
+	public synthetic fun getValue ()Ljava/lang/Object;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/VectorValue$Float64 : bes/max/mir/VectorValue {
+	public fun <init> (D)V
+	public final fun component1 ()D
+	public final fun copy (D)Lbes/max/mir/VectorValue$Float64;
+	public static synthetic fun copy$default (Lbes/max/mir/VectorValue$Float64;DILjava/lang/Object;)Lbes/max/mir/VectorValue$Float64;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getValue ()Ljava/lang/Double;
+	public synthetic fun getValue ()Ljava/lang/Object;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/VectorValue$Signed : bes/max/mir/VectorValue {
+	public fun <init> (J)V
+	public final fun component1 ()J
+	public final fun copy (J)Lbes/max/mir/VectorValue$Signed;
+	public static synthetic fun copy$default (Lbes/max/mir/VectorValue$Signed;JILjava/lang/Object;)Lbes/max/mir/VectorValue$Signed;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getValue ()Ljava/lang/Long;
+	public synthetic fun getValue ()Ljava/lang/Object;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/VectorValue$Text : bes/max/mir/VectorValue {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lbes/max/mir/VectorValue$Text;
+	public static synthetic fun copy$default (Lbes/max/mir/VectorValue$Text;Ljava/lang/String;ILjava/lang/Object;)Lbes/max/mir/VectorValue$Text;
+	public fun equals (Ljava/lang/Object;)Z
+	public synthetic fun getValue ()Ljava/lang/Object;
+	public fun getValue ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/VectorValue$Unsigned : bes/max/mir/VectorValue {
+	public synthetic fun <init> (JLkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1-s-VKNKU ()J
+	public final fun copy-VKZWuLQ (J)Lbes/max/mir/VectorValue$Unsigned;
+	public static synthetic fun copy-VKZWuLQ$default (Lbes/max/mir/VectorValue$Unsigned;JILjava/lang/Object;)Lbes/max/mir/VectorValue$Unsigned;
+	public fun equals (Ljava/lang/Object;)Z
+	public synthetic fun getValue ()Ljava/lang/Object;
+	public fun getValue-s-VKNKU ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/VectorWidth {
+	public fun <init> (DDDD)V
+	public final fun component1 ()D
+	public final fun component2 ()D
+	public final fun component3 ()D
+	public final fun component4 ()D
+	public final fun copy (DDDD)Lbes/max/mir/VectorWidth;
+	public static synthetic fun copy$default (Lbes/max/mir/VectorWidth;DDDDILjava/lang/Object;)Lbes/max/mir/VectorWidth;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFromPixels ()D
+	public final fun getFromZoom ()D
+	public final fun getToPixels ()D
+	public final fun getToZoom ()D
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/graphics/ComposedFrame {
+	public final fun getFrame ()Lbes/max/mir/graphics/GraphicsFrame;
+	public final fun packedGroups ()[I
+	public final fun stage (Lbes/max/mir/graphics/TextureSlotCache;)Lbes/max/mir/graphics/ComposedFrame;
+	public final fun withScreenOverlays (Ljava/util/List;I)Lbes/max/mir/graphics/ComposedFrame;
+	public final fun withSurfaceBackground (ILjava/lang/Integer;)Lbes/max/mir/graphics/ComposedFrame;
+	public static synthetic fun withSurfaceBackground$default (Lbes/max/mir/graphics/ComposedFrame;ILjava/lang/Integer;ILjava/lang/Object;)Lbes/max/mir/graphics/ComposedFrame;
+	public final fun withoutDecoration ()Lbes/max/mir/graphics/ComposedFrame;
+}
+
+public final class bes/max/mir/graphics/FlightPath {
+	public fun <init> (Ljava/util/List;)V
+	public final fun camera (D)Lbes/max/mir/graphics/FlightPoint;
+	public final fun sample (D)Lbes/max/mir/graphics/FlightPoint;
+}
+
+public final class bes/max/mir/graphics/FlightPathKt {
+	public static final fun track (Lbes/max/mir/graphics/SurfaceGeometry;Lbes/max/mir/graphics/FlightPath;DI)V
+}
+
+public final class bes/max/mir/graphics/FlightPoint {
+	public fun <init> (Lbes/max/mir/ScenePoint;Ljava/lang/Double;)V
+	public synthetic fun <init> (Lbes/max/mir/ScenePoint;Ljava/lang/Double;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lbes/max/mir/ScenePoint;
+	public final fun component2 ()Ljava/lang/Double;
+	public final fun copy (Lbes/max/mir/ScenePoint;Ljava/lang/Double;)Lbes/max/mir/graphics/FlightPoint;
+	public static synthetic fun copy$default (Lbes/max/mir/graphics/FlightPoint;Lbes/max/mir/ScenePoint;Ljava/lang/Double;ILjava/lang/Object;)Lbes/max/mir/graphics/FlightPoint;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getHeight ()Ljava/lang/Double;
+	public final fun getPoint ()Lbes/max/mir/ScenePoint;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/graphics/GraphicsFrame {
+	public fun <init> (IILjava/util/List;Ljava/util/List;ILjava/util/List;I)V
+	public synthetic fun <init> (IILjava/util/List;Ljava/util/List;ILjava/util/List;IILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun component3 ()Ljava/util/List;
+	public final fun component4 ()Ljava/util/List;
+	public final fun component5 ()I
+	public final fun component6 ()Ljava/util/List;
+	public final fun component7 ()I
+	public final fun copy (IILjava/util/List;Ljava/util/List;ILjava/util/List;I)Lbes/max/mir/graphics/GraphicsFrame;
+	public static synthetic fun copy$default (Lbes/max/mir/graphics/GraphicsFrame;IILjava/util/List;Ljava/util/List;ILjava/util/List;IILjava/lang/Object;)Lbes/max/mir/graphics/GraphicsFrame;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBackdrop ()Ljava/util/List;
+	public final fun getDraws ()Ljava/util/List;
+	public final fun getHeight ()I
+	public final fun getIdentity ()Ljava/lang/Object;
+	public final fun getOutgoing ()Ljava/util/List;
+	public final fun getRasterEnd ()I
+	public final fun getRasterStart ()I
+	public final fun getWidth ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/graphics/HeatPoint {
+	public fun <init> (DDD)V
+	public synthetic fun <init> (DDDILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()D
+	public final fun component2 ()D
+	public final fun component3 ()D
+	public final fun copy (DDD)Lbes/max/mir/graphics/HeatPoint;
+	public static synthetic fun copy$default (Lbes/max/mir/graphics/HeatPoint;DDDILjava/lang/Object;)Lbes/max/mir/graphics/HeatPoint;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getWeight ()D
+	public final fun getX ()D
+	public final fun getY ()D
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/graphics/Heatmap {
+	public fun <init> (DDLbes/max/mir/ColorRamp;)V
+	public final fun render (IILjava/util/List;)Lbes/max/mir/graphics/TextureImage;
+}
+
+public abstract class bes/max/mir/graphics/MapComparison {
+	public final fun drag (Lbes/max/mir/ScenePoint;II)Lbes/max/mir/graphics/MapComparison;
+	public final fun hitHandle (Lbes/max/mir/ScenePoint;D)Z
+	public final fun secondary (Lbes/max/mir/ScenePoint;)Z
+	public final fun source (Lbes/max/mir/ScenePoint;)Lbes/max/mir/ScenePoint;
+}
+
+public final class bes/max/mir/graphics/MapComparison$Divider : bes/max/mir/graphics/MapComparison {
+	public fun <init> (D)V
+	public final fun component1 ()D
+	public final fun copy (D)Lbes/max/mir/graphics/MapComparison$Divider;
+	public static synthetic fun copy$default (Lbes/max/mir/graphics/MapComparison$Divider;DILjava/lang/Object;)Lbes/max/mir/graphics/MapComparison$Divider;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getX ()D
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/graphics/MapComparison$Lens : bes/max/mir/graphics/MapComparison {
+	public fun <init> (Lbes/max/mir/ScenePoint;DD)V
+	public final fun component1 ()Lbes/max/mir/ScenePoint;
+	public final fun component2 ()D
+	public final fun component3 ()D
+	public final fun copy (Lbes/max/mir/ScenePoint;DD)Lbes/max/mir/graphics/MapComparison$Lens;
+	public static synthetic fun copy$default (Lbes/max/mir/graphics/MapComparison$Lens;Lbes/max/mir/ScenePoint;DDILjava/lang/Object;)Lbes/max/mir/graphics/MapComparison$Lens;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCenter ()Lbes/max/mir/ScenePoint;
+	public final fun getRadius ()D
+	public final fun getZoom ()D
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/graphics/MapComparisonKt {
+	public static final fun stageComparison (Lbes/max/mir/graphics/TextureSlotCache;Lbes/max/mir/graphics/ThemeOutput;Lbes/max/mir/graphics/ThemeOutput;Lbes/max/mir/graphics/MapComparison;Ljava/util/List;)Lbes/max/mir/graphics/ComposedFrame;
+	public static synthetic fun stageComparison$default (Lbes/max/mir/graphics/TextureSlotCache;Lbes/max/mir/graphics/ThemeOutput;Lbes/max/mir/graphics/ThemeOutput;Lbes/max/mir/graphics/MapComparison;Ljava/util/List;ILjava/lang/Object;)Lbes/max/mir/graphics/ComposedFrame;
+}
+
+public final class bes/max/mir/graphics/OverlayCompositionKt {
+	public static final fun composeOverlays (Lbes/max/mir/graphics/GraphicsFrame;Ljava/util/List;)Lbes/max/mir/graphics/ComposedFrame;
+	public static final fun decorateOverlay (Lbes/max/mir/graphics/GraphicsFrame;Lbes/max/mir/OverlayGroup;Lbes/max/mir/LayerDecoration;)Lbes/max/mir/graphics/ComposedFrame;
+}
+
+public final class bes/max/mir/graphics/OverlayProjection {
+	public fun <init> (IIDDDDDLbes/max/mir/graphics/PerspectiveView;)V
+	public synthetic fun <init> (IIDDDDDLbes/max/mir/graphics/PerspectiveView;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun ground (DD)Lbes/max/mir/ScenePoint;
+	public final fun project (DDD)Lbes/max/mir/ScenePoint;
+	public static synthetic fun project$default (Lbes/max/mir/graphics/OverlayProjection;DDDILjava/lang/Object;)Lbes/max/mir/ScenePoint;
+}
+
+public final class bes/max/mir/graphics/PerspectiveView {
+	public fun <init> (III)V
+	public final fun compose (Lbes/max/mir/graphics/GraphicsFrame;)Lbes/max/mir/graphics/ComposedFrame;
+	public final fun getHeight ()I
+	public final fun getPitch ()I
+	public final fun getWidth ()I
+	public final fun ground (Lbes/max/mir/ScenePoint;D)Lbes/max/mir/ScenePoint;
+	public static synthetic fun ground$default (Lbes/max/mir/graphics/PerspectiveView;Lbes/max/mir/ScenePoint;DILjava/lang/Object;)Lbes/max/mir/ScenePoint;
+	public final fun project (Lbes/max/mir/ScenePoint;D)Lbes/max/mir/ScenePoint;
+	public static synthetic fun project$default (Lbes/max/mir/graphics/PerspectiveView;Lbes/max/mir/ScenePoint;DILjava/lang/Object;)Lbes/max/mir/ScenePoint;
+}
+
+public final class bes/max/mir/graphics/PlacedPoi {
+	public fun <init> (Lbes/max/mir/graphics/PoiSymbol;Lbes/max/mir/graphics/TexturedQuad;)V
+	public final fun contains (FF)Z
+	public final fun getDraw ()Lbes/max/mir/graphics/TexturedQuad;
+	public final fun getPoi ()Lbes/max/mir/graphics/PoiSymbol;
+}
+
+public final class bes/max/mir/graphics/PoiCandidates {
+	public fun <init> ()V
+	public fun <init> (Lbes/max/mir/graphics/PoiGrid;)V
+	public synthetic fun <init> (Lbes/max/mir/graphics/PoiGrid;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getEntries ()Ljava/util/List;
+	public final fun offer (Lbes/max/mir/graphics/PoiSymbol;)V
+}
+
+public final class bes/max/mir/graphics/PoiGrid {
+	public static final field Companion Lbes/max/mir/graphics/PoiGrid$Companion;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun hashCode ()I
+	public final fun order (Ljava/util/List;)Ljava/util/List;
+	public final fun prepare (Lkotlin/jvm/functions/Function1;)Ljava/util/List;
+}
+
+public final class bes/max/mir/graphics/PoiGrid$Companion {
+	public final fun forSpan (DD)Lbes/max/mir/graphics/PoiGrid;
+}
+
+public final class bes/max/mir/graphics/PoiIconPages {
+	public fun <init> (Ljava/util/List;Lbes/max/mir/graphics/TextureImage;Lkotlin/jvm/functions/Function1;)V
+	public final fun region (Ljava/lang/String;)Lbes/max/mir/graphics/PoiIconRegion;
+}
+
+public final class bes/max/mir/graphics/PoiIconRegion {
+	public final fun getBottom ()F
+	public final fun getImage ()Lbes/max/mir/graphics/TextureImage;
+	public final fun getLeft ()F
+	public final fun getRight ()F
+	public final fun getTop ()F
+}
+
+public final class bes/max/mir/graphics/PoiLayoutKt {
+	public static final fun placePois (Lbes/max/mir/graphics/PoiIconPages;Ljava/util/List;IIFLjava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;)Ljava/util/List;
+	public static synthetic fun placePois$default (Lbes/max/mir/graphics/PoiIconPages;Ljava/util/List;IIFLjava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;ILjava/lang/Object;)Ljava/util/List;
+	public static final fun poiDrawsByPage (Ljava/util/List;)Ljava/util/List;
+}
+
+public abstract interface class bes/max/mir/graphics/PoiSymbol {
+	public abstract fun getIcon ()Ljava/lang/String;
+	public abstract fun getOpacity ()F
+	public fun getPriority ()I
+	public fun getStableId ()J
+	public abstract fun getX ()D
+	public abstract fun getY ()D
+}
+
+public final class bes/max/mir/graphics/PoiSymbol$DefaultImpls {
+	public static fun getPriority (Lbes/max/mir/graphics/PoiSymbol;)I
+	public static fun getStableId (Lbes/max/mir/graphics/PoiSymbol;)J
+}
+
+public final class bes/max/mir/graphics/QuadPickingKt {
+	public static final fun hitGeometry (Lbes/max/mir/graphics/TexturedQuad;DDD)Z
+	public static synthetic fun hitGeometry$default (Lbes/max/mir/graphics/TexturedQuad;DDDILjava/lang/Object;)Z
+}
+
+public final class bes/max/mir/graphics/QuadVertexBuffer {
+	public fun <init> ()V
+	public final fun pack (Lbes/max/mir/graphics/GraphicsFrame;)[F
+}
+
+public final class bes/max/mir/graphics/ReliefLight {
+	public fun <init> (DDD)V
+	public synthetic fun <init> (DDDILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()D
+	public final fun component2 ()D
+	public final fun component3 ()D
+	public final fun copy (DDD)Lbes/max/mir/graphics/ReliefLight;
+	public static synthetic fun copy$default (Lbes/max/mir/graphics/ReliefLight;DDDILjava/lang/Object;)Lbes/max/mir/graphics/ReliefLight;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAltitude ()D
+	public final fun getAmbient ()D
+	public final fun getAzimuth ()D
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/graphics/ReliefTile {
+	public fun <init> (II[FDD)V
+	public final fun getNormals ()Lbes/max/mir/graphics/TextureImage;
+	public final fun quad ([FF)Lbes/max/mir/graphics/TexturedQuad;
+	public static synthetic fun quad$default (Lbes/max/mir/graphics/ReliefTile;[FFILjava/lang/Object;)Lbes/max/mir/graphics/TexturedQuad;
+	public final fun shade (Lbes/max/mir/graphics/ReliefLight;)Lbes/max/mir/graphics/TextureImage;
+}
+
+public final class bes/max/mir/graphics/ReliefTileKt {
+	public static final fun withRelief (Lbes/max/mir/graphics/GraphicsFrame;Ljava/util/List;Lbes/max/mir/graphics/ReliefLight;)Lbes/max/mir/graphics/ComposedFrame;
+}
+
+public final class bes/max/mir/graphics/RingExtrusionKt {
+	public static final fun extrudeRings (Ljava/util/List;DDILkotlin/jvm/functions/Function1;)Ljava/util/List;
+}
+
+public final class bes/max/mir/graphics/RingFace {
+	public final fun getA ()Lbes/max/mir/graphics/RingVertex;
+	public final fun getB ()Lbes/max/mir/graphics/RingVertex;
+	public final fun getC ()Lbes/max/mir/graphics/RingVertex;
+	public final fun getRoof ()Z
+}
+
+public final class bes/max/mir/graphics/RingVertex {
+	public final fun getHeight ()D
+	public final fun getPoint ()Lbes/max/mir/ScenePoint;
+}
+
+public final class bes/max/mir/graphics/ScreenStroke {
+	public fun <init> (Lbes/max/mir/StyledPath;D)V
+	public synthetic fun <init> (Lbes/max/mir/StyledPath;DILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getPath ()Lbes/max/mir/StyledPath;
+	public final fun project (Lbes/max/mir/SceneViewport;DDI)Lbes/max/mir/graphics/StrokeProjection;
+	public static synthetic fun project$default (Lbes/max/mir/graphics/ScreenStroke;Lbes/max/mir/SceneViewport;DDIILjava/lang/Object;)Lbes/max/mir/graphics/StrokeProjection;
+}
+
+public final class bes/max/mir/graphics/StandardPoi {
+	public static final field INSTANCE Lbes/max/mir/graphics/StandardPoi;
+	public final fun pages ()Lbes/max/mir/graphics/PoiIconPages;
+	public final fun visible (Ljava/lang/String;IZ)Z
+	public static synthetic fun visible$default (Lbes/max/mir/graphics/StandardPoi;Ljava/lang/String;IZILjava/lang/Object;)Z
+}
+
+public final class bes/max/mir/graphics/StrokeProjection {
+	public final fun draws (ILjava/lang/Double;DD)Ljava/util/List;
+	public static synthetic fun draws$default (Lbes/max/mir/graphics/StrokeProjection;ILjava/lang/Double;DDILjava/lang/Object;)Ljava/util/List;
+	public final fun getEdgeCount ()I
+}
+
+public final class bes/max/mir/graphics/SurfaceGeometry {
+	public final fun extrude (Ljava/util/List;DDIZ)V
+	public static synthetic fun extrude$default (Lbes/max/mir/graphics/SurfaceGeometry;Ljava/util/List;DDIZILjava/lang/Object;)V
+	public final fun triangle (Lbes/max/mir/ScenePoint;DLbes/max/mir/ScenePoint;DLbes/max/mir/ScenePoint;DI)V
+}
+
+public final class bes/max/mir/graphics/TerrainGrid {
+	public fun <init> (II[F)V
+	public final fun drape (Lbes/max/mir/graphics/GraphicsFrame;Lbes/max/mir/graphics/PerspectiveView;Lbes/max/mir/ScenePoint;Lbes/max/mir/ScenePoint;D)Lbes/max/mir/graphics/TerrainSurface;
+	public final fun drape (Lbes/max/mir/graphics/GraphicsFrame;Lbes/max/mir/graphics/PerspectiveView;Lbes/max/mir/ScenePoint;Lbes/max/mir/ScenePoint;DLbes/max/mir/graphics/TextureImage;)Lbes/max/mir/graphics/TerrainSurface;
+	public final fun sample (DD)D
+}
+
+public final class bes/max/mir/graphics/TerrainSurface {
+	public final fun anchors (Lbes/max/mir/ScenePoint;Lbes/max/mir/ScenePoint;)Lkotlin/Pair;
+	public final fun decorate (Lkotlin/jvm/functions/Function1;)Lbes/max/mir/graphics/ComposedFrame;
+	public final fun getComposition ()Lbes/max/mir/graphics/ComposedFrame;
+	public final fun pick (Lbes/max/mir/ScenePoint;)Lbes/max/mir/ScenePoint;
+}
+
+public final class bes/max/mir/graphics/TextureImage {
+	public fun <init> (II[BLbes/max/mir/graphics/TextureImage;Z[B)V
+	public synthetic fun <init> (II[BLbes/max/mir/graphics/TextureImage;Z[BILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getHeight ()I
+	public final fun getIndexed ()[B
+	public final fun getOpaque ()Z
+	public final fun getPreview ()Lbes/max/mir/graphics/TextureImage;
+	public final fun getQuadrantAtlas ()Z
+	public final fun getRgba ()[B
+	public final fun getWidth ()I
+}
+
+public final class bes/max/mir/graphics/TextureSlotCache {
+	public fun <init> ()V
+	public final fun canAdvance (Lbes/max/mir/graphics/GraphicsFrame;Lbes/max/mir/graphics/GraphicsFrame;)Z
+	public final fun fits (Lbes/max/mir/graphics/GraphicsFrame;)Z
+	public final fun getAtlasSlots ()J
+	public final fun render (Lbes/max/mir/graphics/GraphicsFrame;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function1;)Z
+	public final fun reset ()V
+	public final fun stage (Lbes/max/mir/graphics/GraphicsFrame;)Lbes/max/mir/graphics/GraphicsFrame;
+	public final fun stageTiles (Lbes/max/mir/graphics/GraphicsFrame;)Lbes/max/mir/graphics/GraphicsFrame;
+}
+
+public final class bes/max/mir/graphics/TexturedQuad {
+	public fun <init> (Lbes/max/mir/graphics/TextureImage;[FF[F)V
+	public synthetic fun <init> (Lbes/max/mir/graphics/TextureImage;[FF[FILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lbes/max/mir/graphics/TextureImage;
+	public final fun component2 ()[F
+	public final fun component3 ()F
+	public final fun component4 ()[F
+	public final fun copy (Lbes/max/mir/graphics/TextureImage;[FF[F)Lbes/max/mir/graphics/TexturedQuad;
+	public static synthetic fun copy$default (Lbes/max/mir/graphics/TexturedQuad;Lbes/max/mir/graphics/TextureImage;[FF[FILjava/lang/Object;)Lbes/max/mir/graphics/TexturedQuad;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getImage ()Lbes/max/mir/graphics/TextureImage;
+	public final fun getOpacity ()F
+	public final fun getUv ()[F
+	public final fun getXy ()[F
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/graphics/ThemeOutput {
+	public fun <init> (Lbes/max/mir/graphics/GraphicsFrame;Ljava/lang/Object;Z)V
+	public synthetic fun <init> (Lbes/max/mir/graphics/GraphicsFrame;Ljava/lang/Object;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getAlignment ()Ljava/lang/Object;
+	public final fun getComplete ()Z
+	public final fun getFrame ()Lbes/max/mir/graphics/GraphicsFrame;
+}
+
+public final class bes/max/mir/graphics/ThemeTransitionKt {
+	public static final fun stageTransition (Lbes/max/mir/graphics/TextureSlotCache;Lbes/max/mir/graphics/ThemeOutput;Lbes/max/mir/graphics/ThemeOutput;DLjava/util/List;)Lbes/max/mir/graphics/ComposedFrame;
+	public static synthetic fun stageTransition$default (Lbes/max/mir/graphics/TextureSlotCache;Lbes/max/mir/graphics/ThemeOutput;Lbes/max/mir/graphics/ThemeOutput;DLjava/util/List;ILjava/lang/Object;)Lbes/max/mir/graphics/ComposedFrame;
+}
+
+public final class bes/max/mir/recovery/RendererAttempt : bes/max/mir/recovery/RendererDecision {
+	public final fun getBackend ()Lbes/max/mir/recovery/RendererBackend;
+	public final fun getImplementation ()Lbes/max/mir/recovery/RendererImplementation;
+	public final fun getToken ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/recovery/RendererBackend : java/lang/Enum {
+	public static final field Gles Lbes/max/mir/recovery/RendererBackend;
+	public static final field Metal Lbes/max/mir/recovery/RendererBackend;
+	public static final field Vulkan Lbes/max/mir/recovery/RendererBackend;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lbes/max/mir/recovery/RendererBackend;
+	public static fun values ()[Lbes/max/mir/recovery/RendererBackend;
+}
+
+public final class bes/max/mir/recovery/RendererCrash {
+	public fun <init> (Lbes/max/mir/recovery/RendererBackend;ZLbes/max/mir/recovery/RendererEvidence;)V
+	public final fun component1 ()Lbes/max/mir/recovery/RendererBackend;
+	public final fun component2 ()Z
+	public final fun component3 ()Lbes/max/mir/recovery/RendererEvidence;
+	public final fun copy (Lbes/max/mir/recovery/RendererBackend;ZLbes/max/mir/recovery/RendererEvidence;)Lbes/max/mir/recovery/RendererCrash;
+	public static synthetic fun copy$default (Lbes/max/mir/recovery/RendererCrash;Lbes/max/mir/recovery/RendererBackend;ZLbes/max/mir/recovery/RendererEvidence;ILjava/lang/Object;)Lbes/max/mir/recovery/RendererCrash;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBackend ()Lbes/max/mir/recovery/RendererBackend;
+	public final fun getEvidence ()Lbes/max/mir/recovery/RendererEvidence;
+	public final fun getPresented ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class bes/max/mir/recovery/RendererDecision {
+}
+
+public final class bes/max/mir/recovery/RendererEvidence : java/lang/Enum {
+	public static final field Fatal Lbes/max/mir/recovery/RendererEvidence;
+	public static final field NativeExit Lbes/max/mir/recovery/RendererEvidence;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lbes/max/mir/recovery/RendererEvidence;
+	public static fun values ()[Lbes/max/mir/recovery/RendererEvidence;
+}
+
+public final class bes/max/mir/recovery/RendererExit {
+	public fun <init> (ILjava/lang/String;JLjava/lang/String;Z)V
+	public final fun component1 ()I
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()J
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Z
+	public final fun copy (ILjava/lang/String;JLjava/lang/String;Z)Lbes/max/mir/recovery/RendererExit;
+	public static synthetic fun copy$default (Lbes/max/mir/recovery/RendererExit;ILjava/lang/String;JLjava/lang/String;ZILjava/lang/Object;)Lbes/max/mir/recovery/RendererExit;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getNativeCrash ()Z
+	public final fun getPid ()I
+	public final fun getProcessName ()Ljava/lang/String;
+	public final fun getTimestampMillis ()J
+	public final fun getToken ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/recovery/RendererImplementation : java/lang/Enum {
+	public static final field Bgfx Lbes/max/mir/recovery/RendererImplementation;
+	public static final field Direct Lbes/max/mir/recovery/RendererImplementation;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lbes/max/mir/recovery/RendererImplementation;
+	public static fun values ()[Lbes/max/mir/recovery/RendererImplementation;
+}
+
+public final class bes/max/mir/recovery/RendererLaunch {
+	public fun <init> (Ljava/lang/String;ILjava/lang/String;J)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()I
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()J
+	public final fun copy (Ljava/lang/String;ILjava/lang/String;J)Lbes/max/mir/recovery/RendererLaunch;
+	public static synthetic fun copy$default (Lbes/max/mir/recovery/RendererLaunch;Ljava/lang/String;ILjava/lang/String;JILjava/lang/Object;)Lbes/max/mir/recovery/RendererLaunch;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getId ()Ljava/lang/String;
+	public final fun getPid ()I
+	public final fun getProcessName ()Ljava/lang/String;
+	public final fun getStartedAtMillis ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/recovery/RendererPlatform : java/lang/Enum {
+	public static final field Android29 Lbes/max/mir/recovery/RendererPlatform;
+	public static final field Android30Plus Lbes/max/mir/recovery/RendererPlatform;
+	public static final field Ios Lbes/max/mir/recovery/RendererPlatform;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lbes/max/mir/recovery/RendererPlatform;
+	public static fun values ()[Lbes/max/mir/recovery/RendererPlatform;
+}
+
+public final class bes/max/mir/recovery/RendererRecovery {
+	public fun <init> (Lbes/max/mir/recovery/RendererStore;Lbes/max/mir/recovery/RendererPlatform;Lbes/max/mir/recovery/RendererLaunch;Ljava/lang/String;Ljava/util/List;Z)V
+	public synthetic fun <init> (Lbes/max/mir/recovery/RendererStore;Lbes/max/mir/recovery/RendererPlatform;Lbes/max/mir/recovery/RendererLaunch;Ljava/lang/String;Ljava/util/List;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun begin (Lbes/max/mir/recovery/RendererBackend;Lbes/max/mir/recovery/RendererImplementation;)Lbes/max/mir/recovery/RendererDecision;
+	public static synthetic fun begin$default (Lbes/max/mir/recovery/RendererRecovery;Lbes/max/mir/recovery/RendererBackend;Lbes/max/mir/recovery/RendererImplementation;ILjava/lang/Object;)Lbes/max/mir/recovery/RendererDecision;
+	public final fun cancel (Lbes/max/mir/recovery/RendererAttempt;)Z
+	public final fun exhaust (Lbes/max/mir/recovery/RendererAttempt;)Lbes/max/mir/recovery/RendererStop;
+	public final fun getActive ()Lbes/max/mir/recovery/RendererAttempt;
+	public final fun getCrash ()Lbes/max/mir/recovery/RendererCrash;
+	public final fun getCrashCount ()I
+	public final fun getEffectiveSafe ()Z
+	public final fun getManualSafe ()Z
+	public final fun getStorageReady ()Z
+	public final fun reconstruct (Lbes/max/mir/recovery/RendererAttempt;)Lbes/max/mir/recovery/RendererDecision;
+	public final fun recover (Lbes/max/mir/recovery/RendererAttempt;)Lbes/max/mir/recovery/RendererDecision;
+	public final fun recoverSecondary (Lbes/max/mir/recovery/RendererAttempt;)Lbes/max/mir/recovery/RendererDecision;
+	public final fun setManualSafe (Z)Z
+}
+
+public final class bes/max/mir/recovery/RendererStop : java/lang/Enum, bes/max/mir/recovery/RendererDecision {
+	public static final field Busy Lbes/max/mir/recovery/RendererStop;
+	public static final field Exhausted Lbes/max/mir/recovery/RendererStop;
+	public static final field RestartRequired Lbes/max/mir/recovery/RendererStop;
+	public static final field Safe Lbes/max/mir/recovery/RendererStop;
+	public static final field Stale Lbes/max/mir/recovery/RendererStop;
+	public static final field StorageFailure Lbes/max/mir/recovery/RendererStop;
+	public static final field Unsupported Lbes/max/mir/recovery/RendererStop;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lbes/max/mir/recovery/RendererStop;
+	public static fun values ()[Lbes/max/mir/recovery/RendererStop;
+}
+
+public abstract interface class bes/max/mir/recovery/RendererStore {
+	public abstract fun publishAttempt (Ljava/lang/String;)V
+	public abstract fun read ()Ljava/lang/String;
+	public abstract fun write (Ljava/lang/String;)Z
+}
+
+public final class bes/max/mir/recovery/RendererSurface {
+	public fun <init> (Lbes/max/mir/recovery/RendererRecovery;)V
+	public final fun attach ()Lbes/max/mir/recovery/RendererWork;
+	public final fun detach ()V
+}
+
+public final class bes/max/mir/recovery/RendererWork {
+	public final fun getAttempt ()Lbes/max/mir/recovery/RendererAttempt;
+	public final fun isCurrent ()Z
+	public final fun presented ()Z
+}
+
+public final class bes/max/mir/tiles/MirRenderer {
+	public final fun awaitFrame (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun close (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun draw (JLkotlin/jvm/functions/Function1;)Lbes/max/mir/MirResult;
+	public final fun getViewport ()Lkotlinx/coroutines/flow/StateFlow;
+	public final fun layers (Lbes/max/mir/tiles/MirTileLayers;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun layers (Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun requestFrame ()V
+	public final fun retryFailed (Lbes/max/mir/LayerId;)Lbes/max/mir/MirResult;
+	public final fun suspendSurface (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun update (Lbes/max/mir/SceneViewport;J)Lbes/max/mir/MirResult;
+}
+
+public final class bes/max/mir/tiles/MirRendererKt {
+	public static final fun openMirRenderer (Lkotlinx/coroutines/CoroutineScope;Lbes/max/mir/tiles/TileLimits;)Lbes/max/mir/MirResult;
+	public static final fun openMirRenderer (Lkotlinx/coroutines/CoroutineScope;Lbes/max/mir/tiles/TileLimits;Lbes/max/mir/tiles/TileWorkBudget;)Lbes/max/mir/MirResult;
+}
+
+public final class bes/max/mir/tiles/MirTileLayers {
+	public static final field Companion Lbes/max/mir/tiles/MirTileLayers$Companion;
+	public final fun tileLayer (Ljava/lang/String;Lbes/max/mir/tiles/MirTileSource;FLjava/lang/Integer;)V
+	public static synthetic fun tileLayer$default (Lbes/max/mir/tiles/MirTileLayers;Ljava/lang/String;Lbes/max/mir/tiles/MirTileSource;FLjava/lang/Integer;ILjava/lang/Object;)V
+}
+
+public final class bes/max/mir/tiles/MirTileLayers$Companion {
+	public final fun snapshot (Lkotlin/jvm/functions/Function1;)Lbes/max/mir/tiles/MirTileLayers;
+}
+
+public final class bes/max/mir/tiles/MirTileSource {
+	public static final field Companion Lbes/max/mir/tiles/MirTileSource$Companion;
+}
+
+public final class bes/max/mir/tiles/MirTileSource$Companion {
+	public final fun custom (Lbes/max/mir/tiles/TileGrid;Lbes/max/mir/tiles/TileReader;Lbes/max/mir/tiles/TilePainter;JLbes/max/mir/tiles/TileCost;)Lbes/max/mir/tiles/MirTileSource;
+	public final fun raster (Lbes/max/mir/tiles/TileGrid;Lbes/max/mir/tiles/TileReader;)Lbes/max/mir/tiles/MirTileSource;
+	public final fun vector (Lbes/max/mir/tiles/TileGrid;Lbes/max/mir/tiles/TileReader;Ljava/util/List;Lbes/max/mir/VectorFeatureStyle;J)Lbes/max/mir/tiles/MirTileSource;
+}
+
+public final class bes/max/mir/tiles/RgbaTilePainterKt {
+	public static final fun rgbaTilePainter ()Lbes/max/mir/tiles/TilePainter;
+}
+
+public final class bes/max/mir/tiles/TileAddress {
+	public fun <init> (IJJ)V
+	public final fun component1 ()I
+	public final fun component2 ()J
+	public final fun component3 ()J
+	public final fun copy (IJJ)Lbes/max/mir/tiles/TileAddress;
+	public static synthetic fun copy$default (Lbes/max/mir/tiles/TileAddress;IJJILjava/lang/Object;)Lbes/max/mir/tiles/TileAddress;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getColumn ()J
+	public final fun getLevel ()I
+	public final fun getRow ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/tiles/TileCost {
+	public fun <init> (JJJ)V
+	public final fun component1 ()J
+	public final fun component2 ()J
+	public final fun component3 ()J
+	public final fun copy (JJJ)Lbes/max/mir/tiles/TileCost;
+	public static synthetic fun copy$default (Lbes/max/mir/tiles/TileCost;JJJILjava/lang/Object;)Lbes/max/mir/tiles/TileCost;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getMaxReadBytes ()J
+	public final fun getPaintScratchBytes ()J
+	public final fun getReadScratchBytes ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class bes/max/mir/tiles/TileFrame {
+	public abstract fun getAnimating ()Z
+	public abstract fun getFailed ()I
+	public abstract fun getGraphics ()Lbes/max/mir/graphics/GraphicsFrame;
+	public abstract fun getLimited ()Z
+	public abstract fun getMissing ()I
+	public abstract fun getPending ()Z
+	public abstract fun getSequence ()J
+	public abstract fun getSurfaceGeneration ()J
+	public abstract fun getViewport ()Lbes/max/mir/SceneViewport;
+}
+
+public final class bes/max/mir/tiles/TileGrid {
+	public fun <init> (Ljava/lang/String;JLjava/util/List;Ljava/util/List;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()J
+	public final fun component3 ()Ljava/util/List;
+	public final fun component4 ()Ljava/util/List;
+	public final fun copy (Ljava/lang/String;JLjava/util/List;Ljava/util/List;)Lbes/max/mir/tiles/TileGrid;
+	public static synthetic fun copy$default (Lbes/max/mir/tiles/TileGrid;Ljava/lang/String;JLjava/util/List;Ljava/util/List;ILjava/lang/Object;)Lbes/max/mir/tiles/TileGrid;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCoverage ()Ljava/util/List;
+	public final fun getLevels ()Ljava/util/List;
+	public final fun getRevision ()J
+	public final fun getSourceId ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/tiles/TileLayer {
+	public fun <init> (Lbes/max/mir/LayerId;Ljava/lang/String;JLjava/util/List;Ljava/util/List;Lbes/max/mir/tiles/TileReader;Lbes/max/mir/tiles/TilePainter;JLbes/max/mir/tiles/TileCost;)V
+	public final fun component1 ()Lbes/max/mir/LayerId;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()J
+	public final fun component4 ()Ljava/util/List;
+	public final fun component5 ()Ljava/util/List;
+	public final fun component6 ()Lbes/max/mir/tiles/TileReader;
+	public final fun component7 ()Lbes/max/mir/tiles/TilePainter;
+	public final fun component8 ()J
+	public final fun component9 ()Lbes/max/mir/tiles/TileCost;
+	public final fun copy (Lbes/max/mir/LayerId;Ljava/lang/String;JLjava/util/List;Ljava/util/List;Lbes/max/mir/tiles/TileReader;Lbes/max/mir/tiles/TilePainter;JLbes/max/mir/tiles/TileCost;)Lbes/max/mir/tiles/TileLayer;
+	public static synthetic fun copy$default (Lbes/max/mir/tiles/TileLayer;Lbes/max/mir/LayerId;Ljava/lang/String;JLjava/util/List;Ljava/util/List;Lbes/max/mir/tiles/TileReader;Lbes/max/mir/tiles/TilePainter;JLbes/max/mir/tiles/TileCost;ILjava/lang/Object;)Lbes/max/mir/tiles/TileLayer;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCost ()Lbes/max/mir/tiles/TileCost;
+	public final fun getCoverage ()Ljava/util/List;
+	public final fun getId ()Lbes/max/mir/LayerId;
+	public final fun getLevels ()Ljava/util/List;
+	public final fun getPaintRevision ()J
+	public final fun getPainter ()Lbes/max/mir/tiles/TilePainter;
+	public final fun getReader ()Lbes/max/mir/tiles/TileReader;
+	public final fun getSourceId ()Ljava/lang/String;
+	public final fun getSourceRevision ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/tiles/TileLevel {
+	public fun <init> (IJJIIDLbes/max/mir/ScenePoint;JJ)V
+	public synthetic fun <init> (IJJIIDLbes/max/mir/ScenePoint;JJILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()I
+	public final fun component2 ()J
+	public final fun component3 ()J
+	public final fun component4 ()I
+	public final fun component5 ()I
+	public final fun component6 ()D
+	public final fun component7 ()Lbes/max/mir/ScenePoint;
+	public final fun component8 ()J
+	public final fun component9 ()J
+	public final fun copy (IJJIIDLbes/max/mir/ScenePoint;JJ)Lbes/max/mir/tiles/TileLevel;
+	public static synthetic fun copy$default (Lbes/max/mir/tiles/TileLevel;IJJIIDLbes/max/mir/ScenePoint;JJILjava/lang/Object;)Lbes/max/mir/tiles/TileLevel;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFirstColumn ()J
+	public final fun getFirstRow ()J
+	public final fun getHeightPx ()J
+	public final fun getId ()I
+	public final fun getOrigin ()Lbes/max/mir/ScenePoint;
+	public final fun getTileHeight ()I
+	public final fun getTileWidth ()I
+	public final fun getUnitsPerPixel ()D
+	public final fun getWidthPx ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/tiles/TileLimits {
+	public fun <init> (IIIIIIJJJJJ)V
+	public final fun component1 ()I
+	public final fun component10 ()J
+	public final fun component11 ()J
+	public final fun component2 ()I
+	public final fun component3 ()I
+	public final fun component4 ()I
+	public final fun component5 ()I
+	public final fun component6 ()I
+	public final fun component7 ()J
+	public final fun component8 ()J
+	public final fun component9 ()J
+	public final fun copy (IIIIIIJJJJJ)Lbes/max/mir/tiles/TileLimits;
+	public static synthetic fun copy$default (Lbes/max/mir/tiles/TileLimits;IIIIIIJJJJJILjava/lang/Object;)Lbes/max/mir/tiles/TileLimits;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getMaxDecodedBytes ()J
+	public final fun getMaxDraws ()I
+	public final fun getMaxEncodedBytes ()J
+	public final fun getMaxImages ()I
+	public final fun getMaxPainters ()I
+	public final fun getMaxPlanWork ()I
+	public final fun getMaxQueued ()I
+	public final fun getMaxReads ()I
+	public final fun getMaxUploadBytes ()J
+	public final fun getMaxVisibleBytes ()J
+	public final fun getMaxWorkingBytes ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class bes/max/mir/tiles/TilePainter {
+	public abstract fun paint (Lbes/max/mir/tiles/TileTarget;[BLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class bes/max/mir/tiles/TilePlacement {
+	public fun <init> (Lbes/max/mir/LayerId;FLjava/lang/Integer;)V
+	public synthetic fun <init> (Lbes/max/mir/LayerId;FLjava/lang/Integer;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lbes/max/mir/LayerId;
+	public final fun component2 ()F
+	public final fun component3 ()Ljava/lang/Integer;
+	public final fun copy (Lbes/max/mir/LayerId;FLjava/lang/Integer;)Lbes/max/mir/tiles/TilePlacement;
+	public static synthetic fun copy$default (Lbes/max/mir/tiles/TilePlacement;Lbes/max/mir/LayerId;FLjava/lang/Integer;ILjava/lang/Object;)Lbes/max/mir/tiles/TilePlacement;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getForcedLevel ()Ljava/lang/Integer;
+	public final fun getId ()Lbes/max/mir/LayerId;
+	public final fun getOpacity ()F
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/tiles/TilePreparationRamp {
+	public fun <init> (I)V
+	public final fun feedback (IIZZZZ)I
+	public static synthetic fun feedback$default (Lbes/max/mir/tiles/TilePreparationRamp;IIZZZZILjava/lang/Object;)I
+	public final fun update (IZ)I
+	public static synthetic fun update$default (Lbes/max/mir/tiles/TilePreparationRamp;IZILjava/lang/Object;)I
+}
+
+public final class bes/max/mir/tiles/TilePresentationKt {
+	public static final fun tileArrivalOpacity (J)F
+}
+
+public abstract interface class bes/max/mir/tiles/TileReader {
+	public abstract fun read (Lbes/max/mir/tiles/TileAddress;JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public abstract interface class bes/max/mir/tiles/TileStream {
+	public abstract fun acquire (J)Lbes/max/mir/MirResult;
+	public abstract fun close (Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun compose (Ljava/util/List;)Lbes/max/mir/MirResult;
+	public abstract fun finish (Lbes/max/mir/tiles/TileFrame;Lbes/max/mir/tiles/TileSubmission;)Lbes/max/mir/MirResult;
+	public abstract fun replace (Ljava/util/List;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun retryFailed (Lbes/max/mir/LayerId;)Lbes/max/mir/MirResult;
+	public abstract fun suspendSurface (JLkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public abstract fun update (Lbes/max/mir/SceneViewport;J)Lbes/max/mir/MirResult;
+}
+
+public final class bes/max/mir/tiles/TileStreamKt {
+	public static final fun openTileStream (Lkotlinx/coroutines/CoroutineScope;Lbes/max/mir/tiles/TileLimits;Lbes/max/mir/tiles/TileWorkBudget;Lkotlin/jvm/functions/Function1;)Lbes/max/mir/MirResult;
+	public static final fun openTileStream (Lkotlinx/coroutines/CoroutineScope;Lbes/max/mir/tiles/TileLimits;Lkotlin/jvm/functions/Function1;)Lbes/max/mir/MirResult;
+}
+
+public final class bes/max/mir/tiles/TileSubmission : java/lang/Enum {
+	public static final field ContextLost Lbes/max/mir/tiles/TileSubmission;
+	public static final field Dropped Lbes/max/mir/tiles/TileSubmission;
+	public static final field Submitted Lbes/max/mir/tiles/TileSubmission;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lbes/max/mir/tiles/TileSubmission;
+	public static fun values ()[Lbes/max/mir/tiles/TileSubmission;
+}
+
+public final class bes/max/mir/tiles/TileTarget {
+	public fun <init> (Lbes/max/mir/tiles/TileAddress;IIIIJ)V
+	public final fun component1 ()Lbes/max/mir/tiles/TileAddress;
+	public final fun component2 ()I
+	public final fun component3 ()I
+	public final fun component4 ()I
+	public final fun component5 ()I
+	public final fun component6 ()J
+	public final fun copy (Lbes/max/mir/tiles/TileAddress;IIIIJ)Lbes/max/mir/tiles/TileTarget;
+	public static synthetic fun copy$default (Lbes/max/mir/tiles/TileTarget;Lbes/max/mir/tiles/TileAddress;IIIIJILjava/lang/Object;)Lbes/max/mir/tiles/TileTarget;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAddress ()Lbes/max/mir/tiles/TileAddress;
+	public final fun getMaxScratchBytes ()J
+	public final fun getOutputHeight ()I
+	public final fun getOutputWidth ()I
+	public final fun getSourceHeight ()I
+	public final fun getSourceWidth ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class bes/max/mir/tiles/TileWorkBudget {
+	public fun <init> (II)V
+	public final fun client ()Lbes/max/mir/tiles/TileWorkBudget$Client;
+	public final fun resize (IILkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
+public final class bes/max/mir/tiles/TileWorkBudget$Client {
+	public final fun prepare (Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+	public final fun read (Lkotlin/jvm/functions/Function1;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
+}
+
