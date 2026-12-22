@@ -6,9 +6,11 @@ Source snapshot `1b6c20dc`, 2026-12-22. This is a review and proposed sequence. 
 
 The findings below describe the **original snapshot**. The [current status](../5_IMPLEMENTATION_PLAN.md#rendering-ownership-and-correctness) records verification. The adapter now delegates label placement, priority history, planar projection, quad tests and ring triangulation. Surface callbacks retain distinct submission tokens. Inspection reads the staged frame and projection from one accepted record. The original source-identity and icon-quad tests still apply. The adapter checks combined budgets again on every insertion. User vectors precede optional icons in resource admission.
 
-The same import count now gives **66 files, 42 edges and 15 reciprocal pairs**. The package graph is still cyclic. During the recheck, importing the Lab projection handle into frame submission added a sixteenth reciprocal pair. Moving the projection contract into rendering removed that edge. [Ownership checks](../../scripts/test_mir_ownership.py) guard these entry points and both hosts. They cannot detect all misplaced algorithms.
+After the first ten steps the same count gave 66 common files, 42 edges and 15 reciprocal pairs. After the integration split the common set has **75 files, 40 explicit import edges and zero reciprocal pairs**. The [package checker](../../scripts/engine_dependencies.py) also checks indirect cycles across production source sets, including Kotlin in Java source directories. It scans Kotlin tokens for imports and fully qualified package references. It does not resolve symbols or judge whether an algorithm belongs in Mir.
 
-Open work includes the coupling of production tilt to preview assembly, duplicated marker indexing, package validation through visual style, and the full stream migration gate. The adapter still owns texture caching, animation timing, gesture policy, source lifetimes and mapping from provider attributes. An isolated package can run the symbol and Vulkan harness tests without the host build logic. Independent distribution, physical iOS performance and production migration remain outside this evidence.
+[Module ownership](../3_MODULES.md#4-core-layer-infrastructure-shared-ui--data) puts the UI and renderer orchestration in integration. The root contains shared map contracts. A tile request pairs the camera with rendering options. A surface supplies height at the current window and layout. Production tilt and previews share perspective admission. Preview choices belong to the renderer across content changes, so a change of content does not silently reset an active comparison. The [distribution check](../23_CI_CD.md#test-jobs) exercises separate source archives.
+
+Remaining design questions include marker indexing, package validation through visual style and the full stream migration gate. API baselines do not establish functional parity. Physical iOS performance and release distribution remain outside this evidence.
 
 ## Decision
 
@@ -17,7 +19,7 @@ Keep the composite build, CPU vector default and bgfx. Start with **visibility a
 Two independent objectives need separate acceptance.
 
 * **Library independence.** Can a clean checkout build and verify Mir with no Bmaps files? The portable and JNI slices below passed. Two integration checks still read files above the export root.
-* **Reuse.** Can a second client obtain the same labels, transitions and picking without copying application code? Today the answer depends on the layer. The largest gaps are label placement, frame admission and tile presentation. Extraction requires the [M79 checks](NATIVE_MAP_RENDERER.md#stage-10-extract-mir-m79m80). M80 requires separate owner authorization.
+* **Reuse.** Can a second client obtain the same labels, transitions and picking without copying application code? Today the answer depends on the layer. The largest gaps are label placement, frame admission and tile presentation. Extraction requires the [M79 checks](NATIVE_MAP_RENDERER.md#stage-10-prepare-independent-maven-distribution-m79m80). M80 requires separate owner authorization.
 
 ## Why the boundary keeps moving
 

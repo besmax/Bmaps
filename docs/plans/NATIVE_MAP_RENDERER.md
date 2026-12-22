@@ -701,15 +701,25 @@ The preceding 9.1–9.5 numbers are local to the Stage 9 field checks. The follo
 | 9.1.8 | Evaluate [TS6](MIR_TILE_STREAMING.md#delivery-and-exit-tests) | Compare separate owners and keep the live adapter until all migration gates pass |
 | 9.1.9 | Isolate verification | Run the Mir checks in an export and the Bmaps checks in the host |
 | 9.1.10 | Recheck boundaries and regression suites | Record automated and physical observations separately |
+| 9.1.11 | Detect indirect package cycles | Cover host sources, aliases and qualified references |
+| 9.1.12 | Separate root contracts from integration | Keep model imports independent of the renderer |
+| 9.1.13 | Separate camera and preparation options | Exercise tilt, history, inspection and palette changes |
+| 9.1.14 | Separate tile, vector and metrics contracts | Keep measurements independent of payload implementations |
+| 9.1.15 | Separate graphics primitives from overlay assembly | Reject all package cycles |
+| 9.1.16 | Remove Lab requirements from normal presentation | Test tilt and canvas fallback without a preview |
+| 9.1.17 | Exercise a second consumer | Run local floor-plan geometry and labels from published artifacts |
+| 9.1.18 | Select a local Maven repository in Bmaps | Exclude the Mir source tree |
+| 9.1.19 | Check isolated builds and ABI | Compare JVM and iOS baselines and Android bindings |
+| 9.1.20 | Repeat the audit and regression checks | Separate automated, tablet and remaining acceptance evidence |
 
-### Stage 10. Extract Mir (M79–M80)
+### Stage 10. Prepare independent Maven distribution (M79–M80)
 
-See the [ownership audit](MIR_BOUNDARY_AUDIT.md) for the isolated export checks, host dependencies and proposed verification sequence.
+Source hosting and artifact delivery are separate decisions. Keep joint development in the composite. Publication and any repository move each require explicit owner approval.
 
 | ID | Commit subject | Scope | Check or exit evidence | Recommended model |
 | --- | --- | --- | --- | --- |
-| M79 | Prepare Mir for repository extraction | Verify stable API consumption by Bmaps, an export with independent build and CI inputs and retained provenance. Document the dependency switch for a later repository move. | Host checks pass in the isolated export. Owner verifies both mobile hosts and stable Bmaps consumption before extraction. | GPT-6.2 Sol High |
-| M80 | Consume the extracted Mir release in Bmaps | Obtain separate owner authorization for extraction. Once the approved standalone export is published, pin its coordinates in Bmaps and remove the in-repository composite and source copy. | Owner records extraction authorization and verifies both Bmaps hosts. Host resolution uses the pinned release. | GPT-6.2 Sol Medium |
+| M79 | Prepare a versioned Mir distribution | Review coordinates, API stability, provenance, repository choice, signing and release automation. | Isolated build, clean consumer and mobile verification pass before any publication. | GPT-6.2 Sol High |
+| M80 | Verify Bmaps against a pinned Mir release | After authorized publication, verify consumption from the chosen repository. Retain the composite for local development. | Owner verifies both hosts and decides separately whether to move source hosting. | GPT-6.2 Sol Medium |
 
 ### Stage 11. Reassess Direct graphics (conditional)
 
@@ -792,8 +802,8 @@ Record missing required evidence as pending and keep the gate open. Resolve revi
 | 7.2.11–7.2.12 | 7.2.12 | Review integration, fallback and performance evidence. | Require matched release runs, simulator parity and owner acceptance. |
 | M78d–M78g | M78g | Review visual effects and GPU resource budgets. | Require deterministic images and fallback tests. |
 | M78h–M78k | M78k | Review perspective, terrain and depth. | Preserve 2D parity and bounded memory. |
-| M79 | M79, before M80 | Audit isolated export, API stability, CI independence, provenance and Bmaps consumption. | Require separate extraction authorization. |
-| M80 | M80 | Verify pinned release resolution, removal of local dependencies and both mobile hosts. | Block completion on extraction regressions. |
+| M79 | M79, before M80 | Audit isolated export, API stability, CI independence, provenance and Bmaps consumption. | Require separate publication authorization. |
+| M80 | M80 | Verify pinned release resolution and both mobile hosts without local substitution. | Block completion on consumption regressions. |
 | M62–M65 | M65 | Review direct GLES parity, context recovery and Vulkan fallback. | Require bounded retries and preserved scenes from one APK. |
 | M66–M68 | M68 | Review direct Metal resource lifetimes, drawable handling and reconstruction. | Require parity captures and concurrent recovery evidence. |
 | M69 | M69 | Audit release isolation, native dependencies, ABI packaging and 16 KB ELF, ZIP and runtime compatibility. | Block contaminated comparison artifacts. |

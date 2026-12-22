@@ -680,6 +680,15 @@ Stage 9.1, runtime snapshot `fcce9f53`, Honor ROD2-W09, 3000 × 1920 landscape. 
 
 The sampled views before and after panning showed no obvious empty swaths. A separate 42° snapshot and a school selection at 55° on the earlier build were visual checks. These short samples cover part of each gesture. They establish neither an improvement over the previous build nor input latency, completeness of POI coverage or sustained performance.
 
+After the package refactor and canvas fallback fix (`3634e15f`), repeat the same gestures on Innsbruck City with buildings enabled. Zoom in twice from the overview to make POIs visible. The starting center differed from the first run.
+
+| Pitch | Intervals | Median ms | p95 ms | Maximum ms |
+| --- | ---: | ---: | ---: | ---: |
+| 55° | 180 | 16.63 | 16.63 | 33.26 |
+| 0° | 179 | 16.63 | 16.63 | 33.26 |
+
+The detailed views showed buildings, labels and icons without obvious gaps in the sampled images. Tapping the medical icon at 55° opened the doctors POI. The overview with POIs hidden reached the movement bounds during swipes and is excluded from this table.
+
 ### Honor perspective checks
 
 On ROD2-W09 at `e323a787`, the ARM64 release Lab profile ran the bundled Blue Marble scene in one pane at 3000 × 1920. At zero pitch, raw RGBA screenshots from row 440 to the bottom matched Effects off byte for byte. Buildings showed lit roofs and shaded walls at 55 degrees. A swipe interrupted a fourth flyover and the last presentation timestamp stayed fixed for the next second.
