@@ -32,3 +32,8 @@ class EngineDependenciesTest(unittest.TestCase):
 
     def test_map_contracts_are_leaves(self):
         self.assertEqual(dependencies()["root"], set())
+
+    def test_camera_uses_only_map_contracts(self):
+        self.assertEqual(dependencies()["camera"], {"root"})
+        snapshot = next((Path("core/map-engine/src/commonMain")).rglob("MapCameraSnapshot.kt"))
+        self.assertNotRegex(snapshot.read_text(), "vector(Night|Economy|Path|Inspection)")

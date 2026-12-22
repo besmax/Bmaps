@@ -11,7 +11,7 @@ package bes.max.bmaps.core.mapengine.integration
 import bes.max.bmaps.core.mapengine.*
 
 import bes.max.bmaps.core.mapengine.MapPoint
-import bes.max.bmaps.core.mapengine.render.mirScreenPosition
+import bes.max.bmaps.core.mapengine.camera.mirScreenPosition
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.offset

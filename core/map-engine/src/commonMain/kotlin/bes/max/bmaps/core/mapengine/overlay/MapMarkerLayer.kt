@@ -15,7 +15,7 @@ import bes.max.bmaps.core.mapengine.camera.coverageWindow
 import bes.max.bmaps.core.mapengine.camera.screenPosition
 import bes.max.bmaps.core.mapengine.render.MAX_QUADS
 import bes.max.bmaps.core.mapengine.render.MIR_PIN_SIZE
-import bes.max.bmaps.core.mapengine.render.mirScreenPosition
+import bes.max.bmaps.core.mapengine.camera.mirScreenPosition
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.setValue

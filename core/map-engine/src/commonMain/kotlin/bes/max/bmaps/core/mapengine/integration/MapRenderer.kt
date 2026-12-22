@@ -44,6 +44,8 @@ import bes.max.bmaps.core.mapengine.vector.InspectedTile
 import bes.max.bmaps.core.mapengine.render.FrameSubmission
 import bes.max.bmaps.core.mapengine.vector.MapVectorLab
 import bes.max.bmaps.core.mapengine.vector.MapVectorName
+import bes.max.bmaps.core.mapengine.vector.VectorOptions
+import bes.max.bmaps.core.mapengine.tiles.TileRequest
 import bes.max.bmaps.core.mapengine.vector.MapVectorPath
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.geometry.Rect
@@ -121,6 +123,7 @@ internal class MirTileTransition(
     private val singleLayer: Boolean = true,
 ) {
     private var displayed: MirTileFrame? = null
+    val options get() = displayed?.options ?: VectorOptions()
     val names get() = displayed?.names.orEmpty()
     val evicted get() = displayed?.evicted ?: 0
     val inspected get() = displayed?.inspected.orEmpty()
@@ -137,7 +140,7 @@ internal class MirTileTransition(
         // The blend retains only texture grids. Inspection data belongs to the displayed frame.
         return if (selected === update.frame) update.copy(names = emptyList(), inspected = emptyList())
         else MirTileFrame(update.camera.copy(viewport = snapshot.viewport, visibleWindow = snapshot.visibleWindow),
-            selected, update.pending)
+            selected, update.pending, options = update.options)
     }
 
     fun frame(update: MirTileFrame, snapshot: MapCameraSnapshot): MirGraphicsFrame {
@@ -145,8 +148,7 @@ internal class MirTileTransition(
         val previous = displayed
         if (update.pending && previous != null && previous.frame.draws.isNotEmpty()) {
             val zooming = previous.camera.viewport.scale != update.camera.viewport.scale
-            if (zooming || previous.camera.vectorPath != update.camera.vectorPath ||
-                previous.camera.vectorInspection != update.camera.vectorInspection || previous.camera.vectorNight != update.camera.vectorNight || previous.camera.vectorEconomy != update.camera.vectorEconomy || current.draws.isEmpty()) {
+            if (zooming || previous.options != update.options || current.draws.isEmpty()) {
                 val fallback = previous.at(snapshot)
                 val coverage = fallback.visibleTileArea()
                 if (zooming) {
@@ -486,7 +488,7 @@ class MapRenderer internal constructor(private val tileBudget: bes.max.mir.tiles
                         snapshot, frame, config.interactions, { move(it) },
                         { emit(MapEvent.Tap(it)) },
                         { emit(MapEvent.Unavailable(MapUnavailableReason.INITIALIZATION)) },
-                        transition.names, transition.inspected, transition.evicted,
+                        transition.names, transition.inspected, transition.evicted, transition.options,
                     ))
                 }
                 fun publish(update: MirTileFrame) {
@@ -513,16 +515,17 @@ class MapRenderer internal constructor(private val tileBudget: bes.max.mir.tiles
                             trials = trials)
                         val plans = if (sourceSession.denseGrid) {
                             combine(viewport, economy, night, lab.path, lab.active) { value, saving, dark, path, inspect ->
-                                camera(value).copy(vectorEconomy = saving, vectorNight = dark, vectorPath = path, vectorInspection = inspect)
+                                TileRequest(camera(value), VectorOptions(saving, dark, path, inspect))
                             }
-                        } else viewport.map(::camera)
+                        } else viewport.map { TileRequest(camera(it)) }
                         val angles = combine(viewerPitch, lab.preview) { pitch, preview ->
                             val graphics = preview as? GraphicsPreview
                             (graphics?.pitch ?: pitch) to (graphics?.elevatedSurface == true)
                         }.distinctUntilChanged()
-                        frames.loadRefined(plans.combine(angles) { snapshot, (pitch, elevated) ->
-                            if (pitch == snapshot.pitch && !elevated) snapshot
-                            else snapshot.copy(pitch = pitch, elevatedSurface = elevated)
+                        frames.loadRequests(plans.combine(angles) { request, (pitch, elevated) ->
+                            val snapshot = request.camera
+                            if (pitch == snapshot.pitch && !elevated) request
+                            else request.copy(camera = snapshot.copy(pitch = pitch, elevatedSurface = elevated))
                         }).collect { publish(it) }
                     }
                 } finally {

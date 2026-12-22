@@ -27,8 +27,8 @@ import bes.max.bmaps.core.mapengine.render.mirCamera
 import bes.max.bmaps.core.mapengine.render.mirHitMarker
 import bes.max.bmaps.core.mapengine.render.mirHitPath
 import bes.max.bmaps.core.mapengine.render.mirMarkerBounds
-import bes.max.bmaps.core.mapengine.render.mirScreenPosition
-import bes.max.bmaps.core.mapengine.render.mirTapPosition
+import bes.max.bmaps.core.mapengine.camera.mirScreenPosition
+import bes.max.bmaps.core.mapengine.camera.mirTapPosition
 import bes.max.bmaps.core.mapengine.render.withGeometry
 import androidx.compose.runtime.MonotonicFrameClock
 import androidx.compose.ui.geometry.Offset

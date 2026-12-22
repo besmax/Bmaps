@@ -24,12 +24,13 @@ import bes.max.bmaps.core.mapengine.render.MirPixels
 import bes.max.bmaps.core.mapengine.render.MirSlotCache
 import bes.max.bmaps.core.mapengine.render.MirZoomBlend
 import bes.max.bmaps.core.mapengine.render.mirCamera
-import bes.max.bmaps.core.mapengine.render.point
+import bes.max.bmaps.core.mapengine.camera.point
 import bes.max.bmaps.core.mapengine.render.withBackground
 import bes.max.bmaps.core.mapengine.render.withGeometry
 import bes.max.bmaps.core.mapengine.tiles.MirTileFrame
 import bes.max.bmaps.core.mapengine.tiles.TileTrial
 import bes.max.bmaps.core.mapengine.vector.MapVectorPath
+import bes.max.bmaps.core.mapengine.vector.VectorOptions
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.IntSize
 import kotlinx.coroutines.*
@@ -199,12 +200,13 @@ class MirSessionBridgeTest {
 
     @Test fun reprojectedInspectionRetainsItsPathAndDoesNotFade() {
         val camera = mirCamera(1, 1, zoomConfig, layout, MapViewport())
-        val source = camera.copy(vectorInspection = true, vectorPath = MapVectorPath.Indexed, vectorEconomy = true)
+        val options = VectorOptions(inspection = true, path = MapVectorPath.Indexed, economy = true)
         val target = mirCamera(1, 1, zoomConfig, layout, MapViewport(scale = 2.0))
         val transition = MirTileTransition()
         val frame = MirGraphicsFrame(256, 256, listOf(quad(0f, 0f, 256f, 256f, 1f)))
-        val grid = transition.grid(MirTileFrame(source, frame, true), target)
-        assertEquals(source.copy(viewport = target.viewport, visibleWindow = target.visibleWindow), grid.camera)
+        val grid = transition.grid(MirTileFrame(camera, frame, true, options = options), target)
+        assertEquals(options, grid.options)
+        assertEquals(camera.copy(viewport = target.viewport, visibleWindow = target.visibleWindow), grid.camera)
         val blend = MirZoomBlend()
         blend.update(grid.copy(frame = frame.copy(draws = emptyList())))
         blend.update(grid)
@@ -224,20 +226,20 @@ class MirSessionBridgeTest {
 
     @Test fun paletteChangesFadeEvenWhenTheGridIsUnchanged() {
         val camera = mirCamera(1,1,zoomConfig,layout,MapViewport())
-        val dark = camera.copy(vectorNight = true)
+        val dark = VectorOptions(night = true)
         val day = MirGraphicsFrame(256,256,listOf(quad(0f,0f,256f,256f,1f)))
         val night = day.copy(draws = listOf(quad(0f,0f,256f,256f,1f)))
         val blend = MirZoomBlend()
         blend.update(MirTileFrame(camera,day,false))
-        blend.update(MirTileFrame(dark,night,false))
+        blend.update(MirTileFrame(camera,night,false, options = dark))
         assertTrue(blend.animating)
         blend.advance(60_000_000)
-        val middle = assertNotNull(blend.project(dark))
+        val middle = assertNotNull(blend.project(camera))
         assertEquals(day.draws.single().image, middle.outgoing.single().image)
         assertEquals(.5f, middle.outgoing.single().opacity)
         assertEquals(night.draws.single().image, middle.draws.single().image)
         blend.advance(60_000_000)
-        assertTrue(assertNotNull(blend.project(dark)).outgoing.isEmpty())
+        assertTrue(assertNotNull(blend.project(camera)).outgoing.isEmpty())
     }
 
     @Test fun savedBoundsClipCurrentFadingAndPendingGridsWithoutStretching() {
@@ -375,13 +377,13 @@ class MirSessionBridgeTest {
 
     @Test fun themeChangeKeepsCompleteFrameWhileReplacementLoads() {
         val camera = mirCamera(1, 1, zoomConfig, layout, MapViewport())
-        val dark = camera.copy(vectorNight = true)
+        val dark = VectorOptions(night = true)
         val day = MirGraphicsFrame(256, 256, listOf(quad(0f, 0f, 256f, 256f, 1f)))
         val partial = day.copy(draws = listOf(quad(0f, 0f, 128f, 128f, 1f)))
         val transition = MirTileTransition()
         transition.frame(MirTileFrame(camera, day, false), camera)
-        assertSame(day, transition.frame(MirTileFrame(dark, partial, true), dark))
-        assertSame(partial, transition.frame(MirTileFrame(dark, partial, false), dark))
+        assertSame(day, transition.frame(MirTileFrame(camera, partial, true, options = dark), camera))
+        assertSame(partial, transition.frame(MirTileFrame(camera, partial, false, options = dark), camera))
     }
 
     @Test fun paintedTrianglesCannotIncreasePendingTileCoverage() {

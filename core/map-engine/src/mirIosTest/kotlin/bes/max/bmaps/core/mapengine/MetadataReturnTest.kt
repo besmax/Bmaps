@@ -9,6 +9,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 package bes.max.bmaps.core.mapengine
 
 import androidx.compose.ui.unit.IntSize
+import bes.max.bmaps.core.mapengine.vector.VectorOptions
 import bes.max.bmaps.core.mapengine.camera.MapCameraSnapshot
 import bes.max.bmaps.core.mapengine.diagnostics.MapPresentationCapture
 import bes.max.bmaps.core.mapengine.tiles.*
@@ -35,7 +36,7 @@ class MetadataReturnTest {
             val frames = MirTileFrames(session, layers, { null }, inspectionBytes = bytes)
             suspend fun visit(left: Double) = frames.load(flowOf(MapCameraSnapshot(1, pyramid,
                 MapViewport(MapPoint(left + .25, .25), 2.0), MapWindow(left, 0.0, left + .5, .5),
-                IntSize(1024, 512), .5, 2.0, vectorInspection = true))).toList()
+                IntSize(1024, 512), .5, 2.0)), VectorOptions(inspection = true)).toList()
             val initial = visit(0.0).last().inspected
             assertEquals(2, initial.size)
             assertEquals(2, visit(.5).last().inspected.size)

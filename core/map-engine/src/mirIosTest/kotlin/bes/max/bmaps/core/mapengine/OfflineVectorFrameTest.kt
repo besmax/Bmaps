@@ -15,6 +15,7 @@ import bes.max.bmaps.core.mapengine.tiles.TileTrial
 import bes.max.bmaps.core.mapengine.tiles.TileTrialControls
 import bes.max.bmaps.core.mapengine.tiles.VectorDetailSource
 import bes.max.bmaps.core.mapengine.vector.DenseStyle
+import bes.max.bmaps.core.mapengine.vector.VectorOptions
 import bes.max.bmaps.core.mapengine.vector.OfflineVectorStyle
 import bes.max.bmaps.core.mapengine.vector.denseStyle
 import bes.max.bmaps.core.mapengine.vector.denseVectorImage
@@ -148,7 +149,7 @@ class OfflineVectorFrameTest {
         try {
             val frames = MirTileFrames(session, layers) { error("raster decoder called") }
             suspend fun color(night: Boolean): Int {
-                val result = frames.loadRefined(flowOf(camera.copy(vectorNight = night))).first { !it.pending }
+                val result = frames.loadRefined(flowOf(camera), VectorOptions(night = night)).first { !it.pending }
                 assertEquals(camera.viewport, result.camera.viewport)
                 return result.frame.draws.single().image.rgba.first().toInt() and 255
             }
@@ -175,7 +176,7 @@ class OfflineVectorFrameTest {
             assertEquals(16, draws.size)
             assertTrue(draws.all { it.image.width == 512 && it.image.preview?.width == 256 })
             assertTrue(draws.sumOf { requireNotNull(it.image.preview).rgba.size } <= 6 * 1024 * 1024)
-            val economical = frames.loadRefined(flowOf(camera.copy(vectorEconomy = true))).first { !it.pending }
+            val economical = frames.loadRefined(flowOf(camera), VectorOptions(economy = true)).first { !it.pending }
             assertEquals(4, economical.frame.draws.size)
             assertEquals(camera.viewport, economical.camera.viewport)
             val restored = frames.loadRefined(flowOf(camera)).first { !it.pending }

@@ -8,6 +8,8 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.core.mapengine.terrain
 
+import androidx.compose.ui.unit.IntSize
+import bes.max.bmaps.core.mapengine.camera.CameraSurface
 import bes.max.bmaps.core.mapengine.MapPoint
 import bes.max.bmaps.core.mapengine.MapWindow
 import bes.max.mir.ScenePoint
@@ -32,7 +34,13 @@ class FieldTerrain(
     private val depthMetres: Double = metres,
     val bounds: MapWindow = MapWindow(0.0,0.0,1.0,1.0),
     val hasElevation: Boolean = true,
-) {
+) : CameraSurface {
+    override fun height(point: MapPoint, window: MapWindow, layout: IntSize): Double {
+        val width = (bounds.right - bounds.left) * layout.width / (window.right - window.left)
+        return elevation((point.x - bounds.left) / (bounds.right - bounds.left),
+            (point.y - bounds.top) / (bounds.bottom - bounds.top)) * verticalScale(width, layout.height)
+    }
+
     init {
         require(columns in 2..65 && rows in 2..65 && metres.isFinite() && metres > 0)
         require(depthMetres.isFinite() && depthMetres > 0)

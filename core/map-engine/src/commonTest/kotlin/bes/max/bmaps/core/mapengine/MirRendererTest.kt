@@ -14,7 +14,7 @@ import bes.max.bmaps.core.mapengine.render.MirGraphicsFrame
 import bes.max.bmaps.core.mapengine.render.MirGraphicsQuad
 import bes.max.bmaps.core.mapengine.render.MirPixels
 import bes.max.bmaps.core.mapengine.render.mirCamera
-import bes.max.bmaps.core.mapengine.render.point
+import bes.max.bmaps.core.mapengine.camera.point
 import bes.max.bmaps.core.mapengine.render.reproject
 import androidx.compose.ui.unit.IntSize
 import kotlin.test.*

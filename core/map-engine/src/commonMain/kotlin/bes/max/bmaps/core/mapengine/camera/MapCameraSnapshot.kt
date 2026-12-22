@@ -12,9 +12,11 @@ import bes.max.bmaps.core.mapengine.MapPoint
 import bes.max.bmaps.core.mapengine.MapViewport
 import bes.max.bmaps.core.mapengine.MapWindow
 import bes.max.bmaps.core.mapengine.TilePyramid
-import bes.max.bmaps.core.mapengine.terrain.FieldTerrain
-import bes.max.bmaps.core.mapengine.vector.MapVectorPath
 import androidx.compose.ui.unit.IntSize
+
+fun interface CameraSurface {
+    fun height(point: MapPoint, window: MapWindow, layout: IntSize): Double
+}
 
 /** Latest measured camera state. All scales are relative to the renderer fit scale. */
 data class MapCameraSnapshot(
@@ -28,13 +30,10 @@ data class MapCameraSnapshot(
     val minScale: Double = 1.0,
     val zoomEnabled: Boolean = true,
     val generation: Int = 0,
-    val vectorEconomy: Boolean = false,
-    val vectorNight: Boolean = false,
-    val vectorPath: MapVectorPath = MapVectorPath.Cpu,
-    val vectorInspection: Boolean = false,
+
     val pitch: Int = 0,
     val elevatedSurface: Boolean = false,
-    val terrain: FieldTerrain? = null,
+    val terrain: CameraSurface? = null,
 ) {
     internal val perspective = if ((pitch > 0 || terrain != null) && layout.width > 0 && layout.height > 0)
         bes.max.mir.graphics.PerspectiveView(layout.width, layout.height, pitch) else null
@@ -52,10 +51,4 @@ internal fun cameraDestination(snapshot: MapCameraSnapshot, viewport: MapViewpor
     return viewport.copy(scale = viewport.scale.coerceIn(snapshot.minScale, snapshot.maxScale))
 }
 
-internal fun MapCameraSnapshot.surfaceHeight(point: MapPoint): Double {
-    val field = terrain ?: return 0.0
-    val area = field.bounds
-    val width = (area.right-area.left)*layout.width/(visibleWindow.right-visibleWindow.left)
-    return field.elevation((point.x-area.left)/(area.right-area.left), (point.y-area.top)/(area.bottom-area.top)) *
-        field.verticalScale(width, layout.height)
-}
+internal fun MapCameraSnapshot.surfaceHeight(point: MapPoint) = terrain?.height(point, visibleWindow, layout) ?: 0.0

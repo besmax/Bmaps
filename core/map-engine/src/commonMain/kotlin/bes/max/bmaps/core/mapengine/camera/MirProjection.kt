@@ -10,10 +10,6 @@ package bes.max.bmaps.core.mapengine.camera
 
 import bes.max.bmaps.core.mapengine.MapPoint
 import bes.max.bmaps.core.mapengine.MapWindow
-import bes.max.bmaps.core.mapengine.render.MirGraphicsFrame
-import bes.max.bmaps.core.mapengine.render.MirGraphicsQuad
-import bes.max.bmaps.core.mapengine.render.mirScreenPosition
-import bes.max.bmaps.core.mapengine.render.mirTapPosition
 import androidx.compose.ui.geometry.Offset
 import kotlin.math.abs
 
@@ -47,20 +43,24 @@ val MapCameraSnapshot.coverageWindow: MapWindow
         return MapWindow(center.x - halfX, center.y - halfY, center.x + halfX, center.y + halfY)
     }
 
-internal fun MirGraphicsFrame.rotateRaster(camera: MapCameraSnapshot): MirGraphicsFrame {
-    if (camera.viewport.rotation == 0.0) return this
-    val rotation = MirGestureRotation(camera.viewport.rotation)
-    val cx = width / 2.0
-    val cy = height / 2.0
-    fun rotate(quad: MirGraphicsQuad): MirGraphicsQuad {
-        val xy = quad.xy.copyOf()
-        for (i in xy.indices step 2) {
-            val x = xy[i] - cx
-            val y = xy[i+1] - cy
-            xy[i] = (cx + rotation.c*x - rotation.s*y).toFloat()
-            xy[i+1] = (cy + rotation.s*x + rotation.c*y).toFloat()
-        }
-        return quad.copy(xy = xy)
-    }
-    return copy(draws = draws.map(::rotate), outgoing = outgoing.map(::rotate), backdrop = backdrop.map(::rotate))
+internal fun mirScreenPosition(camera: MapCameraSnapshot, point: MapPoint): Offset {
+    val hit = camera.projection?.project(point.x, point.y, camera.surfaceHeight(point)) ?: return Offset(-1e7f, -1e7f)
+    return Offset(hit.x.toFloat(), hit.y.toFloat())
+}
+
+internal fun mirTapPosition(camera: MapCameraSnapshot, pixel: Offset): MapPoint? {
+    val window = camera.visibleWindow
+    if (window.right <= window.left || window.bottom <= window.top) return null
+    return camera.point(pixel.x.toDouble(), pixel.y.toDouble())
+}
+
+internal fun MapCameraSnapshot.point(x: Double, y: Double): MapPoint? {
+    if (x < 0 || y < 0 || x >= layout.width || y >= layout.height) return null
+    return contentPoint(x,y)
+}
+
+internal fun MapCameraSnapshot.contentPoint(x: Double, y: Double): MapPoint? {
+    if (x == layout.width / 2.0 && y == layout.height / 2.0) return viewport.center.takeIf { it in pyramid.content }
+    val world = projection?.ground(x, y) ?: return null
+    return MapPoint(world.x, world.y).takeIf { it in pyramid.content }
 }

@@ -20,7 +20,7 @@ import bes.max.bmaps.core.mapengine.camera.mirGestureViewport
 import bes.max.bmaps.core.mapengine.camera.screenPosition
 import bes.max.bmaps.core.mapengine.camera.withViewport
 import bes.max.bmaps.core.mapengine.render.mirCamera
-import bes.max.bmaps.core.mapengine.render.mirScreenPosition
+import bes.max.bmaps.core.mapengine.camera.mirScreenPosition
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.IntSize
 import kotlinx.coroutines.channels.Channel

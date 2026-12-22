@@ -8,6 +8,9 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.core.mapengine.render
 
+import bes.max.bmaps.core.mapengine.camera.mirScreenPosition
+import bes.max.bmaps.core.mapengine.camera.mirTapPosition
+
 import bes.max.bmaps.core.mapengine.camera.MapController
 import bes.max.bmaps.core.mapengine.MapInteractions
 import bes.max.bmaps.core.mapengine.MapPoint
@@ -51,17 +54,6 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
-
-internal fun mirScreenPosition(camera: MapCameraSnapshot, point: MapPoint): Offset {
-    val hit = camera.projection?.project(point.x, point.y, camera.surfaceHeight(point)) ?: return Offset(-1e7f, -1e7f)
-    return Offset(hit.x.toFloat(), hit.y.toFloat())
-}
-
-internal fun mirTapPosition(camera: MapCameraSnapshot, pixel: Offset): MapPoint? {
-    val window = camera.visibleWindow
-    if (window.right <= window.left || window.bottom <= window.top) return null
-    return camera.point(pixel.x.toDouble(), pixel.y.toDouble())
-}
 
 internal fun dispatchMapHold(camera: MapCameraSnapshot, pixel: Offset, onHold: (MapPoint) -> Unit) {
     mirTapPosition(camera, pixel)?.let(onHold)

@@ -22,4 +22,5 @@ internal data class MirPresentation(
     val names: List<MapVectorName> = emptyList(),
     val inspected: List<InspectedTile> = emptyList(),
     val evicted: Int = 0,
+    val options: VectorOptions = VectorOptions(),
 )

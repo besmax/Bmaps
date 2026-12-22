@@ -17,6 +17,7 @@ import bes.max.bmaps.core.mapengine.camera.MapCameraSnapshot
 import bes.max.bmaps.core.mapengine.camera.MirGestureRotation
 import bes.max.bmaps.core.mapengine.camera.content
 import bes.max.bmaps.core.mapengine.camera.coverageWindow
+import bes.max.bmaps.core.mapengine.tiles.TileRequest
 import bes.max.bmaps.core.mapengine.tiles.MirTileFrame
 import bes.max.bmaps.core.mapengine.vector.MapVectorPath
 import bes.max.bmaps.core.mapengine.vector.clipDenseGrid
@@ -54,17 +55,6 @@ internal fun mirCamera(
         minimum, config.interactions.zoom, generation)
 }
 
-internal fun MapCameraSnapshot.point(x: Double, y: Double): MapPoint? {
-    if (x < 0 || y < 0 || x >= layout.width || y >= layout.height) return null
-    return contentPoint(x,y)
-}
-
-internal fun MapCameraSnapshot.contentPoint(x: Double, y: Double): MapPoint? {
-    if (x == layout.width / 2.0 && y == layout.height / 2.0) return viewport.center.takeIf { it in pyramid.content }
-    val world = projection?.ground(x, y) ?: return null
-    return MapPoint(world.x, world.y).takeIf { it in pyramid.content }
-}
-
 internal fun MirGraphicsFrame.reproject(previous: MapWindow, next: MapWindow): MirGraphicsFrame {
     fun axis(pixel: Float, size: Int, low: Double, high: Double, start: Double, end: Double): Float =
         (((low - start) * size + pixel * (high - low)) / (end - start)).toFloat()
@@ -80,7 +70,7 @@ internal fun MirGraphicsFrame.reproject(previous: MapWindow, next: MapWindow): M
 
 private fun MirTileFrame.changedGrid(next: MirTileFrame): Boolean {
     if (next.frame.draws.isEmpty()) return next.pending
-    if (camera.vectorNight != next.camera.vectorNight) return true
+    if (options.night != next.options.night) return true
     fun MirTileFrame.span(): Double {
         val xy = frame.draws.first().xy
         return (xy[2] - xy[0]) * (camera.visibleWindow.right - camera.visibleWindow.left)
@@ -93,7 +83,7 @@ private fun MirTileFrame.changedGrid(next: MirTileFrame): Boolean {
 }
 
 internal fun MirTileFrame.canReveal(next: MirTileFrame): Boolean {
-    fun MirTileFrame.plain() = camera.vectorPath == MapVectorPath.Cpu && !camera.vectorInspection &&
+    fun MirTileFrame.plain() = options.path == MapVectorPath.Cpu && !options.inspection &&
         frame.draws.isNotEmpty() && frame.draws.all { it.opacity == 1f && it.image.opaque &&
             (it.xy[4] != it.xy[6] || it.xy[5] != it.xy[7]) }
     val moving = if (camera.viewport.scale == next.camera.viewport.scale) {
@@ -101,14 +91,14 @@ internal fun MirTileFrame.canReveal(next: MirTileFrame): Boolean {
             frame.draws.any { old -> next.frame.draws.none { it.image === old.image } }
     } else changedGrid(next)
     return moving && camera.session == next.camera.session && camera.generation == next.camera.generation &&
-        camera.vectorNight == next.camera.vectorNight &&
-        camera.vectorEconomy == next.camera.vectorEconomy && plain() && next.plain()
+        options.night == next.options.night &&
+        options.economy == next.options.economy && plain() && next.plain()
 }
 
 /** One settled grid and one incoming grid, always projected from their original cameras. */
 internal class MirZoomBlend(private val fadeTiles: Boolean = true) {
     private val arrivals = mutableMapOf<MirPixels, Long>()
-    private var pendingCamera: MapCameraSnapshot? = null
+    private var pendingCamera: TileRequest? = null
     private var fadeOrigin: MapCameraSnapshot? = null
     private var overview: MirTileFrame? = null
     private var localOverview: MirTileFrame? = null
@@ -126,7 +116,7 @@ internal class MirZoomBlend(private val fadeTiles: Boolean = true) {
         incoming = next
         val progressive = fadeTiles && old != null && (next.pending || underlay === old) &&
             old.canReveal(next)
-        val continuingFade = !next.pending && old?.camera == next.camera && arrivals.isNotEmpty()
+        val continuingFade = !next.pending && old?.camera == next.camera && old.options == next.options && arrivals.isNotEmpty()
         if (!continuingFade) underlay = old.takeIf { progressive }
         if (progressive || !next.opaque() || old == null || !old.opaque()) {
             outgoing = null
@@ -143,11 +133,11 @@ internal class MirZoomBlend(private val fadeTiles: Boolean = true) {
             // A reversed pinch returned to the grid we were holding.
             outgoing = null
         }
-        updateArrivals(previousFrame, next, progressive || pendingCamera == source)
+        updateArrivals(previousFrame, next, progressive || pendingCamera == TileRequest(source, next.options))
         if (!next.pending && arrivals.isEmpty()) underlay = null
-        if (!continuingFade && arrivals.isNotEmpty() && underlay == null && old?.camera == next.camera &&
-            overview?.camera == next.camera && old.opaque()) underlay = old
-        pendingCamera = source.takeIf { next.pending }
+        if (!continuingFade && arrivals.isNotEmpty() && underlay == null && old?.camera == next.camera && old.options == next.options &&
+            overview?.let { it.camera == next.camera && it.options == next.options } == true && old.opaque()) underlay = old
+        pendingCamera = TileRequest(source, next.options).takeIf { next.pending }
         if (!next.pending) {
             if (!continuingFade) fadeOrigin = old?.camera
             stable = next.takeIf { it.frame.draws.isNotEmpty() }
@@ -167,7 +157,7 @@ internal class MirZoomBlend(private val fadeTiles: Boolean = true) {
         val center = next.camera.viewport.center
         val continuous = last != null && scale <= last.viewport.scale * MAX_OVERVIEW_MAGNIFICATION &&
             last.visibleWindow.containsCenter(center)
-        if (wide == null || wide.camera.vectorNight != next.camera.vectorNight ||
+        if (wide == null || wide.options.night != next.options.night ||
             scale <= wide.camera.viewport.scale || !wide.camera.visibleWindow.containsCenter(center) ||
             !continuous && !wide.usableAt(scale)) {
             overview = next.previews()
@@ -191,8 +181,8 @@ internal class MirZoomBlend(private val fadeTiles: Boolean = true) {
     }
 
     private fun updateArrivals(previous: MirTileFrame?, next: MirTileFrame, samePlan: Boolean) {
-        if (!fadeTiles || outgoing != null || next.camera.vectorInspection ||
-            next.camera.vectorPath != MapVectorPath.Cpu || !next.opaque() ||
+        if (!fadeTiles || outgoing != null || next.options.inspection ||
+            next.options.path != MapVectorPath.Cpu || !next.opaque() ||
             next.frame.draws.any { it.xy[4] == it.xy[6] && it.xy[5] == it.xy[7] }) {
             arrivals.clear()
             return

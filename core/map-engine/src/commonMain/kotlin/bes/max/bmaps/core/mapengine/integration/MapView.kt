@@ -13,7 +13,7 @@ import bes.max.bmaps.core.mapengine.render.comparisonPane
 import bes.max.bmaps.core.mapengine.*
 
 import bes.max.bmaps.core.mapengine.camera.MapCameraSnapshot
-import bes.max.bmaps.core.mapengine.camera.rotateRaster
+import bes.max.bmaps.core.mapengine.render.rotateRaster
 import bes.max.bmaps.core.mapengine.camera.screenPosition
 import bes.max.bmaps.core.mapengine.diagnostics.GraphicsPreview
 import bes.max.bmaps.core.mapengine.diagnostics.MapGraphicsMode
@@ -146,8 +146,8 @@ private fun MapViewContent(
     val activeHit by renderer.lab.hit.collectAsStateWithLifecycle()
     val labPreview by renderer.lab.preview.collectAsStateWithLifecycle()
     val labelCamera = scene?.camera?.overlayCamera(labPreview.takeUnless { canvasPreview })
-    val terrain = labelCamera?.terrain
-    val names = scene?.let { projectedVectorNames(it.names, requireNotNull(labelCamera)) }.orEmpty()
+    val terrain = (labPreview as? GraphicsPreview)?.terrainField.takeIf { labelCamera?.terrain != null }
+    val names = scene?.let { projectedVectorNames(it.names, requireNotNull(labelCamera), options = it.options) }.orEmpty()
     val inspecting by renderer.lab.active.collectAsStateWithLifecycle()
     val zoom = labelCamera?.poiLayerZoom()
     var candidates = 0
@@ -177,7 +177,7 @@ private fun MapViewContent(
         if (pitch == 0 || labPreview != null) labPreview else GraphicsPreview(MapGraphicsMode.Perspective, .5f, .5f, pitch)
     }
     val faces = if (terrain != null && scene != null && (labPreview as? GraphicsPreview)?.city == true)
-        cityGeometry(terrain, scene.copy(camera = labelCamera)) else emptyList()
+        cityGeometry(terrain, scene.copy(camera = requireNotNull(labelCamera))) else emptyList()
     val overlays = scene?.let {
         val raw = remember(it.frame, it.camera, background) {
             it.frame.copy(rasterEnd = it.frame.draws.size).rotateRaster(it.camera).withBackground(background)

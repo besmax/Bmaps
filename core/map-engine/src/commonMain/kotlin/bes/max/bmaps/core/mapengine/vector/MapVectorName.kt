@@ -27,7 +27,7 @@ import bes.max.bmaps.core.mapengine.camera.screenPosition
 import bes.max.bmaps.core.mapengine.camera.surfaceHeight
 import bes.max.bmaps.core.mapengine.render.MirGraphicsQuad
 import bes.max.bmaps.core.mapengine.render.MirPixels
-import bes.max.bmaps.core.mapengine.render.contentPoint
+import bes.max.bmaps.core.mapengine.camera.contentPoint
 import bes.max.bmaps.core.mapengine.render.texture
 import bes.max.mir.VectorName
 import bes.max.mir.compose.vector.LabelCandidate
@@ -52,11 +52,11 @@ internal fun nameSizeSp(level: Double): Int = when {
 internal fun labelFade(elapsedMillis: Long): Float = (elapsedMillis / 96f).coerceIn(0f, 1f)
 
 /** Freeze priority during one camera pose so partial arrivals cannot choose the final labels. */
-internal class NameHistory {
+internal class NameHistory(private val night: Boolean = false, private val economy: Boolean = false) {
     private data class Source(val session: Long, val generation: Int, val night: Boolean, val economy: Boolean)
     private val history = LabelHistory<Source, Pair<MapViewport, MapWindow>, MapPoint>()
 
-    private fun MapCameraSnapshot.source() = Source(session, generation, vectorNight, vectorEconomy)
+    private fun MapCameraSnapshot.source() = Source(session, generation, night, economy)
 
     fun anchors(next: MapCameraSnapshot) = history.anchors(next.source(), next.viewport to next.visibleWindow)
 
@@ -72,16 +72,17 @@ internal fun projectedVectorNames(
     names: List<MapVectorName>,
     camera: MapCameraSnapshot,
     obstacles: List<Rect> = emptyList(),
+    options: VectorOptions = VectorOptions(),
 ): List<MirGraphicsQuad> {
     val measurer = rememberTextMeasurer()
     val level = camera.pyramid.levels.max + kotlin.math.log2(camera.fitScale * camera.viewport.scale)
     val size = with(LocalDensity.current) { nameSizeSp(level).sp.toPx().coerceIn(12f, 64f) }
     val cache = remember(measurer, size) { NameTextures { vectorNameTexture(measurer, it, size) } }
     val atlas = remember(cache) { NameAtlas() }
-    val history = remember { NameHistory() }
+    val history = remember(options.night, options.economy) { NameHistory(options.night, options.economy) }
     val previous = remember(camera.session, camera.generation) { mutableListOf<VisibleName>() }
     val clock = remember { TimeSource.Monotonic.markNow() }
-    val (draws, visible) = remember(names, camera, cache, obstacles) {
+    val (draws, visible) = remember(names, camera, cache, obstacles, history) {
         val placed = mutableListOf<VisibleName>()
         val now = clock.elapsedNow().inWholeMilliseconds
         val quads = vectorNameDraws(names, camera, history.anchors(camera), obstacles = obstacles,

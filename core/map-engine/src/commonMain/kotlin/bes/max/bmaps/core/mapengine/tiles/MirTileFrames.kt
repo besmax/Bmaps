@@ -13,7 +13,6 @@ import bes.max.bmaps.core.mapengine.MapWindow
 import bes.max.bmaps.core.mapengine.TileLayer
 import bes.max.bmaps.core.mapengine.TilePyramid
 import bes.max.bmaps.core.mapengine.camera.MapCameraSnapshot
-import bes.max.bmaps.core.mapengine.camera.TiltFootprint
 import bes.max.bmaps.core.mapengine.camera.contains
 import bes.max.bmaps.core.mapengine.camera.content
 import bes.max.bmaps.core.mapengine.camera.coverageWindow
@@ -23,6 +22,7 @@ import bes.max.bmaps.core.mapengine.render.MirGraphicsQuad
 import bes.max.bmaps.core.mapengine.render.MirPixels
 import bes.max.bmaps.core.mapengine.vector.InspectedTile
 import bes.max.bmaps.core.mapengine.vector.MapVectorName
+import bes.max.bmaps.core.mapengine.vector.VectorOptions
 import bes.max.bmaps.core.mapengine.vector.MapVectorPath
 import bes.max.bmaps.core.mapengine.vector.VectorInspection
 import bes.max.bmaps.core.mapengine.vector.offlinePixels
@@ -82,6 +82,7 @@ internal data class MirTileFrame(val camera: MapCameraSnapshot, val frame: MirGr
     val inspected: List<InspectedTile> = emptyList(),
     val sourceLevel: Int? = null,
     val evicted: Int = 0,
+    val options: VectorOptions = VectorOptions(),
 )
 
 internal class MirTileFrames(
@@ -148,12 +149,13 @@ internal class MirTileFrames(
         trials?.busy?.value = !accepted
     }
 
-    fun load(cameras: Flow<MapCameraSnapshot>): Flow<MirTileFrame> = loadPlans(cameras).map { it.coarse }
+    fun load(cameras: Flow<MapCameraSnapshot>, options: VectorOptions = VectorOptions()): Flow<MirTileFrame> =
+        loadPlans(cameras.map { TileRequest(it, options) }).map { it.coarse }
 
-    private fun loadPlans(cameras: Flow<MapCameraSnapshot>): Flow<PlannedFrame> = channelFlow {
+    private fun loadPlans(cameras: Flow<TileRequest>): Flow<PlannedFrame> = channelFlow {
         frameLock.withLock {
             coroutineScope {
-                val updates = Channel<MapCameraSnapshot>(Channel.CONFLATED)
+                val updates = Channel<TileRequest>(Channel.CONFLATED)
                 val completed = Channel<TileCompletion>()
                 val drained = Channel<Address>(8)
                 val retry = Channel<Address>()
@@ -203,8 +205,11 @@ internal class MirTileFrames(
         }
     }.conflate()
 
+    fun loadRefined(cameras: Flow<MapCameraSnapshot>, options: VectorOptions = VectorOptions()) =
+        loadRequests(cameras.map { TileRequest(it, options) })
+
     @OptIn(ExperimentalCoroutinesApi::class)
-    fun loadRefined(cameras: Flow<MapCameraSnapshot>): Flow<MirTileFrame> =
+    fun loadRequests(cameras: Flow<TileRequest>): Flow<MirTileFrame> =
         loadPlans(cameras).transformLatest { plan ->
             val coarse = plan.coarse
             val capacity = refinementCapacity(plan)
@@ -389,14 +394,13 @@ internal class MirTileFrames(
         private val missing = mutableSetOf<Address>()
         private val failures = mutableMapOf<Address, TileFailure>()
         private lateinit var camera: MapCameraSnapshot
+        private var options = VectorOptions()
         private var placements = emptyList<Placement>()
         private var refinementLevel = -1
         val pending get() = requests.isNotEmpty() || waiting.isNotEmpty() || timers.isNotEmpty()
 
         private fun hasZoomCoverage(next: MapCameraSnapshot): Boolean {
-            if (pending || camera.viewport.scale == next.viewport.scale || camera.layout != next.layout ||
-                camera.vectorEconomy != next.vectorEconomy || camera.vectorNight != next.vectorNight ||
-                camera.vectorPath != next.vectorPath || camera.vectorInspection != next.vectorInspection) return false
+            if (pending || camera.viewport.scale == next.viewport.scale || camera.layout != next.layout) return false
             val before = camera.visibleWindow
             val after = next.visibleWindow
             return before.left < after.right && before.right > after.left &&
@@ -404,8 +408,9 @@ internal class MirTileFrames(
                 placements.all { cache[it.address]?.retry?.isEmpty() == true }
         }
 
-        suspend fun replace(snapshot: MapCameraSnapshot) {
-            val leavingInspection = !snapshot.vectorInspection && (!::camera.isInitialized || camera.vectorInspection)
+        suspend fun replace(request: TileRequest) {
+            val snapshot = request.camera
+            val leavingInspection = !request.options.inspection && (!::camera.isInitialized || options.inspection)
             val previousLevel = placements.firstOrNull()?.takeIf {
                 camera.session == snapshot.session && camera.generation == snapshot.generation && camera.pyramid == snapshot.pyramid
             }?.let { it.address.level + camera.pyramid.levels.min }
@@ -425,11 +430,12 @@ internal class MirTileFrames(
                 }
                 lastMove = clock.elapsedNow().inWholeMilliseconds
             }
-            val coveredZoom = startupCeiling != null && previousLevel != null && hasZoomCoverage(snapshot)
+            val coveredZoom = startupCeiling != null && previousLevel != null && options == request.options && hasZoomCoverage(snapshot)
             val previousWindow = if (previousLevel != null && camera.viewport.scale == snapshot.viewport.scale &&
                 camera.layout == snapshot.layout) camera.visibleWindow else null
             camera = snapshot
-            placements = plan(snapshot, previousLevel)
+            options = request.options
+            placements = plan(snapshot, previousLevel, options)
             val range = snapshot.pyramid.levels
             val ideal = idealLevel(snapshot)
             if (previousLevel == null || ideal < refinementLevel - 1 - LEVEL_HYSTERESIS || ideal > refinementLevel + LEVEL_HYSTERESIS) {
@@ -509,7 +515,7 @@ internal class MirTileFrames(
                     ready.send(address)
                 }
             }
-            if (snapshot.vectorInspection) {
+            if (options.inspection) {
                 val parents = wanted.mapNotNullTo(mutableSetOf()) { cache[it]?.parent }
                 parents.addAll(recovering.values)
                 recovery.retain(parents)
@@ -705,7 +711,7 @@ internal class MirTileFrames(
                 draws.addAll(batch.project(corner(0), corner(2), corner(6)))
             }
             val coarse = MirTileFrame(camera, MirGraphicsFrame(camera.layout.width, camera.layout.height, draws, rasterEnd = draws.size), pending, names, inspected,
-                placements.firstOrNull()?.address?.level, evicted)
+                placements.firstOrNull()?.address?.level, evicted, options)
             return PlannedFrame(coarse, addresses, placements.size, refinementLevel, vector)
         }
     }
@@ -818,11 +824,11 @@ internal class MirTileFrames(
         }
     }
 
-    private fun plan(camera: MapCameraSnapshot, previous: Int?): List<Placement> {
+    private fun plan(camera: MapCameraSnapshot, previous: Int?, options: VectorOptions): List<Placement> {
         if (layers.isEmpty() || camera.layout.width <= 0 || camera.layout.height <= 0) return emptyList()
         val pyramid = camera.pyramid
         // Dense tiles can fall back to quarter-size previews during GPU uploads.
-        val budgetEdge = if (session.denseGrid && !camera.vectorEconomy) pyramid.tileSize / 2 else pyramid.tileSize
+        val budgetEdge = if (session.denseGrid && !options.economy) pyramid.tileSize / 2 else pyramid.tileSize
         val limit = minOf(FRAME_TILES, FRAME_BYTES / (budgetEdge * budgetEdge * 4)) / layers.size
         if (layers.size > FRAME_TILES) return emptyList()
         val candidates = (pyramid.levels.max downTo pyramid.levels.min).filter { levels == null || it in levels }
@@ -865,8 +871,8 @@ internal class MirTileFrames(
                     }
                     val xy = floatArrayOf(left, top, right, top, right, bottom, left, bottom)
                     if (xy.all { (it * 2f).isFinite() }) {
-                        add(Placement(Address(layer.id, level, row, column, night = camera.vectorNight,
-                            indexed = camera.vectorPath != MapVectorPath.Cpu, inspect = camera.vectorInspection), layer.opacity, xy))
+                        add(Placement(Address(layer.id, level, row, column, night = options.night,
+                            indexed = options.path != MapVectorPath.Cpu, inspect = options.inspection), layer.opacity, xy))
                     }
                 }
             }
@@ -899,7 +905,7 @@ internal class MirTileFrames(
                     val right = x.pixel(column, w)
                     val top = y.pixel(row, 0)
                     val bottom = y.pixel(row, h)
-                    val address = Address(layer.id, 0, row, column, stride, w, h, camera.vectorNight, sampleStep = step)
+                    val address = Address(layer.id, 0, row, column, stride, w, h, options.night, sampleStep = step)
                     add(Placement(address, layer.opacity, floatArrayOf(left, top, right, top, right, bottom, left, bottom)))
                 }
             }
