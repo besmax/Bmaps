@@ -32,6 +32,10 @@ class MirRenderer internal constructor(
     private val stream: OwnerStream,
     private val ticks: Channel<Long>,
 ) {
+    init {
+        stream.onTermination { ticks.close() }
+    }
+
     private val current = MutableStateFlow<SceneViewport?>(null)
     private var generation = 0L
 
@@ -55,7 +59,7 @@ class MirRenderer internal constructor(
             }
         }
 
-    /** Await demand and compare the returned generation to the current surface before drawing. */
+    /** Await demand and compare the generation before drawing. The channel closes after owner work drains. */
     suspend fun awaitFrame(): Long = ticks.receive()
 
     /** Request a display tick after staging progress or a dropped submission. */

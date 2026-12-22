@@ -249,3 +249,18 @@ fun openPlan(owner: CoroutineScope, limits: TileLimits): MirResult<MirRenderer> 
 ```
 
 The stream factories also check availability directly. A missing or incompatible JNI protocol returns `DriverFailure` before allocating native work. Nullable vector and path operations report failure through their normal return values. JNI availability is fixed on first use in a class loader. Keep the matching Android native dependency selected by Gradle.
+
+## Mobile tile surface
+
+`MirTileSurface` derives a physical viewport from its native window. It opens a new stream after attachment. Keep your reader and source stable across camera updates. The host caps cold uploads at 8 MiB and retains smaller application limits. The manual presenter API keeps its own budget. A replacement reader must remain usable until earlier work drains. Change the paint revision for different visual rules. Equivalent built-in vector declarations can reuse the same revision.
+
+```kotlin
+@Composable
+fun Drawing(camera: Camera, scan: MirTileSource, report: (MirError) -> Unit) {
+    MirTileSurface(camera, Modifier.fillMaxSize(), onFailure = report) {
+        tileLayer("scan", scan)
+    }
+}
+```
+
+Only one raster window can own bgfx at once. The host retries a busy lease for about two seconds. It stops native work on window destruction and retries an incomplete stop before the next acquisition. A new window gets an empty texture cache. Use a changed Compose key to retry persistent errors. An accepted viewport is a submission record. Display timing requires platform instrumentation. Keep a custom presenter if you need per-address retry or independent submission control. Owner cancellation closes the frame channel after child work returns. Always close the renderer on its owner thread.

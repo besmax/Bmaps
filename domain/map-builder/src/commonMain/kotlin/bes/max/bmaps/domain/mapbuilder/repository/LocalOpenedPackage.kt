@@ -8,7 +8,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.domain.mapbuilder.repository
 
-import bes.max.bmaps.core.mapengine.vector.OfflineVectorStyle
+import bes.max.bmaps.core.mapengine.vector.VectorPackageV1
 import bes.max.bmaps.core.mapengine.*
 import bes.max.bmaps.core.mbtiles.*
 import bes.max.bmaps.core.storage.*
@@ -170,7 +170,7 @@ private class LocalTileSource(private val database: MbTiles, val layer: PackageL
         return try {
             val address = TileAddress(key.level, key.column, key.row)
             if (layer.content.isBasicVector) {
-                val data = if (layer.isDownloadedVector) database.read(address) else database.read(address, OfflineVectorStyle.MAX_BYTES)
+                val data = if (layer.isDownloadedVector) database.read(address) else database.read(address, VectorPackageV1.MAX_BYTES)
                 return if (data == null) TileReadResult.Missing else TileReadResult.Vector(ByteString(data), dense = layer.isDownloadedVector)
             }
             val bytes = database.read(address) ?: return TileReadResult.Missing

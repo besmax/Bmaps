@@ -157,7 +157,7 @@ class MirIosBgfxRaster(private val layer: CAMetalLayer) {
      * is 8 MiB of uploads between frames. Returns false if the active surface rejects the upload.
      */
     fun upload(slot: Int, width: Int, height: Int, rgba: ByteArray): Boolean {
-        if (owner == 0uL || !NSThread.isMainThread || slot < 0 || !validSize(width, height) ||
+        if (owner == 0uL || !NSThread.isMainThread || slot !in 0..63 || !validSize(width, height) ||
             rgba.size.toLong() != width.toLong() * height * 4) return false
         return rgba.usePinned { pixels ->
             mir_bgfx_raster_upload(owner, generation, slot.toUInt(), width.toUInt(), height.toUInt(),
@@ -202,7 +202,7 @@ class MirIosBgfxRaster(private val layer: CAMetalLayer) {
         uvAt: (Int) -> FloatArray?, groups: IntArray? = null,
     ): Boolean {
         if (owner == 0uL || !NSThread.isMainThread) return false
-        if (count == 0) return submitQuads(null, 0, atlasSlots)
+        if (count == 0) return submitQuads(null, 0, atlasSlots, groups)
         // The C struct contains only 32-bit words and a trailing byte. Use the generated stride including padding.
         val words = (count * sizeOf<mir_raster_quad>() + Int.SIZE_BYTES - 1) / Int.SIZE_BYTES
         if (words > Int.MAX_VALUE) return false
@@ -215,7 +215,7 @@ class MirIosBgfxRaster(private val layer: CAMetalLayer) {
                 val slot = slotAt(index)
                 val opacity = opacityAt(index)
                 val xy = xyAt(index)
-                if (slot < 0 || opacity !in 0f..1f || xy.size != 8) return false
+                if (slot !in 0..63 || opacity !in 0f..1f || xy.size != 8) return false
                 val quad = quads[index]
                 quad.slot = slot.toUInt()
                 quad.opacity = (opacity * UByte.MAX_VALUE.toInt()).roundToInt().toUByte()

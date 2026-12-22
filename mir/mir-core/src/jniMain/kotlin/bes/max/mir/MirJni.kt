@@ -6,6 +6,8 @@ License: https://polyformproject.org/licenses/noncommercial/1.0.0
 Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 */
 
+@file:JvmName("MirCapabilities")
+
 package bes.max.mir
 
 /** Returns the result of the first native binding check in this class loader. */

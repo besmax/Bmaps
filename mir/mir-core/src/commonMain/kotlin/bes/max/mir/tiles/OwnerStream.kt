@@ -47,6 +47,10 @@ internal class OwnerStream(
     private var dirty = false
     private var plan = Plan(emptyList(), false)
 
+    internal fun onTermination(action: () -> Unit) {
+        lifetime.invokeOnCompletion { action() }
+    }
+
     private fun conflict() = when {
         thread != tileThread() -> MirResult.Err(MirError.WrongThread)
         closing != null || !lifetime.isActive -> MirResult.Err(MirError.Closed)
@@ -77,7 +81,9 @@ internal class OwnerStream(
         conflict()?.let { return it }
         currentCoroutineContext().ensureActive()
         val next = layers.map { it.copy(levels = it.levels.toList(), coverage = it.coverage.toList()) }
-        if (next == this.layers && placements == order) return MirResult.Ok(Unit)
+        if (placements == order && next == this.layers && next.indices.all { i ->
+                next[i].reader === this.layers[i].reader
+            }) return MirResult.Ok(Unit)
         val byId = next.associateBy { it.id }
         if (byId.size != next.size || next.any { !it.valid() }) return MirResult.Err(MirError.InvalidArgument)
         if (placements != null && !validOrder(placements, byId)) return MirResult.Err(MirError.InvalidArgument)
@@ -89,7 +95,7 @@ internal class OwnerStream(
                 reset += old.id
             } else {
                 if (new.levels != old.levels || new.coverage != old.coverage ||
-                    new.painter !== old.painter && new.paintRevision == old.paintRevision
+                    new.painter != old.painter && new.paintRevision == old.paintRevision
                 ) return MirResult.Err(MirError.InvalidArgument)
                 if (new.reader !== old.reader || new.cost != old.cost) reset += old.id
                 if (new.paintRevision != old.paintRevision) retired += old.id

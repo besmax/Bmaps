@@ -25,6 +25,7 @@ import bes.max.bmaps.core.mapengine.metrics.MapPresentationCapture
 import bes.max.bmaps.core.mapengine.graphics.MirPixels
 import bes.max.bmaps.core.mapengine.vector.DENSE_TILE_BYTES
 import bes.max.bmaps.core.mapengine.vector.InspectedSources
+import bes.max.bmaps.core.mapengine.vector.VectorPackageV1
 import bes.max.bmaps.core.mapengine.vector.OfflineVectorStyle
 import bes.max.bmaps.core.mapengine.vector.VectorInspection
 import bes.max.bmaps.core.mapengine.vector.denseStyle
@@ -134,7 +135,7 @@ internal class TileSession private constructor(
                 is TileReadResult.Available -> validatedBytes(result)?.let { TilePayload.Available(it) }
                     ?: TilePayload.Failed(TileReadFailure.CORRUPT_DATA)
                 is TileReadResult.Vector -> when {
-                    result.bytes.size > (if (result.dense) DENSE_TILE_BYTES else OfflineVectorStyle.MAX_BYTES) -> TilePayload.Failed(TileReadFailure.RESPONSE_TOO_LARGE)
+                    result.bytes.size > (if (result.dense) DENSE_TILE_BYTES else VectorPackageV1.MAX_BYTES) -> TilePayload.Failed(TileReadFailure.RESPONSE_TOO_LARGE)
                     pyramid.tileSize != 512 -> TilePayload.Failed(TileReadFailure.UNSUPPORTED_CONTENT)
                     result.dense -> {
                         val retained = group?.let {

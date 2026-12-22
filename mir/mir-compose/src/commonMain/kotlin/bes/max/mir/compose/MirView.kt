@@ -12,6 +12,7 @@ import androidx.compose.runtime.*
 import bes.max.mir.*
 import bes.max.mir.tiles.*
 import kotlinx.coroutines.*
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.math.*
@@ -38,33 +39,91 @@ fun MirView(
     surfaceGeneration: Long,
     present: (TileFrame) -> TileSubmission,
     layers: MirTileLayers.() -> Unit,
+) = MirView(renderer, viewport, surfaceGeneration, present, { error(it) }, layers)
+
+/** Report rejected operations to [onFailure] and stop presenting the failed generation. */
+@Composable
+fun MirView(
+    renderer: MirRenderer,
+    viewport: SceneViewport,
+    surfaceGeneration: Long,
+    present: (TileFrame) -> TileSubmission,
+    onFailure: (MirError) -> Unit,
+    layers: MirTileLayers.() -> Unit,
 ) {
+    val failure by rememberUpdatedState(onFailure)
     val latestView by rememberUpdatedState(viewport)
     val latestLayers by rememberUpdatedState(layers)
     val submit by rememberUpdatedState(present)
     val gate = remember(renderer) { Mutex() }
     LaunchedEffect(renderer, surfaceGeneration) {
         gate.withLock {
-            val updates = Mutex()
-            try {
-                coroutineScope {
-                    launch {
-                        snapshotFlow { MirTileLayers.snapshot(latestLayers) to latestView }.collect { (content, view) ->
-                            updates.withLock {
-                                renderer.layers(content).requireAccepted()
-                                renderer.update(view, surfaceGeneration).requireAccepted()
-                            }
-                        }
-                    }
-                    while (isActive) {
-                        if (renderer.awaitFrame() != surfaceGeneration) continue
-                        val time = withFrameNanos { it }
-                        updates.withLock { renderer.draw(time, submit).requireAccepted() }
+            driveRenderer(renderer, surfaceGeneration, { latestView }, { latestLayers }, { submit(it) }, {}, { failure(it) })
+        }
+    }
+}
+
+internal suspend fun driveRenderer(
+    renderer: MirRenderer,
+    generation: Long,
+    viewport: () -> SceneViewport,
+    layers: () -> MirTileLayers.() -> Unit,
+    present: (TileFrame) -> TileSubmission,
+    submitted: (SceneViewport) -> Unit,
+    failure: (MirError) -> Unit,
+) {
+    val updates = Mutex()
+    try {
+        coroutineScope {
+            val changes = launch {
+                snapshotFlow { MirTileLayers.snapshot(layers()) to viewport() }.collect { (content, view) ->
+                    updates.withLock {
+                        renderer.layers(content).requireAccepted()
+                        renderer.update(view, generation).requireAccepted()
                     }
                 }
-            } finally {
-                withContext(NonCancellable) { renderer.suspendSurface(surfaceGeneration) }
             }
+            try {
+                while (isActive) {
+                    if (renderer.awaitFrame() != generation) continue
+                    val time = withFrameNanos { it }
+                    var result = TileSubmission.Dropped
+                    var accepted: SceneViewport? = null
+                    updates.withLock {
+                        renderer.draw(time) {
+                            accepted = it.viewport
+                            result = present(it)
+                            result
+                        }.requireAccepted()
+                    }
+                    if (result == TileSubmission.ContextLost) throw Rejected(MirError.DriverFailure)
+                    if (result == TileSubmission.Submitted) accepted?.let(submitted)
+                }
+            } finally {
+                changes.cancel()
+            }
+        }
+    } catch (rejection: Rejected) {
+        failure(rejection.reason)
+    } catch (_: kotlinx.coroutines.channels.ClosedReceiveChannelException) {
+        if (currentCoroutineContext().isActive) failure(MirError.Closed)
+    } finally {
+        withContext(NonCancellable) { renderer.suspendSurface(generation) }
+    }
+}
+
+internal suspend fun withRenderer(
+    limits: TileLimits,
+    budget: TileWorkBudget?,
+    failure: (MirError) -> Unit,
+    use: suspend (MirRenderer) -> Unit,
+) = coroutineScope {
+    when (val result = openMirRenderer(this, limits, budget)) {
+        is MirResult.Err -> failure(result.reason)
+        is MirResult.Ok -> try {
+            use(result.value)
+        } finally {
+            withContext(NonCancellable) { result.value.close() }
         }
     }
 }
@@ -77,22 +136,33 @@ fun MirView(
     surfaceGeneration: Long,
     present: (TileFrame) -> TileSubmission,
     layers: MirTileLayers.() -> Unit,
+) = MirView(limits, viewport, surfaceGeneration, present, { error(it) }, layers)
+
+/** Report rejected operations to [onFailure] and stop presenting the failed generation. */
+@Composable
+fun MirView(
+    limits: TileLimits,
+    viewport: SceneViewport,
+    surfaceGeneration: Long,
+    present: (TileFrame) -> TileSubmission,
+    onFailure: (MirError) -> Unit,
+    layers: MirTileLayers.() -> Unit,
 ) {
-    val owner = rememberCoroutineScope()
-    val renderer = remember(owner, limits) {
-        when (val result = openMirRenderer(owner, limits)) {
-            is MirResult.Ok -> result.value
-            is MirResult.Err -> error(result.reason)
+    val failure by rememberUpdatedState(onFailure)
+    val latestView by rememberUpdatedState(viewport)
+    val latestLayers by rememberUpdatedState(layers)
+    val submit by rememberUpdatedState(present)
+    val gate = remember { Mutex() }
+    val generation by rememberUpdatedState(surfaceGeneration)
+    LaunchedEffect(limits) {
+        gate.withLock {
+            withRenderer(limits, null, { failure(it) }) { renderer ->
+                snapshotFlow { generation }.collectLatest { token ->
+                    driveRenderer(renderer, token, { latestView }, { latestLayers }, { submit(it) }, {}, { failure(it) })
+                }
+            }
         }
     }
-    LaunchedEffect(renderer) {
-        try {
-            awaitCancellation()
-        } finally {
-            withContext(NonCancellable) { renderer.close() }
-        }
-    }
-    MirView(renderer, viewport, surfaceGeneration, present, layers)
 }
 
 /** Drive normalized XYZ layers on a caller-owned surface at the supplied geographic pose. */
@@ -111,6 +181,8 @@ fun MirMap(
     MirView(renderer, mercatorViewport(longitude, latitude, zoom, width, height), surfaceGeneration, present, layers)
 }
 
+private class Rejected(val reason: MirError) : Exception()
+
 private fun MirResult<Unit>.requireAccepted() {
-    if (this is MirResult.Err) error(reason)
+    if (this is MirResult.Err) throw Rejected(reason)
 }
