@@ -67,3 +67,11 @@ class EngineDependenciesTest(unittest.TestCase):
             (folder / "Model.kt").write_text("package engine.model\nclass Caption")
             (folder / "Root.kt").write_text("package engine\nclass Config")
             self.assertEqual(dependencies(Path(root), "engine")["view"], {"model"})
+
+    def test_import_separated_by_a_comment_is_a_dependency(self):
+        with tempfile.TemporaryDirectory() as root:
+            folder = Path(root) / "commonMain/kotlin"
+            folder.mkdir(parents=True)
+            (folder / "View.kt").write_text("package engine.view\nimport/* client */engine.Config")
+            (folder / "Model.kt").write_text("package engine\nclass Config")
+            self.assertEqual(dependencies(Path(root), "engine")["view"], {"root"})

@@ -32,8 +32,8 @@ def dependencies(root=None, prefix="bes.max.bmaps.core.mapengine"):
                    if path.relative_to(root).parts[1] in ("java", "kotlin")
                    and not path.relative_to(root).parts[0].lower().endswith("test"))
     source = Path(__file__).with_name("EngineReferences.java")
-    result = subprocess.run(["java", "-cp", compiler_classpath(), str(source), *files],
-                            check=True, capture_output=True, text=True)
+    result = subprocess.run(["java", "-Dstdout.encoding=UTF-8", "-cp", compiler_classpath(), str(source), *files],
+                            check=True, stdout=subprocess.PIPE, encoding="utf-8")
     for path, text in zip(files, result.stdout.splitlines(), strict=True):
         text = re.sub(r"\s*\.\s*", ".", text)
         declaration = re.search(r"\bpackage\s+([\w.]+)", text)

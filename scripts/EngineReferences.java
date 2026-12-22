@@ -23,7 +23,9 @@ class EngineReferences {
                     code.append(lexer.getTokenText().replace("`", ""));
                 } else if (token == KtTokens.PACKAGE_KEYWORD) {
                     code.append("package ");
-                } else if (!KtTokens.COMMENTS.contains(token)) {
+                } else if (KtTokens.COMMENTS.contains(token)) {
+                    code.append(' ');
+                } else {
                     code.append(token == KtTokens.WHITE_SPACE ? ' ' : ';');
                 }
                 lexer.advance();
