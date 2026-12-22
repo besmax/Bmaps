@@ -2,3 +2,6 @@ sample-assets/third-party/bgfx/*.txt -text -whitespace
 
 # Kotlin ABI dumps end with a generated blank line.
 mir-*/api/jvm/*.api whitespace=-blank-at-eof
+
+# Preserve the original Markdown hard breaks in the mirrored permissions document.
+COMMERCIAL-LICENSE.md -text whitespace=-blank-at-eol
