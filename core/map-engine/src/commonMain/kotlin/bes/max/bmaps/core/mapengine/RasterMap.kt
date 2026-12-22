@@ -140,12 +140,15 @@ private fun RasterMapContent(
             val named = foreground.insertVectors(base.draws.size, names + pois.map { poi -> poi.draw })
             val result = named.insertVectors(base.draws.size, vectors)
             if (preview == null) result else MirOverlayFrame(
-                if (canvasPreview) checkNotNull(preview).reference(result.frame) else result.frame.copy().also { frame ->
-                    (preview as? GraphicsPreview)?.bind(frame, it.camera.visibleWindow, faces)
-                },
+                if (canvasPreview) checkNotNull(preview).reference(result.frame) else result.frame.copy(),
                 result.markers, result.paths,
             )
         }
+    }
+    val submission = remember(preview, overlays) {
+        if (!canvasPreview && preview is GraphicsPreview && overlays != null && scene != null)
+            preview.bind(overlays.frame, scene.camera.visibleWindow, faces)
+        else preview
     }
     selection?.ReportStats(overlays?.markers.orEmpty(), onMarkerStats)
     val paired by renderer.comparingMaps.collectAsStateWithLifecycle()
@@ -189,7 +192,7 @@ private fun RasterMapContent(
             surface = { surfaceModifier ->
                 if (generation != null) {
                     if (canvasPreview) MirCanvasPreview(overlays?.frame)
-                    else MirGraphicsSurface(scene?.camera?.session, overlays?.frame, capture, surfaceModifier, renderer.lab, preview,
+                    else MirGraphicsSurface(scene?.camera?.session, overlays?.frame, capture, surfaceModifier, renderer.lab, submission,
                         scene?.unavailable ?: {})
                 }
             },
