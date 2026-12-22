@@ -43,12 +43,15 @@ fun VectorLabControls(renderer: RasterMapRenderer) {
         Icon(painterResource(Res.drawable.ic_info), stringResource(Res.string.lab_vector_diagnostics))
     }
     if (panel == VectorLabPanel.Closed) return
+    var city by remember(renderer) { mutableStateOf(false) }
+    var pitch by remember(renderer) { mutableIntStateOf(42) }
+    if (city) VectorCityPreview(renderer,pitch)
     DisposableEffect(renderer) {
         renderer.setVectorInspection(true)
         onDispose { renderer.setVectorInspection(false) }
     }
     when (panel) {
-        VectorLabPanel.Settings -> VectorLabSettings(renderer,
+        VectorLabPanel.Settings -> VectorLabSettings(renderer, city, pitch, { city = it }, { pitch = it },
             onClose = { panel = VectorLabPanel.Inspecting }, onExit = { panel = VectorLabPanel.Closed })
         VectorLabPanel.Inspecting -> {
             val selected by renderer.selectedVectorFeature.collectAsStateWithLifecycle()
@@ -62,7 +65,8 @@ fun VectorLabControls(renderer: RasterMapRenderer) {
 private enum class VectorLabPanel { Closed, Settings, Inspecting }
 
 @Composable
-private fun VectorLabSettings(renderer: RasterMapRenderer, onClose: () -> Unit, onExit: () -> Unit) {
+private fun VectorLabSettings(renderer: RasterMapRenderer, city: Boolean, pitch: Int,
+    setCity: (Boolean) -> Unit, setPitch: (Int) -> Unit, onClose: () -> Unit, onExit: () -> Unit) {
     val path by renderer.vectorPath.collectAsStateWithLifecycle()
     val available by renderer.vectorCategories.collectAsStateWithLifecycle()
     val hidden by renderer.hiddenVectorCategories.collectAsStateWithLifecycle()
@@ -73,6 +77,14 @@ private fun VectorLabSettings(renderer: RasterMapRenderer, onClose: () -> Unit, 
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 VectorPathOptions(path, renderer::setVectorPath)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(stringResource(Res.string.lab_graphics_city), Modifier.weight(1f))
+                    Switch(city, setCity)
+                }
+                if (city) {
+                    Text("$pitch°")
+                    Slider(pitch.toFloat(), { setPitch(it.toInt()) }, valueRange = 0f..55f)
+                }
                 InertiaOption(renderer)
                 TileTrials(renderer)
                 VectorCategoryList(categories, renderer::setVectorCategoryVisible)
