@@ -22,6 +22,7 @@ class PoiIconPages(
     private val keys: List<String>
     private val slots: Map<String, Int>
     private val pages = linkedMapOf<Int, List<PoiIconRegion>>()
+    internal var retainedPages = 2
     private val edge = fallback.width
     private val fallbackRgba = fallback.rgba
 
@@ -35,11 +36,17 @@ class PoiIconPages(
 
     /** Resolve an icon by catalog key, recycling the least recently used page when needed. */
     fun region(key: String): PoiIconRegion {
+        return lookup(key, null)
+    }
+
+    internal fun lookup(key: String, frame: MutableMap<Int, List<PoiIconRegion>>?): PoiIconRegion {
         val slot = slots[key] ?: 0
         val index = slot / 4
+        frame?.get(index)?.let { return it[slot % 4] }
         val page = pages.remove(index) ?: createPage(index)
-        if (pages.size == 2) pages.remove(pages.keys.first())
+        if (pages.size == retainedPages) pages.remove(pages.keys.first())
         pages[index] = page
+        frame?.put(index, page)
         return page[slot % 4]
     }
 

@@ -271,7 +271,19 @@ val rgba = requireNotNull(drawing.renderRgba())
 
 Submit the pixels or use `drawing.contours()` with the returned style for indexed packing. Keep a single `VectorPresentation` per renderer. After confirmation of a full 512 × 512 tile, call `presentation.present(frame, listOf(VectorPlacement(drawing, 0.0, 0.0, 512.0, 0.0, 0.0, 512.0)))`. Pass the same increasing frame ID to `presentation.query(frame, x, y, setOf("transportation"))`. Use the original tile basis with normalized clip bounds and child scale for cropped fragments. Clear with a newer empty presentation. The [style tests](mir-core/src/nativeClusterTest/kotlin/bes/max/mir/VectorFeaturesTest.kt) cover typed filters and highlighting. The [query examples](mir-core/src/nativeClusterTest/kotlin/bes/max/mir/VectorPresentationTest.kt) cover rotation, holes and stale frames.
 
-For point symbols, use [PoiIconPages](mir-core/src/commonMain/kotlin/bes/max/mir/graphics/PoiIconPages.kt) and pick the icons actually placed. For connected text, pass the original layer order to `paths.namesForChild(scale, x, y, layers)`. See [child labels](mir-core/src/nativeClusterTest/kotlin/bes/max/mir/VectorNameTest.kt), [shaped runs](mir-compose/src/jvmTest/kotlin/bes/max/mir/compose/vector/CurvedVectorNameTest.kt) and [icon recycling](mir-core/src/commonTest/kotlin/bes/max/mir/graphics/PoiIconPagesTest.kt).
+For point symbols, implement [PoiSymbol](mir-core/src/commonMain/kotlin/bes/max/mir/graphics/PoiGrid.kt) on your own objects. Map source properties to [StandardPoi](mir-core/src/commonMain/kotlin/bes/max/mir/graphics/StandardPoi.kt) keys and filter with `StandardPoi.visible` at the camera zoom. Unknown keys are opt-in. Use `StandardPoi.pages()` once per owner, or provide [custom artwork](mir-core/src/commonMain/kotlin/bes/max/mir/graphics/PoiIconPages.kt) and your own visibility rules.
+
+```kotlin
+val grid = PoiGrid.forSpan(worldWidth, worldHeight)
+val ordered = grid.order(points.filter { StandardPoi.visible(it.icon, zoom) })
+val placed = pages.placePois(ordered, viewport.width, viewport.height, 24f, labels,
+    project = { viewport.project(ScenePoint(it.x, it.y)) })
+val hit = placed.asReversed().firstOrNull { it.contains(tapX, tapY) }?.poi
+```
+
+Cache the order while the grid and eligible data stay equal. For large inputs use `grid.prepare` and stream visible points into `PoiCandidates` on overflow. Submit each returned `draw` after the labels and retain the accepted list with its frame for picking. A projection may return null to exclude an occluded anchor. Placement reserves visible label bounds and uses one icon size per call. Custom catalogs keep two recent pages between calls and share each touched page throughout a placement. The standard catalog keeps all four pages. See [placement tests](mir-core/src/commonTest/kotlin/bes/max/mir/graphics/PoiLayoutTest.kt).
+
+For connected text, pass the original layer order to `paths.namesForChild(scale, x, y, layers)`. See [child labels](mir-core/src/nativeClusterTest/kotlin/bes/max/mir/VectorNameTest.kt), [shaped runs](mir-compose/src/jvmTest/kotlin/bes/max/mir/compose/vector/CurvedVectorNameTest.kt) and [icon recycling](mir-core/src/commonTest/kotlin/bes/max/mir/graphics/PoiIconPagesTest.kt).
 
 Enable `decodeVectorPaths(bytes, layers, lineNames = true)` to receive named lines after point labels. The longest segment with its midpoint in the half-open tile supplies the anchor and normalized direction. Use the projected segment length to reject text that does not fit.
 
