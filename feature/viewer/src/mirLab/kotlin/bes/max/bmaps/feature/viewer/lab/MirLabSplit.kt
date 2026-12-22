@@ -532,6 +532,9 @@ private fun LabPane(session: LabSession, pane: Pane, handle: MutableState<Offset
         spider?.let { active ->
             SpiderOverlay(active) { id -> spider = null; select(id) }
         }
+        if (session.map.vector && !options.immersive) {
+            LabPoiPanel(renderer, Modifier.align(Alignment.TopEnd).padding(8.dp))
+        }
         if (failed) Surface(Modifier.align(Alignment.Center), color = MaterialTheme.colorScheme.errorContainer) {
             Text(stringResource(Res.string.lab_error), Modifier.padding(12.dp))
         }

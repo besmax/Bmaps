@@ -53,11 +53,7 @@ fun VectorLabControls(renderer: RasterMapRenderer) {
     when (panel) {
         VectorLabPanel.Settings -> VectorLabSettings(renderer, city, pitch, { city = it }, { pitch = it },
             onClose = { panel = VectorLabPanel.Inspecting }, onExit = { panel = VectorLabPanel.Closed })
-        VectorLabPanel.Inspecting -> {
-            val selected by renderer.selectedVectorFeature.collectAsStateWithLifecycle()
-            val details = remember(selected) { selected?.toLabDetails() }
-            details?.let { VectorFeatureDetails(it, renderer::clearVectorFeature) }
-        }
+        VectorLabPanel.Inspecting -> SelectedVectorDetails(renderer)
         VectorLabPanel.Closed -> Unit
     }
 }
@@ -255,4 +251,35 @@ private fun PaneLabel(text: String, modifier: Modifier) {
         color = MaterialTheme.colorScheme.surface.copy(alpha = .9f)) {
         Text(text, Modifier.padding(horizontal = 14.dp, vertical = 8.dp), style = MaterialTheme.typography.titleMedium)
     }
+}
+
+@Composable
+internal fun LabPoiPanel(renderer: RasterMapRenderer, modifier: Modifier) {
+    var open by remember(renderer) { mutableStateOf(false) }
+    FilledTonalButton(onClick = { open = true }, modifier = modifier) {
+        Text(stringResource(Res.string.lab_poi))
+    }
+    if (!open) {
+        SelectedVectorDetails(renderer)
+        return
+    }
+    val available by renderer.vectorCategories.collectAsStateWithLifecycle()
+    val hidden by renderer.hiddenVectorCategories.collectAsStateWithLifecycle()
+    val categories = remember(available, hidden) { vectorLabCategories(available, hidden) }
+    AlertDialog(
+        onDismissRequest = { open = false },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                VectorCategoryList(categories, renderer::setVectorCategoryVisible)
+            }
+        },
+        confirmButton = { TextButton({ open = false }) { Text(stringResource(Res.string.lab_done)) } },
+    )
+}
+
+@Composable
+private fun SelectedVectorDetails(renderer: RasterMapRenderer) {
+    val selected by renderer.selectedVectorFeature.collectAsStateWithLifecycle()
+    val details = remember(selected) { selected?.toLabDetails() }
+    details?.let { VectorFeatureDetails(it, renderer::clearVectorFeature) }
 }

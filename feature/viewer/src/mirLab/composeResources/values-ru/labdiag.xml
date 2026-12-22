@@ -34,6 +34,7 @@
     <string name="lab_vector_split">Сравнение · ЦП слева, кандидат справа</string>
     <string name="lab_vector_exit">Выйти из диагностики</string>
     <string name="lab_vector_inspect">Закройте панель и коснитесь объекта карты, чтобы увидеть его атрибуты.</string>
+    <string name="lab_poi">Значки POI</string>
     <string name="lab_vector_categories">Категории точек интереса</string>
     <string name="lab_vector_no_categories">Нет данных о категориях</string>
     <string name="lab_vector_cpu_time">Время отправки кадра (мс) · %1$s</string>

@@ -35,6 +35,7 @@
     <string name="lab_vector_split">Split · CPU left, candidate right</string>
     <string name="lab_vector_exit">Exit diagnostics</string>
     <string name="lab_vector_inspect">Close this panel and tap a map feature to inspect it.</string>
+    <string name="lab_poi">POI</string>
     <string name="lab_vector_categories">Points of interest</string>
     <string name="lab_vector_no_categories">No categories reported</string>
     <string name="lab_vector_cpu_time">Submission wall time (ms) · %1$s</string>
