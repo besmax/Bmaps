@@ -10,7 +10,7 @@ package bes.max.bmaps.core.mapengine.vector
 
 import bes.max.bmaps.core.mapengine.render.MirPixels
 import bes.max.bmaps.core.mapengine.tiles.TilePayload
-import bes.max.bmaps.core.mapengine.tiles.VectorDetail
+import bes.max.bmaps.core.mapengine.VectorDetail
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap

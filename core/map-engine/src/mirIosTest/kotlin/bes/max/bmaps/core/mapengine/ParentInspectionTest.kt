@@ -10,7 +10,6 @@ package bes.max.bmaps.core.mapengine
 
 import bes.max.bmaps.core.mapengine.tiles.TilePayload
 import bes.max.bmaps.core.mapengine.tiles.TileSession
-import bes.max.bmaps.core.mapengine.tiles.VectorDetail
 import bes.max.bmaps.core.mapengine.tiles.VectorDetailSource
 import kotlin.test.*
 import kotlinx.coroutines.runBlocking

@@ -52,9 +52,9 @@ import androidx.compose.runtime.collectAsState
 import bmaps.feature.viewer.generated.resources.lab_adaptive
 import bmaps.feature.viewer.generated.resources.lab_fallback
 import bes.max.bmaps.core.mapengine.MapWindow
-import bes.max.bmaps.core.mapengine.MapView
+import bes.max.bmaps.core.mapengine.integration.MapView
 import bes.max.bmaps.core.mapengine.diagnostics.MapGraphicsMode
-import bes.max.bmaps.core.mapengine.MapRenderer
+import bes.max.bmaps.core.mapengine.integration.MapRenderer
 import bmaps.feature.viewer.generated.resources.Res
 import bmaps.feature.viewer.generated.resources.lab_admission_badge_fallback
 import bmaps.feature.viewer.generated.resources.lab_admission_candidates

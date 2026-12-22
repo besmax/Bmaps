@@ -13,7 +13,6 @@ import bes.max.bmaps.core.mapengine.MapWindow
 import bes.max.bmaps.core.mapengine.camera.MapCameraSnapshot
 import bes.max.bmaps.core.mapengine.camera.coverageWindow
 import bes.max.bmaps.core.mapengine.camera.screenPosition
-import bes.max.bmaps.core.mapengine.composeMarkers
 import bes.max.bmaps.core.mapengine.render.MAX_QUADS
 import bes.max.bmaps.core.mapengine.render.MIR_PIN_SIZE
 import bes.max.bmaps.core.mapengine.render.mirScreenPosition

@@ -6,10 +6,11 @@ License: https://polyformproject.org/licenses/noncommercial/1.0.0
 Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 */
 
-package bes.max.bmaps.core.mapengine.overlay
+package bes.max.bmaps.core.mapengine.integration
+
+import bes.max.bmaps.core.mapengine.*
 
 import bes.max.bmaps.core.mapengine.MapPoint
-import bes.max.bmaps.core.mapengine.MapRenderer
 import bes.max.bmaps.core.mapengine.render.mirScreenPosition
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box

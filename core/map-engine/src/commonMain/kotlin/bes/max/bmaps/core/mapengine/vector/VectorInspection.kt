@@ -9,7 +9,6 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 package bes.max.bmaps.core.mapengine.vector
 
 import bes.max.bmaps.core.mapengine.MapPoint
-import bes.max.bmaps.core.mapengine.MirPresentation
 import bes.max.bmaps.core.mapengine.TileKey
 import bes.max.bmaps.core.mapengine.camera.screenPosition
 import bes.max.bmaps.core.mapengine.render.MapGraphicsHandle
@@ -18,7 +17,7 @@ import bes.max.bmaps.core.mapengine.render.MirGraphicsFrame
 import bes.max.bmaps.core.mapengine.render.MirPixels
 import bes.max.bmaps.core.mapengine.terrain.BuildingSource
 import bes.max.bmaps.core.mapengine.terrain.parentWindow
-import bes.max.bmaps.core.mapengine.tiles.VectorDetail
+import bes.max.bmaps.core.mapengine.VectorDetail
 import bes.max.bmaps.core.mapengine.tiles.VectorDetailSource
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key

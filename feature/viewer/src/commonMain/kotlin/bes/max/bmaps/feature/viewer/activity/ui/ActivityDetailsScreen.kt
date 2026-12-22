@@ -8,6 +8,9 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.viewer.activity.ui
 
+import bes.max.bmaps.core.mapengine.integration.MapRenderer
+import bes.max.bmaps.core.mapengine.integration.MapView
+
 import bes.max.bmaps.core.mapengine.overlay.CurrentLocationMarker
 import bes.max.bmaps.core.mapengine.overlay.MapMarker
 import bes.max.bmaps.core.mapengine.overlay.MapMarkerAnchor

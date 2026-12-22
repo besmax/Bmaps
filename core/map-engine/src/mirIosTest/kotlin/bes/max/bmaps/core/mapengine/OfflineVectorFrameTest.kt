@@ -13,7 +13,6 @@ import bes.max.bmaps.core.mapengine.tiles.MirTileFrames
 import bes.max.bmaps.core.mapengine.tiles.TileSession
 import bes.max.bmaps.core.mapengine.tiles.TileTrial
 import bes.max.bmaps.core.mapengine.tiles.TileTrialControls
-import bes.max.bmaps.core.mapengine.tiles.VectorDetail
 import bes.max.bmaps.core.mapengine.tiles.VectorDetailSource
 import bes.max.bmaps.core.mapengine.vector.DenseStyle
 import bes.max.bmaps.core.mapengine.vector.OfflineVectorStyle

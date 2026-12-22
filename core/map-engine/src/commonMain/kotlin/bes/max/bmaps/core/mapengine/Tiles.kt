@@ -8,11 +8,16 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.core.mapengine
 
-import bes.max.bmaps.core.mapengine.tiles.VectorDetail
 import kotlinx.io.bytestring.ByteString
 import kotlinx.serialization.Serializable
 
 @Serializable
+data class VectorDetail(val factor: Int = 1, val x: Int = 0, val y: Int = 0) {
+    init {
+        require(factor in setOf(1, 2, 4, 8) && x in 0 until factor && y in 0 until factor)
+    }
+}
+
 data class TileKey(val level: Int, val column: Long, val row: Long)
 
 @Serializable

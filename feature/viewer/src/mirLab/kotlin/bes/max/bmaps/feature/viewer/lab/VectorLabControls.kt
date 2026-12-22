@@ -10,7 +10,7 @@ package bes.max.bmaps.feature.viewer.lab
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.background
-import bes.max.bmaps.core.mapengine.MapView
+import bes.max.bmaps.core.mapengine.integration.MapView
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -26,7 +26,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import bes.max.bmaps.core.mapengine.tiles.TileConstraint
 import bes.max.bmaps.core.mapengine.tiles.TileTrial
 import bes.max.bmaps.core.mapengine.vector.MapVectorPath
-import bes.max.bmaps.core.mapengine.MapRenderer
+import bes.max.bmaps.core.mapengine.integration.MapRenderer
 import bes.max.bmaps.feature.viewer.lab.presentation.VectorLabCategory
 import bes.max.bmaps.feature.viewer.lab.presentation.toLabDetails
 import bes.max.bmaps.feature.viewer.lab.presentation.vectorLabCategories

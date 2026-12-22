@@ -6,7 +6,14 @@ License: https://polyformproject.org/licenses/noncommercial/1.0.0
 Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 */
 
-package bes.max.bmaps.core.mapengine
+package bes.max.bmaps.core.mapengine.integration
+
+import bes.max.bmaps.core.mapengine.camera.CameraCommand
+import bes.max.bmaps.core.mapengine.camera.CameraMoveOutcome
+import bes.max.bmaps.core.mapengine.camera.MapController
+import bes.max.bmaps.core.mapengine.vector.MirPresentation
+
+import bes.max.bmaps.core.mapengine.*
 
 import bes.max.bmaps.core.mapengine.camera.contains
 import bes.max.bmaps.core.mapengine.camera.MapCameraSnapshot
@@ -54,18 +61,6 @@ import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 
 internal fun List<TileLayer>.drawableLayers() = filter { it.visible && it.opacity > 0f }
-
-internal data class MirPresentation(
-    val camera: MapCameraSnapshot,
-    val frame: MirGraphicsFrame,
-    val interactions: MapInteractions,
-    val move: (MapViewport) -> Unit,
-    val tap: (MapPoint) -> Unit,
-    val unavailable: () -> Unit,
-    val names: List<MapVectorName> = emptyList(),
-    val inspected: List<InspectedTile> = emptyList(),
-    val evicted: Int = 0,
-)
 
 internal data class MapRendererState(val mir: MirPresentation? = null)
 data class MapRendererEvent(val generation: Int, val event: MapEvent)

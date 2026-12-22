@@ -38,7 +38,7 @@ import bes.max.bmaps.core.mapengine.overlay.MapMarkerStats
 import bes.max.bmaps.core.mapengine.diagnostics.MapPresentationProfile
 import bes.max.bmaps.core.mapengine.diagnostics.MapPresentationSource
 import bes.max.bmaps.core.mapengine.diagnostics.MapPresentationTiming
-import bes.max.bmaps.core.mapengine.MapRenderer
+import bes.max.bmaps.core.mapengine.integration.MapRenderer
 import bmaps.feature.viewer.generated.resources.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive

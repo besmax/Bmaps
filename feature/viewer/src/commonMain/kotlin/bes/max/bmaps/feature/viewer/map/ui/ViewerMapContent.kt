@@ -43,13 +43,13 @@ import bes.max.bmaps.core.mapengine.overlay.CURRENT_LOCATION_MARKER
 import bes.max.bmaps.core.mapengine.overlay.CurrentLocationMarker
 import bes.max.bmaps.core.mapengine.camera.MapCameraSnapshot
 import bes.max.bmaps.core.mapengine.overlay.MapMarker
-import bes.max.bmaps.core.mapengine.MapRenderer
+import bes.max.bmaps.core.mapengine.integration.MapRenderer
 import bes.max.bmaps.core.mapengine.overlay.MapMarkerImage
 import bes.max.bmaps.core.mapengine.overlay.toMarkerBitmap
 import bes.max.bmaps.core.mapengine.MapPoint
 import bes.max.bmaps.core.mapengine.coordinateAt
 import bes.max.bmaps.core.mapengine.overlay.MapPath
-import bes.max.bmaps.core.mapengine.MapView
+import bes.max.bmaps.core.mapengine.integration.MapView
 import bes.max.bmaps.core.mapengine.positionOf
 import bes.max.bmaps.core.mapengine.GeographicCoordinate
 

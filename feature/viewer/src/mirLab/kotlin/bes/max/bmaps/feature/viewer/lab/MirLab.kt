@@ -8,6 +8,8 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.viewer.lab
 
+import bes.max.bmaps.core.mapengine.integration.MapRenderer
+
 import bes.max.bmaps.core.mapengine.diagnostics.MapGraphicsMode
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*

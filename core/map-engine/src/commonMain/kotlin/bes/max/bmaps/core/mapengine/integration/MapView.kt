@@ -6,7 +6,11 @@ License: https://polyformproject.org/licenses/noncommercial/1.0.0
 Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 */
 
-package bes.max.bmaps.core.mapengine
+package bes.max.bmaps.core.mapengine.integration
+
+import bes.max.bmaps.core.mapengine.render.comparisonPane
+
+import bes.max.bmaps.core.mapengine.*
 
 import bes.max.bmaps.core.mapengine.camera.MapCameraSnapshot
 import bes.max.bmaps.core.mapengine.camera.rotateRaster
@@ -266,9 +270,6 @@ private fun MapViewContent(
         )
     }
 }
-
-internal fun comparisonPane(size: IntSize): IntSize = if (size.width > size.height)
-    IntSize(size.width / 2, size.height) else IntSize(size.width, size.height / 2)
 
 internal fun MirOverlayFrame.composeMarkers(): List<MapMarker> = markers.filterNot { it.gpu }
 

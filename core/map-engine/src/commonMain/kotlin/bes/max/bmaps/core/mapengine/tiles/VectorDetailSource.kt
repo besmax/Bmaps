@@ -8,6 +8,8 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.core.mapengine.tiles
 
+import bes.max.bmaps.core.mapengine.VectorDetail
+
 import bes.max.bmaps.core.mapengine.TileKey
 import bes.max.bmaps.core.mapengine.TileReadFailure
 import bes.max.bmaps.core.mapengine.TileReadResult
@@ -17,12 +19,6 @@ import bes.max.bmaps.core.mapengine.vector.DENSE_TILE_BYTES
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-
-data class VectorDetail(val factor: Int = 1, val x: Int = 0, val y: Int = 0) {
-    init {
-        require(factor in setOf(1, 2, 4, 8) && x in 0 until factor && y in 0 until factor)
-    }
-}
 
 /** Address a finer display grid without requesting nonexistent source levels. */
 class VectorDetailSource(private val source: TileSource, internal val maximum: Int) : TileSource {

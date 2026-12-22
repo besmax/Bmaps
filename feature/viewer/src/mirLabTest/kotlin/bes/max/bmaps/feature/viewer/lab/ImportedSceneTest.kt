@@ -8,7 +8,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.viewer.lab
 
-import bes.max.bmaps.core.mapengine.tiles.VectorDetail
+import bes.max.bmaps.core.mapengine.VectorDetail
 import bes.max.bmaps.core.mapengine.*
 import bes.max.bmaps.feature.viewer.map.presentation.LocalOnlyRepository
 import kotlinx.coroutines.test.runTest

@@ -10,7 +10,7 @@ package bes.max.bmaps.feature.viewer.lab
 
 import bes.max.bmaps.core.mapengine.vector.MapVectorFeature
 import bes.max.bmaps.core.mapengine.vector.MapVectorPath
-import bes.max.bmaps.core.mapengine.MapRenderer
+import bes.max.bmaps.core.mapengine.integration.MapRenderer
 import bes.max.bmaps.feature.viewer.lab.presentation.toLabDetails
 import bes.max.bmaps.feature.viewer.lab.presentation.vectorLabCategories
 import kotlin.test.Test

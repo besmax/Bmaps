@@ -9,7 +9,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 package bes.max.bmaps.core.mapengine.terrain
 
 import bes.max.bmaps.core.mapengine.MapWindow
-import bes.max.bmaps.core.mapengine.MirPresentation
+import bes.max.bmaps.core.mapengine.vector.MirPresentation
 import bes.max.bmaps.core.mapengine.camera.coverageWindow
 import androidx.compose.runtime.*
 import kotlin.math.*

@@ -10,7 +10,7 @@ package bes.max.bmaps.core.mapengine.vector
 
 import bes.max.bmaps.core.mapengine.MapWindow
 import bes.max.bmaps.core.mapengine.render.MirGraphicsQuad
-import bes.max.bmaps.core.mapengine.tiles.VectorDetail
+import bes.max.bmaps.core.mapengine.VectorDetail
 
 internal data class VectorTileTransform(
     val x: Double, val y: Double, val rightX: Double, val rightY: Double,

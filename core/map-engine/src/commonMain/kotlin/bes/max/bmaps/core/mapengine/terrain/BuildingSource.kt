@@ -10,7 +10,7 @@ package bes.max.bmaps.core.mapengine.terrain
 
 import bes.max.bmaps.core.mapengine.MapPoint
 import bes.max.bmaps.core.mapengine.MapWindow
-import bes.max.bmaps.core.mapengine.tiles.VectorDetail
+import bes.max.bmaps.core.mapengine.VectorDetail
 import bes.max.mir.VectorFeature
 import bes.max.mir.VectorFeatures
 import bes.max.mir.VectorKind

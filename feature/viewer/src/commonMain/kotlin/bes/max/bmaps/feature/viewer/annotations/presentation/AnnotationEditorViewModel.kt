@@ -10,6 +10,10 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.viewer.annotations.presentation
 
+import bes.max.bmaps.core.mapengine.camera.CameraMoveOutcome
+import bes.max.bmaps.core.mapengine.camera.CameraMoveResult
+import bes.max.bmaps.core.mapengine.camera.MapController
+
 import bes.max.bmaps.core.mapengine.camera.MapCameraSnapshot
 import bes.max.bmaps.core.mapengine.camera.coverageWindow
 import bes.max.bmaps.core.mapengine.tiles.worldWindow

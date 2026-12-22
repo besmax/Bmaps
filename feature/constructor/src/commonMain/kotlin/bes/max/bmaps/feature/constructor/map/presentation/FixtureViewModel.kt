@@ -8,6 +8,8 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.constructor.map.presentation
 
+import bes.max.bmaps.core.mapengine.integration.MapRenderer
+
 import bes.max.bmaps.core.mapengine.render.RendererRetryBudget
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope

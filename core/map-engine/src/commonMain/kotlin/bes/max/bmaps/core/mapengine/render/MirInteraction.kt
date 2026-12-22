@@ -8,10 +8,10 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.core.mapengine.render
 
-import bes.max.bmaps.core.mapengine.MapController
+import bes.max.bmaps.core.mapengine.camera.MapController
 import bes.max.bmaps.core.mapengine.MapInteractions
 import bes.max.bmaps.core.mapengine.MapPoint
-import bes.max.bmaps.core.mapengine.MirPresentation
+import bes.max.bmaps.core.mapengine.vector.MirPresentation
 import bes.max.bmaps.core.mapengine.camera.MapCameraSnapshot
 import bes.max.bmaps.core.mapengine.camera.MapTiltGesture
 import bes.max.mir.graphics.hitGeometry

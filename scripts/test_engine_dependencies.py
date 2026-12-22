@@ -29,3 +29,6 @@ class EngineDependenciesTest(unittest.TestCase):
 
     def test_diamond_and_self_imports_are_acyclic(self):
         self.assertEqual(cycles({"view": {"tiles", "camera"}, "tiles": {"model"}, "camera": {"model"}}), [])
+
+    def test_map_contracts_are_leaves(self):
+        self.assertEqual(dependencies()["root"], set())

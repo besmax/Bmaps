@@ -36,8 +36,8 @@ import bes.max.bmaps.feature.viewer.position.presentation.formatCoordinateAxes
 import bes.max.bmaps.feature.viewer.position.presentation.fixedDecimal
 import bes.max.bmaps.core.mapengine.camera.MapCameraSnapshot
 import bes.max.bmaps.core.mapengine.MapPoint
-import bes.max.bmaps.core.mapengine.overlay.MapCallout
-import bes.max.bmaps.core.mapengine.MapRenderer
+import bes.max.bmaps.core.mapengine.integration.MapCallout
+import bes.max.bmaps.core.mapengine.integration.MapRenderer
 import bmaps.feature.viewer.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.StringResource
