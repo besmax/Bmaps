@@ -68,6 +68,7 @@ interface TileStream {
 /**
  * Open detached on a confined [owner] dispatcher. [requestFrame] must post a tick for the
  * supplied generation without throwing or reentering. Call all operations on this thread.
+ * Returns [MirError.DriverFailure] when the native planner is unavailable.
  * Plan work is bounded to one million visits. Frame ceilings must fit GraphicsFrame.
  */
 fun openTileStream(
@@ -95,6 +96,7 @@ fun openTileStream(
             maxDraws !in 1..10000 || maxImages !in 1..64 || maxUploadBytes <= 0 ||
             maxVisibleBytes <= 0 || maxEncodedBytes <= 0 || maxDecodedBytes <= 0 || maxWorkingBytes <= 0 ->
             MirResult.Err(MirError.InvalidArgument)
+        !mirNativeAvailable() -> MirResult.Err(MirError.DriverFailure)
         else -> MirResult.Ok(OwnerStream(owner, limits, requestFrame, budget?.client()))
     }
 }

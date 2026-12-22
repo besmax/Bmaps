@@ -12,7 +12,7 @@ import android.view.Surface
 
 /** Low-level Android raster binding. Call on the surface owner thread. Zero indicates success. */
 object MirBgfxAndroidNative {
-    init { System.loadLibrary("mir") }
+    init { check(bes.max.mir.mirNativeAvailable()) { "Incompatible Mir native library" } }
 
     /** Attach a surface in pixels. On success owner[0] receives the handle used until stop. */
     external fun start(

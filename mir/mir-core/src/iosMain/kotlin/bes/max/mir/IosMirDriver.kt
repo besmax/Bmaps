@@ -15,6 +15,9 @@ import cnames.structs.mir_session
 import kotlinx.cinterop.*
 import platform.Foundation.NSThread
 
+/** Checks the statically linked C ABI against the interop headers. */
+actual fun mirNativeAvailable(): Boolean = mir_abi_version() == MIR_ABI_VERSION
+
 /**
  * Creates a native session owned by the calling thread. Handle [MirResult.Err] if the driver
  * cannot initialize. Confine operations to this thread and release the session with [MirSession.close].

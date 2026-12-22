@@ -237,3 +237,15 @@ Run `gradle -Pmir.checkAbi=true checkKotlinAbi` from the default mobile build on
 Only after reviewing intended API changes, regenerate the affected references with `updateKotlinAbi` under the same flag or `android_abi.py --update` with the repository path. Review the diff before committing it.
 
 Before adopting a new revision, compare the public declarations and defaults, run the cookbook and verify the [independent consumer](README.md#local-publication) for each target you ship. The portable and mobile publication checks cover different dependency and linkage paths.
+
+## Native capabilities
+
+Call `mirNativeAvailable()` before constructing a `MirClusterIndex`, building `PathDetail` or using `TilePreparationRamp`. A JVM application without the native library can still build a `MirScene`, project a camera and pick objects. Use the [quick start](#quick-start) on that path. Native availability does not guarantee a mobile surface or GPU lease.
+
+```kotlin
+fun openPlan(owner: CoroutineScope, limits: TileLimits): MirResult<MirRenderer> =
+    if (mirNativeAvailable()) openMirRenderer(owner, limits)
+    else MirResult.Err(MirError.DriverFailure)
+```
+
+The stream factories also check availability directly. A missing or incompatible JNI protocol returns `DriverFailure` before allocating native work. Nullable vector and path operations report failure through their normal return values. JNI availability is fixed on first use in a class loader. Keep the matching Android native dependency selected by Gradle.

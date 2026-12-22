@@ -11,7 +11,7 @@ package bes.max.mir
 import kotlin.math.abs
 
 /**
- * Camera-independent subdivision index for one open run. Build once on a worker and share across frames.
+ * Requires [mirNativeAvailable]. Camera-independent subdivision index for one open run. Build once on a worker and share across frames.
  * Source indices survive culling and simplification. Preparation and storage scale linearly with vertex count.
  * @property geometry Original path in plane units.
  * @param values Optional per-vertex channel whose peaks and missing samples constrain simplification.
