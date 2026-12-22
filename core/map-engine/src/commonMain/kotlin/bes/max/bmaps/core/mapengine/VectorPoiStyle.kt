@@ -41,3 +41,14 @@ private fun specificIcon(type: String?) = when (val key = type?.lowercase()) {
     "culture", "museum", "theatre", "library", "arts_centre" -> "culture"
     else -> null
 }
+
+internal fun sourcePoiIcon(layer: String, primary: String?, subtype: String?): String {
+    val icon = mapPoiIcon(primary, subtype)
+    return if (icon == "other") mapPoiCategory(layer) else icon
+}
+
+internal fun MapWindow.supportsPoiLayout(): Boolean {
+    val width = right - left
+    val height = bottom - top
+    return width.isFinite() && height.isFinite() && width > 0 && height > 0
+}

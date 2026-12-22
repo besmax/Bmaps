@@ -67,9 +67,9 @@ internal data class InspectedTile(
         val detail = inspection.detail
         for (feature in inspection.source.features) {
             if (feature.kind != VectorKind.POINT || feature.layer !in poiLayers) continue
-            val primary = (feature.properties["class"] as? VectorValue.Text)?.value ?: feature.layer
+            val primary = (feature.properties["class"] as? VectorValue.Text)?.value
             val subtype = (feature.properties["subclass"] as? VectorValue.Text)?.value
-            val icon = mapPoiIcon(primary, subtype)
+            val icon = sourcePoiIcon(feature.layer, primary, subtype)
             val category = mapPoiCategory(icon)
             if (category in hidden || !StandardPoi.visible(icon, zoom, includeOther = "other" !in hidden)) continue
             feature.forEachPath { start, count ->

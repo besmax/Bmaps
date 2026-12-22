@@ -105,14 +105,14 @@ private fun RasterMapContent(
     val background = MaterialTheme.colorScheme.background
     val geometry = remember(renderer, generation) { MirGeometryCache() }
     val hidden by renderer.hiddenVectorCategories.collectAsStateWithLifecycle()
-    val categories by renderer.vectorCategories.collectAsStateWithLifecycle()
     val activeHit by renderer.lab.hit.collectAsStateWithLifecycle()
     val labPreview by renderer.lab.preview.collectAsStateWithLifecycle()
     val labelCamera = scene?.camera?.overlayCamera(labPreview.takeUnless { canvasPreview })
     val terrain = labelCamera?.terrain
     val names = scene?.let { projectedVectorNames(it.names, requireNotNull(labelCamera)) }.orEmpty()
     val inspecting by renderer.lab.active.collectAsStateWithLifecycle()
-    val pois = if (!inspecting || scene == null || scene.inspected.isEmpty()) emptyList() else {
+    val pois = if (!inspecting || scene == null || scene.inspected.isEmpty() ||
+        labelCamera?.visibleWindow?.supportsPoiLayout() != true) emptyList() else {
         val camera = requireNotNull(labelCamera)
         val grid = camera.poiGrid()
         val zoom = camera.poiZoom()
@@ -128,7 +128,7 @@ private fun RasterMapContent(
             }
             distributedPois(visible.entries, camera)
         }
-        projectedVectorPois(ordered, camera, names, categories - hidden)
+        projectedVectorPois(ordered, camera, names)
     }
     DisposableEffect(renderer, tiltEnabled) {
         onDispose { renderer.viewerPitch.value = 0 }
