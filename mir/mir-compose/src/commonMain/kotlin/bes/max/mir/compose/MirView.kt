@@ -72,6 +72,7 @@ internal suspend fun driveRenderer(
     present: (TileFrame) -> TileSubmission,
     submitted: (SceneViewport) -> Unit,
     failure: (MirError) -> Unit,
+    suspendOnExit: Boolean = true,
 ) {
     var rejected: MirError? = null
     val updates = Mutex()
@@ -110,9 +111,20 @@ internal suspend fun driveRenderer(
     } catch (_: kotlinx.coroutines.channels.ClosedReceiveChannelException) {
         if (currentCoroutineContext().isActive) rejected = MirError.Closed
     } finally {
-        withContext(NonCancellable) { renderer.suspendSurface(generation) }
+        if (suspendOnExit) withContext(NonCancellable) { renderer.suspendSurface(generation) }
     }
+    currentCoroutineContext().ensureActive()
     rejected?.let(failure)
+}
+
+// A managed window must stop before close cancels its readers, even on effect cancellation.
+internal suspend fun withStreamOwner(block: suspend (CoroutineScope) -> Unit) {
+    val lifetime = Job()
+    try {
+        block(CoroutineScope(currentCoroutineContext() + lifetime))
+    } finally {
+        withContext(NonCancellable) { lifetime.cancelAndJoin() }
+    }
 }
 
 internal suspend fun withRenderer(
@@ -120,8 +132,8 @@ internal suspend fun withRenderer(
     budget: TileWorkBudget?,
     failure: (MirError) -> Unit,
     use: suspend (MirRenderer) -> Unit,
-) = coroutineScope {
-    when (val result = openMirRenderer(this, limits, budget)) {
+) = withStreamOwner { owner ->
+    when (val result = openMirRenderer(owner, limits, budget)) {
         is MirResult.Err -> failure(result.reason)
         is MirResult.Ok -> try {
             use(result.value)

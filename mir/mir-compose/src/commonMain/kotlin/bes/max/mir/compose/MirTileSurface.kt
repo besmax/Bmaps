@@ -55,7 +55,7 @@ fun MirTileSurface(
         { next ->
             target?.let { old ->
                 old.valid = false
-                if (!mobileLease.release(old)) failed(MirError.DriverFailure)
+                mobileLease.finish(old) { failed(it) }
             }
             target = next
         }
@@ -64,33 +64,40 @@ fun MirTileSurface(
     LaunchedEffect(window, limits, budget) {
         gate.withLock {
             if (!window.valid) return@withLock
-            withRenderer(limits.forSurface(), budget, { failed(it) }) { renderer ->
-                var attempts = 0
-                var issue = mobileLease.acquire(window)
-                while (issue == MirError.Busy && window.valid && attempts++ < 60) {
-                    delay(32)
-                    if (window.valid) issue = mobileLease.acquire(window)
+            var issueToReport: MirError? = null
+            try {
+                withRenderer(limits.forSurface(), budget, { issueToReport = it }) { renderer ->
+                    var attempts = 0
+                    var issue = mobileLease.acquireWindow(window)
+                    while (issue == MirError.Busy && window.valid && attempts++ < 60) {
+                        delay(32)
+                        if (window.valid) issue = mobileLease.acquireWindow(window)
+                    }
+                    if (!window.valid) return@withRenderer
+                    if (issue != null) {
+                        issueToReport = issue
+                        return@withRenderer
+                    }
+                    mobileLease.present(window, { issueToReport = it }) {
+                        var rejected: MirError? = null
+                        val cache = TextureSlotCache()
+                        driveRenderer(renderer, 1L, { SceneViewport(latestCamera, window.width, window.height) },
+                            { latestLayers }, { frame ->
+                                if (!window.valid) return@driveRenderer TileSubmission.Dropped
+                                val staged = cache.stageTiles(frame.graphics)
+                                if (cache.render(staged, window.device::upload) {
+                                        window.device.submit(staged, it, cache.atlasSlots)
+                                    }) {
+                                    if (cache.canAdvance(frame.graphics, staged)) renderer.requestFrame()
+                                    TileSubmission.Submitted
+                                } else TileSubmission.ContextLost
+                            }, { accepted(it) }, { rejected = it }, suspendOnExit = false)
+                        rejected
+                    }
                 }
-                if (!window.valid) return@withRenderer
-                if (issue != null) {
-                    failed(issue)
-                    return@withRenderer
-                }
-                mobileLease.present(window, { failed(it) }) {
-                    var rejected: MirError? = null
-                    val cache = TextureSlotCache()
-                    driveRenderer(renderer, 1L, { SceneViewport(latestCamera, window.width, window.height) },
-                        { latestLayers }, { frame ->
-                            if (!window.valid) return@driveRenderer TileSubmission.Dropped
-                            val staged = cache.stageTiles(frame.graphics)
-                            if (cache.render(staged, window.device::upload) {
-                                    window.device.submit(staged, it, cache.atlasSlots)
-                                }) {
-                                if (cache.canAdvance(frame.graphics, staged)) renderer.requestFrame()
-                                TileSubmission.Submitted
-                            } else TileSubmission.ContextLost
-                        }, { accepted(it) }, { rejected = it })
-                    rejected
+            } finally {
+                issueToReport?.let { error ->
+                    if (window.valid && (isActive || error == MirError.DriverFailure)) failed(error)
                 }
             }
         }
@@ -125,13 +132,22 @@ internal class SurfaceLease {
         return error
     }
 
-    inline fun present(target: SurfaceTarget, failure: (MirError) -> Unit, draw: () -> MirError?) {
+    fun acquireWindow(target: SurfaceTarget): MirError? {
+        val issue = acquire(target)
+        return if (issue == MirError.Busy && stopping) MirError.DriverFailure else issue
+    }
+
+    fun finish(target: SurfaceTarget, failure: (MirError) -> Unit) {
+        if (active === target && !stopping && !release(target)) failure(MirError.DriverFailure)
+    }
+
+    inline fun present(target: SurfaceTarget, noinline failure: (MirError) -> Unit, draw: () -> MirError?) {
         var rejected: MirError? = null
         try {
             rejected = draw()
         } finally {
-            if (!release(target)) failure(MirError.DriverFailure)
-            else rejected?.let(failure)
+            finish(target, failure)
+            if (target.valid && !stopping) rejected?.let(failure)
         }
     }
 
