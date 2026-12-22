@@ -70,3 +70,39 @@ def sample(values, size, u, v):
     k = j * size + i
     middle = values[k+1] if tx >= ty else values[k+size]
     return values[k]*(1-max(tx, ty)) + middle*abs(tx-ty) + values[k+size+1]*min(tx, ty)
+
+
+def polygons(shape):
+    if shape.is_empty:
+        return
+    if shape.geom_type == "Polygon":
+        yield shape
+    elif hasattr(shape, "geoms"):
+        for part in shape.geoms:
+            yield from polygons(part)
+
+
+def buildings(parts):
+    """Merge buffered tile fragments only when both elevations match."""
+    import shapely
+    groups = {}
+    for properties, geometry in parts:
+        base = properties.get("render_min_height", 0)
+        roof = properties.get("render_height", 0)
+        if properties.get("hide_3d") or not 0 <= base < roof <= 1500:
+            continue
+        groups.setdefault((base, roof), []).extend(polygons(shapely.make_valid(geometry)))
+    for (base, roof), parts in sorted(groups.items()):
+        for shape in polygons(shapely.union_all(parts)):
+            yield shape, base, roof
+
+
+def faces(polygon):
+    import shapely
+    shape = shapely.orient_polygons(polygon)
+    roofs = [list(t.exterior.coords)[:3] for t in shapely.constrained_delaunay_triangles(shape).geoms]
+    edges = []
+    for ring in [shape.exterior, *shape.interiors]:
+        points = list(ring.coords)
+        edges.extend(zip(points, points[1:]))
+    return roofs, edges

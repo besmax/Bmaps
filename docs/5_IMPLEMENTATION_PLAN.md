@@ -218,6 +218,8 @@ This short replay supports keeping High detail as the default. The difference in
 
 **Field checks 9.1.** The offline field tools decode Terrarium pixels and resample a shared elevation grid. [Terrain draping](../mir/COOKBOOK.md#perspective-surfaces) accepts optional vertex lighting. Focused Python and Mir JVM tests cover height decoding, seams, missing samples and depth parity. Device evidence remains pending.
 
+**Field checks 9.2.** Offline preparation joins matching height bands, omits hidden parts and triangulates roofs around courtyards. Mir accepts opaque depth-tested triangles within the existing shared vertex limit. Python and JVM tests cover courtyard area, perimeter edges, overlap and rejection on overflow.
+
 **M78h.1.** The internal [native projection](../mir/native/src/camera/perspective.hpp) uses center-relative physical pixels and the existing split-coordinate camera. It supports a 45 degree vertical field of view and experimental pitch from 0 to 55 degrees. Ground hits and projection share a depth interval from 1/16 to 4 times the camera-to-target distance. The focused host suite passed flat parity, tilted landmarks, horizon rejection, round trips and extreme tile origins. The default camera remains flat.
 
 **M78h.2.** A native gesture batch produces one tentative camera revision. The internal frame pairs a projection with the existing surface generation and submission revision. Seven focused host tests passed, including a combined pan, scale, rotation and tilt near extreme tile origins, atomic rejection and stale picks. Lab uses successful submission as its interaction boundary.

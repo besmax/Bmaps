@@ -71,6 +71,20 @@ class SurfaceGeometry internal constructor(private val frame: GraphicsFrame, ter
         }
     }
 
+    /**
+     * Adds one opaque, depth-tested face with [color] in ARGB. [a], [b] and [c] are
+     * pre-tilt pixel positions. [za], [zb] and [zc] are their respective absolute pixel
+     * elevations. Equal planar positions allow vertical faces. Exceeding the shared mesh
+     * budget rejects the whole decorated surface. Picking still targets the ground.
+     */
+    fun triangle(a: ScenePoint, za: Double, b: ScenePoint, zb: Double, c: ScenePoint, zc: Double, color: Int) {
+        require(color ushr 24 == 255 && za.isFinite() && zb.isFinite() && zc.isFinite())
+        if (!reserve(1)) return
+        vertex(a, za, color)
+        vertex(b, zb, color)
+        vertex(c, zc, color)
+    }
+
     internal fun reserve(triangles: Int): Boolean {
         val maximum = 5 + 49152*7
         if (triangles > (maximum-used)/21) failed = true

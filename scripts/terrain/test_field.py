@@ -27,3 +27,24 @@ class ElevationTest(unittest.TestCase):
     def test_sample_uses_northwest_to_southeast_diagonal(self):
         self.assertEqual(5, sample([0, 0, 0, 10], 2, .5, .5))
         self.assertEqual(2, sample([0, 0, 0, 10], 2, .8, .2))
+
+
+class BuildingsTest(unittest.TestCase):
+    def test_courtyard_has_no_roof_or_internal_diagonal_walls(self):
+        from field_scene import faces
+        from shapely.geometry import Polygon
+        shape = Polygon([(0, 0), (4, 0), (4, 4), (0, 4)], [[(1, 1), (2, 1), (2, 2), (1, 2)]])
+        roofs, edges = faces(shape)
+        self.assertAlmostEqual(15, sum(Polygon(r).area for r in roofs))
+        self.assertTrue(all(shape.covers(Polygon(r)) for r in roofs))
+        self.assertEqual(8, len(edges))
+
+    def test_join_buffers_and_ignore_hidden_parts(self):
+        from field_scene import buildings
+        from shapely.geometry import box
+        parts = [({'render_height': 30}, box(0, 0, 2, 2)),
+                 ({'render_height': 30}, box(1, 0, 3, 2)),
+                 ({'render_height': 60, 'hide_3d': True}, box(5, 5, 6, 6))]
+        joined = list(buildings(parts))
+        self.assertEqual(1, len(joined))
+        self.assertEqual(6, joined[0][0].area)
