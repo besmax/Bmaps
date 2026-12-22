@@ -38,10 +38,17 @@ public final class bes/max/mir/compose/MirSurfaceMapKt {
 	public static final fun MirSurfaceMap (Ljava/util/List;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function2;Lkotlin/jvm/functions/Function3;Landroidx/compose/ui/Modifier;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function3;Lkotlin/jvm/functions/Function3;Landroidx/compose/runtime/Composer;II)V
 }
 
+public final class bes/max/mir/compose/MirTileSurfaceKt {
+	public static final fun MirTileSurface (Lbes/max/mir/Camera;Landroidx/compose/ui/Modifier;Lkotlin/jvm/functions/Function1;Lbes/max/mir/tiles/TileLimits;Lbes/max/mir/tiles/TileWorkBudget;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;II)V
+	public static final fun surfaceTileLimits ()Lbes/max/mir/tiles/TileLimits;
+}
+
 public final class bes/max/mir/compose/MirViewKt {
 	public static final fun MirMap (Lbes/max/mir/tiles/MirRenderer;DDDIIJLkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;I)V
 	public static final fun MirView (Lbes/max/mir/tiles/MirRenderer;Lbes/max/mir/SceneViewport;JLkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;I)V
+	public static final fun MirView (Lbes/max/mir/tiles/MirRenderer;Lbes/max/mir/SceneViewport;JLkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;I)V
 	public static final fun MirView (Lbes/max/mir/tiles/TileLimits;Lbes/max/mir/SceneViewport;JLkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;I)V
+	public static final fun MirView (Lbes/max/mir/tiles/TileLimits;Lbes/max/mir/SceneViewport;JLkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;I)V
 	public static final fun mercatorViewport (DDDIID)Lbes/max/mir/SceneViewport;
 	public static synthetic fun mercatorViewport$default (DDDIIDILjava/lang/Object;)Lbes/max/mir/SceneViewport;
 }

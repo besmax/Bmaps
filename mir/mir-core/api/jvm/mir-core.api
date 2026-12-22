@@ -450,6 +450,10 @@ public abstract interface class bes/max/mir/MirByteSource {
 	public abstract fun read (Ljava/lang/String;Lkotlin/coroutines/Continuation;)Ljava/lang/Object;
 }
 
+public final class bes/max/mir/MirCapabilities {
+	public static final fun mirNativeAvailable ()Z
+}
+
 public final class bes/max/mir/MirClusterIndex {
 	public fun <init> ()V
 	public final fun close ()V
