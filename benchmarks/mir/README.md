@@ -627,6 +627,24 @@ Buildings showed lit roofs and shaded walls before and after a zoom and pan at 4
 
 ### Innsbruck on Honor
 
+#### Vector source and screen overlays
+
+On Honor ROD2-W09 at 3000 × 1920, one ARM64 release Lab pane ran the [MIR2 vector example](../../docs/9_MAP_ENGINE.md#innsbruck-field-scene) with the nine original z14 parents, terrain, route, labels and POIs. Each 16-second flight started at reset scale, pitch 55° and sun 315°. Poll the BLAST SurfaceView presentation timestamps every 620 ms, discard timestamps from before Replay and deduplicate the samples. The intervals cover the entire flight. These short trials do not measure input latency or sustained load.
+
+| Revision | Trial | Presentations | p50 / p95 / p99 (ms) | Maximum (ms) | Intervals over 25 ms |
+| --- | --- | ---: | --- | ---: | ---: |
+| `de0d26d6` | First | 780 | 16.63 / 33.26 / 33.26 | 49.89 | 183 |
+| `de0d26d6` | Repeat | 817 | 16.63 / 33.26 / 33.26 | 33.26 | 147 |
+| `2ceb589b` | First | 927 | 16.63 / 16.63 / 33.26 | 182.94 | 24 |
+| `2ceb589b` | Repeat | 937 | 16.63 / 16.63 / 33.26 | 49.89 | 26 |
+| `2ceb589b` | Third | 923 | 16.63 / 16.63 / 33.26 | 49.89 | 36 |
+
+Reusing POI order reduced long intervals. The 182.94 ms gap at 2.15 s remains unexplained. Thermal status was 0 after each run. PSS after the last three flights ranged from 311,215 to 363,362 KiB.
+
+For brightness, set pitch to 1°, zoom in once and pan horizontally 800 px each way in 2.15 and 1.8 seconds. Record H.264 at 1500 × 960 and 18 Mbps. Crop the central 1200 × 540 region at (150,300), downsample to 300 × 135 and compare mean 8-bit grayscale between consecutive frames. The largest jump was 45.74 before the terrain submission fixes, 0.29 in a flat control and 0.20 at `2ceb589b`. This measures whole-frame flashes. Individual icons may still change at label collisions, coverage boundaries or changes to the candidate set.
+
+#### Earlier fixed textures
+
 On Honor ROD2-W09 at `003b0f19`, an isolated ARM64 release Lab APK ran the [Innsbruck scene](../../docs/9_MAP_ENGINE.md#innsbruck-field-scene) at 3000 × 1920 in one pane. The local 2,150,249-byte packet contained nine 384 px textures (5.06 MiB decoded RGBA), 6,996 building triangles and 256 route points. The 4,979 m mosaic had 563.83–1,416.05 m source elevations and zero repaired pixels. The 2.41 km route used a trimmed segment of [public OSM trackpoints](https://www.openstreetmap.org/copyright) from page zero within 11.382–11.408° E and 47.260–47.275° N. This feed changes over time.
 
 Use the SurfaceFlinger procedure below. One warm 16-second replay per pitch, sun at 315°. Flyover includes terrain and a depth-tested ribbon. Buildings run separately.
