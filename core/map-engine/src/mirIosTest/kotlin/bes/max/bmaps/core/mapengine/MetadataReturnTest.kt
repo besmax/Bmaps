@@ -10,6 +10,7 @@ package bes.max.bmaps.core.mapengine
 
 import androidx.compose.ui.unit.IntSize
 import bes.max.bmaps.core.mapengine.camera.MapCameraSnapshot
+import bes.max.bmaps.core.mapengine.diagnostics.MapPresentationCapture
 import bes.max.bmaps.core.mapengine.tiles.*
 import bes.max.bmaps.core.mapengine.vector.inspectionLayers
 import bes.max.mir.decodeVectorFeatures
@@ -28,18 +29,30 @@ class MetadataReturnTest {
         }, 14)
         val pyramid = TilePyramid(ZoomRange(14,15), columns = 2, tileSize = 512)
         val layers = listOf(TileLayer("map", TileSourceFactory { source }))
-        val session = TileSession.open(pyramid, layers, {})
+        val capture = MapPresentationCapture(null)
+        val session = TileSession.open(pyramid, layers, {}, capture = { capture })
         try {
             val frames = MirTileFrames(session, layers, { null }, inspectionBytes = bytes)
             suspend fun visit(left: Double) = frames.load(flowOf(MapCameraSnapshot(1, pyramid,
                 MapViewport(MapPoint(left + .25, .25), 2.0), MapWindow(left, 0.0, left + .5, .5),
                 IntSize(1024, 512), .5, 2.0, vectorInspection = true))).toList()
-            assertEquals(2, visit(0.0).last().inspected.size)
+            val initial = visit(0.0).last().inspected
+            assertEquals(2, initial.size)
             assertEquals(2, visit(.5).last().inspected.size)
+            val before = capture.tileMetrics.snapshot().dispatched
             val back = visit(0.0)
-            assertTrue(back.all { it.frame.draws.size == 2 })
+            assertEquals(before + 1, capture.tileMetrics.snapshot().dispatched)
+            assertTrue(back.all { it.frame.draws.size == 2 && it.camera.visibleWindow.left == 0.0 })
+            val original = initial.associateBy { it.inspection.detail.x }
+            for (frame in back) {
+                for (draw in frame.frame.draws) {
+                    val child = original.getValue((draw.xy.first() / 512).toInt())
+                    assertContentEquals(child.image.rgba, draw.image.rgba)
+                }
+            }
             val restored = back.last().inspected
             assertEquals(2, restored.size)
+            assertSame(initial.first().inspection.source, restored.first().inspection.source)
             assertSame(restored.first().inspection.source, restored.last().inspection.source)
             assertEquals(setOf(0, 1), restored.map { it.inspection.detail.x }.toSet())
         } finally {
