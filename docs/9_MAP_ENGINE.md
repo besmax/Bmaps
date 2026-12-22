@@ -193,18 +193,20 @@ A terrain field describes a rectangular footprint in the pyramid, horizontal dis
 
 #### Innsbruck field scene
 
-The optional **Innsbruck · 3D** source opens in Terrain with a 42° pitch. Select Buildings to see extrusions. Change Terrain sun to rotate the terrain light. Wall tints stay fixed. The same 37 × 37 grid spans all nine tiles. Its centre height defines zero and its projected width uses the centre latitude. At high zoom or in short panes, a common vertical scale limits the peak to 55% of the viewport height before projection. This compresses all elevations together to keep them below the eye. Roof elevation uses the highest perimeter vertex plus the source height. Ground walls follow sampled corners. Long edges approximate intervening slopes. Raised parts use the source minimum height above the roof datum. A 7,000-triangle cap keeps whole selected buildings. Other footprints remain flat.
+The optional **Innsbruck · 3D** source opens in Terrain with a 42° pitch. Change Terrain sun to rotate the terrain light. The MIR2 fixture keeps original vector bytes, a shared grid and optional route. Its sample spacing and Mercator scale come from the pyramid. The default 3 × 3 tile example uses a 49 × 49 grid. The centre defines zero height. At high zoom or in short panes, a common vertical scale limits the peak to 55% of the viewport height before projection. Legacy MIR1 packets still open with static textures.
+
+The Lab source and compatible saved vector maps use the same [vector detail](#online-vector-detail) as the viewer. Each pane opens an independent reader. The highest stored level supplies up to three further display levels. The original source and style still determine which labels and features can appear.
 
 Select **Flyover** and press **Replay** for a 16-second replay. The packer selects the longest contiguous GPX span inside the scene, splits gaps over 100 m, removes 5% at each end and resamples at most 256 points. It discards timestamps, metadata and recorded elevations. The ribbon follows the mesh diagonal with 8 m of display clearance plus a screen-space lift when the steepest cross-slope would intersect the 12 px ribbon. The camera smooths the same profile. This is a ground-following preview, without GPS altitude validation or building avoidance.
 
-Prepare local inputs only. The ZIP contains XYZ tiles at zoom 14, columns 8709–8711 and rows 5743–5745, under `openfreemap/14/{x}/{y}.pbf` and `terrarium/14/{x}/{y}.png`. Supply a GPX crossing this area. Use a virtual environment and run from the project root.
+Prepare local inputs only. The ZIP contains XYZ tiles at zoom 14, columns 8709–8711 and rows 5743–5745, under `openfreemap/14/{x}/{y}.pbf` and `terrarium/14/{x}/{y}.png`. Supply a GPX crossing this area or use `-` to omit the route. Append `level x y columns rows` to select another rectangular mosaic of up to eight tiles per axis. Use a virtual environment and run from the project root.
 
 ```sh
 python -m pip install -r scripts/terrain/requirements.txt
 python scripts/terrain/pack.py tiles.zip points.gpx feature/viewer/src/mirLab/composeResources/files/terrain/innsbruck.bin
 ```
 
-Build with `-Pmir.lab=true`. The generated file is ignored by Git. Omit it for distributable builds. The scene uses offline 384 px diagnostic textures derived from [OpenFreeMap](https://openfreemap.org/) © [OpenMapTiles](https://openmaptiles.org/docs/schema/#building), © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), [Mapzen Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) with [source credits](https://github.com/tilezen/joerd/blob/master/docs/attribution.md), and a local GPX. The preparation tool accepts heights from 400 to 3,200 m for this site and reports repaired samples. This fixture exercises static geometry and local raster loading. It does not stream DEM or vector data.
+Build with `-Pmir.lab=true`. The generated file is ignored by Git. Omit it for distributable builds. The scene uses original MVT data from [OpenFreeMap](https://openfreemap.org/) © [OpenMapTiles](https://openmaptiles.org/docs/schema/#building), © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), [Mapzen Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) with [source credits](https://github.com/tilezen/joerd/blob/master/docs/attribution.md), and a local GPX. The tool samples the local DEM mosaic once. Vector detail is generated on demand on the device.
 
 ### Track gradient preview
 

@@ -34,7 +34,7 @@ internal data class MirLabHost(
 
 internal fun labPackageQuery() = PackageQuery(states = setOf(PackageState.READY))
 internal data class LabSource(val id: String?, val name: String, val field: Boolean = false)
-internal class LabMap(val config: RasterMapConfig, val layers: List<RasterLayer>, val terrain: FieldTerrain? = null)
+internal class LabMap(val config: RasterMapConfig, val layers: List<RasterLayer>, val terrain: FieldTerrain? = null, val vector: Boolean = false)
 
 @Inject
 @ViewModelKey
@@ -69,15 +69,16 @@ class MirLabViewModel(private val packages: PackageRepository) : ViewModel() {
             val layers = opened.manifest.layers.sortedBy { it.renderOrder }
             require(alignedLayers(layers))
             val first = layers.first()
-            val coverage = requireNotNull(offlineCoverage(first))
+            val coverage = requireNotNull(offlineCoverage(first, layers.supportsVectorDetail()))
             val pyramid = requireNotNull(coverage.mirPyramid())
             val initial = offlineInitialViewport(first, 0, pyramid, 1.0).copy(scale = 2.4)
-            val config = RasterMapConfig(pyramid, initial, maxScale = 262144.0, availableLevels = coverage.levels.toSet())
+            val config = RasterMapConfig(pyramid, initial, maxScale = 262144.0, availableLevels = coverage.displayLevels())
             display(LabMap(config, layers.map { layer ->
                 RasterLayer(layer.id.value, TileSourceFactory {
-                    (opened.openTiles(layer.id) as? PackageResult.Success)?.value ?: error("Layer open failed")
+                    val source = (opened.openTiles(layer.id) as? PackageResult.Success)?.value ?: error("Layer open failed")
+                    if (coverage.detail && layer.isDownloadedVector) VectorDetailSource(source, coverage.levels.last()) else source
                 }, layer.opacity.toFloat(), layer.visible)
-            }))
+            }, vector = coverage.detail))
         } finally {
             withContext(NonCancellable) { opened.close() }
         }

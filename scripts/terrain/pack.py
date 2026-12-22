@@ -4,9 +4,8 @@
 # License: https://polyformproject.org/licenses/noncommercial/1.0.0
 # Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
-"""Pack a local Innsbruck field scene for Mir Lab."""
+"""Pack a local vector and terrain scene for Mir Lab."""
 
-import gzip
 import io
 import math
 import struct
@@ -14,13 +13,9 @@ import sys
 import zipfile
 from pathlib import Path
 
-import mapbox_vector_tile
-import shapely
 from PIL import Image, ImageDraw
-from shapely.affinity import affine_transform
-from shapely.geometry import box, shape
 
-from field_scene import buildings, clean, decode, grid, polygons, solids, trace
+from field_scene import decode, grid, polygons, trace
 
 
 def packet(x, y, metres, heights, faces, route, tiles):
@@ -36,29 +31,6 @@ def packet(x, y, metres, heights, faces, route, tiles):
         result.extend(struct.pack('>i', len(tile)))
         result.extend(tile)
     return bytes(result)
-
-
-def layers(archive, dem):
-    groups = {name: [] for name in ('landcover', 'landuse', 'park', 'water', 'transportation', 'building')}
-    for dy in range(3):
-        for dx in range(3):
-            key = f'14/{8709+dx}/{5743+dy}'
-            with Image.open(io.BytesIO(archive.read(f'terrarium/{key}.png'))) as tile:
-                if tile.size != (256, 256) or tile.mode != 'RGB':
-                    raise ValueError(key)
-                dem.paste(tile, (256*dx, 256*dy))
-            data = archive.read(f'openfreemap/{key}.pbf')
-            if data.startswith(b'\x1f\x8b'):
-                data = gzip.decompress(data)
-            vector = mapbox_vector_tile.decode(data, default_options={'y_coord_down': True})
-            for name, group in groups.items():
-                if name not in vector:
-                    continue
-                scale = 1/(3*vector[name]['extent'])
-                for item in vector[name]['features']:
-                    geometry = affine_transform(shape(item['geometry']), [scale, 0, 0, scale, dx/3, dy/3])
-                    group.append((item['properties'], geometry))
-    return groups
 
 
 def textures(groups):
@@ -97,31 +69,61 @@ def textures(groups):
             yield out.getvalue()
 
 
-def prepare(source, gpx, target):
-    metres = 40075016.6856*3/16384 / math.cosh(math.pi*(1-2*5744.5/16384))
-    dem = Image.new('RGB', (768, 768))
+def vector_packet(level, x, y, columns, rows, width, height, samples, route, tiles):
+    if not (0 <= level <= 27 and 0 < columns <= 64 and 0 < rows <= 64 and
+            0 <= x <= 2**level-columns and 0 <= y <= 2**level-rows and
+            2 <= width <= 65 and 2 <= height <= 65 and len(samples) == width*height and
+            len(tiles) == columns*rows <= 256 and (not route or 2 <= len(route) <= 256)):
+        raise ValueError("Invalid scene bounds")
+    data = bytearray(struct.pack('>4s8i', b'MIR2', level,x,y,columns,rows,width,height,len(route)))
+    data.extend(struct.pack(f'>{len(samples)}f', *samples))
+    for point in route:
+        data.extend(struct.pack('>2f', *point))
+    for tile in tiles:
+        if not 0 < len(tile) <= 2*1024*1024:
+            raise ValueError("Invalid vector tile size")
+        data.extend(struct.pack('>i', len(tile)))
+        data.extend(tile)
+    return bytes(data)
+
+
+def prepare(source, gpx, target, level=14, x=8709, y=5743, columns=3, rows=3):
+    side = 2**level
+    if not (0 <= level <= 27 and 1 <= columns <= 8 and 1 <= rows <= 8 and
+            0 <= x <= side-columns and 0 <= y <= side-rows):
+        raise ValueError("Invalid local mosaic")
+    metres = 40075016.6856*columns/side / math.cosh(math.pi*(1-2*(y+rows/2)/side))
+    tiles = []
+    dem = Image.new("RGB", (columns*256, rows*256))
     with zipfile.ZipFile(source) as archive:
-        groups = layers(archive, dem)
+        for dy in range(rows):
+            for dx in range(columns):
+                key = f'{level}/{x+dx}/{y+dy}'
+                tiles.append(archive.read(f'openfreemap/{key}.pbf'))
+                with Image.open(io.BytesIO(archive.read(f'terrarium/{key}.png'))) as tile:
+                    if tile.size != (256,256) or tile.mode != 'RGB':
+                        raise ValueError(key)
+                    dem.paste(tile, (dx*256,dy*256))
+    step = min(16, 64//max(columns,rows))
+    width, height = columns*step+1, rows*step+1
     raw = [decode(rgb) for rgb in dem.get_flattened_data()]
-    heights = grid(clean(raw, 768, 400, 3200), 768, 37)
+    heights = grid(raw, dem.width, width, dem.height, height)
+    if any(not -12000 <= h <= 10000 for h in heights):
+        raise ValueError("Missing or invalid DEM samples")
     datum = heights[len(heights)//2]
     heights = [h-datum for h in heights]
-    bounds = box(0, 0, 1, 1)
-    parts = ((props, shapely.make_valid(poly).intersection(bounds)) for props, poly in groups['building'])
-    faces = solids(buildings(parts), heights, 37, metres, 7000)
 
     def project(lon, lat):
-        y = (1-math.asinh(math.tan(math.radians(lat)))/math.pi)*8192
-        return ((lon+180)*16384/360-8709)/3, (y-5743)/3
+        row = (1-math.asinh(math.tan(math.radians(lat)))/math.pi)*side/2
+        return ((lon+180)*side/360-x)/columns, (row-y)/rows
 
-    route = trace(Path(gpx).read_bytes(), project, metres)
-    data = packet(8709, 5743, metres, heights, faces, route, list(textures(groups)))
+    route = trace(Path(gpx).read_bytes(), project, metres, rows/columns) if gpx != '-' else []
+    data = vector_packet(level,x,y,columns,rows,width,height,heights,route,tiles)
     output = Path(target)
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_bytes(data)
-    print(len(data), 'bytes', metres, 'metres', min(raw), max(raw), 'datum', datum,
-          'repaired', sum(not 400 <= v <= 3200 for v in raw), len(faces), 'triangles', len(route), 'points')
+    print(len(data), 'bytes', metres, 'metres', len(tiles), 'MVT tiles', width, height, len(route), 'points')
 
 
 if __name__ == '__main__':
-    prepare(*sys.argv[1:])
+    prepare(*sys.argv[1:4], *map(int, sys.argv[4:]))

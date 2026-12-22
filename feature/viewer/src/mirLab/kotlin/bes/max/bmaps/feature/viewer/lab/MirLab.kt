@@ -145,6 +145,7 @@ internal fun LabRunner(pane: LabPaneSession, pose: MapViewport, revision: Int, t
     val loaded by rememberUpdatedState(tiles)
     DisposableEffect(pane, revision) {
         val renderer = pane.renderer
+        if (pane.session.map.vector) renderer.setVectorInspection(true)
         val job = pane.session.scope.launch {
             runLabPane(revision, { handler(it) }) {
                 coroutineScope {

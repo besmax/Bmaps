@@ -44,18 +44,18 @@ def clean(samples, side, low, high):
     return valid
 
 
-def grid(pixels, side, size):
+def grid(pixels, side, size, rows=None, height=None):
     """Sample the whole mosaic at grid intersections, including shared tile boundaries."""
-    def axis(k):
+    def axis(k, side, size):
         centre = min(side - 1, max(0, k * side / (size - 1) - .5))
         lo = min(int(centre), side - 2)
         return lo, centre - lo
 
     result = []
-    for row in range(size):
-        y, ty = axis(row)
+    for row in range(height or size):
+        y, ty = axis(row, rows or side, height or size)
         for column in range(size):
-            x, tx = axis(column)
+            x, tx = axis(column, side, size)
             i = y * side + x
             top = pixels[i] * (1-tx) + pixels[i+1] * tx
             bottom = pixels[i+side] * (1-tx) + pixels[i+side+1] * tx
@@ -141,7 +141,7 @@ def solids(shapes, heights, size, metres, budget):
     return result
 
 
-def trace(data, project, metres):
+def trace(data, project, metres, aspect=1.0):
     """Select one contiguous, trimmed GPX span. Never retain metadata or timestamps."""
     import xml.etree.ElementTree as xml
     from shapely.geometry import LineString
@@ -153,6 +153,7 @@ def trace(data, project, metres):
         for point in segment.findall('{*}trkpt'):
             xy = project(float(point.attrib['lon']), float(point.attrib['lat']))
             inside = all(0 <= v <= 1 for v in xy)
+            xy = xy[0], xy[1]*aspect
             if not inside or (span and math.dist(span[-1], xy)*metres > 100):
                 if len(span) > 4:
                     spans.append(LineString(span))
@@ -163,4 +164,5 @@ def trace(data, project, metres):
             spans.append(LineString(span))
     line = max(spans, key=lambda span: span.length)
     count = min(256, max(2, math.ceil(line.length*metres / 8)))
-    return [line.interpolate(.05 + .9*i/(count-1), normalized=True).coords[0] for i in range(count)]
+    points = [line.interpolate(.05 + .9*i/(count-1), normalized=True) for i in range(count)]
+    return [(point.x, point.y/aspect) for point in points]
