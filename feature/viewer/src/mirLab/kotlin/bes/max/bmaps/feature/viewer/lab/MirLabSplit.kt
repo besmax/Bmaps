@@ -223,7 +223,7 @@ internal fun LabWorkspace(session: LabSession, state: LabWorkspaceState) {
                 }
                 TextButton({ credits = true }) { Text(stringResource(Res.string.lab_credits)) }
             }
-            if (!options.immersive) LabControls(options, session.bundled) {
+            if (!options.immersive) LabControls(options, session.bundled, session.map.terrain != null) {
                 if (options.preset != it.preset || options.density != it.density || options.cluster != it.cluster ||
                     options.stressMarkers != it.stressMarkers || options.trackSize != it.trackSize) {
                     host = host.copy(playback = host.playback.copy(selectedId = null, expandedId = null))
@@ -275,7 +275,9 @@ internal fun LabWorkspace(session: LabSession, state: LabWorkspaceState) {
                         }
                     }
                 }
-                val region = remember(camera, options.graphics) { camera.terrainWindow() }
+                val region = remember(camera, options.graphics) {
+                    if (session.map.terrain == null) camera.terrainWindow() else MapWindow(0.0,0.0,1.0,1.0)
+                }
                 val startScale = remember(camera, options.graphics) { camera.viewport.scale }
                 LaunchedEffect(camera, playing, options.graphics) {
                     if (playing && options.graphics == MapGraphicsMode.Flight) {
@@ -402,9 +404,9 @@ private fun LabPane(session: LabSession, pane: Pane, handle: MutableState<Offset
     val mode = options.graphics
     val center = handle.value
     val accepted by renderer.acceptedGraphics.collectAsStateWithLifecycle()
-    LaunchedEffect(renderer, options.composition, mode, center, options.pitch, area) {
+    LaunchedEffect(renderer, options.composition, mode, center, options.pitch, area, options.azimuth) {
         if (mode == MapGraphicsMode.Off) renderer.setCompositionPreview(options.composition)
-        else renderer.setGraphicsPreview(mode, center.x, center.y, options.pitch, area)
+        else renderer.setGraphicsPreview(mode, center.x, center.y, options.pitch, area, session.map.terrain, options.azimuth)
     }
     val snapshot by renderer.camera.collectAsStateWithLifecycle()
     val unit = LocalDensity.current.density

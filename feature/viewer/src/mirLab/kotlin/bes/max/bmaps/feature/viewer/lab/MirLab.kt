@@ -46,6 +46,8 @@ fun MirLabScreen(back: () -> Unit) {
     val model = metroViewModel<MirLabViewModel>()
     val sources by model.sources.collectAsStateWithLifecycle()
     val bundled = LabSource(null, stringResource(Res.string.lab_world))
+    val available by model.fieldAvailable.collectAsStateWithLifecycle(false)
+    val field = LabSource(null, stringResource(Res.string.lab_innsbruck), field = true)
     val source = model.comparison.source ?: bundled
     var menu by remember { mutableStateOf(false) }
     var showTour by rememberSaveable { mutableStateOf(false) }
@@ -55,7 +57,7 @@ fun MirLabScreen(back: () -> Unit) {
         try {
             model.withMap(source) { map ->
                 supervisorScope {
-                    current = LabSession(map, this, bundled = source.id == null)
+                    current = LabSession(map, this, bundled = source.id == null && !source.field)
                     awaitCancellation()
                 }
             }
@@ -75,11 +77,12 @@ fun MirLabScreen(back: () -> Unit) {
                 Box(Modifier.weight(1f)) {
                     TextButton({ menu = true }) { Text(source.name + " ▾", maxLines = 1) }
                     DropdownMenu(menu, { menu = false }) {
-                        SourceList(listOf(bundled) + sources) { model.comparison.select(it); menu = false }
+                        SourceList(listOfNotNull(bundled, field.takeIf { available }) + sources) { model.comparison.select(it); menu = false }
                     }
                 }
                 TextButton({ showTour = true }) { Text(stringResource(Res.string.lab_help)) }
             }
+            if (source.field) Text(stringResource(Res.string.lab_innsbruck_credit), style = MaterialTheme.typography.labelSmall)
             val session = current
             if (session != null && workspace != null) key(session) { LabWorkspace(session, workspace) }
             else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

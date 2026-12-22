@@ -68,7 +68,7 @@ internal fun labModeLabel(mode: MapMarkerMode): StringResource = when (mode) {
 }
 
 @Composable
-internal fun LabControls(options: LabOptions, bundled: Boolean, update: (LabOptions) -> Unit) {
+internal fun LabControls(options: LabOptions, bundled: Boolean, field: Boolean, update: (LabOptions) -> Unit) {
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         LabToggle(Res.string.lab_composition, options.composition) {
@@ -106,6 +106,11 @@ internal fun LabControls(options: LabOptions, bundled: Boolean, update: (LabOpti
             Text("${options.pitch}°")
             Slider(options.pitch.toFloat(), { update(options.copy(pitch = it.toInt())) },
                 Modifier.width(144.dp), valueRange = 0f..55f)
+            if (field && options.graphics != MapGraphicsMode.Perspective) {
+                Text(stringResource(Res.string.lab_sun) + " ${options.azimuth}°")
+                Slider(options.azimuth.toFloat(), { update(options.copy(azimuth = it.toInt())) },
+                    Modifier.width(144.dp), valueRange = 0f..360f)
+            }
         }
         if (options.preset == MirLabPreset.TRACK) {
             LabToggle(Res.string.lab_gradient, options.gradient) {

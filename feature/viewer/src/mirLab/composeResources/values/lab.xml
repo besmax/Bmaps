@@ -63,4 +63,7 @@
     <string name="lab_graphics_city">Buildings</string>
     <string name="lab_graphics_flight">Flyover</string>
     <string name="lab_tilt">Two-finger tilt</string>
+    <string name="lab_innsbruck">Innsbruck · 3D</string>
+    <string name="lab_sun">Sun</string>
+    <string name="lab_innsbruck_credit">OpenFreeMap © OpenMapTiles · © OpenStreetMap contributors · Mapzen Terrain Tiles</string>
 </resources>

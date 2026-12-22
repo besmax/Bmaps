@@ -31,8 +31,9 @@ fun MapGraphicsMode.control(width: Int, height: Int, x: Float, y: Float): MapCom
 }
 
 internal class GraphicsPreview(private val mode: MapGraphicsMode, private val x: Float, private val y: Float, val pitch: Int = 0,
-    private val area: MapWindow? = null) :
+    private val area: MapWindow? = null, private val field: FieldTerrain? = null, azimuth: Int = 315) :
     LabGraphicsPreview {
+    private val lighting by lazy { field?.light(azimuth) }
     val elevatedSurface get() = mode.tilted && mode != MapGraphicsMode.Perspective
     @kotlin.concurrent.Volatile private var placement: Pair<Any, MapWindow>? = null
 
@@ -72,7 +73,7 @@ internal class GraphicsPreview(private val mode: MapGraphicsMode, private val x:
             if (mode != MapGraphicsMode.Perspective) {
                 val window = placement?.takeIf { it.first === frame.identity }?.second ?: return null
                 val region = area ?: return null
-                val scene = TerrainPreview(region, window, view)
+                val scene = TerrainPreview(region, window, view, field, lighting)
                 val terrain = scene.surface(content) ?: return null
                 val rendered = when (mode) {
                     MapGraphicsMode.Flight -> scene.flight(terrain) ?: return null

@@ -33,8 +33,8 @@ internal data class MirLabHost(
 }
 
 internal fun labPackageQuery() = PackageQuery(states = setOf(PackageState.READY))
-internal data class LabSource(val id: String?, val name: String)
-internal class LabMap(val config: RasterMapConfig, val layers: List<RasterLayer>)
+internal data class LabSource(val id: String?, val name: String, val field: Boolean = false)
+internal class LabMap(val config: RasterMapConfig, val layers: List<RasterLayer>, val terrain: FieldTerrain? = null)
 
 @Inject
 @ViewModelKey
@@ -46,9 +46,18 @@ class MirLabViewModel(private val packages: PackageRepository) : ViewModel() {
             .map { LabSource(it.id.value, it.name) }.toPersistentList()
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList<LabSource>().toPersistentList())
 
+    private val fieldMap = MutableStateFlow<LabMap?>(null)
+    internal val fieldAvailable = fieldMap.map { it != null }
+
+    init { viewModelScope.launch { fieldMap.value = loadField() } }
+
     private val atlas = viewModelScope.async(start = CoroutineStart.LAZY) { MirLabAtlas.load() }
 
     internal suspend fun withMap(source: LabSource, display: suspend (LabMap) -> Unit) {
+        if (source.field) {
+            display(requireNotNull(fieldMap.value))
+            return
+        }
         if (source.id == null) {
             val world = atlas.await()
             display(LabMap(RasterMapConfig(MirLabAtlas.pyramid, MapViewport(scale = 2.4), maxScale = 12.0),
@@ -82,18 +91,20 @@ internal class LabComparison {
     private var retained: LabWorkspaceState? = null
 
     fun select(next: LabSource) {
-        if (source?.id != next.id) retained = null
+        if (source?.id != next.id || (source?.field == true) != next.field) retained = null
         source = next
     }
 
     fun workspace(initial: MapViewport): LabWorkspaceState =
-        retained ?: LabWorkspaceState(initial).also { retained = it }
+        retained ?: LabWorkspaceState(initial, source?.field == true).also { retained = it }
 }
 
-internal class LabWorkspaceState(initial: MapViewport) {
+internal class LabWorkspaceState(initial: MapViewport, field: Boolean = false) {
     val host = mutableStateOf(MirLabHost(viewport = initial))
     val split = mutableStateOf(false)
-    val options = mutableStateOf(LabOptions())
+    val options = mutableStateOf(if (field) LabOptions(
+        preset = MirLabPreset.RASTER_ONLY, graphics = MapGraphicsMode.Terrain, animated = false,
+    ) else LabOptions())
     val playing = mutableStateOf(false)
     val objectsPaused = mutableStateOf(false)
     val animationTime = mutableLongStateOf(0L)

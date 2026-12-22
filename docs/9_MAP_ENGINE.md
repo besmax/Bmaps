@@ -187,6 +187,19 @@ Both comparison inputs use the same camera and map. Only a successfully submitte
 
 On Android and iOS, the native preview is optional. Skip the sample before upload when its additional quads, images or new bytes exceed the shared budget. If submission fails, retry the base map once. The experimental Android direct backend has no group submission. The normal viewer never enables the preview. See [measurements](../benchmarks/mir/README.md#composition-on-honor).
 
+#### Innsbruck field scene
+
+The optional **Innsbruck · 3D** source opens in Terrain with a 42° pitch. Select City to see buildings. Change Sun to rotate the terrain light. Wall tints stay fixed. The same 37 × 37 grid spans all nine tiles. Its centre height defines zero and its projected width uses the centre latitude. Roof elevation uses the highest perimeter vertex plus the source height. Ground walls follow sampled corners. Long edges approximate intervening slopes. Raised parts use the source minimum height above the roof datum. A 7,000-triangle cap keeps whole selected buildings. Other footprints remain flat.
+
+Prepare local inputs only. The ZIP contains XYZ tiles at zoom 14, columns 8709–8711 and rows 5743–5745, under `openfreemap/14/{x}/{y}.pbf` and `terrarium/14/{x}/{y}.png`. Supply a GPX crossing this area. Use a virtual environment and run from the project root.
+
+```sh
+python -m pip install -r scripts/terrain/requirements.txt
+python scripts/terrain/pack.py tiles.zip points.gpx feature/viewer/src/mirLab/composeResources/files/terrain/innsbruck.bin
+```
+
+Build with `-Pmir.lab=true`. The generated file is ignored by Git. Omit it for distributable builds. The scene uses offline 384 px diagnostic textures derived from [OpenFreeMap](https://openfreemap.org/) © [OpenMapTiles](https://openmaptiles.org/docs/schema/#building), © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), [Mapzen Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) with [source credits](https://github.com/tilezen/joerd/blob/master/docs/attribution.md), and a local GPX. The preparation tool accepts heights from 400 to 3,200 m for this site and reports repaired samples. This fixture exercises static geometry and local raster loading. It does not stream DEM or vector data.
+
 ### Track gradient preview
 
 In Mir Lab, open **All markers ▾** and select **Track**. The five-point route opens with a moving cursor. **Distance gradient** maps cumulative distance in the normalized map plane from blue through teal to orange. Pause object animation to compare the same cursor position. Camera replay is independent.

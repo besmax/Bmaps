@@ -12,12 +12,13 @@ import bes.max.mir.*
 import bes.max.mir.graphics.*
 import kotlin.math.*
 
-internal class TerrainPreview(area: MapWindow, window: MapWindow, private val view: PerspectiveView) {
+internal class TerrainPreview(area: MapWindow, window: MapWindow, private val view: PerspectiveView,
+    private val field: FieldTerrain? = null, private val lighting: TextureImage? = null) {
     private val left = (area.left-window.left) * view.width / (window.right-window.left)
     private val top = (area.top-window.top) * view.height / (window.bottom-window.top)
     private val width = (area.right-area.left) * view.width / (window.right-window.left)
     private val height = (area.bottom-area.top) * view.height / (window.bottom-window.top)
-    private val scale = min(width, height).coerceAtMost(view.height.toDouble())
+    private val scale = field?.let { width/it.metres } ?: min(width, height).coerceAtMost(view.height.toDouble())
     private fun point(u: Double, v: Double) = ScenePoint(left + u*width, top + v*height)
 
     fun surface(frame: MirGraphicsFrame): TerrainSurface? {
@@ -25,7 +26,7 @@ internal class TerrainPreview(area: MapWindow, window: MapWindow, private val vi
         if (!left.isFinite() || !top.isFinite() || !(left+width > left && top+height > top)) return null
         if (!(left+width).isFinite() || !(top+height).isFinite()) return null
         if (width < .01 || height < .01 || abs(left)+width > 16777216 || abs(top)+height > 16777216) return null
-        return grid.drape(frame, view, point(0.0,0.0), point(1.0,1.0), scale)
+        return (field?.grid ?: grid).drape(frame, view, point(0.0,0.0), point(1.0,1.0), scale, lighting)
     }
 
     fun flight(terrain: TerrainSurface): ComposedFrame? {
@@ -36,6 +37,14 @@ internal class TerrainPreview(area: MapWindow, window: MapWindow, private val vi
     }
 
     fun city(terrain: TerrainSurface) = terrain.decorate {
+        if (field != null) {
+            fun project(v: TerrainVertex) = point(v.point.x, v.point.y)
+            for (face in field.buildings) {
+                triangle(project(face.a), face.a.metres*scale, project(face.b), face.b.metres*scale,
+                    project(face.c), face.c.metres*scale, face.color)
+            }
+            return@decorate
+        }
         for (row in 0..3) for (column in 0..4) {
             val x = .32 + .078*column
             val y = .4 + .072*row

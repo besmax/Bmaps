@@ -76,6 +76,7 @@ internal data class LabOptions(
     val composition: Boolean = false,
     val graphics: MapGraphicsMode = MapGraphicsMode.Off,
     val pitch: Int = 42,
+    val azimuth: Int = 315,
     val tiltEnabled: Boolean = false,
     val immersive: Boolean = false,
     val gradient: Boolean = false,

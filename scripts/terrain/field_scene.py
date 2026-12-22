@@ -106,3 +106,61 @@ def faces(polygon):
         points = list(ring.coords)
         edges.extend(zip(points, points[1:]))
     return roofs, edges
+
+
+def solids(shapes, heights, size, metres, budget):
+    """Emit complete buildings, never partial roofs when the budget runs out."""
+    result = []
+    def priority(item):
+        shape, base, roof = item
+        centre = shape.centroid
+        distance = math.hypot(centre.x-.5, centre.y-.5)
+        return (-shape.area**.5 * (roof-base) / (.04+distance)**2, shape.bounds)
+
+    for shape, base, roof in sorted(shapes, key=priority):
+        if budget - len(result) < 7:
+            break
+        if shape.area * metres**2 < 12:
+            continue
+        shape = shape.simplify(1 / metres, preserve_topology=True)
+        caps, walls = faces(shape)
+        if not caps or len(result) + len(caps) + 2 * len(walls) > budget:
+            continue
+        ground = {a: sample(heights, size, *a) for a, _ in walls}
+        top = max(ground.values())
+        for a, b, c in caps:
+            result.append(((*a, top+roof), (*b, top+roof), (*c, top+roof), 0xfff4dab9))
+        for a, b in walls:
+            low_a = (*a, top+base if base else ground[a])
+            low_b = (*b, top+base if base else ground[b])
+            high_a, high_b = (*a, top+roof), (*b, top+roof)
+            dx, dy = b[0]-a[0], b[1]-a[1]
+            light = .72 + .24 * (dx*.8-dy*.6)/math.hypot(dx, dy)
+            color = 0xff000000 | int(light*236)<<16 | int(light*206)<<8 | int(light*175)
+            result.extend(((low_a, low_b, high_b, color), (low_a, high_b, high_a, color)))
+    return result
+
+
+def trace(data, project, metres):
+    """Select one contiguous, trimmed GPX span. Never retain metadata or timestamps."""
+    import xml.etree.ElementTree as xml
+    from shapely.geometry import LineString
+    if len(data) > 16_000_000 or b'<!DOCTYPE' in data.upper():
+        raise ValueError("Unsupported GPX")
+    spans = []
+    for segment in xml.fromstring(data).findall('.//{*}trkseg'):
+        span = []
+        for point in segment.findall('{*}trkpt'):
+            xy = project(float(point.attrib['lon']), float(point.attrib['lat']))
+            inside = all(0 <= v <= 1 for v in xy)
+            if not inside or (span and math.dist(span[-1], xy)*metres > 100):
+                if len(span) > 4:
+                    spans.append(LineString(span))
+                span = []
+            if inside and (not span or math.dist(span[-1], xy)*metres > .25):
+                span.append(xy)
+        if len(span) > 4:
+            spans.append(LineString(span))
+    line = max(spans, key=lambda span: span.length)
+    count = min(256, max(2, math.ceil(line.length*metres / 8)))
+    return [line.interpolate(.05 + .9*i/(count-1), normalized=True).coords[0] for i in range(count)]
