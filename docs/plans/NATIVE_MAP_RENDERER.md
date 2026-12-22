@@ -671,6 +671,20 @@ Start with an opt-in Mir Lab view of a flat, textured plane. Keep the existing f
 
 Review projection and gesture contracts before exposing Kotlin or C entry points. Keep the M78k review for the complete 3D pipeline. M78i will need actual height samples for mesh vertices and ray intersections. M78g normal maps alone cannot recover absolute elevation.
 
+#### Stage 9 field checks
+
+Use an opt-in, locally prepared Lab scene. Keep provider data, geographic projection and GPX preparation in Bmaps. Mir receives a height grid, optional vertex shading and bounded triangle geometry. Keep synthetic examples available. No redistribution of local fixtures.
+
+| Step | Scope | Check |
+| --- | --- | --- |
+| 9.1 | Decode Terrarium and illuminate one shared grid across raster tiles | Check pixel centres, edge continuity, missing heights, outliers and moving light |
+| 9.2 | Triangulate real footprints, including courtyards, without interior walls | Check holes, winding, tile buffers and geometry limits |
+| 9.3 | Place roofs and walls in the same metric frame as terrain | Check slopes and depth at multiple pitches |
+| 9.4 | Project a GPX segment onto the terrain and follow it | Check gaps, scaling, interruption and replay |
+| 9.5 | Verify the integrated scene on Honor and check the flat path | Record source and frame budgets, device observations and review findings |
+
+Review the design before implementation and the cumulative changes after 9.4. Keep missing review evidence explicit.
+
 ### Stage 10. Extract Mir (M79–M80)
 
 | ID | Commit subject | Scope | Check or exit evidence | Recommended model |
