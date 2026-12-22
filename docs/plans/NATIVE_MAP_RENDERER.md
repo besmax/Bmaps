@@ -687,6 +687,8 @@ Review the design before implementation and the cumulative changes after 9.4. Ke
 
 ### Stage 10. Extract Mir (M79–M80)
 
+See the [ownership audit](MIR_BOUNDARY_AUDIT.md) for the isolated export checks, host dependencies and proposed verification sequence.
+
 | ID | Commit subject | Scope | Check or exit evidence | Recommended model |
 | --- | --- | --- | --- | --- |
 | M79 | Prepare Mir for repository extraction | Verify stable API consumption by Bmaps, an export with independent build and CI inputs and retained provenance. Document the dependency switch for a later repository move. | Host checks pass in the isolated export. Owner verifies both mobile hosts and stable Bmaps consumption before extraction. | GPT-6.2 Sol High |
