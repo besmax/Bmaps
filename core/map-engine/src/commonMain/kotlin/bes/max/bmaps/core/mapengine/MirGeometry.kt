@@ -292,9 +292,9 @@ private class MirGeometry(
         val argb = path.color.toArgb()
         val opacity = argb.ushr(24) / 255f
         if (opacity == 0f) return
-        if (path.stroke != null && addStroke(path, path.stroke)) return
+        if (projection.camera.perspective == null && path.stroke != null && addStroke(path, path.stroke)) return
         val texture = path.texture
-        if (texture != null && texture.matches(path) && addTexture(path, texture, opacity)) return
+        if (projection.camera.perspective == null && texture != null && texture.matches(path) && addTexture(path, texture, opacity)) return
         if (path.points.size !in 2..pointBudget) return
         val rgb = argb and 0xffffff
         val cached = admittedTextures[rgb] ?: texturePixels.value[rgb]
@@ -321,7 +321,7 @@ private class MirGeometry(
             }
             projection.paths[path.id] = mesh
         } else {
-            val points = path.points.map(::project)
+            val points = projectPath(path)
             if (!hasVisibleBounds(points)) return
             image = cached ?: cachedPixels(rgb) { solid(rgb) }
             val repeatedEnd = points.first() != null && points.first() == points.last()
@@ -380,9 +380,47 @@ private class MirGeometry(
             top - MIR_STROKE_RADIUS < height && bottom + MIR_STROKE_RADIUS > 0.0
     }
 
+    private fun projectPath(path: MapPath): List<Pixel?> {
+        val view = projection.camera.perspective ?: return path.points.map(::project)
+        val margin = minOf(8.0, height * .02)
+        fun ground(y: Double) = view.ground(bes.max.mir.ScenePoint(0.0, y))?.y
+        val top = ground(-margin) ?: return emptyList()
+        val bottom = ground(height + margin) ?: return emptyList()
+        val flat = path.points.map { flatPixel(it, ::Pixel) }
+        val points = if (path.filled && flat.none { it == null }) {
+            val upper = flat.filterNotNull().clip({ it.y >= top }) { a,b -> intersectY(a,b,top) }
+            if (upper.isEmpty()) return emptyList()
+            upper.clip({ it.y <= bottom }) { a,b -> intersectY(a,b,bottom) }
+        } else buildList<Pixel?> {
+            // Clip each run before dividing by depth. Never join separate runs across the eye.
+            var previous: Pixel? = null
+            for (point in flat) {
+                val a = previous
+                if (a != null && point != null) {
+                    if (a.y < top && point.y >= top) add(intersectY(a,point,top))
+                    if (a.y > bottom && point.y <= bottom) add(intersectY(a,point,bottom))
+                    if (point.y < top && a.y >= top) add(intersectY(a,point,top))
+                    if (point.y > bottom && a.y <= bottom) add(intersectY(a,point,bottom))
+                }
+                add(point?.takeIf { it.y in top..bottom })
+                previous = point
+            }
+        }
+        return points.map { point ->
+            point?.let { view.project(bes.max.mir.ScenePoint(it.x,it.y)) }?.let { Pixel(it.x,it.y) }
+        }
+    }
+
     private fun project(point: MapPoint): Pixel? = project(point, ::Pixel)
 
     private inline fun <T> project(point: MapPoint, result: (Double, Double) -> T): T? {
+        val view = projection.camera.perspective ?: return flatPixel(point, result)
+        val pixel = flatPixel(point, ::Pixel) ?: return null
+        val projected = view.project(bes.max.mir.ScenePoint(pixel.x, pixel.y)) ?: return null
+        return result(projected.x, projected.y)
+    }
+
+    private inline fun <T> flatPixel(point: MapPoint, result: (Double, Double) -> T): T? {
         val x = (point.x - window.left) / (window.right - window.left) * width
         val y = (point.y - window.top) / (window.bottom - window.top) * height
         if (rotation != null) {

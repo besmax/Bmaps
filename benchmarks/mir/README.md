@@ -618,3 +618,41 @@ For the [effects menu](../../docs/9_MAP_ENGINE.md#composition-preview), the same
 The divider moved horizontally and the magnifying lens followed its ring across the primary pane. Captures used the same Blue Marble source with a tint. This measures neither independent provider alignment nor performance with live DEM reads. These captures preceded the accepted-handle and tile refinement fixes.
 
 For the Canvas zoom regression, start the same two panes in Relief and reset the camera. Record 12 seconds at 1500 × 960 using Android screenrecord with H.264 at 16 Mbit/s. Tap zoom in six times, zoom out six times and zoom in six times again, with one second between sequences. Both recordings contained 74 encoded frames. Before the fix, frame 33 (zero-based) showed most of the Canvas pane missing while the GPU pane still showed the map. After including the backdrop and outgoing tiles, the same large unilateral gap did not recur. Frame 34 still showed uncovered edges in both panes during zoom-out. These recordings sample compositor output and cannot establish that every displayed frame was captured.
+
+## Stage 9 perspective checks
+
+The ARM64 Android 36.1 Medium Tablet emulator ran the release Lab profile with bgfx Vulkan at 2560 × 1600. The image source was the bundled Blue Marble scene in Map only mode. Reset the camera, choose Perspective, drag the pitch slider fully left, then switch to Effects off without moving the camera. The two raw RGBA captures differed in the toolbar. All bytes from row 336 through the bottom matched. The SHA-256 for rows 360 through 1459 inclusive was `a6d2f4f18c1c9d1a084ccd59c1f0710375d088d4d6a6d0432e765d08b3a3b4c1` in both captures.
+
+Buildings showed lit roofs and shaded walls before and after a zoom and pan at 42 and 52 degrees. Flyover showed a continuous orange ribbon at 42 degrees. Replay followed the route and a swipe interrupted playback. These checks cover a synthetic scene. Real elevation data and owner acceptance remain open.
+
+### Honor perspective checks
+
+On ROD2-W09 at `e323a787`, the ARM64 release Lab profile ran the bundled Blue Marble scene in one pane at 3000 × 1920. At zero pitch, raw RGBA screenshots from row 440 to the bottom matched Effects off byte for byte. Buildings showed lit roofs and shaded walls at 55 degrees. A swipe interrupted a fourth flyover and the last presentation timestamp stayed fixed for the next second.
+
+For each 16-second Flyover replay, sample SurfaceFlinger latency for the map SurfaceView BLAST layer about every 650 ms. Remove pre-run, zero, pending and duplicate actual presentation timestamps. Use consecutive intervals and nearest-rank percentiles. Android reported a 16.67 ms refresh period.
+
+| Pitch | Presentations | p50 / p95 / p99 (ms) | Maximum (ms) | Intervals over 25 ms |
+| --- | ---: | --- | ---: | ---: |
+| 43° | 961 | 16.63 / 16.63 / 16.63 | 33.26 | 3 |
+| 55° | 963 | 16.63 / 16.63 / 16.63 | 33.26 | 1 |
+| 55° | 963 | 16.63 / 16.63 / 16.63 | 33.26 | 1 |
+
+A separate terrain exercise repeated four cycles of two zoom-in taps, a pan, a tilt decrease, the reverse pan, a return to 55 degrees and two zoom-out taps. Process PSS rose from 250 to 288 MiB. The three subsequent flights ended at 301, 297 and 293 MiB. Thermal status was zero at each checkpoint. These short runs establish neither sustained memory stability nor input latency.
+
+In a separate three-cycle recording (1500 × 960 at 7 Mbit/s), all 203 encoded frames retained bright map content in the central 1440 × 580 crop at (30, 260). Minimum per-frame peak luma was 207. The recording cannot exclude a missed frame or a partial gap. At minimum zoom and 55 degrees the original background quad tilted with the raster and exposed the blue bgfx clear color. The subsequent fix uses the theme color for the viewport clear and excludes the background from the mesh.
+
+After the fix, the isolated ARM64 release on ROD2-W09 showed a uniform background outside the finite map at minimum zoom and 55 degrees in the terrain preview. Injected two-pointer swipes changed the plane pitch from 0 to 55 degrees and back. A pinch increased scale at zero pitch. The ordinary viewer used a local MBTiles copy of the bundled Blue Marble tiles. The two-finger immersive gesture worked with tilt disabled. With tilt enabled, two fingers changed the angle and successive three-finger downward swipes hid and restored controls in both the viewer and Lab. The Honor control center intercepted upward three-finger swipes. The viewer preference survived an APK update and disabling it returned the map to zero pitch. These are functional checks of injected touch sequences.
+
+**Tilt detail comparison.** On Honor ROD2-W09 at 3000 × 1920, install the isolated ARM64 release, open Blue Marble in the single raster-only pane and reset the camera. Capture the flat scene, then select Perspective at 55 degrees. Capture again after one zoom-in and after zooming back. Wait three seconds per capture. Compare the RGB rectangle 3000 × 1220 at (0, 500) to exclude the status bar and controls. The flat pixels matched the control at `140166ff`. The refined tilted frame was identical after zooming back.
+
+For the tilted frame, measure the RMS magnitude of one-pixel forward differences in 8-bit grayscale, excluding the last row and column of each crop. This indicates local contrast at a fixed pose. It does not measure source accuracy, aliasing or smoothness.
+
+| Crop at 55 degrees | Control | Adaptive detail |
+| --- | ---: | ---: |
+| 1200 × 200 at (900, 650) | 19.675 | 23.819 |
+| 1800 × 250 at (600, 910) | 6.591 | 9.998 |
+| 2300 × 400 at (350, 1240) | 2.684 | 6.764 |
+
+A single process PSS sample after the zoom round trip increased from 256 to 303 MiB. The existing page and upload caps still apply. More of the page budget is used at high pitch. In a separate five-cycle check on the final build, PSS started at 293 MiB, reached 305, 310, 313, 311 and 314 MiB after successive zoom round trips, then fell to 290 MiB. Thermal status remained zero. The initial and final tilted crops matched each other and the adaptive comparison. These local raster measurements do not establish online traffic or sustained memory use.
+
+**Online tilt probe.** On Honor ROD2-W09 at `6e705248`, an isolated ARM64 release enabled the existing tilt gesture in the online constructor by passing `tiltEnabled = true` to `RasterMap`. The shipped constructor stays flat. Open OSM WorldStreetMap, zoom in three steps from the world view, swipe up with two fingers, pan, zoom in twice and zoom back out. Repeat with OpenFreeMap Vector in High detail and switch to Night while tilted. Both providers returned live tiles. The inspected settled frames showed continuous coverage over the selected area. Raster labels stretched with the ground, while vector labels stayed upright. These screenshots do not measure traffic, transient gaps or frame pacing.

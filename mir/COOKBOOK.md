@@ -267,3 +267,57 @@ cmake --build mir/build/jni --target mir_core
 ./gradlew -p mir --offline --console=plain --max-workers=4 -Pmir.jniHostDir="$PWD/mir/build/jni" :mir-core:jvmTest --tests '*TileStream*' :mir-compose:jvmTest --tests '*TileStream*'
 ./gradlew -p mir --offline --console=plain --max-workers=4 -Pmir.mobile=true :mir-core:iosSimulatorArm64Test --tests '*TileStream*' :mir-compose:iosSimulatorArm64Test --tests '*TileStream*' :mir-compose:compileAndroidMain --continue
 ```
+
+## Perspective surfaces
+
+For a raster frame in physical pixels, call `PerspectiveView(frame.width, frame.height, 42).compose(frame).stage(cache)` before submission. Keep the view with the successfully submitted frame until replacement or surface retirement. Convert both gesture centroids with `view.ground(point)` before a flat pan or pinch. A null result means the ray missed the depth interval. Project screen-sized symbol anchors with `view.project(point)` and draw the artwork in a separate screen overlay.
+
+For a plane with screen-space overlays, stage the tiles first. Pass the first screen draw index after staging and submit the result directly. Here the last two draws are upright pins.
+
+```kotlin
+val staged = cache.stageTiles(frame)
+val view = PerspectiveView(staged.width, staged.height, 42)
+val scene = view.compose(staged).withSurfaceBackground(
+    argb = 0xff101318.toInt(), screenStart = staged.draws.size - 2,
+)
+```
+
+Reuse a height grid between poses. Recompute its rectangle and the conversion from source height units for each camera. For a 600 by 400 viewport with an already staged raster frame, a minimal hill looks like this.
+
+```kotlin
+val grid = TerrainGrid(3, 3, floatArrayOf(0f,0f,0f, 0f,80f,0f, 0f,Float.NaN,0f))
+val view = PerspectiveView(600, 400, 44)
+val surface = grid.drape(frame, view, ScenePoint(0.0, 0.0), ScenePoint(600.0, 400.0), 1.0)
+```
+
+Submit `surface.composition` directly when available. Resolve terrain taps with `surface.pick(pixel)` on the submitted surface. Keep draws in paint order. Rectangles must be axis-aligned. Each shared tile edge splits every overlapping grid, including coarse fallback coverage. A missing sample uses zero. Preparation declines frames above 512 rectangles or 49,152 transient vertices. The host can fall back to ordinary raster rendering.
+
+For terrain panning, use `surface.anchors(previous, current)` on each submitted frame. Both locations use the elevation under the previous centroid. A missed ray allows the host to fall back to the plane for both locations together.
+
+For a small building on a flat patch, submit the result of the following call when it fits.
+
+```kotlin
+val city = surface?.decorate {
+    val block = listOf(ScenePoint(10.0, 20.0), ScenePoint(45.0, 20.0),
+        ScenePoint(45.0, 60.0), ScenePoint(10.0, 60.0))
+    extrude(block, 0.0, 32.0, 0xffede9da.toInt(), shadow = true)
+}
+```
+
+Mir shades walls using a fixed directional light and shares the primary depth buffer with the terrain. The optional projected roof shadow assumes a horizontal receiver at the base. It uses a small elevation bias and leaves receiver depth intact. It can cut through a slope, so the Lab city leaves it disabled. Split concave footprints before extrusion. Terrain picking ignores solids.
+
+Use one distance profile for drawing and playback. In this example the input uses the frame's pre-tilt pixel coordinates.
+
+```kotlin
+val path = FlightPath(listOf(
+    FlightPoint(ScenePoint(20.0, 60.0), 12.0),
+    FlightPoint(ScenePoint(100.0, 140.0)),
+    FlightPoint(ScenePoint(240.0, 90.0), 72.0),
+))
+val ribbon = surface?.decorate { track(path, 6.0, 0xffffb41f.toInt()) }
+val target = path.camera(.5)
+```
+
+For a moving camera keep the original profile in world units. Use `camera(progress)` to sample a smoothed target in that space and convert the profile to the current frame for drawing. Use `sample(progress)` for the exact position along the polyline. The caller owns elapsed time, zoom, interruption and conversion of elevations. Each round join or cap costs 12 triangles and each segment costs two. Geometry shares the terrain vertex budget.
+
+Use `surface.composition.withSurfaceBackground(0xff101318.toInt())` to clear the entire viewport before drawing. The same call works on a tilted plane or decorated terrain. Omit the solid background quad from the source mesh so it cannot receive terrain hits.

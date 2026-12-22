@@ -20,6 +20,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.collect
@@ -57,6 +58,7 @@ private val retryBackoff = listOf(250.milliseconds, 500.milliseconds, 1_000.mill
 internal data class MirTileFrame(val camera: MapCameraSnapshot, val frame: MirGraphicsFrame, val pending: Boolean,
     val names: List<MapVectorName> = emptyList(),
     val inspected: List<InspectedTile> = emptyList(),
+    val sourceLevel: Int? = null,
 )
 
 internal class MirTileFrames(
@@ -80,7 +82,9 @@ internal class MirTileFrames(
     private val cache = linkedMapOf<Address, TileImage.Available>()
     private var cachedBytes = 0
     private val refinementLock = Mutex()
-    private val refined = linkedMapOf<Address, MirPixels>()
+    private data class Page(val address: Address, val factor: Int = 2)
+    private val refined = linkedMapOf<Page, MirPixels>()
+    private val incomplete = linkedMapOf<Address, TimeMark>()
 
     private val resources = FeedbackBudget { trials?.probe?.invoke() ?: DeviceLoad() }
     private var requestLimit = parallelReads
@@ -186,12 +190,16 @@ internal class MirTileFrames(
             }
             val frame = coarse.frame
             refinementLock.withLock {
+                if (coarse.camera.perspective != null) {
+                    refineTilt(plan, capacity)
+                    return@withLock
+                }
                 val draws = frame.draws.toMutableList()
                 val missing = mutableListOf<Int>()
                 val clippedHits = mutableListOf<Int>()
                 var hits = 0
                 for (index in draws.indices) {
-                    val address = plan.addresses[index]
+                    val address = Page(plan.addresses[index])
                     val xy = draws[index].xy
                     val fullyVisible = xy[0] >= 0f && xy[1] >= 0f && xy[4] <= frame.width && xy[5] <= frame.height
                     val page = refined.remove(address)
@@ -208,29 +216,81 @@ internal class MirTileFrames(
 
                 delay(120)
                 for (index in clippedHits.take(excess)) {
-                    refined.remove(plan.addresses[index])
+                    refined.remove(Page(plan.addresses[index]))
                     draws[index] = frame.draws[index]
                 }
                 reservePages(missing.size, missing.sumOf { draws[it].image.rgba.size })
-                val added = assembleMissingPages(plan, missing, draws)
+                val added = assembleMissingPages(plan, missing.associateWith { Page(plan.addresses[it]) }, draws)
                 if (added) emit(coarse.copy(frame = frame.copy(draws = draws)))
             }
         }.buffer(0)
 
+    private suspend fun FlowCollector<MirTileFrame>.refineTilt(plan: PlannedFrame, capacity: Int) {
+        val coarse = plan.coarse
+        val frame = coarse.frame
+        val camera = coarse.camera
+        val pyramid = camera.pyramid
+        val bytes = pyramid.tileSize * pyramid.tileSize * 4
+        val grandchild = pyramid.levels.min + plan.addresses.first().level + 2
+        val allowTwo = levels?.contains(grandchild - 1) != false
+        val allowFour = grandchild <= pyramid.levels.max && levels?.contains(grandchild) != false &&
+            16L * bytes <= FRAME_BYTES
+        val settled = !coarse.pending && frame.draws.size == plan.expected
+        // Elevated surfaces keep conservative coverage. Ground area only ranks optional detail.
+        val targets = if (settled) TiltFootprint(camera).pages(frame.draws, capacity, allowTwo, allowFour) else emptyMap()
+        val draws = frame.draws.toMutableList()
+        val missing = linkedMapOf<Int, Page>()
+        var hits = false
+        for ((index, address) in plan.addresses.withIndex()) {
+            val factor = targets[index] ?: if (settled) continue else 2
+            val cooling = incomplete[address]?.elapsedNow()?.let { it < retryBackoff.last() } == true
+            if (cooling && !allowTwo) continue
+            val key = Page(address, if (cooling) 2 else factor)
+            val page = refined.remove(key)
+            if (page != null) refined[key] = page else if (settled) missing[index] = key
+            // Keep the resident version during the debounce and while changing resolution.
+            val cached = page ?: refined[Page(address, if (key.factor == 2) 4 else 2)] ?: continue
+            draws[index] = draws[index].copy(image = cached)
+            hits = true
+        }
+        emit(if (hits) coarse.copy(frame = frame.copy(draws = draws.toList())) else coarse)
+        if (missing.isEmpty()) return
+        delay(120)
+        reservePages(missing.size, missing.size * bytes, missing.values.sumOf { it.factor * it.factor * bytes })
+        if (assembleMissingPages(plan, missing, draws, allowTwo)) emit(coarse.copy(frame = frame.copy(draws = draws)))
+    }
+
     private suspend fun assembleMissingPages(
-        plan: PlannedFrame, missing: List<Int>, draws: MutableList<MirGraphicsQuad>,
+        plan: PlannedFrame, missing: Map<Int, Page>, draws: MutableList<MirGraphicsQuad>,
+        allowTwo: Boolean = true,
     ): Boolean = coroutineScope {
-        val jobs = missing.associateWith { index ->
+        val jobs = missing.mapValues { (index, key) ->
+            val cached = draws[index].image
+            val preview = plan.coarse.frame.draws[index].image
             async(Dispatchers.Default) {
-                reads.read { assembleChildren(plan.addresses[index], plan.coarse.frame.draws[index].image) }
+                reads.read {
+                    val result = assembleChildren(key, preview)
+                    if (result != null || key.factor == 2 || !allowTwo) result
+                    else cached.takeIf { it.width == preview.width * 2 }
+                        ?: assembleChildren(Page(key.address), preview)
+                }
             }
         }
         var added = false
         for ((index, job) in jobs) {
-            val page = job.await() ?: continue
-            refined[plan.addresses[index]] = page
-            draws[index] = draws[index].copy(image = page)
-            added = true
+            val key = missing.getValue(index)
+            val page = job.await()
+            val parent = plan.coarse.frame.draws[index]
+            val fallback = key.factor == 4 && page?.width != parent.image.width * 4
+            if (fallback) {
+                incomplete[key.address] = timeSource.markNow()
+                if (incomplete.size > FRAME_TILES) incomplete.remove(incomplete.keys.first())
+            }
+            if (page != null) {
+                refined[if (fallback) Page(key.address) else key] = page
+                draws[index] = parent.copy(image = page)
+                added = true
+            } else draws[index] = parent
         }
         added
     }
@@ -239,15 +299,17 @@ internal class MirTileFrames(
         val camera = plan.coarse.camera
         val size = camera.pyramid.tileSize
         val pageBytes = 16L * size * size
-        if (plan.vector || layers.size != 1 || plan.addresses.isEmpty() || plan.addresses.first().stride > 1 || pageBytes > FRAME_BYTES) return 0
-        val child = camera.pyramid.levels.min + plan.addresses.first().level + 1
-        if (child != plan.refinementLevel || levels?.contains(child) == false) return 0
+        val first = plan.addresses.firstOrNull() ?: return 0
+        if (plan.vector || layers.size != 1 || first.stride > 1 || first.sampleStep > 1 || pageBytes > FRAME_BYTES) return 0
+        val child = camera.pyramid.levels.min + first.level + 1
+        if (child > camera.pyramid.levels.max) return 0
+        if (camera.pitch == 0 && (child != plan.refinementLevel || levels?.contains(child) == false)) return 0
         return minOf(FRAME_TILES, (REFINEMENT_BYTES / pageBytes).toInt())
     }
 
-    private fun reservePages(count: Int, previewBytes: Int) {
+    private fun reservePages(count: Int, previewBytes: Int, pageBytes: Int = 4 * previewBytes) {
         // Visible hits were just promoted. Reserve both the atlas and its retained parent before assembly.
-        var atlasTotal = refined.values.sumOf { it.rgba.size } + 4 * previewBytes
+        var atlasTotal = refined.values.sumOf { it.rgba.size } + pageBytes
         var previewTotal = refined.values.sumOf { requireNotNull(it.preview).rgba.size } + previewBytes
         val oldest = refined.entries.iterator()
         while (atlasTotal > REFINEMENT_BYTES || previewTotal > FRAME_BYTES || refined.size + count > FRAME_TILES) {
@@ -258,20 +320,24 @@ internal class MirTileFrames(
         }
     }
 
-    private suspend fun assembleChildren(parent: Address, preview: MirPixels): MirPixels? {
+    private suspend fun assembleChildren(page: Page, preview: MirPixels): MirPixels? {
+        val parent = page.address
+        val factor = page.factor
         val size = preview.width
-        val side = 2 * size
+        val side = factor * size
         val rgba = ByteArray(side * side * 4)
         val rowBytes = size * 4
-        for (y in 0..1) for (x in 0..1) {
+        for (y in 0 until factor) for (x in 0 until factor) {
             currentCoroutineContext().ensureActive()
-            val address = parent.copy(level = parent.level + 1, row = parent.row * 2 + y, column = parent.column * 2 + x)
+            val address = parent.copy(level = parent.level + if (factor == 2) 1 else 2,
+                row = parent.row * factor + y, column = parent.column * factor + x)
             val child = try {
                 read(address, size, flatten = true) as? TileImage.Available ?: return null
             } catch (cancelled: CancellationException) {
                 currentCoroutineContext().ensureActive()
                 return null
             }
+            if (factor == 4 && !child.image.opaque) return null
             session.prepare {
                 for (row in 0 until size) {
                     val offset = ((y * size + row) * side + x * size) * 4
@@ -279,7 +345,7 @@ internal class MirTileFrames(
                 }
             }
         }
-        return MirPixels(side, side, rgba, preview)
+        return MirPixels(side, side, rgba, preview, quadrantAtlas = factor == 2)
     }
 
     private inner class LoadPlan(
@@ -578,7 +644,8 @@ internal class MirTileFrames(
                 fun corner(i: Int) = ScenePoint(xy[i].toDouble(), xy[i + 1].toDouble())
                 draws.addAll(batch.project(corner(0), corner(2), corner(6)))
             }
-            val coarse = MirTileFrame(camera, MirGraphicsFrame(camera.layout.width, camera.layout.height, draws, rasterEnd = draws.size), pending, names, inspected)
+            val coarse = MirTileFrame(camera, MirGraphicsFrame(camera.layout.width, camera.layout.height, draws, rasterEnd = draws.size), pending, names, inspected,
+                placements.firstOrNull()?.address?.level)
             return PlannedFrame(coarse, addresses, placements.size, refinementLevel, vector)
         }
     }
@@ -701,22 +768,30 @@ internal class MirTileFrames(
                 minOf(it.right, visible.right), minOf(it.bottom, visible.bottom))
         } ?: visible
         if (coverage.left >= coverage.right || coverage.top >= coverage.bottom) return emptyList()
+        val footprint = if (camera.perspective != null && !camera.elevatedSurface) TiltFootprint(camera) else null
+        val scanLimit = if (footprint == null) limit else limit * 16
         for (absolute in candidates) {
             if (absolute > preferred) continue
             val level = absolute - pyramid.levels.min
             val factor = 2.0.pow(level)
             val x = axis(window.left, window.right, coverage.left, coverage.right, pyramid.columns * factor, camera.layout.width) ?: continue
             val y = axis(window.top, window.bottom, coverage.top, coverage.bottom, pyramid.rows * factor, camera.layout.height) ?: continue
-            if (x.last - x.first >= limit || y.last - y.first >= limit) continue
+            if (x.last - x.first >= scanLimit || y.last - y.first >= scanLimit) continue
             // A pan can add a boundary tile. Leave headroom when promoting to a finer level.
             val admissionLimit = if (previous != null && absolute > previous) limit - limit / 8 else limit
-            if ((x.last - x.first + 1) * (y.last - y.first + 1) > admissionLimit) continue
-            return buildList {
+            val count = (x.last - x.first + 1) * (y.last - y.first + 1)
+            if (count > scanLimit || footprint == null && count > admissionLimit) continue
+            val result = buildList {
                 for (layer in layers) for (row in y.first..y.last) for (column in x.first..x.last) {
                     val left = x.pixel(column, 0)
                     val right = x.pixel(column, 1)
                     val top = y.pixel(row, 0)
                     val bottom = y.pixel(row, 1)
+                    if (footprint != null && !footprint.intersects(left, top, right, bottom)) continue
+                    if (size >= admissionLimit * layers.size) {
+                        clear()
+                        return@buildList
+                    }
                     val xy = floatArrayOf(left, top, right, top, right, bottom, left, bottom)
                     if (xy.all { (it * 2f).isFinite() }) {
                         add(Placement(Address(layer.id, level, row, column, night = camera.vectorNight,
@@ -724,6 +799,7 @@ internal class MirTileFrames(
                     }
                 }
             }
+            if (result.isNotEmpty()) return result
         }
         if (pyramid.levels.min !in candidates) return emptyList()
         val x = axis(window.left, window.right, coverage.left, coverage.right, pyramid.columns.toDouble(), camera.layout.width) ?: return emptyList()

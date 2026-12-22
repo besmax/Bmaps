@@ -69,7 +69,8 @@ fun MirLabScreen(back: () -> Unit) {
     }
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.safeDrawingPadding()) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            val workspace = current?.let { model.comparison.workspace(it.map.config.initialViewport) }
+            if (workspace?.options?.value?.immersive != true) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 TextButton(back) { Text(stringResource(Res.string.lab_back)) }
                 Box(Modifier.weight(1f)) {
                     TextButton({ menu = true }) { Text(source.name + " ▾", maxLines = 1) }
@@ -80,7 +81,7 @@ fun MirLabScreen(back: () -> Unit) {
                 TextButton({ showTour = true }) { Text(stringResource(Res.string.lab_help)) }
             }
             val session = current
-            if (session != null) key(session) { LabWorkspace(session, model.comparison.workspace(session.map.config.initialViewport)) }
+            if (session != null && workspace != null) key(session) { LabWorkspace(session, workspace) }
             else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 if (failed) Text(stringResource(Res.string.lab_failed)) else CircularProgressIndicator()
             }

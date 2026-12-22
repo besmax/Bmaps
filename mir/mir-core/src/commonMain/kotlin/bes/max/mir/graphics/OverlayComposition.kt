@@ -15,16 +15,37 @@ import kotlin.math.roundToInt
  * Immutable pairing of a [frame] with its validated group intervals.
  * @property frame Quads including required coverage textures.
  */
-class ComposedFrame internal constructor(val frame: GraphicsFrame, private val words: IntArray) {
+class ComposedFrame internal constructor(val frame: GraphicsFrame, private val words: IntArray,
+                                         private val clear: Int? = null, private val screenStart: Int? = null) {
     /** Drops only the optional GPU decoration, keeping the mask and group blend intact. */
     fun withoutDecoration(): ComposedFrame =
         if (words.size >= 5 && words[words.size-5] == -1) ComposedFrame(frame, words.copyOf(words.size-5)) else this
 
     /** Returns the group records and optional effect parameters for the native bridge. */
-    fun packedGroups(): IntArray = words.copyOf()
+    fun packedGroups(): IntArray {
+        val color = clear ?: return words.copyOf()
+        if (screenStart != null) return intArrayOf(-4, 3, words[2], words[3], words[4], color, screenStart)
+        return IntArray(words.size+1).also {
+            words.copyInto(it, endIndex = 5)
+            it[1] = 2
+            it[5] = color
+            words.copyInto(it, destinationOffset = 6, startIndex = 5)
+        }
+    }
+
+    /**
+     * Clears the entire perspective or terrain viewport to opaque [argb].
+     * For a staged plane, [screenStart] keeps that draw and later overlays in screen pixels.
+     */
+    fun withSurfaceBackground(argb: Int, screenStart: Int? = null): ComposedFrame {
+        require(argb ushr 24 == 255 && (words.firstOrNull() == -4 || words.firstOrNull() == -5))
+        require(screenStart == null || words[0] == -4 && screenStart in 0..frame.draws.size)
+        return ComposedFrame(frame, words, argb, screenStart)
+    }
 
     /** Stages the original once with [cache], shifting every overlay past newly admitted tiles. */
     fun stage(cache: TextureSlotCache): ComposedFrame {
+        require(screenStart == null && words.firstOrNull() != -5) { "Geometry already refers to staged draws" }
         val staged = cache.stageTiles(frame)
         val delta = staged.draws.size - frame.draws.size
         val shifted = words.copyOf()
@@ -33,7 +54,7 @@ class ComposedFrame internal constructor(val frame: GraphicsFrame, private val w
             shifted[i] += delta
             shifted[i+1] += delta
         }
-        return ComposedFrame(staged, shifted)
+        return ComposedFrame(staged, shifted, clear)
     }
 }
 

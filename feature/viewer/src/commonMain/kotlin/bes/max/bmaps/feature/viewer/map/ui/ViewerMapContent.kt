@@ -81,6 +81,7 @@ internal fun ViewerMapContent(
     routeBusy: Boolean = false,
     onRouteFollow: ((String) -> Unit)? = null,
     rotationEnabled: Boolean = false,
+    tiltEnabled: Boolean = false,
     onRouteEdit: () -> Unit = {},
     onRouteDelete: () -> Unit = {},
 ) {
@@ -134,7 +135,7 @@ internal fun ViewerMapContent(
     RasterMap(
         owner,
         Modifier.fillMaxSize()
-            .then(viewerImmersiveGesture(state.immersive, model::toggleImmersive)),
+            .then(viewerImmersiveGesture(state.immersive, model::toggleImmersive, tiltEnabled)),
         remember(pins, otherMarkers) { pins + otherMarkers },
         paths,
         handleOverlayClick,
@@ -152,6 +153,7 @@ internal fun ViewerMapContent(
             }
         },
         rotationEnabled = rotationEnabled,
+        tiltEnabled = tiltEnabled,
         onLongPress = { point ->
             if (currentMap() && onStartPick == null && !navigatorMarker && !state.immersive && (state.manifest != null || state.vectorOnly) && state.error == null && !annotationState.busy && annotationState.draft == null) {
                 if (state.vectorOnly) annotations.panel(true)

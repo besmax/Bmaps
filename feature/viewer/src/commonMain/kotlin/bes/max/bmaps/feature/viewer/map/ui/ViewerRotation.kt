@@ -44,6 +44,8 @@ internal fun ViewerRotationControls(
     enabled: Boolean,
     onNorth: () -> Unit,
     onChange: (Boolean) -> Unit,
+    tiltEnabled: Boolean,
+    onTiltChange: ((Boolean) -> Unit)?,
     onInteraction: () -> Unit,
 ) {
     var settings by remember { mutableStateOf(false) }
@@ -71,28 +73,37 @@ internal fun ViewerRotationControls(
             },
         )
     }
-    if (settings) RotationSheet(enabled, onChange) { settings = false }
+    if (settings) RotationSheet(enabled, onChange, tiltEnabled, onTiltChange) { settings = false }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun RotationSheet(enabled: Boolean, onChange: (Boolean) -> Unit, onDismiss: () -> Unit) {
+private fun RotationSheet(enabled: Boolean, onChange: (Boolean) -> Unit,
+    tiltEnabled: Boolean, onTiltChange: ((Boolean) -> Unit)?, onDismiss: () -> Unit) {
     ModalBottomSheet(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(bottom = 24.dp)) {
             Text(stringResource(Res.string.offline_map_settings), style = MaterialTheme.typography.titleLarge)
-            Row(
-                Modifier.fillMaxWidth().toggleable(enabled, role = Role.Switch, onValueChange = onChange)
-                    .padding(vertical = 16.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(stringResource(Res.string.offline_map_rotation), style = MaterialTheme.typography.titleMedium)
-                    Text(stringResource(Res.string.offline_map_rotation_hint),
-                        style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Switch(checked = enabled, onCheckedChange = null)
-            }
+            MapGestureSwitch(stringResource(Res.string.offline_map_rotation),
+                stringResource(Res.string.offline_map_rotation_hint), enabled, onChange)
+            if (onTiltChange != null) MapGestureSwitch(stringResource(Res.string.offline_map_tilt),
+                stringResource(Res.string.offline_map_tilt_hint), tiltEnabled, onTiltChange)
         }
+    }
+}
+
+@Composable
+private fun MapGestureSwitch(title: String, hint: String, enabled: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().toggleable(enabled, role = Role.Switch, onValueChange = onChange)
+            .padding(vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(hint,
+                style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Switch(checked = enabled, onCheckedChange = null)
     }
 }

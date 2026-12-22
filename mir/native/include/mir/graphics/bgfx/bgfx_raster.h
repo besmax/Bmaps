@@ -53,6 +53,19 @@ int mir_bgfx_composed_frame(uint64_t owner, const mir_bgfx_plan* plan,
  * (-2, x, y, radius, zoom in thousandths) compares two theme groups.
  * Zero radius selects the right side of a vertical divider, otherwise the
  * secondary map is sampled inside a lens with 1..16 times magnification.
+ * Version 2 of either perspective packet adds an opaque ARGB clear color
+ * immediately after height. The background stays in screen space.
+ * Plane version 3 appends the first screen-space draw index after ARGB.
+ * The suffix uses an identity transform and preserves the raster pass.
+ * Terrain starts with (-5, 1, pitch degrees, width, height), followed by
+ * up to 49152 triangle vertices of seven words each. A triangle shares
+ * one draw index. Each vertex holds that index, float bits for x, y, z
+ * in pre-tilt pixels (positive z up), normalized u, v and premultiplied
+ * ARGB. Translucent vertex colors select biased shadows without depth
+ * writes. All three vertices must agree on shadow mode. Submit a complete
+ * staged primary frame with matching generation.
+ * A standalone (-4, 1, pitch degrees, width, height) selects a tilted raster
+ * plane on the full primary viewport. Pitch ranges from 0 to 55 degrees.
  * (-3, azimuth, altitude, ambient, 0) shades one normal-map group.
  * Angles are millidegrees, ambient is in thousandths. Linear RGB encodes
  * east, south and up from -1 to 1 with missing samples transparent.

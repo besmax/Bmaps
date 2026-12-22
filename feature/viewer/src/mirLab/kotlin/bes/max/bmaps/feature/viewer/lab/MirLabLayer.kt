@@ -75,6 +75,9 @@ internal data class LabOptions(
     val vectors: Boolean = false,
     val composition: Boolean = false,
     val graphics: MapGraphicsMode = MapGraphicsMode.Off,
+    val pitch: Int = 42,
+    val tiltEnabled: Boolean = false,
+    val immersive: Boolean = false,
     val gradient: Boolean = false,
     val dashes: Boolean = false,
     val simplify: Boolean = true,
@@ -253,6 +256,7 @@ internal fun LabLayer(
             LabSelectionOverlay(callout, snapshot) { select(callout.id.toInt()) }
         }
     }
+    if (options.immersive) return
     val reportBadgeFallback = options.mode == MapMarkerMode.Native && hasComposeBadges
     Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Surface(color = Color(0xDB11272C), shape = MaterialTheme.shapes.medium) {

@@ -165,6 +165,7 @@ class RasterMapRenderer internal constructor(private val tileBudget: bes.max.mir
     constructor() : this(null)
 
     val usesMir: Boolean get() = true
+    internal val viewerPitch = MutableStateFlow(0)
     internal val lab = MapVectorLab()
     val supportsPairedMaps get() = supportsVectorPair
     val acceptedGraphics = lab.acceptedGraphics.asStateFlow()
@@ -172,6 +173,7 @@ class RasterMapRenderer internal constructor(private val tileBudget: bes.max.mir
 
     fun compareMaps(enabled: Boolean) {
         if (enabled && !supportsPairedMaps) return
+        if (enabled) viewerPitch.value = 0
         lab.paired.value = enabled
         if (enabled) trials.requested.value = TileTrial.Standard
         setVectorInspection(enabled)
@@ -219,8 +221,8 @@ class RasterMapRenderer internal constructor(private val tileBudget: bes.max.mir
         lab.preview.value = if (enabled) (lab.preview.value as? CompositionPreview) ?: CompositionPreview() else null
     }
 
-    fun setGraphicsPreview(mode: MapGraphicsMode, x: Float, y: Float) {
-        lab.preview.value = if (mode == MapGraphicsMode.Off) null else GraphicsPreview(mode, x, y)
+    fun setGraphicsPreview(mode: MapGraphicsMode, x: Float, y: Float, pitch: Int = 0, area: MapWindow? = null) {
+        lab.preview.value = if (mode == MapGraphicsMode.Off) null else GraphicsPreview(mode, x, y, if (mode.tilted) pitch else 0, area)
     }
 
     fun setVectorPath(path: MapVectorPath) {
@@ -373,7 +375,10 @@ class RasterMapRenderer internal constructor(private val tileBudget: bes.max.mir
         fun emit(event: MapEvent) {
             if (active()) eventChannel.trySend(RasterRendererEvent(scene.generation, event))
         }
-        fun camera(value: MapViewport) = mirCamera(session, scene.generation, config, bounds, value)
+        fun camera(value: MapViewport) = mirCamera(session, scene.generation, config, bounds, value).let {
+            val pitch = viewerPitch.value
+            if (pitch == 0) it else it.copy(pitch = pitch)
+        }
         val layers = scene.layers.drawableLayers()
         val blend = MirZoomBlend(fadeTiles = layers.size == 1)
         fun move(value: MapViewport, notify: Boolean = true) {
@@ -398,6 +403,11 @@ class RasterMapRenderer internal constructor(private val tileBudget: bes.max.mir
             tiles = sourceSession
             move(retainedViewport.centerInside(config.pyramid.content))
             coroutineScope {
+                val tilt = launch {
+                    viewerPitch.collect { pitch ->
+                        if (mutableCamera.value?.pitch != pitch) move(viewport.value, notify = false)
+                    }
+                }
                 val commands = launch {
                     val zoom = MirButtonZoom(::nextFrameNanos)
                     var animation: Job? = null
@@ -476,9 +486,17 @@ class RasterMapRenderer internal constructor(private val tileBudget: bes.max.mir
                                 camera(value).copy(vectorEconomy = saving, vectorNight = dark, vectorPath = path, vectorInspection = inspect)
                             }
                         } else viewport.map(::camera)
-                        frames.loadRefined(plans).collect { publish(it) }
+                        val angles = combine(viewerPitch, lab.preview) { pitch, preview ->
+                            val graphics = preview as? GraphicsPreview
+                            (graphics?.pitch ?: pitch) to (graphics?.elevatedSurface == true)
+                        }.distinctUntilChanged()
+                        frames.loadRefined(plans.combine(angles) { snapshot, (pitch, elevated) ->
+                            if (pitch == snapshot.pitch && !elevated) snapshot
+                            else snapshot.copy(pitch = pitch, elevatedSurface = elevated)
+                        }).collect { publish(it) }
                     }
                 } finally {
+                    tilt.cancel()
                     commands.cancel()
                 }
             }

@@ -39,11 +39,12 @@ fun RasterMap(
     onLongPress: (MapPoint) -> Unit = {},
     onPan: () -> Unit = {},
     rotationEnabled: Boolean? = null,
+    tiltEnabled: Boolean = false,
     vectorTiles: List<MapVectorTile> = emptyList(),
     markerContent: @Composable (MapMarker) -> Unit = {},
 ) {
     RasterMapContent(renderer, modifier, markers, null, MapMarkerMode.Hybrid, {}, paths,
-        onOverlayClick, onGestureStart, onLongPress, onPan, false, rotationEnabled, vectorTiles, markerContent)
+        onOverlayClick, onGestureStart, onLongPress, onPan, false, rotationEnabled, tiltEnabled, vectorTiles, markerContent)
 }
 
 @Composable
@@ -64,7 +65,7 @@ fun RasterMap(
     markerContent: @Composable (MapMarker) -> Unit = {},
 ) {
     RasterMapContent(renderer, modifier, emptyList(), markerLayer, markerMode, onMarkerStats, paths,
-        onOverlayClick, onGestureStart, onLongPress, onPan, canvasPreview, rotationEnabled, vectorTiles, markerContent)
+        onOverlayClick, onGestureStart, onLongPress, onPan, canvasPreview, rotationEnabled, false, vectorTiles, markerContent)
 }
 
 @Composable
@@ -82,6 +83,7 @@ private fun RasterMapContent(
     onPan: () -> Unit,
     canvasPreview: Boolean,
     rotationEnabled: Boolean?,
+    tiltEnabled: Boolean,
     vectorTiles: List<MapVectorTile>,
     markerContent: @Composable (MapMarker) -> Unit,
 ) {
@@ -113,10 +115,17 @@ private fun RasterMapContent(
         }
         projectedVectorPois(candidates, scene.camera, names, categories - hidden)
     }
-    val preview by renderer.lab.preview.collectAsStateWithLifecycle()
+    DisposableEffect(renderer, tiltEnabled) {
+        onDispose { renderer.viewerPitch.value = 0 }
+    }
+    val labPreview by renderer.lab.preview.collectAsStateWithLifecycle()
+    val pitch = scene?.camera?.pitch ?: 0
+    val preview = remember(labPreview, pitch) {
+        if (pitch == 0 || labPreview != null) labPreview else GraphicsPreview(MapGraphicsMode.Perspective, .5f, .5f, pitch)
+    }
     val overlays = scene?.let {
         val raw = remember(it.frame, it.camera, background) {
-            it.frame.rotateRaster(it.camera).withBackground(background)
+            it.frame.copy(rasterEnd = it.frame.draws.size).rotateRaster(it.camera).withBackground(background)
         }
         val base = highlightedFrame(raw, activeHit)
         val vectors = remember(it.camera, vectorTiles) { projectVectors(it.camera, vectorTiles) }
@@ -125,7 +134,9 @@ private fun RasterMapContent(
             val named = foreground.insertVectors(base.draws.size, names + pois.map { poi -> poi.draw })
             val result = named.insertVectors(base.draws.size, vectors)
             if (preview == null) result else MirOverlayFrame(
-                if (canvasPreview) checkNotNull(preview).reference(result.frame) else result.frame.copy(),
+                if (canvasPreview) checkNotNull(preview).reference(result.frame) else result.frame.copy().also { frame ->
+                    (preview as? GraphicsPreview)?.bind(frame, it.camera.visibleWindow)
+                },
                 result.markers, result.paths,
             )
         }
@@ -134,7 +145,7 @@ private fun RasterMapContent(
     val paired by renderer.comparingMaps.collectAsStateWithLifecycle()
     if (paired) {
         Layout(modifier = modifier.onSizeChanged { renderer.resize(comparisonPane(it)) }, content = {
-            MirGraphicsSurface(scene?.camera?.session, overlays?.frame, capture, Modifier, renderer.lab,
+            MirGraphicsSurface(scene?.camera?.session, overlays?.frame, capture, Modifier, renderer.lab, null,
                 scene?.unavailable ?: {})
             repeat(2) {
                 val gestures = if (scene == null || overlays == null) Modifier else mirInteractionModifier(
@@ -172,7 +183,7 @@ private fun RasterMapContent(
             surface = { surfaceModifier ->
                 if (generation != null) {
                     if (canvasPreview) MirCanvasPreview(overlays?.frame)
-                    else MirGraphicsSurface(scene?.camera?.session, overlays?.frame, capture, surfaceModifier, renderer.lab,
+                    else MirGraphicsSurface(scene?.camera?.session, overlays?.frame, capture, surfaceModifier, renderer.lab, preview,
                         scene?.unavailable ?: {})
                 }
             },
@@ -185,6 +196,7 @@ private fun RasterMapContent(
                         if (renderer.state.value.mir === scene &&
                             !renderer.lab.tap(scene, overlays.frame, point, pois)) scene.tap(point)
                     }, sizes, if (canvasPreview) ({ true }) else renderer.lab::wasSubmitted,
+                    if (tiltEnabled) ({ renderer.viewerPitch.value = it }) else null,
                 )
             },
             markerContent = markerContent,

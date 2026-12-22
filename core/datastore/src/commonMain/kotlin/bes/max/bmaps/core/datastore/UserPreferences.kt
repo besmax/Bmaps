@@ -30,10 +30,12 @@ data class UserPreferences(
     val offlineMapRotation: Boolean = false,
     val markerColor: String = "#E53935",
     val markerIcon: String = "place",
+    val offlineMapTilt: Boolean = false,
 )
 
 interface UserPreferencesRepository {
     val preferences: Flow<UserPreferences>
+    suspend fun setOfflineMapTilt(enabled: Boolean) = Unit
     suspend fun setOfflineMapRotation(enabled: Boolean) = Unit
     suspend fun setMarkerStyle(color: String, icon: String) = Unit
     suspend fun setTheme(theme: ThemePreference)

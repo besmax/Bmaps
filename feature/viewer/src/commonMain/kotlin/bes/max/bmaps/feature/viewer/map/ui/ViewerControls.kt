@@ -69,6 +69,8 @@ internal fun BoxScope.ViewerMapControls(
     locationDescription: String? = null,
     onInteraction: () -> Unit = {},
     rotationEnabled: Boolean = false,
+    tiltEnabled: Boolean = false,
+    onTiltChange: ((Boolean) -> Unit)? = null,
     onRotationChange: ((Boolean) -> Unit)? = null,
     onAddObject: (() -> Unit)? = null,
 ) {
@@ -88,7 +90,7 @@ internal fun BoxScope.ViewerMapControls(
                 enabled = state.manifest != null && state.error == null,
             )
             if (onRotationChange != null && !state.vectorOnly && state.manifest != null && state.error == null) {
-                ViewerRotationControls(model, rotationEnabled, onNorth, onRotationChange) {
+                ViewerRotationControls(model, rotationEnabled, onNorth, onRotationChange, tiltEnabled, onTiltChange) {
                     onInteraction()
                     annotations.cancelExpansion()
                 }

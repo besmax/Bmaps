@@ -33,7 +33,11 @@ class ViewerRotationViewModel(
 ) : ViewModel() {
     private val failures = Channel<Unit>(Channel.CONFLATED)
     val errors = failures.receiveAsFlow()
-    val enabled = preferences.preferences.map { it.offlineMapRotation }
+    val enabled = setting { it.offlineMapRotation }
+    val tiltEnabled = setting { it.offlineMapTilt }
+
+    private fun setting(read: (bes.max.bmaps.core.datastore.UserPreferences) -> Boolean) =
+        preferences.preferences.map { read(it) }
         .retryWhen { _, attempt ->
             if (attempt == 0L) failures.trySend(Unit)
             emit(false)
@@ -41,10 +45,14 @@ class ViewerRotationViewModel(
             true
         }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    fun setEnabled(enabled: Boolean) {
+    fun setEnabled(enabled: Boolean) = save { preferences.setOfflineMapRotation(enabled) }
+
+    fun setTiltEnabled(enabled: Boolean) = save { preferences.setOfflineMapTilt(enabled) }
+
+    private fun save(write: suspend () -> Unit) {
         viewModelScope.launch {
             try {
-                preferences.setOfflineMapRotation(enabled)
+                write()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {

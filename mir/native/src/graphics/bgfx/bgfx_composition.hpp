@@ -359,6 +359,23 @@ int mir_bgfx_composed_frame(uint64_t owner, const mir_bgfx_plan* plan,
 int mir_bgfx_styled_frame(uint64_t owner, const mir_bgfx_plan* plan,
                           const mir_raster_quad* draws, size_t count, uint64_t atlas,
                           const int32_t* words, size_t size, int paired) {
+    if (words && size && (words[0] == -4 || words[0] == -5)) {
+        if (!plan || paired || size < 5 || (words[1] < 1 || words[1] > (words[0] == -4 ? 3 : 2))) return MIR_BGFX_INVALID;
+        const size_t header = 4 + words[1];
+        if (size < header || words[3] != plan->clip.width || words[4] != plan->clip.height)
+            return MIR_BGFX_INVALID;
+        const uint32_t argb = header >= 6 ? uint32_t(words[5]) : 0xff112233;
+        if ((argb >> 24) != 255) return MIR_BGFX_INVALID;
+        const uint32_t clear = (argb << 8) | 255;
+        if (words[0] == -5)
+            return terrainFrame(owner, plan, draws, count, atlas, words, size, header, clear);
+        if (size != header) return MIR_BGFX_INVALID;
+        auto view = mir::Perspective::make(plan->camera, words[3], words[4], words[2]);
+        if (!view) return MIR_BGFX_INVALID;
+        const size_t screenStart = header == 7 ? size_t(words[6]) : count;
+        if (screenStart > count) return MIR_BGFX_INVALID;
+        return quadFrame(owner, plan, draws, count, {}, false, &*view, clear, screenStart);
+    }
     std::lock_guard lock(renderer.mutex);
     if (int status = renderer.check(owner)) return status;
     if ((size && !words) || size%5) return MIR_BGFX_INVALID;

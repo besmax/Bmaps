@@ -12,9 +12,15 @@ import bes.max.mir.*
 import bes.max.mir.graphics.*
 import kotlin.math.*
 
-enum class MapGraphicsMode { Off, Glow, Heatmap, Divider, Lens, Relief }
+enum class MapGraphicsMode { Off, Glow, Heatmap, Divider, Lens, Relief, Perspective, Terrain, City, Flight }
 
-data class MapGraphicsHandle(val mode: MapGraphicsMode, val x: Float, val y: Float, val width: Int, val height: Int)
+val MapGraphicsMode.tilted get() = when (this) {
+    MapGraphicsMode.Perspective, MapGraphicsMode.Terrain, MapGraphicsMode.City, MapGraphicsMode.Flight -> true
+    else -> false
+}
+
+data class MapGraphicsHandle(val mode: MapGraphicsMode, val x: Float, val y: Float, val width: Int, val height: Int,
+    val view: PerspectiveView? = null, val surface: TerrainSurface? = null)
 
 fun MapGraphicsMode.control(width: Int, height: Int, x: Float, y: Float): MapComparison? = when (this) {
     MapGraphicsMode.Divider -> MapComparison.Divider(width * x.toDouble())
@@ -24,14 +30,60 @@ fun MapGraphicsMode.control(width: Int, height: Int, x: Float, y: Float): MapCom
     else -> null
 }
 
-internal class GraphicsPreview(private val mode: MapGraphicsMode, private val x: Float, private val y: Float) :
+internal class GraphicsPreview(private val mode: MapGraphicsMode, private val x: Float, private val y: Float, val pitch: Int = 0,
+    private val area: MapWindow? = null) :
     LabGraphicsPreview {
+    val elevatedSurface get() = mode.tilted && mode != MapGraphicsMode.Perspective
+    @kotlin.concurrent.Volatile private var placement: Pair<Any, MapWindow>? = null
+
+    fun bind(frame: MirGraphicsFrame, window: MapWindow) {
+        if (mode.tilted) placement = frame.identity to window
+    }
+
     private val light = ReliefLight(360.0 * x, 90.0 * (1 - y))
     private val shaded by lazy { hills.map { it.shade(light) } }
 
     override fun admit(frame: MirGraphicsFrame, cache: MirSlotCache): CompositionPreview.Admission? {
         val start = frame.draws.size
         if (start > 9997) return null
+        if (mode.tilted) {
+            val view = PerspectiveView(frame.width, frame.height, pitch)
+            if (mode == MapGraphicsMode.Perspective && pitch == 0) return null
+            val staged = cache.stageTiles(frame)
+            val background = staged.draws.firstOrNull()?.image?.takeIf {
+                frame.rasterStart > 0 && it.width == 1 && it.height == 1 && it.opaque
+            }
+            val content = if (background == null) staged else staged.copy(
+                draws = staged.draws.drop(1), rasterStart = staged.rasterStart-1, rasterEnd = staged.rasterEnd-1,
+            )
+            if (background != null && content.draws.isEmpty()) return null
+            fun present(result: ComposedFrame, surface: TerrainSurface? = null): CompositionPreview.Admission {
+                val rendered = if (background == null) result else {
+                    val rgb = background.rgba
+                    fun byte(i: Int) = rgb[i].toInt() and 255
+                    val color = 0xff000000.toInt() or (byte(0) shl 16) or (byte(1) shl 8) or byte(2)
+                    val overlays = frame.draws.size - frame.rasterEnd
+                    val split = if (surface == null && overlays > 0) content.draws.size - overlays else null
+                    result.withSurfaceBackground(color, split)
+                }
+                val handle = MapGraphicsHandle(mode, x, y, frame.width, frame.height, view, surface)
+                return CompositionPreview.Admission(rendered, rendered, handle, staged)
+            }
+            if (mode != MapGraphicsMode.Perspective) {
+                val window = placement?.takeIf { it.first === frame.identity }?.second ?: return null
+                val region = area ?: return null
+                val scene = TerrainPreview(region, window, view)
+                val terrain = scene.surface(content) ?: return null
+                val rendered = when (mode) {
+                    MapGraphicsMode.Flight -> scene.flight(terrain) ?: return null
+                    MapGraphicsMode.City -> scene.city(terrain) ?: return null
+                    else -> terrain.composition
+                }
+                if (!cache.fits(rendered.frame)) return null
+                return present(rendered, terrain)
+            }
+            return present(view.compose(content))
+        }
         val handle = MapGraphicsHandle(mode, x, y, frame.width, frame.height)
         val control = mode.control(frame.width, frame.height, x, y)
         if (control != null) {

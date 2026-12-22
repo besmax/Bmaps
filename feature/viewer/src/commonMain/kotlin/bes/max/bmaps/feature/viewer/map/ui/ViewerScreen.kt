@@ -104,8 +104,10 @@ fun ViewerScreen(
     val snackbar = remember { SnackbarHostState() }
     val screenScope = rememberCoroutineScope()
     val offline = !trackScreen && activityId == null && !state.vectorOnly
+    val canTilt = offline && bes.max.bmaps.core.mapengine.supportsMapTilt
     val rotation = metroViewModel<ViewerRotationViewModel>()
     val rotationEnabled by rotation.enabled.collectAsStateWithLifecycle()
+    val tiltEnabled by rotation.tiltEnabled.collectAsStateWithLifecycle()
     ViewerNorthReset(model, if (offline) rotationEnabled else null)
     LaunchedEffect(rotation) {
         rotation.errors.collect { snackbar.showSnackbar(getString(Res.string.viewer_save_error)) }
@@ -334,6 +336,7 @@ fun ViewerScreen(
             onStartPick = pickPoint.takeIf { trackState.pickingStart }, startBearing = startBearing,
             onActivityClick = { id, point -> review.selectMap(id, point, state.annotationPyramid) },
             onObjectRouteClick = { id, point -> objects.mapSelect(id, state.annotationPyramid?.coordinateAt(point)); annotations.dismissSelection() },
+            tiltEnabled = canTilt && tiltEnabled == true,
             rotationEnabled = offline && rotationEnabled == true,
             navigatorMarker = trackScreen, markerCourse = markerCourse,
             onMapPan = { track.inspect(); model.cancelLocationMove() },
@@ -438,6 +441,8 @@ fun ViewerScreen(
                     else -> onBack()
                 }
             },
+                tiltEnabled = tiltEnabled == true,
+                onTiltChange = if (canTilt) rotation::setTiltEnabled else null,
                 rotationEnabled = rotationEnabled == true,
                 onNorth = { screenScope.launch { model.resetNorth(locked = false) } },
                 onRotationChange = if (offline) rotation::setEnabled else null,

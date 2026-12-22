@@ -1,0 +1,8 @@
+<resources>
+    <string name="offline_map_settings">Настройки карты</string>
+    <string name="offline_map_rotation">Вращение карты</string>
+    <string name="offline_map_rotation_hint">Поворачивайте карту двумя пальцами</string>
+    <string name="offline_map_north">Вернуть север наверх</string>
+    <string name="offline_map_tilt">Наклон двумя пальцами</string>
+    <string name="offline_map_tilt_hint">Проведите двумя пальцами вверх, чтобы наклонить карту, или вниз, чтобы вернуть вид сверху. Чтобы скрыть или вернуть интерфейс, проведите тремя пальцами вниз.</string>
+</resources>

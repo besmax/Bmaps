@@ -19,6 +19,18 @@ fun MapCameraSnapshot.mapPosition(pixel: Offset): MapPoint? = mirTapPosition(thi
 val MapCameraSnapshot.coverageWindow: MapWindow
     get() {
         val window = visibleWindow
+        perspective?.let { view ->
+            val corner = view.ground(bes.max.mir.ScenePoint(0.0, 0.0)) ?: return window
+            val rotation = MirGestureRotation(viewport.rotation)
+            val cx = layout.width*.5
+            val cy = layout.height*.5
+            val dx = cx-corner.x
+            val dy = cy-corner.y
+            val halfX = (abs(rotation.c)*dx + abs(rotation.s)*dy)*(window.right-window.left)/layout.width
+            val halfY = (abs(rotation.s)*dx + abs(rotation.c)*dy)*(window.bottom-window.top)/layout.height
+            val center = viewport.center
+            return MapWindow(center.x-halfX, center.y-halfY, center.x+halfX, center.y+halfY)
+        }
         if (viewport.rotation == 0.0 || layout.width <= 0 || layout.height <= 0) return window
         val rotation = MirGestureRotation(viewport.rotation)
         val c = abs(rotation.c)

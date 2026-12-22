@@ -118,7 +118,15 @@ static jint submitFrame(JNIEnv* env, jlong owner, jint width, jint height, jintA
     plan.clip = {0, 0, width, height};
     if (packed) {
         const auto size = env->GetArrayLength(packed);
-        if (size > 45 || size % 5) return MIR_BGFX_INVALID;
+        if (size > 6 + 7 * 49152) return MIR_BGFX_LIMIT;
+        if (size > 45 || size % 5) {
+            auto* data = env->GetIntArrayElements(packed, nullptr);
+            if (!data) return MIR_BGFX_RESOURCES;
+            const auto result = mir_bgfx_styled_frame(active->owner, &plan, quads.data(), quads.size(),
+                                                       uint64_t(atlasSlots), data, size, paired);
+            env->ReleaseIntArrayElements(packed, data, JNI_ABORT);
+            return result;
+        }
         jint words[45]{};
         env->GetIntArrayRegion(packed, 0, size, words);
         if (env->ExceptionCheck()) return MIR_BGFX_INVALID;

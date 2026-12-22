@@ -8,6 +8,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.viewer.lab
 
+import bes.max.bmaps.feature.viewer.map.ui.viewerImmersiveGesture
 import bes.max.mir.ClusterExpansion
 import bes.max.mir.ScenePoint
 import bes.max.mir.graphics.MapComparison
@@ -200,7 +201,7 @@ internal fun LabWorkspace(session: LabSession, state: LabWorkspaceState) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val landscape = maxWidth > maxHeight
         Column {
-            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
+            if (!options.immersive) Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 Button({
                     if (split) failedPanes = failedPanes - Pane.Secondary
@@ -222,11 +223,12 @@ internal fun LabWorkspace(session: LabSession, state: LabWorkspaceState) {
                 }
                 TextButton({ credits = true }) { Text(stringResource(Res.string.lab_credits)) }
             }
-            LabControls(options, session.bundled) {
+            if (!options.immersive) LabControls(options, session.bundled) {
                 if (options.preset != it.preset || options.density != it.density || options.cluster != it.cluster ||
                     options.stressMarkers != it.stressMarkers || options.trackSize != it.trackSize) {
                     host = host.copy(playback = host.playback.copy(selectedId = null, expandedId = null))
                 }
+                if (options.graphics != it.graphics) playing = false
                 options = it
             }
             if (options.preset == MirLabPreset.TRACK && stroke == null) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -234,7 +236,10 @@ internal fun LabWorkspace(session: LabSession, state: LabWorkspaceState) {
                 Text(stringResource(Res.string.lab_error))
             }
             if (editing) LabEditBar(draft, host.viewport.center) { draft = it }
-            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+            val immersive = if (options.tiltEnabled) viewerImmersiveGesture(options.immersive, {
+                options = options.copy(immersive = !options.immersive)
+            }, tiltEnabled = true) else Modifier
+            BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().then(immersive)) {
                 val area = IntSize(constraints.maxWidth, constraints.maxHeight)
                 val size = labPaneSize(area, split, landscape)
                 if (size.width < 1 || size.height < 1) return@BoxWithConstraints
@@ -270,8 +275,25 @@ internal fun LabWorkspace(session: LabSession, state: LabWorkspaceState) {
                         }
                     }
                 }
-                LaunchedEffect(camera, playing) {
-                    if (playing) labFrameDeltas { delta ->
+                val region = remember(camera, options.graphics) { camera.terrainWindow() }
+                val startScale = remember(camera, options.graphics) { camera.viewport.scale }
+                LaunchedEffect(camera, playing, options.graphics) {
+                    if (playing && options.graphics == MapGraphicsMode.Flight) {
+                        val flight = LabFlight(region, startScale)
+                        try {
+                            labFrameDeltas { delta ->
+                                if (playing) {
+                                    val pose = flight.advance(delta)
+                                    if (pose == null) playing = false else {
+                                        camera.setPose(pose)
+                                        publish()
+                                    }
+                                }
+                            }
+                        } finally {
+                            flight.stop()
+                        }
+                    } else if (playing) labFrameDeltas { delta ->
                         if (playing) {
                             val playback = LabClocks(host.playback, animationTime)
                                 .advanceSplit(delta, replaying = true, animateObjects = false, objectsPaused = false).camera
@@ -287,8 +309,9 @@ internal fun LabWorkspace(session: LabSession, state: LabWorkspaceState) {
                             val range = limits.panes.getValue(pane)
                             val paneHost = host.copy(viewport = camera.viewportFor(pane) ?: host.viewport,
                                 playback = host.playback.copy(elapsedMillis = animationTime, paused = objectsPaused || !animateObjects))
-                            LabPane(session, pane, handle, range, paneHost, scene, stroke, options.forPane(pane), vectors.orEmpty(), artwork,
+                            LabPane(session, pane, handle, region, range, paneHost, scene, stroke, options.forPane(pane), vectors.orEmpty(), artwork,
                                 if (editing) draft else null, failed = pane in failedPanes,
+                                onPitch = { options = options.copy(pitch = it) },
                                 tap = {
                                     if (editing) draft = draft.tap(it)
                                     else host = host.copy(playback = host.playback.dismissSelection())
@@ -327,7 +350,7 @@ internal fun LabWorkspace(session: LabSession, state: LabWorkspaceState) {
                         }
                     }
                 }
-                Row(Modifier.align(Alignment.BottomCenter).background(MaterialTheme.colorScheme.surface.copy(alpha = .94f),
+                if (!options.immersive) Row(Modifier.align(Alignment.BottomCenter).background(MaterialTheme.colorScheme.surface.copy(alpha = .94f),
                     MaterialTheme.shapes.large).horizontalScroll(rememberScrollState()),
                     verticalAlignment = Alignment.CenterVertically) {
                     LabControl("−") { playing = false; buttonMotion.zoom(.5) }
@@ -370,18 +393,18 @@ internal fun LabWorkspace(session: LabSession, state: LabWorkspaceState) {
 }
 
 @Composable
-private fun LabPane(session: LabSession, pane: Pane, handle: MutableState<Offset>, scaleLimits: ClosedFloatingPointRange<Double>, host: MirLabHost,
+private fun LabPane(session: LabSession, pane: Pane, handle: MutableState<Offset>, area: MapWindow, scaleLimits: ClosedFloatingPointRange<Double>, host: MirLabHost,
     scene: MirLabScene, stroke: bes.max.mir.graphics.ScreenStroke?, options: LabOptions, vectors: List<MapVectorTile>, art: MirLabNativeArt?, draft: MirLabEdit?, failed: Boolean,
-    tap: (MapPoint) -> Unit, select: (Int) -> Unit,
+    onPitch: (Int) -> Unit, tap: (MapPoint) -> Unit, select: (Int) -> Unit,
     expand: (LabGroup) -> Unit, zoomGroup: (MapPoint, Double) -> Unit, onTouch: () -> Unit, onExpand: () -> Unit, onMove: (Offset, Offset, Float) -> Unit, onError: (Int) -> Unit) {
     val paneSession = remember(session, scaleLimits) { LabPaneSession(session, scaleLimits) }
     val renderer = paneSession.renderer
     val mode = options.graphics
     val center = handle.value
     val accepted by renderer.acceptedGraphics.collectAsStateWithLifecycle()
-    LaunchedEffect(renderer, options.composition, mode, center) {
+    LaunchedEffect(renderer, options.composition, mode, center, options.pitch, area) {
         if (mode == MapGraphicsMode.Off) renderer.setCompositionPreview(options.composition)
-        else renderer.setGraphicsPreview(mode, center.x, center.y)
+        else renderer.setGraphicsPreview(mode, center.x, center.y, options.pitch, area)
     }
     val snapshot by renderer.camera.collectAsStateWithLifecycle()
     val unit = LocalDensity.current.density
@@ -396,7 +419,9 @@ private fun LabPane(session: LabSession, pane: Pane, handle: MutableState<Offset
     LaunchedEffect(renderer, snapshot?.session, viewport) {
         snapshot?.let { renderer.controller.seek(it.session, viewport) }
     }
-    val gestures = Modifier.pointerInput(renderer, pane, mode) {
+    val changePitch by rememberUpdatedState(onPitch)
+    val pitch by rememberUpdatedState(options.pitch)
+    val gestures = Modifier.pointerInput(renderer, pane, mode, options.tiltEnabled) {
         awaitEachGesture {
             val down = awaitFirstDown(false, PointerEventPass.Initial)
             val active = accepted?.takeIf { it.mode == mode && it.width == size.width && it.height == size.height }
@@ -418,16 +443,35 @@ private fun LabPane(session: LabSession, pane: Pane, handle: MutableState<Offset
                 return@awaitEachGesture
             }
             touch()
+            val tilt = if (options.tiltEnabled && mode.tilted)
+                MapTiltGesture(viewConfiguration.touchSlop, size.height, pitch) else null
             var moving = false
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
+                if (tilt != null && tilt.intercept(event, changePitch)) {
+                    if (event.changes.none { it.pressed }) break
+                    continue
+                }
                 val primary = event.changes.firstOrNull { it.pressed } ?: break
                 val multi = event.changes.count { it.pressed } > 1
                 if (!moving && !multi && (primary.position - down.position).getDistance() <= viewConfiguration.touchSlop) continue
                 val previous = if (!moving && !multi) down.position else event.calculateCentroid(false)
                 val current = event.calculateCentroid(true)
                 if (previous != Offset.Unspecified && current != Offset.Unspecified) {
-                    move(previous, current - previous, event.calculateZoom())
+                    val submitted = accepted?.takeIf {
+                        !pane.canvasPreview && it.mode == mode && it.width == size.width && it.height == size.height
+                    }
+                    val view = submitted?.view
+                    if (view == null) {
+                        move(previous, current - previous, event.calculateZoom())
+                    } else {
+                        fun Offset.pixel() = ScenePoint(x.toDouble(), y.toDouble())
+                        fun ScenePoint.offset() = Offset(x.toFloat(), y.toFloat())
+                        val anchors = submitted.surface?.anchors(previous.pixel(), current.pixel())
+                        val from = anchors?.first ?: view.ground(previous.pixel())
+                        val to = anchors?.second ?: view.ground(current.pixel())
+                        if (from != null && to != null) move(from.offset(), to.offset()-from.offset(), event.calculateZoom())
+                    }
                     moving = true
                 }
                 event.changes.forEach { it.consume() }
@@ -540,4 +584,18 @@ internal fun MapGraphicsMode.captures(size: IntSize, center: Offset, pixel: Offs
     }
     return control(size.width, size.height, center.x, center.y)
         ?.hitHandle(ScenePoint(pixel.x.toDouble(), pixel.y.toDouble()), tolerance.toDouble()) == true
+}
+
+internal class LabFlight(private val area: MapWindow, private val initialScale: Double) {
+    private var elapsed = 0L
+    private var running = true
+
+    fun advance(deltaMillis: Long): MapViewport? {
+        if (!running) return null
+        elapsed += deltaMillis.coerceIn(0L, 16000L-elapsed)
+        if (elapsed == 16000L) stop()
+        return previewFlightPose(area, initialScale, elapsed/16000.0)
+    }
+
+    fun stop() { running = false }
 }

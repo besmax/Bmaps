@@ -36,8 +36,14 @@ internal data class LabClocks(val camera: MirLabPlayback, val animationMillis: L
     )
 }
 
+internal fun LabOptions.toggleTilt() = copy(
+    tiltEnabled = !tiltEnabled, immersive = false, composition = false,
+    graphics = if (graphics == MapGraphicsMode.Off) MapGraphicsMode.Perspective else graphics,
+    pitch = if (graphics == MapGraphicsMode.Off || tiltEnabled) 0 else pitch,
+)
+
 internal fun LabOptions.choose(value: MirLabPreset) = copy(
-    graphics = MapGraphicsMode.Off,
+    graphics = MapGraphicsMode.Off, tiltEnabled = false, immersive = false,
     preset = value, stressMarkers = false, cluster = value == MirLabPreset.CLUSTERS,
     mode = if (value == MirLabPreset.SHOWCASE) MapMarkerMode.Hybrid else mode,
     animated = value in setOf(MirLabPreset.CLUSTERS, MirLabPreset.SHOWCASE, MirLabPreset.HYBRID_SELECTION, MirLabPreset.ANIMATED_CARDS, MirLabPreset.TRACK),
@@ -66,7 +72,7 @@ internal fun LabControls(options: LabOptions, bundled: Boolean, update: (LabOpti
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         LabToggle(Res.string.lab_composition, options.composition) {
-            update(options.copy(composition = !options.composition, graphics = MapGraphicsMode.Off))
+            update(options.copy(composition = !options.composition, graphics = MapGraphicsMode.Off, tiltEnabled = false))
         }
         if (bundled) LabToggle(Res.string.lab_vectors, options.vectors) {
             update(options.copy(vectors = !options.vectors))
@@ -82,9 +88,24 @@ internal fun LabControls(options: LabOptions, bundled: Boolean, update: (LabOpti
                     MapGraphicsMode.Heatmap -> Res.string.lab_graphics_heatmap
                     MapGraphicsMode.Divider -> Res.string.lab_graphics_divider
                     MapGraphicsMode.Lens -> Res.string.lab_graphics_lens
+                    MapGraphicsMode.Perspective -> Res.string.lab_graphics_perspective
+                    MapGraphicsMode.Terrain -> Res.string.lab_graphics_terrain
+                    MapGraphicsMode.City -> Res.string.lab_graphics_city
+                    MapGraphicsMode.Flight -> Res.string.lab_graphics_flight
                     MapGraphicsMode.Relief -> Res.string.lab_graphics_relief
                 })
-            }) { update(options.copy(graphics = it, composition = false)) }
+            }) { update(options.copy(graphics = it, composition = false, tiltEnabled = false)) }
+        }
+        if (bes.max.bmaps.core.mapengine.supportsMapTilt && options.preset == MirLabPreset.RASTER_ONLY &&
+            (options.graphics == MapGraphicsMode.Off || options.graphics.tilted)) {
+            LabToggle(Res.string.lab_tilt, options.tiltEnabled) {
+                update(options.toggleTilt())
+            }
+        }
+        if (options.graphics.tilted) {
+            Text("${options.pitch}°")
+            Slider(options.pitch.toFloat(), { update(options.copy(pitch = it.toInt())) },
+                Modifier.width(144.dp), valueRange = 0f..55f)
         }
         if (options.preset == MirLabPreset.TRACK) {
             LabToggle(Res.string.lab_gradient, options.gradient) {
