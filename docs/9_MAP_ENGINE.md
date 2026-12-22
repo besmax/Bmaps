@@ -191,6 +191,8 @@ On Android and iOS, the native preview is optional. Skip the sample before uploa
 
 A terrain field describes a rectangular footprint in the pyramid, horizontal distances in metres and a regular height grid with 2–65 samples per axis. The mesh, route and label anchors use the same northwest to southeast diagonal and vertical scale. The primary pane stages tile textures once, drapes the raster prefix and submits projected label and icon quads in a second bgfx view. These overlays keep their screen size and do not test ridge or building occlusion.
 
+In Mir Lab, a saved Web Mercator package uses its actual geographic bounds. Opening a source samples the package DEM off the main thread through the existing reader. The grid has at most 49 samples per side. Unavailable, invalid, mixed-datum or incomplete coverage selects a plane. The first stored annotation line entirely inside the region supplies the flight path. A line crossing the boundary is skipped to avoid joining unrelated spans. Only the bundled world demo uses synthetic terrain, buildings and flight when data is absent. The 2D relief patch remains a synthetic light test.
+
 #### Innsbruck field scene
 
 The optional **Innsbruck · 3D** source opens in Terrain with a 42° pitch. Change Terrain sun to rotate the terrain light. The MIR2 fixture keeps original vector bytes, a shared grid and optional route. Its sample spacing and Mercator scale come from the pyramid. The default 3 × 3 tile example uses a 49 × 49 grid. The centre defines zero height. At high zoom or in short panes, a common vertical scale limits the peak to 55% of the viewport height before projection. Legacy MIR1 packets still open with static textures.
@@ -206,7 +208,7 @@ python -m pip install -r scripts/terrain/requirements.txt
 python scripts/terrain/pack.py tiles.zip points.gpx feature/viewer/src/mirLab/composeResources/files/terrain/innsbruck.bin
 ```
 
-Build with `-Pmir.lab=true`. The generated file is ignored by Git. Omit it for distributable builds. The scene uses original MVT data from [OpenFreeMap](https://openfreemap.org/) © [OpenMapTiles](https://openmaptiles.org/docs/schema/#building), © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), [Mapzen Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) with [source credits](https://github.com/tilezen/joerd/blob/master/docs/attribution.md), and a local GPX. The tool samples the local DEM mosaic once. Vector detail is generated on demand on the device.
+Build with `-Pmir.lab=true`. The generated binary and its small discovery index are ignored by Git. Omit both for distributable builds. Lab reads the binary only when the source is selected. The scene uses original MVT data from [OpenFreeMap](https://openfreemap.org/) © [OpenMapTiles](https://openmaptiles.org/docs/schema/#building), © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), [Mapzen Terrain Tiles](https://registry.opendata.aws/terrain-tiles/) with [source credits](https://github.com/tilezen/joerd/blob/master/docs/attribution.md), and a local GPX. The tool samples the local DEM mosaic once. Vector detail is generated on demand on the device.
 
 ### Track gradient preview
 

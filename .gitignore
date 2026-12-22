@@ -45,3 +45,4 @@ __pycache__/
 hs_err_pid*.log
 replay_pid*.log
 /feature/viewer/src/mirLab/composeResources/files/terrain/innsbruck.bin
+/feature/viewer/src/mirLab/composeResources/files/terrain/innsbruck.index

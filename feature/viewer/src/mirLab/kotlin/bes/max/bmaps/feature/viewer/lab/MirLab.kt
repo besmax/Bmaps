@@ -46,7 +46,7 @@ fun MirLabScreen(back: () -> Unit) {
     val model = metroViewModel<MirLabViewModel>()
     val sources by model.sources.collectAsStateWithLifecycle()
     val bundled = LabSource(null, stringResource(Res.string.lab_world))
-    val available by model.fieldAvailable.collectAsStateWithLifecycle(false)
+    val available by model.fieldAvailable.collectAsStateWithLifecycle()
     val field = LabSource(null, stringResource(Res.string.lab_innsbruck), field = true)
     val source = model.comparison.source ?: bundled
     var menu by remember { mutableStateOf(false) }

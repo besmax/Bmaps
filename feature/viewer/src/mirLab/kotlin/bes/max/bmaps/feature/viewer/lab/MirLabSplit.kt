@@ -223,7 +223,8 @@ internal fun LabWorkspace(session: LabSession, state: LabWorkspaceState) {
                 }
                 TextButton({ credits = true }) { Text(stringResource(Res.string.lab_credits)) }
             }
-            if (!options.immersive) LabControls(options, session.bundled, session.map.terrain != null) {
+            if (!options.immersive) LabControls(options, session.bundled, session.map.terrain?.hasElevation == true,
+                session.map.vector || session.map.terrain?.hasBuildings == true, session.map.terrain?.hasRoute == true) {
                 if (options.preset != it.preset || options.density != it.density || options.cluster != it.cluster ||
                     options.stressMarkers != it.stressMarkers || options.trackSize != it.trackSize) {
                     host = host.copy(playback = host.playback.copy(selectedId = null, expandedId = null))
@@ -276,7 +277,7 @@ internal fun LabWorkspace(session: LabSession, state: LabWorkspaceState) {
                     }
                 }
                 val region = remember(camera, options.graphics) {
-                    if (session.map.terrain == null) camera.terrainWindow() else MapWindow(0.0,0.0,1.0,1.0)
+                    session.map.terrain?.bounds ?: camera.terrainWindow()
                 }
                 val startScale = remember(camera, options.graphics) { camera.viewport.scale }
                 LaunchedEffect(camera, playing, options.graphics) {

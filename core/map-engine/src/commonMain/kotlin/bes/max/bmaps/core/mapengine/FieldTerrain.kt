@@ -29,6 +29,7 @@ class FieldTerrain(
     private val rows: Int = 37,
     private val depthMetres: Double = metres,
     val bounds: MapWindow = MapWindow(0.0,0.0,1.0,1.0),
+    val hasElevation: Boolean = true,
 ) {
     init {
         require(columns in 2..65 && rows in 2..65 && metres.isFinite() && metres > 0)

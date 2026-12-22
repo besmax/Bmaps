@@ -17,6 +17,17 @@ import kotlinx.io.bytestring.ByteString
 import org.jetbrains.compose.resources.ExperimentalResourceApi
 
 @OptIn(ExperimentalResourceApi::class)
+internal suspend fun hasField(): Boolean = withContext(Dispatchers.IO) {
+    try {
+        Res.readBytes("files/terrain/innsbruck.index").isNotEmpty()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (_: Exception) {
+        false
+    }
+}
+
+@OptIn(ExperimentalResourceApi::class)
 internal suspend fun loadField(): LabMap? = withContext(Dispatchers.Default) {
     val data = try {
         Res.readBytes("files/terrain/innsbruck.bin")

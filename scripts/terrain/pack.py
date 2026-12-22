@@ -122,6 +122,7 @@ def prepare(source, gpx, target, level=14, x=8709, y=5743, columns=3, rows=3):
     output = Path(target)
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_bytes(data)
+    output.with_suffix(".index").write_bytes(data[:4])
     print(len(data), 'bytes', metres, 'metres', len(tiles), 'MVT tiles', width, height, len(route), 'points')
 
 

@@ -67,8 +67,18 @@ internal fun labModeLabel(mode: MapMarkerMode): StringResource = when (mode) {
     MapMarkerMode.Hybrid -> Res.string.lab_mode_hybrid
 }
 
+internal fun surfaceModes(demo: Boolean, field: Boolean, buildings: Boolean, route: Boolean) =
+    MapGraphicsMode.entries.filter {
+        demo || when (it) {
+            MapGraphicsMode.Terrain -> field
+            MapGraphicsMode.City -> buildings
+            MapGraphicsMode.Flight -> route
+            else -> true
+        }
+    }
+
 @Composable
-internal fun LabControls(options: LabOptions, bundled: Boolean, field: Boolean, update: (LabOptions) -> Unit) {
+internal fun LabControls(options: LabOptions, bundled: Boolean, field: Boolean, buildings: Boolean, route: Boolean, update: (LabOptions) -> Unit) {
     Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
         LabToggle(Res.string.lab_composition, options.composition) {
@@ -81,7 +91,7 @@ internal fun LabControls(options: LabOptions, bundled: Boolean, field: Boolean, 
             update(options.choose(it))
         }
         if (options.preset == MirLabPreset.RASTER_ONLY) {
-            LabPicker(options.graphics, MapGraphicsMode.entries, { mode ->
+            LabPicker(options.graphics, surfaceModes(bundled, field, buildings, route), { mode ->
                 stringResource(when (mode) {
                     MapGraphicsMode.Off -> Res.string.lab_graphics_off
                     MapGraphicsMode.Glow -> Res.string.lab_graphics_glow
