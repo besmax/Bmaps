@@ -75,6 +75,8 @@ jobs:
         run: python3 -B scripts/ci/prepare_mir.py
       - id: tests
         run: ./gradlew testAndroidHostTest testDebugUnitTest --continue --stacktrace --console=plain
+      - name: Check Android Lab and normal APKs without cleaning
+        run: bash scripts/ci/android_profiles.sh
       - &results
         name: Summarize test results
         if: ${{ !cancelled() && steps.tests.outcome != 'skipped' }}
