@@ -358,3 +358,16 @@ history.present("cities", 1, visible)
 ```
 
 Here `textures` is a caller-owned map from text to a premultiplied `TextureImage`. Submit all strips of a name together and reserve their bounds when placing icons. [Executable cases](mir-compose/src/commonTest/kotlin/bes/max/mir/compose/vector/VectorLabelLayoutTest.kt) cover measurement, roads, forks and priority history.
+
+## Extrude a footprint with holes
+
+Pass simple rings in world coordinates with the closing point omitted. With a zero base, walls follow each ground sample. Roofs use the highest sampled corner plus the requested height. Color the faces according to `roof`. Preserve consistent ring orientation when using one-sided materials.
+
+```kotlin
+fun square(a: Double, b: Double) = listOf(
+    ScenePoint(a, a), ScenePoint(b, a), ScenePoint(b, b), ScenePoint(a, b)
+)
+val faces = extrudeRings(listOf(square(0.0, 1.0), square(.25, .75).reversed()), 0.0, 8.0, 256) { it.x }
+```
+
+[Courtyard tests](mir-core/src/commonTest/kotlin/bes/max/mir/graphics/RingExtrusionTest.kt) verify area, wall count, narrow strips and atomic rejection when the complete mesh cannot fit.
