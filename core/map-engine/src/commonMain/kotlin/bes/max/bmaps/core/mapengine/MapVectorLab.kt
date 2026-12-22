@@ -31,7 +31,7 @@ internal class MapVectorLab {
     val active = MutableStateFlow(false)
     val path = MutableStateFlow(MapVectorPath.Cpu)
     val hidden = MutableStateFlow(emptySet<String>())
-    val categories = MutableStateFlow(setOf("food", "lodging", "transport", "health", "outdoors", "shopping", "other"))
+    val categories = MutableStateFlow(setOf("food", "lodging", "transport", "health", "outdoors", "shopping", "culture", "other"))
     val selection = MutableStateFlow<MapVectorFeature?>(null)
     val stats = MutableStateFlow(MapVectorStats())
     val hit = MutableStateFlow<VectorHit?>(null)
@@ -95,6 +95,7 @@ internal class MapVectorLab {
     }
 
     fun inspection(enabled: Boolean) {
+        if (enabled && !active.value) hidden.value = hidden.value + "other"
         active.value = enabled
         if (!enabled) {
             path.value = MapVectorPath.Cpu

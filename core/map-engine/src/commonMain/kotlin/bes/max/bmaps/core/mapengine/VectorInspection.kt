@@ -15,6 +15,7 @@ import androidx.compose.runtime.remember
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
+import bes.max.mir.graphics.StandardPoi
 import bes.max.mir.VectorDrawing
 import bes.max.mir.VectorFeature
 import bes.max.mir.VectorFeatures
@@ -61,21 +62,23 @@ internal data class InspectedTile(
 ) {
     fun buildingSource() = BuildingSource(parentWindow(column,row,columns,rows,inspection.detail), inspection.source, layer)
 
-    fun forEachPoi(hidden: Set<String>, offer: (MapVectorPoi) -> Unit) {
+    fun forEachPoi(hidden: Set<String>, zoom: Int, offer: (MapVectorPoi) -> Unit) {
         if (opacity !in 0f..1f || opacity == 0f) return
         val detail = inspection.detail
         for (feature in inspection.source.features) {
             if (feature.kind != VectorKind.POINT || feature.layer !in poiLayers) continue
-            val tag = feature.properties["class"] ?: feature.properties["subclass"]
-            val category = mapPoiCategory((tag as? VectorValue.Text)?.value ?: feature.layer)
-            if (category in hidden) continue
+            val primary = (feature.properties["class"] as? VectorValue.Text)?.value ?: feature.layer
+            val subtype = (feature.properties["subclass"] as? VectorValue.Text)?.value
+            val icon = mapPoiIcon(primary, subtype)
+            val category = mapPoiCategory(icon)
+            if (category in hidden || !StandardPoi.visible(icon, zoom, includeOther = "other" !in hidden)) continue
             feature.forEachPath { start, count ->
                 repeat(count) { i ->
                     val x = feature.x(start+i) * detail.factor - detail.x
                     val y = feature.y(start+i) * detail.factor - detail.y
                     if (x >= 0 && x < 1 && y >= 0 && y < 1) {
                         val point = MapPoint((column + x.toDouble()) / columns, (row + y.toDouble()) / rows)
-                        offer(MapVectorPoi(category, point, opacity, feature))
+                        offer(MapVectorPoi(category, point, opacity, feature, icon))
                     }
                 }
             }

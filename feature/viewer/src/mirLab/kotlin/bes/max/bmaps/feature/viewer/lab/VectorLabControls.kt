@@ -193,6 +193,7 @@ private fun VectorCategoryItem(category: VectorLabCategory, change: (String, Boo
             "health" -> Res.string.lab_vector_health
             "outdoors" -> Res.string.lab_vector_outdoors
             "shopping" -> Res.string.lab_vector_shopping
+            "culture" -> Res.string.lab_vector_culture
             "other" -> Res.string.lab_vector_other
             else -> null
         }
