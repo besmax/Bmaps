@@ -62,3 +62,6 @@ internal fun MirGraphicsFrame.canvasDraws(): List<MirGraphicsQuad> {
         addAll(draws.subList(rasterEnd, draws.size))
     }
 }
+
+internal fun canvasReference(frame: MirGraphicsFrame, preview: LabGraphicsPreview?): MirGraphicsFrame =
+    preview?.reference(frame) ?: frame

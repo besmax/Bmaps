@@ -23,7 +23,7 @@ import bes.max.bmaps.core.mapengine.camera.content
 import bes.max.bmaps.core.mapengine.diagnostics.LabGraphicsPreview
 import bes.max.bmaps.core.mapengine.diagnostics.CompositionPreview
 import bes.max.bmaps.core.mapengine.diagnostics.GraphicsPreview
-import bes.max.bmaps.core.mapengine.diagnostics.MapGraphicsMode
+import bes.max.bmaps.core.mapengine.graphics.MapGraphicsMode
 import bes.max.bmaps.core.mapengine.metrics.MapPresentationCapture
 import bes.max.bmaps.core.mapengine.metrics.MapPresentationProfile
 import bes.max.bmaps.core.mapengine.diagnostics.tilted
@@ -517,7 +517,9 @@ class MapRenderer internal constructor(private val tileBudget: bes.max.mir.tiles
                             trials = trials)
                         val plans = if (sourceSession.denseGrid) {
                             combine(viewport, economy, night, inspection.path, inspection.active) { value, saving, dark, path, inspect ->
-                                TileRequest(camera(value), VectorOptions(saving, dark, path, inspect))
+                                TileRequest(camera(value), VectorOptions(
+                                    economy = saving, night = dark, path = path, inspection = inspect,
+                                ))
                             }
                         } else viewport.map { TileRequest(camera(it)) }
                         val angles = combine(viewerPitch, preview) { pitch, preview ->

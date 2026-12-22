@@ -19,6 +19,7 @@ import bes.max.bmaps.core.mapengine.diagnostics.GraphicsPreview
 import bes.max.bmaps.core.mapengine.graphics.PerspectiveEffect
 import bes.max.bmaps.core.mapengine.metrics.MapPresentationCapture
 import bes.max.bmaps.core.mapengine.diagnostics.MirCanvasPreview
+import bes.max.bmaps.core.mapengine.diagnostics.canvasReference
 import bes.max.bmaps.core.mapengine.diagnostics.overlayCamera
 import bes.max.bmaps.core.mapengine.overlay.MapMarker
 import bes.max.bmaps.core.mapengine.overlay.MapMarkerLayer
@@ -193,7 +194,7 @@ private fun MapViewContent(
             val index = base.draws.size + (content.frame.draws.size - foreground.frame.draws.size)
             val result = content.insertSymbols(index, names, pois.map { it.draw })
             if (preview == null) result else MirOverlayFrame(
-                if (canvasPreview) checkNotNull(labPreview).reference(result.frame) else result.frame.copy(),
+                if (canvasPreview) canvasReference(result.frame, labPreview) else result.frame.copy(),
                 result.markers, result.paths,
             )
         }

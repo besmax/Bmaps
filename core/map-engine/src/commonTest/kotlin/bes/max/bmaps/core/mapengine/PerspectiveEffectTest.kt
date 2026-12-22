@@ -13,6 +13,7 @@ import bes.max.bmaps.core.mapengine.graphics.MirGraphicsQuad
 import bes.max.bmaps.core.mapengine.graphics.MirPixels
 import bes.max.bmaps.core.mapengine.graphics.MirSlotCache
 import bes.max.bmaps.core.mapengine.graphics.PerspectiveEffect
+import bes.max.bmaps.core.mapengine.diagnostics.canvasReference
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
@@ -20,6 +21,11 @@ import kotlin.test.assertNull
 import kotlin.test.assertSame
 
 class PerspectiveEffectTest {
+    @Test fun canvasWithoutAnExplicitPreviewKeepsTheOriginalFrame() {
+        val frame = MirGraphicsFrame(640, 480, emptyList())
+        assertSame(frame, canvasReference(frame, null))
+    }
+
     @Test fun ordinaryTiltStagesTheBaseAndKeepsTheProjectionWithoutInspection() {
         val tile = MirGraphicsQuad(MirPixels(1, 1, byteArrayOf(1, 2, 3, -1)),
             floatArrayOf(0f, 0f, 640f, 0f, 640f, 480f, 0f, 480f), 1f)
