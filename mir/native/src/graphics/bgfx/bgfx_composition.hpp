@@ -360,7 +360,7 @@ int mir_bgfx_styled_frame(uint64_t owner, const mir_bgfx_plan* plan,
                           const mir_raster_quad* draws, size_t count, uint64_t atlas,
                           const int32_t* words, size_t size, int paired) {
     if (words && size && (words[0] == -4 || words[0] == -5)) {
-        if (!plan || paired || size < 5 || (words[1] < 1 || words[1] > (words[0] == -4 ? 3 : 2))) return MIR_BGFX_INVALID;
+        if (!plan || paired || size < 5 || (words[1] < 1 || words[1] > 3)) return MIR_BGFX_INVALID;
         const size_t header = 4 + words[1];
         if (size < header || words[3] != plan->clip.width || words[4] != plan->clip.height)
             return MIR_BGFX_INVALID;
