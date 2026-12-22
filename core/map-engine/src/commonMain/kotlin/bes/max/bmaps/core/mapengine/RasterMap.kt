@@ -116,7 +116,9 @@ private fun RasterMapContent(
         val candidates = remember(scene.inspected, labelCamera, hidden) {
             buildList { scene.inspected.forEach { it.appendPois(this, requireNotNull(labelCamera), hidden) } }
         }
-        projectedVectorPois(candidates, requireNotNull(labelCamera), names, categories - hidden)
+        val camera = requireNotNull(labelCamera)
+        val ordered = if (terrain == null) candidates else remember(candidates,camera) { distributedPois(candidates,camera) }
+        projectedVectorPois(ordered, camera, names, categories - hidden)
     }
     DisposableEffect(renderer, tiltEnabled) {
         onDispose { renderer.viewerPitch.value = 0 }
@@ -125,19 +127,21 @@ private fun RasterMapContent(
     val preview = remember(labPreview, pitch) {
         if (pitch == 0 || labPreview != null) labPreview else GraphicsPreview(MapGraphicsMode.Perspective, .5f, .5f, pitch)
     }
+    val faces = if (terrain != null && scene != null && (labPreview as? GraphicsPreview)?.city == true)
+        cityGeometry(terrain, scene) else emptyList()
     val overlays = scene?.let {
         val raw = remember(it.frame, it.camera, background) {
             it.frame.copy(rasterEnd = it.frame.draws.size).rotateRaster(it.camera).withBackground(background)
         }
         val base = highlightedFrame(raw, activeHit)
         val vectors = remember(it.camera, vectorTiles) { projectVectors(it.camera, vectorTiles) }
-        remember(base, it.camera, paths, markers, vectors, names, pois, preview, canvasPreview) {
+        remember(base, it.camera, paths, markers, vectors, names, pois, preview, canvasPreview, faces) {
             val foreground = geometry.render(base, it.camera, paths, markers)
             val named = foreground.insertVectors(base.draws.size, names + pois.map { poi -> poi.draw })
             val result = named.insertVectors(base.draws.size, vectors)
             if (preview == null) result else MirOverlayFrame(
                 if (canvasPreview) checkNotNull(preview).reference(result.frame) else result.frame.copy().also { frame ->
-                    (preview as? GraphicsPreview)?.bind(frame, it.camera.visibleWindow)
+                    (preview as? GraphicsPreview)?.bind(frame, it.camera.visibleWindow, faces)
                 },
                 result.markers, result.paths,
             )

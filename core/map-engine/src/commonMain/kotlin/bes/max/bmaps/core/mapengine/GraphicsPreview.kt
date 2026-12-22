@@ -36,10 +36,12 @@ internal class GraphicsPreview(private val mode: MapGraphicsMode, private val x:
     private val lighting by lazy { field?.light(azimuth) }
     val terrainField get() = field.takeIf { elevatedSurface }
     val elevatedSurface get() = mode.tilted && mode != MapGraphicsMode.Perspective
-    @kotlin.concurrent.Volatile private var placement: Pair<Any, MapWindow>? = null
+    val city get() = mode == MapGraphicsMode.City
+    private class Placement(val token: Any, val window: MapWindow, val faces: List<TerrainFace>)
+    @kotlin.concurrent.Volatile private var placement: Placement? = null
 
-    fun bind(frame: MirGraphicsFrame, window: MapWindow) {
-        if (mode.tilted) placement = frame.identity to window
+    fun bind(frame: MirGraphicsFrame, window: MapWindow, faces: List<TerrainFace> = emptyList()) {
+        if (mode.tilted) placement = Placement(frame.identity,window,faces)
     }
 
     private val light = ReliefLight(360.0 * x, 90.0 * (1 - y))
@@ -76,15 +78,15 @@ internal class GraphicsPreview(private val mode: MapGraphicsMode, private val x:
                 return CompositionPreview.Admission(rendered, rendered, handle, staged)
             }
             if (mode != MapGraphicsMode.Perspective) {
-                val window = placement?.takeIf { it.first === frame.identity }?.second ?: return null
+                val bound = placement?.takeIf { it.token === frame.identity } ?: return null
                 val region = area ?: return null
-                val scene = TerrainPreview(region, window, view, field, lighting)
+                val scene = TerrainPreview(region, bound.window, view, field, lighting)
                 val ground = if (content.rasterEnd in 1 until content.draws.size)
                     content.copy(draws = content.draws.take(content.rasterEnd)) else content
                 val terrain = scene.surface(ground) ?: return null
                 val rendered = when (mode) {
                     MapGraphicsMode.Flight -> scene.flight(terrain) ?: return null
-                    MapGraphicsMode.City -> scene.city(terrain) ?: return null
+                    MapGraphicsMode.City -> scene.city(terrain,bound.faces) ?: terrain.composition
                     else -> terrain.composition
                 }
                 return present(rendered, terrain)

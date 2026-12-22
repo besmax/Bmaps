@@ -95,3 +95,22 @@ internal fun vectorPoiDraws(
     }
     return visible
 }
+
+internal fun distributedPois(pois: List<MapVectorPoi>, camera: MapCameraSnapshot): List<MapVectorPoi> {
+    if (pois.size < 2) return pois
+    val groups = pois.groupBy {
+        val point = camera.screenPosition(it.point)
+        val x = (point.x*8/camera.layout.width).toInt().coerceIn(0,7)
+        val y = (point.y*8/camera.layout.height).toInt().coerceIn(0,7)
+        y*8 + x
+    }
+    val iterators = groups.values.map { it.iterator() }.toMutableList()
+    return buildList {
+        while (iterators.isNotEmpty()) {
+            iterators.removeAll {
+                add(it.next())
+                !it.hasNext()
+            }
+        }
+    }
+}

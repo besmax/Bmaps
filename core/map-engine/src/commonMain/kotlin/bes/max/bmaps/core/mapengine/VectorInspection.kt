@@ -46,6 +46,8 @@ internal class InspectedTile(
     private val column: Long, private val row: Long,
     private val columns: Double, private val rows: Double, private val opacity: Float,
 ) {
+    fun buildingSource() = BuildingSource(parentWindow(column,row,columns,rows,inspection.detail), inspection.source)
+
     fun appendPois(output: MutableList<MapVectorPoi>, camera: MapCameraSnapshot, hidden: Set<String>) {
         if (opacity !in 0f..1f || opacity == 0f) return
         val detail = inspection.detail

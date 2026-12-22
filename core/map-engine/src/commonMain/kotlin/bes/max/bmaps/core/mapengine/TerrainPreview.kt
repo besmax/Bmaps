@@ -39,10 +39,10 @@ internal class TerrainPreview(area: MapWindow, window: MapWindow, private val vi
         }
     }
 
-    fun city(terrain: TerrainSurface) = terrain.decorate {
+    fun city(terrain: TerrainSurface, faces: List<TerrainFace> = emptyList()) = terrain.decorate {
         if (field != null) {
             fun project(v: TerrainVertex) = point(v.point.x, v.point.y)
-            for (face in field.buildings) {
+            for (face in faces.ifEmpty { field.buildings }) {
                 triangle(project(face.a), face.a.metres*scale, project(face.b), face.b.metres*scale,
                     project(face.c), face.c.metres*scale, face.color)
             }
