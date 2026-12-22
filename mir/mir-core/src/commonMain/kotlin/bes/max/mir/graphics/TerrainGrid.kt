@@ -25,14 +25,18 @@ class TerrainGrid(private val columns: Int, private val rows: Int, heights: Floa
     private val samples = FloatArray(heights.size) { heights[it].takeUnless(Float::isNaN) ?: 0f }
 
     /** Bilinear height at normalized [u] and [v], clamped to the field. */
-    fun sample(u: Double, v: Double): Double {
+    fun sample(u: Double, v: Double): Double = interpolate(u, v) { samples[it].toDouble() }
+
+    private inline fun interpolate(u: Double, v: Double, value: (Int) -> Double): Double {
         require(u.isFinite() && v.isFinite())
         val x = u.coerceIn(0.0, 1.0) * (columns - 1)
         val y = v.coerceIn(0.0, 1.0) * (rows - 1)
         val i = min(x.toInt(), columns - 2)
         val j = min(y.toInt(), rows - 2)
-        fun row(r: Int) = samples[r * columns + i] * (1 - (x-i)) + samples[r * columns + i+1] * (x-i)
-        return row(j) * (1 - (y-j)) + row(j+1) * (y-j)
+        val k = j * columns + i
+        val top = value(k) * (1 - (x-i)) + value(k+1) * (x-i)
+        val bottom = value(k+columns) * (1 - (x-i)) + value(k+columns+1) * (x-i)
+        return top * (1 - (y-j)) + bottom * (y-j)
     }
 
     /**
@@ -41,7 +45,17 @@ class TerrainGrid(private val columns: Int, private val rows: Int, heights: Floa
      * geometry or projection cannot be represented within the transient budget.
      */
     fun drape(frame: GraphicsFrame, view: PerspectiveView, start: ScenePoint, end: ScenePoint,
-              scale: Double): TerrainSurface? {
+              scale: Double): TerrainSurface? = drape(frame, view, start, end, scale, null)
+
+    /**
+     * Drapes [frame] in [view] between [start] and [end] with [scale] pixels per height unit.
+     * [light] supplies one grayscale texel per grid sample, for example from [ReliefTile.shade].
+     * The red channel modulates RGB. Zero alpha denotes missing light and preserves full brightness.
+     * A null light leaves the imagery unchanged. Returns null on the same limits as unlit draping.
+     */
+    fun drape(frame: GraphicsFrame, view: PerspectiveView, start: ScenePoint, end: ScenePoint,
+              scale: Double, light: TextureImage?): TerrainSurface? {
+        require(light == null || light.width == columns && light.height == rows && light.rgba.size == columns*rows*4)
         require(frame.width == view.width && frame.height == view.height)
         val w = end.x - start.x
         val h = end.y - start.y
@@ -69,12 +83,18 @@ class TerrainGrid(private val columns: Int, private val rows: Int, heights: Floa
             fun corner(i: Int, j: Int) {
                 val x = xs[i]
                 val y = ys[j]
-                val z = sample((x-start.x)/w, (y-start.y)/h) * scale
+                val gx = (x-start.x)/w
+                val gy = (y-start.y)/h
+                val z = sample(gx, gy) * scale
+                val intensity = if (light == null) 255 else interpolate(gx, gy) {
+                    if (light.rgba[4*it+3] == 0.toByte()) 255.0 else (light.rgba[4*it].toInt() and 255).toDouble()
+                }.roundToInt()
                 val u = (x-p[0])/(p[4]-p[0])
                 val v = (y-p[1])/(p[5]-p[1])
                 mesh.vertex(index, x, y, z.toFloat(),
                     if (uv == null) u else uv[0]*(1-u)+uv[4]*u,
-                    if (uv == null) v else uv[1]*(1-v)+uv[5]*v, -1)
+                    if (uv == null) v else uv[1]*(1-v)+uv[5]*v,
+                    0xff000000.toInt() or (intensity * 0x010101))
             }
             for (j in ys.binarySearch(p[1]) until ys.binarySearch(p[5])) {
                 for (i in xs.binarySearch(p[0]) until xs.binarySearch(p[4])) {

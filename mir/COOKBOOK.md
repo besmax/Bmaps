@@ -290,6 +290,8 @@ val view = PerspectiveView(600, 400, 44)
 val surface = grid.drape(frame, view, ScenePoint(0.0, 0.0), ScenePoint(600.0, 400.0), 1.0)
 ```
 
+For dynamic lighting, prepare a [relief tile](#light-a-height-tile) with the same sample dimensions as the grid and a one-sample halo. Reuse its normals as the sun moves. Pass `light = relief.shade(ReliefLight(315.0, 40.0))` as the final argument to `grid.drape`. Brightness modulates existing textured vertices without adding a texture slot or changing the depth mesh.
+
 Submit `surface.composition` directly when available. Resolve terrain taps with `surface.pick(pixel)` on the submitted surface. Keep draws in paint order. Rectangles must be axis-aligned. Each shared tile edge splits every overlapping grid, including coarse fallback coverage. A missing sample uses zero. Preparation declines frames above 512 rectangles or 49,152 transient vertices. The host can fall back to ordinary raster rendering.
 
 For terrain panning, use `surface.anchors(previous, current)` on each submitted frame. Both locations use the elevation under the previous centroid. A missed ray allows the host to fall back to the plane for both locations together.
