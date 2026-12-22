@@ -63,6 +63,7 @@ internal data class MirPresentation(
     val unavailable: () -> Unit,
     val names: List<MapVectorName> = emptyList(),
     val inspected: List<InspectedTile> = emptyList(),
+    val evicted: Int = 0,
 )
 
 internal data class MapRendererState(val mir: MirPresentation? = null)
@@ -125,6 +126,7 @@ internal class MirTileTransition(
 ) {
     private var displayed: MirTileFrame? = null
     val names get() = displayed?.names.orEmpty()
+    val evicted get() = displayed?.evicted ?: 0
     val inspected get() = displayed?.inspected.orEmpty()
     private var zoomCenter: MapPoint? = null
     private var panStarted: TimeMark? = null
@@ -228,6 +230,7 @@ class MapRenderer internal constructor(private val tileBudget: bes.max.mir.tiles
     }
 
     val vectorPath = lab.path.asStateFlow()
+    val vectorVisibility = lab.visibility.asStateFlow()
     val vectorStats = lab.stats.asStateFlow()
     val vectorCategories = lab.categories.asStateFlow()
     val hiddenVectorCategories = lab.hidden.asStateFlow()
@@ -486,7 +489,7 @@ class MapRenderer internal constructor(private val tileBudget: bes.max.mir.tiles
                         snapshot, frame, config.interactions, { move(it) },
                         { emit(MapEvent.Tap(it)) },
                         { emit(MapEvent.Unavailable(MapUnavailableReason.INITIALIZATION)) },
-                        transition.names, transition.inspected,
+                        transition.names, transition.inspected, transition.evicted,
                     ))
                 }
                 fun publish(update: MirTileFrame) {

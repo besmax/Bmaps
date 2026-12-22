@@ -146,6 +146,7 @@ private fun MapViewContent(
     val names = scene?.let { projectedVectorNames(it.names, requireNotNull(labelCamera)) }.orEmpty()
     val inspecting by renderer.lab.active.collectAsStateWithLifecycle()
     val zoom = labelCamera?.poiLayerZoom()
+    var candidates = 0
     val pois = if (!inspecting || scene == null || scene.inspected.isEmpty() || zoom == null) emptyList() else {
         val camera = requireNotNull(labelCamera)
         val grid = camera.poiGrid()
@@ -161,6 +162,7 @@ private fun MapViewContent(
             }
             distributedPois(visible.entries, camera)
         }
+        candidates = ordered.size
         projectedVectorPois(ordered, camera, names)
     }
     DisposableEffect(renderer, tiltEnabled) {
@@ -187,6 +189,14 @@ private fun MapViewContent(
                 result.markers, result.paths,
             )
         }
+    }
+    if (inspecting) {
+        val visibility = remember(overlays, scene, names, pois, candidates, zoom) {
+            if (overlays == null || scene == null) null else
+                bes.max.bmaps.core.mapengine.vector.vectorVisibility(overlays.frame, names, pois, candidates,
+                    scene.inspected.size, scene.evicted, zoom, pitch)
+        }
+        androidx.compose.runtime.SideEffect { renderer.lab.visibility.value = visibility }
     }
     val submission = remember(preview, overlays) {
         if (!canvasPreview && preview is GraphicsPreview && overlays != null && scene != null)

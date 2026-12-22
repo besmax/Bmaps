@@ -69,4 +69,5 @@
     <string name="lab_trial_effective">Limits · CPU %1$d · Requests %2$d</string>
     <string name="lab_trial_feedback">Motion feedback</string>
     <string name="lab_trial_adaptive">Adaptive startup · default</string>
+    <string name="lab_vector_visibility">POI z%1$s · %2$d° · inspected %3$d · evicted %4$d · candidates %5$d · icons %6$d · label strips %7$d · rejected quads %8$d</string>
 </resources>

@@ -98,6 +98,8 @@ The [OpenFreeMap source](8_PROVIDER_NETWORKING_AND_CREDENTIALS.md#online-constru
 
 ### Vector diagnostics and inspection
 
+The Lab panel reports the prepared overlay before native staging. It shows the POI zoom tier, pitch, inspected and evicted tile counts, ordered input after any overflow sample, admitted icons and label strips, and quads rejected during frame assembly. These are frame counts. They do not measure display timing or unique roads.
+
 In a build with `-Pmir.lab=true`, open the information button on an online vector map or a downloaded automatic vector map. Closing settings keeps inspection active. Exit diagnostics to restore CPU drawing, all categories and ordinary map taps. Changing maps clears the selection. The ordinary build omits these controls.
 
 The selected option starts at [adaptive startup](#tile-loading-and-transitions). Baseline restores the previous two-worker dispatcher and four outer requests. Fixed trials allow CPU 2, 4 or 8 with 4 or 8 outer requests. The limits line shows current request and painter targets including the shared pool cap. The panel reports thermal, memory, upload, power, tile output and shared limits. Source pacing, available work and the dispatcher can reduce actual concurrency. Paired inspection uses Baseline. Closing settings preserves a trial. Exiting inspection or paired comparison restores adaptive startup. Leaving the loader releases its claim. No choice persists to disk.

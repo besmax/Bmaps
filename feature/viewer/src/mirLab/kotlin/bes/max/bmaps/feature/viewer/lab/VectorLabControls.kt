@@ -199,9 +199,14 @@ private fun VectorCategoryItem(category: VectorLabCategory, change: (String, Boo
 
 @Composable
 private fun VectorLabMetrics(renderer: MapRenderer) {
+    val visibility by renderer.vectorVisibility.collectAsStateWithLifecycle()
     val stats by renderer.vectorStats.collectAsStateWithLifecycle()
     val unavailable = stringResource(Res.string.lab_diag_unknown_count)
     Column(Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+        visibility?.let {
+            Text(stringResource(Res.string.lab_vector_visibility, it.zoom?.toString() ?: unavailable,
+                it.pitch, it.inspected, it.evicted, it.candidates, it.icons, it.labelStrips, it.rejected))
+        }
         Text(stringResource(Res.string.lab_vector_cpu_time, labMillis(stats.cpuNanos, unavailable)))
         Text(stringResource(Res.string.lab_vector_gpu_time, labMillis(stats.gpuNanos, unavailable)))
         Text(stringResource(Res.string.lab_vector_pacing, labMillis(stats.presentIntervalNanos, unavailable)))

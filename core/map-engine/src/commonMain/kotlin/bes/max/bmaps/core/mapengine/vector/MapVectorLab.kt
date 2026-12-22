@@ -40,6 +40,7 @@ internal class MapVectorLab {
     val hidden = MutableStateFlow(emptySet<String>())
     val categories = MutableStateFlow(setOf("food", "lodging", "transport", "health", "outdoors", "shopping", "culture", "other"))
     val selection = MutableStateFlow<MapVectorFeature?>(null)
+    val visibility = MutableStateFlow<VectorVisibility?>(null)
     val stats = MutableStateFlow(MapVectorStats())
     val hit = MutableStateFlow<VectorHit?>(null)
     private val submittedSource = MutableStateFlow<Any?>(null)
@@ -66,6 +67,7 @@ internal class MapVectorLab {
     private fun clearInspection() {
         acceptedGraphics.value = null
         displayed = null
+        visibility.value = null
         stats.value = MapVectorStats()
         dismiss()
     }

@@ -80,6 +80,7 @@ internal data class MirTileFrame(val camera: MapCameraSnapshot, val frame: MirGr
     val names: List<MapVectorName> = emptyList(),
     val inspected: List<InspectedTile> = emptyList(),
     val sourceLevel: Int? = null,
+    val evicted: Int = 0,
 )
 
 internal class MirTileFrames(
@@ -639,6 +640,7 @@ internal class MirTileFrames(
             val addresses = mutableListOf<Address>()
             val draws = mutableListOf<MirGraphicsQuad>()
             var vector = false
+            var evicted = 0
             val names = mutableListOf<MapVectorName>()
             val inspected = mutableListOf<InspectedTile>()
             for (tile in placements) {
@@ -647,6 +649,7 @@ internal class MirTileFrames(
                 val xy = tile.xy
                 draws += MirGraphicsQuad(cached.image, xy, tile.opacity)
                 if (cached.vector) vector = true
+                if (cached.evicted) evicted++
                 val side = 2.0.pow(tile.address.level)
                 cached.inspection?.let { inspection ->
                     inspected.add(InspectedTile(cached.image, inspection, tile.address.column, tile.address.row,
@@ -666,7 +669,7 @@ internal class MirTileFrames(
                 draws.addAll(batch.project(corner(0), corner(2), corner(6)))
             }
             val coarse = MirTileFrame(camera, MirGraphicsFrame(camera.layout.width, camera.layout.height, draws, rasterEnd = draws.size), pending, names, inspected,
-                placements.firstOrNull()?.address?.level)
+                placements.firstOrNull()?.address?.level, evicted)
             return PlannedFrame(coarse, addresses, placements.size, refinementLevel, vector)
         }
     }
@@ -763,6 +766,7 @@ internal class MirTileFrames(
         }
         if (image.inspection != null) {
             trimSharedInspections(cache.values, 32L * 1024 * 1024, { it.inspection?.source }, { it.estimatedBytes }) {
+                it.evicted = true
                 it.inspection = null
             }
         }
@@ -893,6 +897,7 @@ internal class MirTileFrames(
             val names: List<bes.max.mir.VectorName> = emptyList(),
             var inspection: VectorInspection? = null,
         ) : TileImage {
+            var evicted = false
             val cost = image.rgba.size + (image.indexed?.size ?: 0) + (image.preview?.rgba?.size ?: 0) + names.sumOf { 128 + it.text.length * 2 + it.path.size * 32 } + (batch?.let { 4096 + 80 * it.mesh.size } ?: 0)
         }
         data object Missing : TileImage

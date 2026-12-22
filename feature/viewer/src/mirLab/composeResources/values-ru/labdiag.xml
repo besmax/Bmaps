@@ -68,4 +68,5 @@
     <string name="lab_trial_effective">Лимиты · CPU %1$d · Запросы %2$d</string>
     <string name="lab_trial_feedback">Обратная связь при движении</string>
     <string name="lab_trial_adaptive">Адаптивный старт · по умолчанию</string>
+    <string name="lab_vector_visibility">POI z%1$s · %2$d° · с данными %3$d · вытеснено %4$d · кандидатов %5$d · значков %6$d · полос подписей %7$d · отклонено примитивов %8$d</string>
 </resources>
