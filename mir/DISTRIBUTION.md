@@ -45,8 +45,8 @@ Use macOS, Python 3.11+, GnuPG, the toolchain above and a populated offline depe
 
 ```sh
 bash mir/verification/prepare_candidate.sh "$out"
-python3 -B mir/verification/rehearsal.py "$out/deployment" validate "$fingerprint" "$digest"
-python3 -B mir/verification/rehearsal.py "$out/deployment" promote "$fingerprint" "$digest"
+python3 -B "$out/mir/verification/rehearsal.py" "$out/deployment" validate "$fingerprint" "$digest" "$revision"
+python3 -B "$out/mir/verification/rehearsal.py" "$out/deployment" promote "$fingerprint" "$digest" "$revision"
 ```
 
-Record the fingerprint and manifest digest printed during preparation outside the deployment. Supply those exact values to both later steps. The local service uses separate immutable directories for upload, validation and promotion. Resume a failed validation from the upload, or a failed promotion from the validated copy. Never replace an activated version. The final file repository is `$out/deployment/published/maven`. Every signature is for rehearsal only. No account, release key or remote endpoint is configured.
+Check the printed revision against the reviewed commit. Record the revision, fingerprint and manifest digest outside the deployment and supply them to both later steps. Run the scripts from the same trusted export within 24 hours. An expired test key requires a new rehearsal. The local service uses separate immutable directories for upload, validation and promotion. Resume a failed validation from the upload, or a failed promotion from the validated copy. Never replace an activated version. The final file repository is `$out/deployment/published/maven`. Every signature is for rehearsal only. No account, release key or remote endpoint is configured.

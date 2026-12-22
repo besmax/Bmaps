@@ -73,21 +73,65 @@ def check_pom(path, module):
                               version=dep.findtext('{*}version')))
 
 
+def variants(module):
+    if module == 'mir-android-native':
+        return {f'releaseVariantRelease{role}Publication': None for role in ('Api', 'Runtime')}
+    targets = ('android', 'jvm', 'iosArm64', 'iosSimulatorArm64')
+    result = {}
+    if module in ROOTS:
+        result.update(metadataApiElements=None, metadataSourcesElements=None)
+    for target in targets:
+        if module not in ROOTS and not module.endswith('-' + target.lower()):
+            continue
+        roles = ['Api', 'Sources']
+        if target.startswith('ios'):
+            roles.append('Metadata')
+            if module.startswith('mir-compose'):
+                roles.append('Resources')
+        else:
+            roles.append('Runtime')
+        for role in roles:
+            redirect = f'{module}-{target.lower()}' if module in ROOTS else None
+            result[f'{target}{role}Elements-published'] = redirect
+    return result
+
+
+def check_variants(module, names):
+    require(sorted(names) == sorted(variants(module)), (module, names))
+
+
+def check_edges(module, name, dependencies, redirect=None):
+    require(variants(module)[name] == redirect, (module, name, redirect))
+    required = []
+    if not redirect and 'Sources' not in name:
+        if module.startswith('mir-compose'):
+            required.append('mir-core')
+        elif module == 'mir-core-android' and 'Runtime' in name:
+            required.append('mir-android-native')
+    actual = [dep['module'] for dep in dependencies if dep['group'] == GROUP]
+    require(actual == required, (module, name, actual))
+
+
 def metadata(path, module, update=False):
     data = json.loads(path.read_text())
     check_dependency(data['component'])
     require(data['component']['group'] == GROUP, path)
-    targets = set()
+    root = next((name for name in ROOTS if module.startswith(name + '-')), module)
+    require(data['component']['module'] == root, path)
+    if root != module:
+        require(data['component']['url'] == f'../../{root}/{VERSION}/{root}-{VERSION}.module', path)
+    check_variants(module, [v['name'] for v in data['variants']])
     for variant in data['variants']:
         for dep in variant.get('dependencies', []):
             check_dependency(dep)
         redirect = variant.get('available-at')
+        check_edges(module, variant['name'], variant.get('dependencies', []),
+                    redirect['module'] if redirect else None)
         if redirect:
             check_dependency(redirect)
             target = redirect['module']
             require(redirect['group'] == GROUP and
                     redirect['url'] == f'../../{target}/{VERSION}/{target}-{VERSION}.module', redirect)
-            targets.add(target)
         for file in variant.get('files', []):
             require(file['url'] in expected(module), file['url'])
             artifact = path.parent / file['url']
@@ -96,8 +140,6 @@ def metadata(path, module, update=False):
                 file.update(values)
             else:
                 require(all(file.get(k) == v for k, v in values.items()), artifact)
-    if module in ROOTS:
-        require(targets == {f'{module}-{target}' for target in TARGETS}, targets)
     if update:
         path.write_text(json.dumps(data, indent=2) + '\n')
 

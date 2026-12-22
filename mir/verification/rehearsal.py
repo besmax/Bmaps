@@ -96,7 +96,11 @@ def prepare(repository, run, revision):
     print(f'Local test fingerprint {key}\nManifest SHA-256 {digest(manifest)}')
 
 
-def inspect(bundle, key, expected):
+def check_revision(actual, expected):
+    require(actual == expected and re.fullmatch('[a-f0-9]{40}', actual), 'reviewed revision')
+
+
+def inspect(bundle, key, expected, revision):
     require({p.name for p in bundle.iterdir()} ==
             {'maven', 'test-key.asc', 'manifest.json', 'manifest.json.asc'}, 'bundle')
     require(not any(p.is_symlink() for p in bundle.iterdir()), 'bundle links')
@@ -107,6 +111,7 @@ def inspect(bundle, key, expected):
         gpg(home, '--import', bundle / 'test-key.asc')
         verify(home, key, manifest)
         data = json.loads(manifest.read_text())
+        check_revision(data['revision'], revision)
         require(data['testOnly'] and data['group'] == GROUP and data['version'] == VERSION, 'identity')
         require(inventory(payload) == data['files'], 'changed deployment')
         validate(payload, signed=True)
@@ -114,11 +119,11 @@ def inspect(bundle, key, expected):
             verify(home, key, file)
 
 
-def deploy(run, key, expected, promote):
+def deploy(run, key, expected, revision, promote):
     source = run / ('validated' if promote else 'upload')
     target = run / ('published' if promote else 'validated')
-    inspect(source, key, expected)
-    activate(source, target, lambda copy: inspect(copy, key, expected))
+    inspect(source, key, expected, revision)
+    activate(source, target, lambda copy: inspect(copy, key, expected, revision))
     print(target / 'maven')
 
 
@@ -133,8 +138,9 @@ if __name__ == '__main__':
         command = actions.add_parser(operation)
         command.add_argument('fingerprint')
         command.add_argument('digest')
+        command.add_argument('revision')
     args = parser.parse_args()
     if args.operation == 'prepare':
         prepare(args.repository, args.run, args.revision)
     else:
-        deploy(args.run, args.fingerprint, args.digest, args.operation == 'promote')
+        deploy(args.run, args.fingerprint, args.digest, args.revision, args.operation == 'promote')
