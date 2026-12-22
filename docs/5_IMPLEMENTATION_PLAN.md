@@ -23,6 +23,8 @@
 | Mir · Stage 7.3 | [Motion and streaming](#motion-and-streaming) | In progress. Adaptive startup is the default across tile types. Adaptive inertia remains opt-in in Mir Lab. |
 | Mir · Stage 8 | [Map graphics](#map-graphics) | M78d–g implemented. Styled tracks, composition, density, comparison and relief have Lab examples. Device acceptance remains partial. |
 | Mir · Stage 9 | [Perspective camera](#perspective-camera) | Optional offline viewer tilt. Perspective, terrain, buildings and flyovers in Mir Lab. Device acceptance remains open. |
+| Mir · Stage 9.1 | [Rendering ownership and correctness](#rendering-ownership-and-correctness) | Merged in PR #12. Stream migration remains conditional. |
+| Mir · Stage 10 | [Mir distribution](#mir-distribution) | M79.1 complete. Local Maven artifacts only. |
 
 This table describes the source tree. The [roadmap](ROADMAP.md) lists planned features. The [issue register](KNOWN_ISSUES.md) distinguishes reports, observed test failures and risks identified in code. The [raster layer size policy](6_CONTRACTS_AND_PACKAGE_FORMAT.md#raster-layer-size-policy) is disabled across the application. Device storage and transfer limits still apply.
 
@@ -30,7 +32,7 @@ This table describes the source tree. The [roadmap](ROADMAP.md) lists planned fe
 
 The [Android application convention](../build-logic/src/main/kotlin/app.android.application.gradle.kts) owns the packaging NDK, shrinking and optimization. The [Android host](../androidApp/build.gradle.kts) selects the debug signing configuration even for release builds. Distribution requires a production signing configuration and a complete third-party notice inventory. Follow the [release procedure](18_LICENSING_AND_PROVENANCE.md#signed-release-procedure).
 
-[Bmaps CI](23_CI_CD.md#test-jobs) defines quality, host, native DEM, Android emulator and iOS simulator jobs. Distribution remains separate from PR testing.
+[Bmaps CI](23_CI_CD.md#test-jobs) includes an isolated Mir distribution check on full runs. Signing and remote publication remain outside PR testing.
 
 ## Recorded results
 
@@ -227,6 +229,10 @@ This short replay supports keeping High detail as the default. The difference in
 The [distribution job](../scripts/ci/mir_distribution.sh) passed locally at `24c14259`. It compared the JVM and iOS API dumps and selected Android binding signatures, removed the exported Mir sources, assembled the Bmaps ARM64 debug APK and linked the shared iOS simulator framework. An earlier isolated Bmaps build also packaged all four Android ABIs. A separate consumer ran the [floor plan](../mir/verification/publication-consumer/src/commonMain/kotlin/smoke/FloorPlan.kt) on JVM, checked the native Android payload and linked iOS device and simulator executables. These checks used local Maven artifacts and cached dependencies.
 
 **Device evidence.** The [Honor overlay checks](../benchmarks/mir/README.md#honor-overlay-checks) cover a short Innsbruck City replay. Large saved maps and live online maps still need separate visual acceptance. No physical iOS performance measurements are available.
+
+#### Mir distribution
+
+The [M79.1 audit](plans/MIR_DISTRIBUTION_AUDIT.md) covers the merged Stage 9.1 sources at `76fd48b9`. The owner reported passing CI for PR #12. The [local experiments](plans/MIR_DISTRIBUTION_AUDIT.md#local-evidence) include a fresh mobile repository, ABI checks, JVM execution, Android packaging and iOS linkage. No mobile runtime acceptance was added. [Stage 10](plans/NATIVE_MAP_RENDERER.md#stage-10-prepare-independent-maven-distribution-m79m80) continues with distribution architecture. The composite remains the default. Public coordinates, repository, signing and publication are pending.
 
 #### Perspective camera
 

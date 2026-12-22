@@ -44,7 +44,7 @@ The iOS job boots an available iPhone and passes its UDID to the Keychain test c
 
 ## Results and rollout
 
-Open **Actions → Bmaps CI** or the PR checks to inspect the job summaries. The [JUnit reader](../scripts/ci/results.py) counts passed, failed and skipped cases separately for each Gradle job. A job with no executed cases fails. The aggregate requires every applicable job to succeed. Only the two device jobs may be skipped on drafts.
+Open **Actions → Bmaps CI** or the PR checks to inspect the job summaries. The [JUnit reader](../scripts/ci/results.py) counts passed, failed and skipped cases for jobs that collect test reports. A report with no executed cases fails. The aggregate requires every applicable job to succeed. Android, iOS and distribution may be skipped on drafts.
 
 Failure artifacts expire after five days. They include available HTML and XML reports, a bounded iOS simulator error log or the native test log. Android connected test failures preserve an emulator screenshot, recent Logcat output, the separate crash buffer, process events and Bmaps exit reasons. A setup failure can occur before diagnostics exist. Use synthetic data and offline fixtures. Keep provider credentials, signing material and personal recordings out of CI.
 
