@@ -87,8 +87,11 @@ private class MetalWindow(private val change: (SurfaceTarget?) -> Unit) :
 }
 
 private class MetalTiles(val raster: MirIosBgfxRaster, val width: Int, val height: Int) : SurfaceDevice {
+    private val build = NSBundle.mainBundle.objectForInfoDictionaryKey("CFBundleVersion")
+        ?.toString()?.filter { it.isDigit() || it == '.' } ?: "unknown"
+
     override fun start(): MirError? = when (raster.start(width, height,
-        NSHomeDirectory() + "/Library/Caches/mir-tile-surface-fatal", "metal")) {
+        NSHomeDirectory() + "/Library/Caches/mir-tile-$build-fatal", "metal")) {
         MirIosBgfxRaster.Start.Started -> null
         MirIosBgfxRaster.Start.Busy -> MirError.Busy
         MirIosBgfxRaster.Start.Failed -> MirError.DriverFailure

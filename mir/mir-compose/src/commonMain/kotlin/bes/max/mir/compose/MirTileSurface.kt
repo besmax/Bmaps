@@ -76,9 +76,9 @@ fun MirTileSurface(
                     failed(issue)
                     return@withRenderer
                 }
-                var rejected: MirError? = null
-                val cache = TextureSlotCache()
-                try {
+                mobileLease.present(window, { failed(it) }) {
+                    var rejected: MirError? = null
+                    val cache = TextureSlotCache()
                     driveRenderer(renderer, 1L, { SceneViewport(latestCamera, window.width, window.height) },
                         { latestLayers }, { frame ->
                             if (!window.valid) return@driveRenderer TileSubmission.Dropped
@@ -90,10 +90,8 @@ fun MirTileSurface(
                                 TileSubmission.Submitted
                             } else TileSubmission.ContextLost
                         }, { accepted(it) }, { rejected = it })
-                } finally {
-                    if (!mobileLease.release(window)) rejected = MirError.DriverFailure
+                    rejected
                 }
-                rejected?.let { failed(it) }
             }
         }
     }
@@ -125,6 +123,16 @@ internal class SurfaceLease {
         val error = target.device.start()
         if (error == null) active = target
         return error
+    }
+
+    inline fun present(target: SurfaceTarget, failure: (MirError) -> Unit, draw: () -> MirError?) {
+        var rejected: MirError? = null
+        try {
+            rejected = draw()
+        } finally {
+            if (!release(target)) failure(MirError.DriverFailure)
+            else rejected?.let(failure)
+        }
     }
 
     fun release(target: SurfaceTarget): Boolean {

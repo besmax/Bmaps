@@ -45,6 +45,7 @@ public final class bes/max/mir/compose/MirTileSurfaceKt {
 
 public final class bes/max/mir/compose/MirViewKt {
 	public static final fun MirMap (Lbes/max/mir/tiles/MirRenderer;DDDIIJLkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;I)V
+	public static final fun MirMap (Lbes/max/mir/tiles/MirRenderer;DDDIIJLkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;I)V
 	public static final fun MirView (Lbes/max/mir/tiles/MirRenderer;Lbes/max/mir/SceneViewport;JLkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;I)V
 	public static final fun MirView (Lbes/max/mir/tiles/MirRenderer;Lbes/max/mir/SceneViewport;JLkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;I)V
 	public static final fun MirView (Lbes/max/mir/tiles/TileLimits;Lbes/max/mir/SceneViewport;JLkotlin/jvm/functions/Function1;Lkotlin/jvm/functions/Function1;Landroidx/compose/runtime/Composer;I)V

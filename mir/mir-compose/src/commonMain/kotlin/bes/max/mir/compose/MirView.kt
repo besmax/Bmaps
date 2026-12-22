@@ -30,6 +30,7 @@ fun mercatorViewport(
 /**
  * Drive a caller-owned renderer and synchronous surface presenter from the Compose frame clock.
  * Mount beside the host surface. Disposal suspends its generation without closing the renderer.
+ * Rejected operations end presentation. Use the overload with onFailure for diagnostics.
  * Retain sources across recompositions. Use a new generation for every new surface.
  */
 @Composable
@@ -39,7 +40,7 @@ fun MirView(
     surfaceGeneration: Long,
     present: (TileFrame) -> TileSubmission,
     layers: MirTileLayers.() -> Unit,
-) = MirView(renderer, viewport, surfaceGeneration, present, { if (it != MirError.DriverFailure) error(it) }, layers)
+) = MirView(renderer, viewport, surfaceGeneration, present, {}, layers)
 
 /** Report rejected operations to [onFailure] and stop presenting the failed generation. */
 @Composable
@@ -130,7 +131,7 @@ internal suspend fun withRenderer(
     }
 }
 
-/** Own a renderer for this composition. Keep the synchronous presenter and native surface in the host. */
+/** Own a renderer for this composition. Use the overload with onFailure to observe rejection. */
 @Composable
 fun MirView(
     limits: TileLimits,
@@ -138,7 +139,7 @@ fun MirView(
     surfaceGeneration: Long,
     present: (TileFrame) -> TileSubmission,
     layers: MirTileLayers.() -> Unit,
-) = MirView(limits, viewport, surfaceGeneration, present, { if (it != MirError.DriverFailure) error(it) }, layers)
+) = MirView(limits, viewport, surfaceGeneration, present, {}, layers)
 
 /** Report rejected operations to [onFailure] and stop presenting the failed generation. */
 @Composable
@@ -180,7 +181,25 @@ fun MirMap(
     present: (TileFrame) -> TileSubmission,
     layers: MirTileLayers.() -> Unit,
 ) {
-    MirView(renderer, mercatorViewport(longitude, latitude, zoom, width, height), surfaceGeneration, present, layers)
+    MirMap(renderer, longitude, latitude, zoom, width, height, surfaceGeneration, present, {}, layers)
+}
+
+/** Drive a geographic viewport and report failed renderer operations through [onFailure]. */
+@Composable
+fun MirMap(
+    renderer: MirRenderer,
+    longitude: Double,
+    latitude: Double,
+    zoom: Double,
+    width: Int,
+    height: Int,
+    surfaceGeneration: Long,
+    present: (TileFrame) -> TileSubmission,
+    onFailure: (MirError) -> Unit,
+    layers: MirTileLayers.() -> Unit,
+) {
+    MirView(renderer, mercatorViewport(longitude, latitude, zoom, width, height),
+        surfaceGeneration, present, onFailure, layers)
 }
 
 private class Rejected(val reason: MirError) : Exception()
