@@ -685,6 +685,23 @@ Use an opt-in, locally prepared Lab scene. Keep provider data, geographic projec
 
 Review the design before implementation and the cumulative changes after 9.4. Keep missing review evidence explicit.
 
+### Stage 9.1. Rendering ownership and correctness
+
+The preceding 9.1–9.5 numbers are local to the Stage 9 field checks. The following work addresses the [ownership audit](MIR_BOUNDARY_AUDIT.md). Follow [implementation status](../5_IMPLEMENTATION_PLAN.md#rendering-ownership-and-correctness) for evidence and outstanding acceptance.
+
+| Step | Scope | Exit check |
+| --- | --- | --- |
+| 9.1.1 | Observe vector visibility | Separate placement input, metadata and frame assembly counts |
+| 9.1.2 | Restore metadata | Revisit an evicted parent through one shared queue without blanking pixels |
+| 9.1.3 | Admit symbols within budgets | Keep isolated landmarks eligible and preserve labels when an icon page cannot fit |
+| 9.1.4 | Move submission ownership to the renderer | Reject stale surface detaches and preserve accepted projection across inspection changes |
+| 9.1.5 | Reuse label placement | Check road joining, collisions, priorities and stationary arrivals without Bmaps |
+| 9.1.6 | Share projection and geometry tests | Round trip rotated and tilted points and test submitted quad edges |
+| 9.1.7 | Separate footprint geometry from styling | Verify courtyard area, slopes, thin strips and mesh budget |
+| 9.1.8 | Evaluate [TS6](MIR_TILE_STREAMING.md#delivery-and-exit-tests) | Compare separate owners and keep the live adapter until all migration gates pass |
+| 9.1.9 | Isolate verification | Run the Mir checks in an export and the Bmaps checks in the host |
+| 9.1.10 | Recheck boundaries and regression suites | Record automated and physical observations separately |
+
 ### Stage 10. Extract Mir (M79–M80)
 
 See the [ownership audit](MIR_BOUNDARY_AUDIT.md) for the isolated export checks, host dependencies and proposed verification sequence.

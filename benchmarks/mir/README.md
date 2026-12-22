@@ -669,6 +669,17 @@ Use the SurfaceFlinger procedure below. One warm 16-second replay per pitch, sun
 
 After the 55° run, Android reported 263,254 KiB PSS and thermal status 0. A swipe interrupted a third flight and two latency dumps a second apart matched. Perspective at zero pitch matched Effects off in RGB from row 470 down. At a fixed pitch, changing the terrain light changed the map pixels. Screenshots showed visible courtyards, shaded walls and a continuous route. The source boundary becomes visible at high pitch and the fixed texture resolution softens detail at high zoom. These short checks do not measure input latency, sustained load, live streaming or physical iPhone performance.
 
+### Honor overlay checks
+
+Stage 9.1, runtime snapshot `fcce9f53`, Honor ROD2-W09, 3000 × 1920 landscape. Use the ARM64 Mir Lab release with Innsbruck City. After setting pitch, wait 1.2 s. Alternate six 520 ms swipes from (1880, 1170) to (1100, 1170) and back with 650 ms pauses. Read the focused SurfaceView with `dumpsys SurfaceFlinger --latency` before and after each swipe. Take unique valid presentation times in column two that appeared during the command. Measure consecutive differences within each sample, excluding gaps between commands.
+
+| Pitch | Intervals | Median ms | p95 ms | Maximum ms |
+| --- | ---: | ---: | ---: | ---: |
+| 55° | 178 | 16.63 | 16.63 | 16.63 |
+| 0° | 180 | 16.63 | 16.63 | 33.26 |
+
+The sampled views before and after panning showed no obvious empty swaths. A separate 42° snapshot and a school selection at 55° on the earlier build were visual checks. These short samples cover part of each gesture. They establish neither an improvement over the previous build nor input latency, completeness of POI coverage or sustained performance.
+
 ### Honor perspective checks
 
 On ROD2-W09 at `e323a787`, the ARM64 release Lab profile ran the bundled Blue Marble scene in one pane at 3000 × 1920. At zero pitch, raw RGBA screenshots from row 440 to the bottom matched Effects off byte for byte. Buildings showed lit roofs and shaded walls at 55 degrees. A swipe interrupted a fourth flyover and the last presentation timestamp stayed fixed for the next second.

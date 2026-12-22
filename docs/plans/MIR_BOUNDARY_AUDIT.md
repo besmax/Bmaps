@@ -2,6 +2,14 @@
 
 Source snapshot `1b6c20dc`, 2026-12-22. This is a review and proposed sequence. The [module registry](../3_MODULES.md#4-core-layer-infrastructure-shared-ui--data) and [renderer contract](../9_MAP_ENGINE.md#map-api-and-engine-limits) describe shipped responsibilities. The [implementation plan](../5_IMPLEMENTATION_PLAN.md#vector-rendering-and-acceptance) tracks acceptance.
 
+## Stage 9.1 recheck
+
+The findings below describe the **original snapshot**. The [current status](../5_IMPLEMENTATION_PLAN.md#rendering-ownership-and-correctness) records verification. The adapter now delegates label placement, priority history, planar projection, quad tests and ring triangulation. Surface callbacks retain distinct submission tokens. Inspection reads the staged frame and projection from one accepted record. The original source-identity and icon-quad tests still apply. The adapter checks combined budgets again on every insertion. User vectors precede optional icons in resource admission.
+
+The same import count now gives **66 files, 42 edges and 15 reciprocal pairs**. The package graph is still cyclic. During the recheck, importing the Lab projection handle into frame submission added a sixteenth reciprocal pair. Moving the projection contract into rendering removed that edge. [Ownership checks](../../scripts/test_mir_ownership.py) guard these entry points and both hosts. They cannot detect all misplaced algorithms.
+
+Open work includes the coupling of production tilt to preview assembly, duplicated marker indexing, package validation through visual style, and the full stream migration gate. The adapter still owns texture caching, animation timing, gesture policy, source lifetimes and mapping from provider attributes. An isolated package can run the symbol and Vulkan harness tests without the host build logic. Independent distribution, physical iOS performance and production migration remain outside this evidence.
+
 ## Decision
 
 Keep the composite build, CPU vector default and bgfx. Start with **visibility and submission evidence** in the existing adapter. A replacement scheduler or a wholesale move of `map-engine` into Mir would preserve the current ambiguities. A standalone Mir consumer can already draw these primitives. It would have to reconstruct the rules that decide which ones survive a frame.

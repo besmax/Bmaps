@@ -214,6 +214,18 @@ This short replay supports keeping High detail as the default. The difference in
 
 **M78 Lab.** [Effects controls](9_MAP_ENGINE.md#composition-preview) expose the five Stage 8 samples and four perspective scenes in the map-only preset. The [Honor measurements](../benchmarks/mir/README.md#composition-on-honor) cover synthetic inputs. Opus High and Neon High identified stale handles on fallback and missing detail refinement. Host tests now cover both conditions, including a full 8 MiB upload displaced by a tint. The [Canvas zoom regression](../benchmarks/mir/README.md#composition-on-honor) reproduced on Honor and passed the same short replay after the retained tile ordering fix.
 
+#### Rendering ownership and correctness
+
+[Stage 9.1](plans/NATIVE_MAP_RENDERER.md#stage-91-rendering-ownership-and-correctness) keeps bgfx and the CPU vector default. [Visibility and recovery](9_MAP_ENGINE.md#vector-diagnostics-and-inspection) use the existing queue and budgets. The [module registry](3_MODULES.md#4-core-layer-infrastructure-shared-ui--data) describes the revised boundary. The [follow-up audit](plans/MIR_BOUNDARY_AUDIT.md#stage-91-recheck) identifies remaining dependencies.
+
+**Migration decision.** Keep one live tile scheduler in Bmaps. The [TS6 replay](plans/MIR_TILE_STREAMING.md#delivery-and-exit-tests) passed on the iOS simulator for settled synthetic raster draws at full and half opacity. The stream still needs a way to retain vector metadata for labels and picking. Motion, cancellation, memory pressure, uploads, latency and simultaneous maps need comparative evidence before switching.
+
+**Local regression, 2026-12-22.** Bmaps passed 771 Android host and unit tests, 154 Android 16 emulator tests and 799 iOS simulator tests. Mir passed 352 JVM tests with native Skiko, 294 iOS simulator tests and 103 native tests. DEM checks and the Python suites passed (119 Bmaps and 76 Mir). Three rounds of sequential Opus and Neon review covered selected changes.
+
+An archive of `mir/` at `fcce9f53` built its own JNI library and passed the 283 core and Compose JVM tests, four bgfx linkage tests and seven Vulkan harness tests. These repeat a subset of the counts above. Gradle used the host launcher and cached dependencies. The two Bmaps linkage checks run in the host suite.
+
+**Device evidence.** The [Honor overlay checks](../benchmarks/mir/README.md#honor-overlay-checks) cover a short Innsbruck City replay. Large saved maps and live online maps still need separate visual acceptance. No physical iOS performance measurements are available.
+
 #### Perspective camera
 
 **Field checks 9.1.** The offline field tools decode Terrarium pixels and resample a shared elevation grid. [Terrain draping](../mir/COOKBOOK.md#perspective-surfaces) accepts optional vertex lighting. Focused Python and Mir JVM tests cover height decoding, seams, missing samples and depth parity.
