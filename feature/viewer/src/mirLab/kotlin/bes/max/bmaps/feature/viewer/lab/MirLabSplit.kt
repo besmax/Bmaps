@@ -174,6 +174,10 @@ internal fun LabWorkspace(session: LabSession, state: LabWorkspaceState) {
     var failedPanes by remember(session, host.revision) { mutableStateOf(emptySet<Pane>()) }
     var credits by remember { mutableStateOf(false) }
     var options by state.options
+    val mapOnly = options.preset == MirLabPreset.RASTER_ONLY
+    LaunchedEffect(session,mapOnly) {
+        if (mapOnly) session.prepareSurface()
+    }
     val vectors = if (options.showVectors(session.bundled)) key(session) {
         produceState<List<MapVectorTile>?>(null) { value = labVectorTiles() }.value
     } else null
@@ -223,8 +227,8 @@ internal fun LabWorkspace(session: LabSession, state: LabWorkspaceState) {
                 }
                 TextButton({ credits = true }) { Text(stringResource(Res.string.lab_credits)) }
             }
-            if (!options.immersive) LabControls(options, session.bundled, session.map.terrain?.hasElevation == true,
-                session.map.vector || session.map.terrain?.hasBuildings == true, session.map.terrain?.hasRoute == true) {
+            if (!options.immersive) LabControls(options, session.bundled, session.terrain?.hasElevation == true,
+                session.map.vector && session.terrain != null || session.terrain?.hasBuildings == true, session.terrain?.hasRoute == true) {
                 if (options.preset != it.preset || options.density != it.density || options.cluster != it.cluster ||
                     options.stressMarkers != it.stressMarkers || options.trackSize != it.trackSize) {
                     host = host.copy(playback = host.playback.copy(selectedId = null, expandedId = null))
@@ -276,13 +280,13 @@ internal fun LabWorkspace(session: LabSession, state: LabWorkspaceState) {
                         }
                     }
                 }
-                val region = remember(camera, options.graphics) {
-                    session.map.terrain?.bounds ?: camera.terrainWindow()
+                val region = remember(camera, options.graphics, session.terrain) {
+                    session.terrain?.bounds ?: camera.terrainWindow()
                 }
                 val startScale = remember(camera, options.graphics) { camera.viewport.scale }
                 LaunchedEffect(camera, playing, options.graphics) {
                     if (playing && options.graphics == MapGraphicsMode.Flight) {
-                        val flight = LabFlight(region, startScale, session.map.terrain)
+                        val flight = LabFlight(region, startScale, session.terrain)
                         try {
                             labFrameDeltas { delta ->
                                 if (playing) {
@@ -402,12 +406,14 @@ private fun LabPane(session: LabSession, pane: Pane, handle: MutableState<Offset
     expand: (LabGroup) -> Unit, zoomGroup: (MapPoint, Double) -> Unit, onTouch: () -> Unit, onExpand: () -> Unit, onMove: (Offset, Offset, Float) -> Unit, onError: (Int) -> Unit) {
     val paneSession = remember(session, scaleLimits) { LabPaneSession(session, scaleLimits) }
     val renderer = paneSession.renderer
-    val mode = options.graphics
+    val mode = if (!session.bundled && session.terrain == null &&
+        options.graphics in listOf(MapGraphicsMode.Terrain, MapGraphicsMode.City, MapGraphicsMode.Flight))
+        MapGraphicsMode.Perspective else options.graphics
     val center = handle.value
     val accepted by renderer.acceptedGraphics.collectAsStateWithLifecycle()
-    LaunchedEffect(renderer, options.composition, mode, center, options.pitch, area, options.azimuth) {
+    LaunchedEffect(renderer, options.composition, mode, center, options.pitch, area, options.azimuth, session.terrain) {
         if (mode == MapGraphicsMode.Off) renderer.setCompositionPreview(options.composition)
-        else renderer.setGraphicsPreview(mode, center.x, center.y, options.pitch, area, session.map.terrain, options.azimuth)
+        else renderer.setGraphicsPreview(mode, center.x, center.y, options.pitch, area, session.terrain, options.azimuth)
     }
     val snapshot by renderer.camera.collectAsStateWithLifecycle()
     val unit = LocalDensity.current.density

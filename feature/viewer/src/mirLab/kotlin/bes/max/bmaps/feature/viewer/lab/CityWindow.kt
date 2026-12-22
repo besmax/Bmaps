@@ -11,7 +11,6 @@ package bes.max.bmaps.feature.viewer.lab
 import androidx.compose.runtime.*
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import bes.max.bmaps.core.mapengine.*
-import bes.max.bmaps.feature.viewer.map.presentation.SurfaceExtent
 import kotlin.math.*
 
 internal fun MapCameraSnapshot.cityWindow(): MapWindow? {

@@ -34,8 +34,14 @@ internal data class MirLabHost(
 }
 
 internal fun labPackageQuery() = PackageQuery(states = setOf(PackageState.READY))
-internal data class LabSource(val id: String?, val name: String, val field: Boolean = false, val asset: String? = null)
-internal class LabMap(val config: RasterMapConfig, val layers: List<RasterLayer>, val terrain: FieldTerrain? = null, val vector: Boolean = false)
+internal data class LabSource(val id: String?, val name: String, val field: Boolean = false, val asset: String? = null, val region: Int = 0)
+internal class LabMap(
+    val config: RasterMapConfig,
+    val layers: List<RasterLayer>,
+    val terrain: FieldTerrain? = null,
+    val vector: Boolean = false,
+    val prepare: (suspend () -> FieldTerrain)? = null,
+)
 
 @Inject
 @ViewModelKey
@@ -47,7 +53,11 @@ class MirLabViewModel(
     internal val comparison = LabComparison()
     internal val sources = packages.observe(labPackageQuery()).map { result ->
         (result as? PackageResult.Success)?.value?.items.orEmpty()
-            .map { LabSource(it.id.value, it.name) }.toPersistentList()
+            .flatMap { item ->
+                val regions = item.bounds?.let(WebMercator::splitBounds).orEmpty()
+                if (regions.size <= 1) listOf(LabSource(item.id.value, item.name))
+                else regions.indices.map { LabSource(item.id.value, "${item.name} · ${it+1}", region = it) }
+            }.toPersistentList()
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList<LabSource>().toPersistentList())
 
     internal val fields = flow { emit(localFields().toPersistentList()) }
@@ -72,16 +82,17 @@ class MirLabViewModel(
             require(alignedLayers(layers))
             val first = layers.first()
             val coverage = requireNotNull(offlineCoverage(first, layers.supportsSurfaceDetail()))
-            val pyramid = requireNotNull(coverage.mirPyramid())
-            val initial = offlineInitialViewport(first, 0, pyramid, 1.0).copy(scale = 2.4)
+            val pyramid = requireNotNull(coverage.mirPyramid(region = source.region))
+            val target = offlineInitialViewport(first, source.region, pyramid, 1.0)
+            val initial = target.copy(scale = target.scale.coerceIn(2.4,262144.0))
             val config = RasterMapConfig(pyramid, initial, maxScale = 262144.0, availableLevels = coverage.displayLevels())
-            val terrain = opened.surface(pyramid, coverage.regions.first(), annotations)
+            val region = requireNotNull(coverage.regions.getOrNull(source.region))
             display(LabMap(config, layers.map { layer ->
                 RasterLayer(layer.id.value, TileSourceFactory {
                     val source = (opened.openTiles(layer.id) as? PackageResult.Success)?.value ?: error("Layer open failed")
                     if (coverage.detail && layer.content.isBasicVector) surfaceTileSource(source, coverage.levels.last()) else source
                 }, layer.opacity.toFloat(), layer.visible)
-            }, terrain, vector = coverage.detail))
+            }, vector = coverage.detail, prepare = { opened.surface(pyramid,region,annotations) }))
         } finally {
             withContext(NonCancellable) { opened.close() }
         }
@@ -95,7 +106,7 @@ internal class LabComparison {
     private var retained: LabWorkspaceState? = null
 
     fun select(next: LabSource) {
-        if (source?.id != next.id || source?.asset != next.asset || (source?.field == true) != next.field) retained = null
+        if (source?.id != next.id || source?.asset != next.asset || source?.region != next.region || (source?.field == true) != next.field) retained = null
         source = next
     }
 

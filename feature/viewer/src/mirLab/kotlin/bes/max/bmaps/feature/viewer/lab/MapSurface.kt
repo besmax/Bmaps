@@ -6,7 +6,7 @@ License: https://polyformproject.org/licenses/noncommercial/1.0.0
 Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 */
 
-package bes.max.bmaps.feature.viewer.map.presentation
+package bes.max.bmaps.feature.viewer.lab
 
 import bes.max.bmaps.core.mapengine.*
 import bes.max.bmaps.domain.mapbuilder.elevation.PackageElevation

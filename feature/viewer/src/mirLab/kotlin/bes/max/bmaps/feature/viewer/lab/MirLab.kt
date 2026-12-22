@@ -26,6 +26,8 @@ import bes.max.bmaps.core.mapengine.*
 import bmaps.feature.viewer.generated.resources.*
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import kotlinx.coroutines.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.StringResource
 
@@ -129,7 +131,18 @@ private fun SourceItem(item: LabSource, select: (LabSource) -> Unit) {
     DropdownMenuItem(text = { Text(item.name) }, onClick = { select(item) })
 }
 
-internal class LabSession(val map: LabMap, val scope: CoroutineScope, val bundled: Boolean = false)
+internal class LabSession(val map: LabMap, val scope: CoroutineScope, val bundled: Boolean = false) {
+    private val lock = Mutex()
+    var terrain by mutableStateOf(map.terrain)
+        private set
+
+    suspend fun prepareSurface() = lock.withLock {
+        if (terrain != null) return@withLock
+        val prepared = map.prepare?.invoke() ?: return@withLock
+        currentCoroutineContext().ensureActive()
+        terrain = prepared
+    }
+}
 
 internal class LabPaneSession(val session: LabSession, scaleLimits: ClosedFloatingPointRange<Double>) {
     val renderer = RasterMapRenderer()
@@ -168,7 +181,10 @@ internal fun LabRunner(pane: LabPaneSession, pose: MapViewport, revision: Int, t
                 }
             }
         }
-        onDispose { job.cancel() }
+        onDispose {
+            job.cancel()
+            if (pane.session.map.vector) renderer.setVectorInspection(false)
+        }
     }
 }
 

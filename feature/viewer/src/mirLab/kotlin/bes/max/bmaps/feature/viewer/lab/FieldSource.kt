@@ -11,7 +11,6 @@ package bes.max.bmaps.feature.viewer.lab
 import bes.max.bmaps.core.mapengine.*
 import bes.max.bmaps.domain.mapbuilder.model.PackageLayer
 import bmaps.feature.viewer.generated.resources.Res
-import bes.max.bmaps.feature.viewer.map.presentation.SurfaceExtent
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.io.bytestring.ByteString
