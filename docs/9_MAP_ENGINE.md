@@ -56,6 +56,16 @@ Surface identity follows renderer and content generation across layout changes. 
 
 The platform adapters submit ordered premultiplied RGBA quads with at most 64 texture slots and 8 MiB of uploads per submission. The slot cache keeps neighboring images with a 32 MiB retention target and reuses the largest unused textures under pressure. Swap-chain resize preserves sampled textures. Context loss invalidates all slots.
 
+### Bmaps with Maven artifacts
+
+The default build includes the Mir source tree. To exercise the consumer boundary, first [publish the standard mobile artifacts](../mir/README.md#local-publication) into a fresh local directory. Pass the same absolute directory to Bmaps with `-Pbmaps.mirRepository=/absolute/path`. The catalog pins the version. This setting excludes the Mir composite, restricts all `bes.max.mir` modules to that repository and rejects Direct graphics. A missing artifact fails resolution. No public repository or credentials are required.
+
+```sh
+repository=$(mktemp -d)
+./gradlew -p mir -Pmir.publicationRepository="$repository" publishAllPublicationsToMirLocalRepository
+./gradlew -Pbmaps.mirRepository="$repository" :androidApp:assembleDebug :shared:compileKotlinIosSimulatorArm64
+```
+
 ### Tile loading and transitions
 
 The Bmaps planner uses `Long` offsets and prefers the closest available level that fits 48 tiles and 6 MiB, reserving room for geometry. The decoded cache holds up to 96 entries per loader with a 12 MiB charge limit for ordinary imagery. [Dense vector maps](#online-vector-detail) have a separate policy. Indexed entries allow 24 MiB more when trimming. A single visible raster layer can refine after 120 ms of camera rest. On a flat map, fully visible tiles can gain one level. Clipped parents retain cached pages but initiate no new refinement reads. Four children form a 2×2 texture with filtering clamped inside each quadrant. The page cache retains up to 16 MiB plus bounded parent previews. Each page replaces its parent in place, preserving opacity. A theme-colored quad covers space outside the map.
