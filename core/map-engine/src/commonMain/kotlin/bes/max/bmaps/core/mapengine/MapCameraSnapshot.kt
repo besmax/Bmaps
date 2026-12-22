@@ -28,8 +28,9 @@ data class MapCameraSnapshot(
     val vectorInspection: Boolean = false,
     val pitch: Int = 0,
     val elevatedSurface: Boolean = false,
+    val terrain: FieldTerrain? = null,
 ) {
-    internal val perspective = if (pitch > 0 && layout.width > 0 && layout.height > 0)
+    internal val perspective = if ((pitch > 0 || terrain != null) && layout.width > 0 && layout.height > 0)
         bes.max.mir.graphics.PerspectiveView(layout.width, layout.height, pitch) else null
 }
 

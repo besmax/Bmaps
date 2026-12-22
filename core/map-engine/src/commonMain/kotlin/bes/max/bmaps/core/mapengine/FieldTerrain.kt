@@ -25,56 +25,70 @@ class FieldTerrain(
     heights: FloatArray,
     faces: List<TerrainFace>,
     route: List<MapPoint>,
+    private val columns: Int = 37,
+    private val rows: Int = 37,
+    private val depthMetres: Double = metres,
+    val bounds: MapWindow = MapWindow(0.0,0.0,1.0,1.0),
 ) {
     init {
-        require(metres in 100.0..100000.0 && heights.size == 37*37 && heights.all { it in -10000f..10000f })
-        require(faces.size <= 7000 && route.size in 2..256 && route.all { it.isValid })
+        require(columns in 2..65 && rows in 2..65 && metres.isFinite() && metres > 0)
+        require(depthMetres.isFinite() && depthMetres > 0)
+        require(bounds.left >= 0 && bounds.right <= 1 && bounds.left < bounds.right)
+        require(bounds.top >= 0 && bounds.bottom <= 1 && bounds.top < bounds.bottom)
+        require(heights.size == columns*rows && heights.all { it in -10000f..10000f })
+        require(faces.size <= 7000 && (route.isEmpty() || route.size in 2..4096) && route.all { it.isValid })
         require(route.zipWithNext().none { (a,b) -> a.x == b.x && a.y == b.y })
     }
 
     private val samples = heights.copyOf()
-    internal val grid = TerrainGrid(37, 37, samples)
+    internal val grid = TerrainGrid(columns, rows, samples)
     internal val buildings = faces.toList()
     internal val flight = route.map {
         FlightPoint(ScenePoint(it.x,it.y), elevation(it.x,it.y) + 8.0)
     }
-    internal val route = FlightPath(flight)
-    private val relief = ReliefTile(37, 37, FloatArray(39*39) {
-        val x = it%39-1
-        val y = it/39-1
-        val i = x.coerceIn(0,36)
-        val j = y.coerceIn(0,36)
-        val edge = samples[j*37+i]
-        2*edge - samples[(2*j-y)*37 + (2*i-x)]
-    }, metres/36, metres/36)
+    val hasRoute get() = flight.isNotEmpty()
+    val hasBuildings get() = buildings.isNotEmpty()
+    internal val route by lazy { FlightPath(flight) }
+    private val relief = ReliefTile(columns, rows, FloatArray((columns+2)*(rows+2)) {
+        val x = it%(columns+2)-1
+        val y = it/(columns+2)-1
+        val i = x.coerceIn(0,columns-1)
+        val j = y.coerceIn(0,rows-1)
+        val edge = samples[j*columns+i]
+        2*edge - samples[(2*j-y)*columns + (2*i-x)]
+    }, metres/(columns-1), depthMetres/(rows-1))
 
     private val peak = maxOf(1.0, samples.max().toDouble() + 8.0,
         buildings.maxOfOrNull { maxOf(it.a.metres, it.b.metres, it.c.metres) } ?: 0.0)
 
     // Bound the rise across a ribbon radius on either triangle of every grid cell.
-    private val rise = (0 until 36*36).maxOf {
-        val k = it + it/36
-        fun gradient(i: Int) = hypot(samples[k]-samples[i], samples[k+38]-samples[i])
-        max(gradient(k+1), gradient(k+37)).toDouble()
+    private val rise = (0 until (columns-1)*(rows-1)).maxOf {
+        val k = it + it/(columns-1)
+        val a = samples[k]
+        val b = samples[k+1]
+        val c = samples[k+columns]
+        val d = samples[k+columns+1]
+        fun gradient(x: Float, y: Float) = hypot(x*(columns-1)/metres, y*(rows-1)/depthMetres)
+        max(gradient(a-b,b-d), gradient(c-d,a-c))
     }
 
     internal fun verticalScale(width: Double, height: Int) = min(width/metres, .55*height/peak)
 
     internal fun ribbonBias(width: Double, scale: Double): Double =
-        max(0.0, (6*rise*36/width - 8)*scale + .5)
+        max(0.0, (6*rise*metres/width - 8)*scale + .5)
 
     internal fun light(azimuth: Int) = relief.shade(ReliefLight(azimuth.toDouble(), 45.0, .45))
 
     // Match the northwest to southeast diagonal of the draped mesh.
     internal fun elevation(u: Double, v: Double): Double {
-        val x = u*36
-        val y = v*36
-        val i = min(x.toInt(),35)
-        val j = min(y.toInt(),35)
+        val x = u.coerceIn(0.0,1.0)*(columns-1)
+        val y = v.coerceIn(0.0,1.0)*(rows-1)
+        val i = min(x.toInt(),columns-2)
+        val j = min(y.toInt(),rows-2)
         val dx = x-i
         val dy = y-j
-        val k = j*37+i
-        val middle = samples[k + if (dx >= dy) 1 else 37]
-        return samples[k]*(1-max(dx,dy)) + middle*abs(dx-dy) + samples[k+38]*min(dx,dy)
+        val k = j*columns+i
+        val middle = samples[k + if (dx >= dy) 1 else columns]
+        return samples[k]*(1-max(dx,dy)) + middle*abs(dx-dy) + samples[k+columns+1]*min(dx,dy)
     }
 }

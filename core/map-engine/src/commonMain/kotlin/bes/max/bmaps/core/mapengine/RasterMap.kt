@@ -107,18 +107,20 @@ private fun RasterMapContent(
     val hidden by renderer.hiddenVectorCategories.collectAsStateWithLifecycle()
     val categories by renderer.vectorCategories.collectAsStateWithLifecycle()
     val activeHit by renderer.lab.hit.collectAsStateWithLifecycle()
-    val names = scene?.let { projectedVectorNames(it.names, it.camera) }.orEmpty()
+    val labPreview by renderer.lab.preview.collectAsStateWithLifecycle()
+    val terrain = (labPreview as? GraphicsPreview)?.terrainField.takeUnless { canvasPreview }
+    val labelCamera = scene?.camera?.let { if (terrain == null) it else it.copy(terrain = terrain) }
+    val names = scene?.let { projectedVectorNames(it.names, requireNotNull(labelCamera)) }.orEmpty()
     val inspecting by renderer.lab.active.collectAsStateWithLifecycle()
     val pois = if (!inspecting || scene == null || scene.inspected.isEmpty()) emptyList() else {
-        val candidates = remember(scene.inspected, scene.camera, hidden) {
-            buildList { scene.inspected.forEach { it.appendPois(this, scene.camera, hidden) } }
+        val candidates = remember(scene.inspected, labelCamera, hidden) {
+            buildList { scene.inspected.forEach { it.appendPois(this, requireNotNull(labelCamera), hidden) } }
         }
-        projectedVectorPois(candidates, scene.camera, names, categories - hidden)
+        projectedVectorPois(candidates, requireNotNull(labelCamera), names, categories - hidden)
     }
     DisposableEffect(renderer, tiltEnabled) {
         onDispose { renderer.viewerPitch.value = 0 }
     }
-    val labPreview by renderer.lab.preview.collectAsStateWithLifecycle()
     val pitch = scene?.camera?.pitch ?: 0
     val preview = remember(labPreview, pitch) {
         if (pitch == 0 || labPreview != null) labPreview else GraphicsPreview(MapGraphicsMode.Perspective, .5f, .5f, pitch)

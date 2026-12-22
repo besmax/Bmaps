@@ -187,6 +187,10 @@ Both comparison inputs use the same camera and map. Only a successfully submitte
 
 On Android and iOS, the native preview is optional. Skip the sample before upload when its additional quads, images or new bytes exceed the shared budget. If submission fails, retry the base map once. The experimental Android direct backend has no group submission. The normal viewer never enables the preview. See [measurements](../benchmarks/mir/README.md#composition-on-honor).
 
+#### Terrain and screen overlays
+
+A terrain field describes a rectangular footprint in the pyramid, horizontal distances in metres and a regular height grid with 2–65 samples per axis. The mesh, route and label anchors use the same northwest to southeast diagonal and vertical scale. The primary pane stages tile textures once, drapes the raster prefix and submits projected label and icon quads in a second bgfx view. These overlays keep their screen size and do not test ridge or building occlusion.
+
 #### Innsbruck field scene
 
 The optional **Innsbruck · 3D** source opens in Terrain with a 42° pitch. Select Buildings to see extrusions. Change Terrain sun to rotate the terrain light. Wall tints stay fixed. The same 37 × 37 grid spans all nine tiles. Its centre height defines zero and its projected width uses the centre latitude. At high zoom or in short panes, a common vertical scale limits the peak to 55% of the viewport height before projection. This compresses all elevations together to keep them below the eye. Roof elevation uses the highest perimeter vertex plus the source height. Ground walls follow sampled corners. Long edges approximate intervening slopes. Raised parts use the source minimum height above the roof datum. A 7,000-triangle cap keeps whole selected buildings. Other footprints remain flat.

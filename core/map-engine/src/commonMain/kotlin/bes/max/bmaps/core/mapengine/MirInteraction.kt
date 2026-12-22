@@ -35,7 +35,7 @@ internal fun mirScreenPosition(camera: MapCameraSnapshot, point: MapPoint): Offs
     val window = camera.visibleWindow
     val px = (point.x - window.left) / (window.right - window.left) * camera.layout.width
     val py = (point.y - window.top) / (window.bottom - window.top) * camera.layout.height
-    if (camera.viewport.rotation == 0.0 && camera.pitch == 0) return Offset(px.toFloat(), py.toFloat())
+    if (camera.viewport.rotation == 0.0 && camera.pitch == 0 && camera.terrain == null) return Offset(px.toFloat(), py.toFloat())
     val cx = camera.layout.width / 2.0
     val cy = camera.layout.height / 2.0
     val x = px - cx
@@ -45,7 +45,13 @@ internal fun mirScreenPosition(camera: MapCameraSnapshot, point: MapPoint): Offs
     val ry = cy + rotation.s * x + rotation.c * y
     val view = camera.perspective ?: return Offset(rx.toFloat(), ry.toFloat())
     if (!rx.isFinite() || !ry.isFinite()) return Offset(-1e7f, -1e7f)
-    val hit = view.project(bes.max.mir.ScenePoint(rx, ry)) ?: return Offset(-1e7f, -1e7f)
+    val z = camera.terrain?.let {
+        val area = it.bounds
+        val width = (area.right-area.left)*camera.layout.width/(window.right-window.left)
+        it.elevation((point.x-area.left)/(area.right-area.left), (point.y-area.top)/(area.bottom-area.top)) *
+            it.verticalScale(width, camera.layout.height)
+    } ?: 0.0
+    val hit = view.project(bes.max.mir.ScenePoint(rx, ry), z) ?: return Offset(-1e7f, -1e7f)
     return Offset(hit.x.toFloat(), hit.y.toFloat())
 }
 

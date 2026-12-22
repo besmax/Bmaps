@@ -34,6 +34,7 @@ internal class GraphicsPreview(private val mode: MapGraphicsMode, private val x:
     private val area: MapWindow? = null, private val field: FieldTerrain? = null, azimuth: Int = 315) :
     LabGraphicsPreview {
     private val lighting by lazy { field?.light(azimuth) }
+    val terrainField get() = field.takeIf { elevatedSurface }
     val elevatedSurface get() = mode.tilted && mode != MapGraphicsMode.Perspective
     @kotlin.concurrent.Volatile private var placement: Pair<Any, MapWindow>? = null
 
@@ -58,15 +59,19 @@ internal class GraphicsPreview(private val mode: MapGraphicsMode, private val x:
                 draws = staged.draws.drop(1), rasterStart = staged.rasterStart-1, rasterEnd = staged.rasterEnd-1,
             )
             if (background != null && content.draws.isEmpty()) return null
-            fun present(result: ComposedFrame, surface: TerrainSurface? = null): CompositionPreview.Admission {
-                val rendered = if (background == null) result else {
-                    val rgb = background.rgba
+            fun present(result: ComposedFrame, surface: TerrainSurface? = null): CompositionPreview.Admission? {
+                val suffix = if (surface != null && content.rasterEnd > 0)
+                    content.draws.drop(content.rasterEnd) else emptyList()
+                val rendered = if (background == null && suffix.isEmpty()) result else {
+                    val rgb = background?.rgba ?: byteArrayOf(0x11,0x22,0x33,-1)
                     fun byte(i: Int) = rgb[i].toInt() and 255
                     val color = 0xff000000.toInt() or (byte(0) shl 16) or (byte(1) shl 8) or byte(2)
                     val overlays = frame.draws.size - frame.rasterEnd
                     val split = if (surface == null && overlays > 0) content.draws.size - overlays else null
-                    result.withSurfaceBackground(color, split)
+                    if (suffix.isEmpty()) result.withSurfaceBackground(color, split)
+                    else result.withScreenOverlays(suffix, color)
                 }
+                if (surface != null && !cache.fits(rendered.frame)) return null
                 val handle = MapGraphicsHandle(mode, x, y, frame.width, frame.height, view, surface)
                 return CompositionPreview.Admission(rendered, rendered, handle, staged)
             }
@@ -74,13 +79,14 @@ internal class GraphicsPreview(private val mode: MapGraphicsMode, private val x:
                 val window = placement?.takeIf { it.first === frame.identity }?.second ?: return null
                 val region = area ?: return null
                 val scene = TerrainPreview(region, window, view, field, lighting)
-                val terrain = scene.surface(content) ?: return null
+                val ground = if (content.rasterEnd in 1 until content.draws.size)
+                    content.copy(draws = content.draws.take(content.rasterEnd)) else content
+                val terrain = scene.surface(ground) ?: return null
                 val rendered = when (mode) {
                     MapGraphicsMode.Flight -> scene.flight(terrain) ?: return null
                     MapGraphicsMode.City -> scene.city(terrain) ?: return null
                     else -> terrain.composition
                 }
-                if (!cache.fits(rendered.frame)) return null
                 return present(rendered, terrain)
             }
             return present(view.compose(content))
