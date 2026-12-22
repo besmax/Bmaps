@@ -8,6 +8,17 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.core.mapengine
 
+import bes.max.bmaps.core.mapengine.camera.MapCameraSnapshot
+import bes.max.bmaps.core.mapengine.camera.MirReleaseMotion
+import bes.max.bmaps.core.mapengine.camera.MirTwist
+import bes.max.bmaps.core.mapengine.camera.centerInside
+import bes.max.bmaps.core.mapengine.camera.mapPosition
+import bes.max.bmaps.core.mapengine.camera.mirGestureFling
+import bes.max.bmaps.core.mapengine.camera.mirGestureViewport
+import bes.max.bmaps.core.mapengine.camera.screenPosition
+import bes.max.bmaps.core.mapengine.camera.withViewport
+import bes.max.bmaps.core.mapengine.render.mirCamera
+import bes.max.bmaps.core.mapengine.render.mirScreenPosition
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.IntSize
 import kotlinx.coroutines.channels.Channel

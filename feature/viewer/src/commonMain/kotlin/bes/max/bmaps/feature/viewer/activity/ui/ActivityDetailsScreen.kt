@@ -8,6 +8,10 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.viewer.activity.ui
 
+import bes.max.bmaps.core.mapengine.overlay.CurrentLocationMarker
+import bes.max.bmaps.core.mapengine.overlay.MapMarker
+import bes.max.bmaps.core.mapengine.overlay.MapMarkerAnchor
+import bes.max.bmaps.core.mapengine.overlay.MapPath
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState

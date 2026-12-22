@@ -10,9 +10,9 @@ package bes.max.bmaps.feature.viewer.annotations.presentation
 
 import androidx.compose.runtime.Immutable
 import androidx.compose.ui.geometry.Offset
-import bes.max.bmaps.core.mapengine.MapCameraSnapshot
+import bes.max.bmaps.core.mapengine.camera.MapCameraSnapshot
 import bes.max.bmaps.core.mapengine.MapPoint
-import bes.max.bmaps.core.mapengine.screenPosition
+import bes.max.bmaps.core.mapengine.camera.screenPosition
 import bes.max.bmaps.domain.mapbuilder.annotations.Annotation
 import bes.max.bmaps.domain.mapbuilder.annotations.AnnotationKind
 import bmaps.feature.viewer.generated.resources.*

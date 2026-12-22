@@ -8,6 +8,14 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.core.mapengine
 
+import bes.max.bmaps.core.mapengine.overlay.CURRENT_LOCATION_MARKER
+import bes.max.bmaps.core.mapengine.overlay.CurrentLocationOverlays
+import bes.max.bmaps.core.mapengine.overlay.MapMarker
+import bes.max.bmaps.core.mapengine.overlay.MapMarkerAnchor
+import bes.max.bmaps.core.mapengine.overlay.MapNavigationMarker
+import bes.max.bmaps.core.mapengine.overlay.artworkQuad
+import bes.max.bmaps.core.mapengine.overlay.currentLocationOverlays
+import bes.max.bmaps.core.mapengine.overlay.withNavigationArtwork
 import androidx.compose.ui.graphics.Color
 import kotlin.test.Test
 import kotlin.test.assertEquals

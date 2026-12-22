@@ -8,6 +8,12 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.core.mapengine
 
+import bes.max.bmaps.core.mapengine.camera.MapCameraSnapshot
+import bes.max.bmaps.core.mapengine.vector.MapVectorPoi
+import bes.max.bmaps.core.mapengine.vector.poiGrid
+import bes.max.bmaps.core.mapengine.vector.preparePois
+import bes.max.bmaps.core.mapengine.vector.vectorPoiDraws
+import bes.max.bmaps.core.mapengine.vector.vectorPoiPages
 import androidx.compose.ui.unit.IntSize
 import kotlin.test.*
 class PoiPlanTest {

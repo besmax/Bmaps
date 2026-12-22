@@ -8,6 +8,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.domain.mapbuilder.download
 
+import bes.max.bmaps.core.mapengine.tiles.RasterTileValidation
 import bes.max.bmaps.core.di.AppScope
 import bes.max.bmaps.core.mapengine.*
 import bes.max.bmaps.domain.mapbuilder.elevation.elevationDownloadArea

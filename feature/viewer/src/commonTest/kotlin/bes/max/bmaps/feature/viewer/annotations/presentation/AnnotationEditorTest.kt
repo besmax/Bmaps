@@ -8,6 +8,8 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.viewer.annotations.presentation
 
+import bes.max.bmaps.core.mapengine.camera.MapCameraSnapshot
+import bes.max.bmaps.core.mapengine.camera.mapPosition
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.IntSize
 import bes.max.bmaps.core.datastore.*

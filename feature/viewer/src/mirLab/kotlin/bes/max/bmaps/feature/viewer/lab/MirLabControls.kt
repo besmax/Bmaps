@@ -8,6 +8,9 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.viewer.lab
 
+import bes.max.bmaps.core.mapengine.diagnostics.MapGraphicsMode
+import bes.max.bmaps.core.mapengine.diagnostics.tilted
+import bes.max.bmaps.core.mapengine.overlay.MapMarkerMode
 import bes.max.mir.ClusterLod
 import bes.max.mir.ClusterExpansionMode
 import androidx.compose.foundation.background
@@ -24,7 +27,6 @@ import bmaps.feature.viewer.generated.resources.*
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 import kotlinx.coroutines.*
 import org.jetbrains.compose.resources.stringResource
-
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import org.jetbrains.compose.resources.StringResource
@@ -106,7 +108,7 @@ internal fun LabControls(options: LabOptions, bundled: Boolean, modes: List<MapG
                 })
             }) { update(options.copy(graphics = it, composition = false, tiltEnabled = false)) }
         }
-        if (bes.max.bmaps.core.mapengine.supportsMapTilt && options.preset == MirLabPreset.RASTER_ONLY &&
+        if (bes.max.bmaps.core.mapengine.render.supportsMapTilt && options.preset == MirLabPreset.RASTER_ONLY &&
             (options.graphics == MapGraphicsMode.Off || options.graphics.tilted)) {
             LabToggle(Res.string.lab_tilt, options.tiltEnabled) {
                 update(options.toggleTilt())

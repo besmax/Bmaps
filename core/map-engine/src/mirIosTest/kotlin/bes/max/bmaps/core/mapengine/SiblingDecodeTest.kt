@@ -8,6 +8,8 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.core.mapengine
 
+import bes.max.bmaps.core.mapengine.vector.InspectedSources
+import bes.max.bmaps.core.mapengine.vector.inspectionLayers
 import kotlin.test.*
 import kotlinx.coroutines.*
 

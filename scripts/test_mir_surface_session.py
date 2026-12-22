@@ -24,7 +24,7 @@ class MirSurfaceSessionTest(unittest.TestCase):
     def test_each_host_uses_the_shared_surface_session(self):
         for platform, source_set in (("android", "mirAndroid"), ("ios", "mirIos")):
             with self.subTest(platform=platform):
-                host = source(source_set, f"MirGraphicsSurface.{platform}.kt")
+                host = source(source_set, f"render/MirGraphicsSurface.{platform}.kt")
                 self.assertIn("it.update(session, frame)", host)
                 self.assertIn("sessionState = MirSurfaceSession()", host)
                 self.assertIn("sessionState.update(", host)

@@ -23,9 +23,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import bes.max.bmaps.core.mapengine.TileConstraint
-import bes.max.bmaps.core.mapengine.TileTrial
-import bes.max.bmaps.core.mapengine.MapVectorPath
+import bes.max.bmaps.core.mapengine.tiles.TileConstraint
+import bes.max.bmaps.core.mapengine.tiles.TileTrial
+import bes.max.bmaps.core.mapengine.vector.MapVectorPath
 import bes.max.bmaps.core.mapengine.MapRenderer
 import bes.max.bmaps.feature.viewer.lab.presentation.VectorLabCategory
 import bes.max.bmaps.feature.viewer.lab.presentation.toLabDetails

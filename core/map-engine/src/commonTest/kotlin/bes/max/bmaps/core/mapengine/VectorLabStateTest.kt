@@ -8,6 +8,24 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.core.mapengine
 
+import bes.max.bmaps.core.mapengine.render.MirGraphicsFrame
+import bes.max.bmaps.core.mapengine.render.MirGraphicsQuad
+import bes.max.bmaps.core.mapengine.render.MirPixels
+import bes.max.bmaps.core.mapengine.tiles.DeviceLoad
+import bes.max.bmaps.core.mapengine.tiles.FeedbackBudget
+import bes.max.bmaps.core.mapengine.tiles.MotionWindows
+import bes.max.bmaps.core.mapengine.tiles.PreparationPool
+import bes.max.bmaps.core.mapengine.tiles.TileConstraint
+import bes.max.bmaps.core.mapengine.tiles.TileTrial
+import bes.max.bmaps.core.mapengine.tiles.VectorDetail
+import bes.max.bmaps.core.mapengine.tiles.trialCeiling
+import bes.max.bmaps.core.mapengine.vector.MapVectorLab
+import bes.max.bmaps.core.mapengine.vector.MapVectorPath
+import bes.max.bmaps.core.mapengine.vector.MapVectorStats
+import bes.max.bmaps.core.mapengine.vector.inspectionImages
+import bes.max.bmaps.core.mapengine.vector.trimInspections
+import bes.max.bmaps.core.mapengine.vector.vectorTransform
+
 
 import kotlin.test.Test
 import kotlin.test.assertEquals

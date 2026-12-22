@@ -8,7 +8,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.viewer.lab
 
-import bes.max.bmaps.core.mapengine.MapMarkerMode
+import bes.max.bmaps.core.mapengine.overlay.MapMarkerMode
 import bes.max.bmaps.feature.viewer.lab.MirLabCamera.Pane
 import kotlin.test.*
 import kotlinx.coroutines.test.runTest

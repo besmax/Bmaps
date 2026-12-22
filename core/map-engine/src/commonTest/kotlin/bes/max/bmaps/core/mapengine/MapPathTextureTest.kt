@@ -8,6 +8,13 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.core.mapengine
 
+import bes.max.bmaps.core.mapengine.camera.MapCameraSnapshot
+import bes.max.bmaps.core.mapengine.overlay.MapPath
+import bes.max.bmaps.core.mapengine.overlay.MapPathTexture
+import bes.max.bmaps.core.mapengine.render.MirGraphicsFrame
+import bes.max.bmaps.core.mapengine.render.MirPixels
+import bes.max.bmaps.core.mapengine.render.mirHitPath
+import bes.max.bmaps.core.mapengine.render.withGeometry
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.IntSize

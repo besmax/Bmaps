@@ -8,6 +8,9 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.viewer.activity.ui
 
+import bes.max.bmaps.core.mapengine.overlay.MapPath
+import bes.max.bmaps.core.mapengine.overlay.MapStroke
+import bes.max.bmaps.core.mapengine.overlay.MapStrokeStyle
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*

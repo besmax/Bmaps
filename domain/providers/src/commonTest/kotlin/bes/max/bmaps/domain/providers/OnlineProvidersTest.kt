@@ -8,6 +8,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.domain.providers
 
+import bes.max.bmaps.core.mapengine.tiles.TileSourceStreamProvider
 import bes.max.bmaps.core.datastore.*
 import bes.max.bmaps.core.mapengine.*
 import bes.max.bmaps.core.network.*

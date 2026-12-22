@@ -8,6 +8,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.viewer.activity.presentation
 
+import bes.max.bmaps.core.mapengine.camera.MapCameraSnapshot
 import androidx.compose.runtime.Immutable
 import bes.max.bmaps.core.mapengine.*
 import bes.max.bmaps.domain.activity.model.ActivityRoute

@@ -8,6 +8,9 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.viewer.map.presentation
 
+import bes.max.bmaps.core.mapengine.camera.MapCameraSnapshot
+import bes.max.bmaps.core.mapengine.render.RendererRetryBudget
+import bes.max.bmaps.core.mapengine.tiles.VectorDetailSource
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import androidx.lifecycle.ViewModel

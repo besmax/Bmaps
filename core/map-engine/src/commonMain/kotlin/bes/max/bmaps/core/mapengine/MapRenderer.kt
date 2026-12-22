@@ -8,6 +8,35 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.core.mapengine
 
+import bes.max.bmaps.core.mapengine.camera.contains
+import bes.max.bmaps.core.mapengine.camera.MapCameraSnapshot
+import bes.max.bmaps.core.mapengine.camera.cameraDestination
+import bes.max.bmaps.core.mapengine.camera.centerInside
+import bes.max.bmaps.core.mapengine.camera.content
+import bes.max.bmaps.core.mapengine.diagnostics.CompositionPreview
+import bes.max.bmaps.core.mapengine.diagnostics.GraphicsPreview
+import bes.max.bmaps.core.mapengine.diagnostics.MapGraphicsMode
+import bes.max.bmaps.core.mapengine.diagnostics.MapPresentationCapture
+import bes.max.bmaps.core.mapengine.diagnostics.MapPresentationProfile
+import bes.max.bmaps.core.mapengine.diagnostics.tilted
+import bes.max.bmaps.core.mapengine.render.MirGraphicsFrame
+import bes.max.bmaps.core.mapengine.render.MirZoomBlend
+import bes.max.bmaps.core.mapengine.render.canReveal
+import bes.max.bmaps.core.mapengine.render.decodeMirPixels
+import bes.max.bmaps.core.mapengine.render.mirCamera
+import bes.max.bmaps.core.mapengine.render.reproject
+import bes.max.bmaps.core.mapengine.render.supportsVectorPair
+import bes.max.bmaps.core.mapengine.terrain.FieldTerrain
+import bes.max.bmaps.core.mapengine.tiles.DeviceLoad
+import bes.max.bmaps.core.mapengine.tiles.MirTileFrame
+import bes.max.bmaps.core.mapengine.tiles.MirTileFrames
+import bes.max.bmaps.core.mapengine.tiles.TileSession
+import bes.max.bmaps.core.mapengine.tiles.TileTrial
+import bes.max.bmaps.core.mapengine.tiles.TileTrialControls
+import bes.max.bmaps.core.mapengine.vector.InspectedTile
+import bes.max.bmaps.core.mapengine.vector.MapVectorLab
+import bes.max.bmaps.core.mapengine.vector.MapVectorName
+import bes.max.bmaps.core.mapengine.vector.MapVectorPath
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.runtime.MonotonicFrameClock

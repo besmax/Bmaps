@@ -9,7 +9,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 package bes.max.bmaps.feature.viewer.lab.presentation
 
 import androidx.compose.runtime.Immutable
-import bes.max.bmaps.core.mapengine.MapVectorFeature
+import bes.max.bmaps.core.mapengine.vector.MapVectorFeature
 import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
 

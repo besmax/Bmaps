@@ -8,6 +8,10 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.viewer.lab
 
+import bes.max.bmaps.core.mapengine.terrain.FieldTerrain
+import bes.max.bmaps.core.mapengine.terrain.TerrainFace
+import bes.max.bmaps.core.mapengine.terrain.TerrainVertex
+import bes.max.bmaps.core.mapengine.tiles.VectorDetailSource
 import bes.max.bmaps.core.mapengine.*
 import bes.max.bmaps.domain.mapbuilder.model.PackageLayer
 import bmaps.feature.viewer.generated.resources.Res

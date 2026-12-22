@@ -8,6 +8,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.domain.mapbuilder.repository
 
+import bes.max.bmaps.core.mapengine.tiles.encodeRasterPng
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import bes.max.bmaps.core.database.*
 import bes.max.bmaps.core.mapengine.*

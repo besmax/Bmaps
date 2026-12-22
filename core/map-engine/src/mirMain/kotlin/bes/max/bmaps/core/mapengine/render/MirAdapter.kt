@@ -1,0 +1,25 @@
+/*
+SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+Required Notice: Copyright (c) 2026 Maksim Bespalov.
+Required Notice: Bmaps — https://github.com/besmax/Bmaps
+License: https://polyformproject.org/licenses/noncommercial/1.0.0
+Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
+*/
+
+package bes.max.bmaps.core.mapengine.render
+
+import bes.max.bmaps.core.mapengine.diagnostics.LabGraphicsPreview
+import bes.max.bmaps.core.mapengine.diagnostics.MapPresentationCapture
+import bes.max.bmaps.core.mapengine.vector.MapVectorLab
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+
+@Composable
+internal expect fun MirGraphicsSurface(
+    session: Long?, frame: MirGraphicsFrame?, capture: MapPresentationCapture?, modifier: Modifier, lab: MapVectorLab, preview: LabGraphicsPreview?, unavailable: () -> Unit,
+)
+
+internal expect val supportsVectorPair: Boolean
+expect val supportsMapTilt: Boolean
+
+internal expect fun decodeMirPixels(bytes: ByteArray): MirPixels?

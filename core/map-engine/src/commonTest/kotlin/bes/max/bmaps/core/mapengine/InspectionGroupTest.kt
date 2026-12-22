@@ -8,6 +8,9 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.core.mapengine
 
+import bes.max.bmaps.core.mapengine.tiles.VectorDetail
+import bes.max.bmaps.core.mapengine.vector.inspectionGroup
+import bes.max.bmaps.core.mapengine.vector.trimSharedInspections
 import kotlin.test.*
 
 class InspectionGroupTest {

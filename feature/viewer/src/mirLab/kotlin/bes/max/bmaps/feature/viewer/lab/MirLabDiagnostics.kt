@@ -34,10 +34,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
-import bes.max.bmaps.core.mapengine.MapMarkerStats
-import bes.max.bmaps.core.mapengine.MapPresentationProfile
-import bes.max.bmaps.core.mapengine.MapPresentationSource
-import bes.max.bmaps.core.mapengine.MapPresentationTiming
+import bes.max.bmaps.core.mapengine.overlay.MapMarkerStats
+import bes.max.bmaps.core.mapengine.diagnostics.MapPresentationProfile
+import bes.max.bmaps.core.mapengine.diagnostics.MapPresentationSource
+import bes.max.bmaps.core.mapengine.diagnostics.MapPresentationTiming
 import bes.max.bmaps.core.mapengine.MapRenderer
 import bmaps.feature.viewer.generated.resources.*
 import kotlinx.coroutines.delay

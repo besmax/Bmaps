@@ -8,6 +8,10 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.core.mapengine
 
+import bes.max.bmaps.core.mapengine.render.MAX_QUADS
+import bes.max.bmaps.core.mapengine.render.MirFrameGeometry
+import bes.max.bmaps.core.mapengine.render.MirGraphicsQuad
+import bes.max.bmaps.core.mapengine.render.MirPixels
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertSame

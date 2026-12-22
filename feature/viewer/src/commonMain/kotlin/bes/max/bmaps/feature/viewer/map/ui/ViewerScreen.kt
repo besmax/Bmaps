@@ -36,9 +36,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.foundation.background
 import androidx.compose.ui.graphics.Color
-import bes.max.bmaps.core.mapengine.MapMarker
-import bes.max.bmaps.core.mapengine.MapNavigationMarker
-import bes.max.bmaps.core.mapengine.withNavigationArtwork
+import bes.max.bmaps.core.mapengine.overlay.MapMarker
+import bes.max.bmaps.core.mapengine.overlay.MapNavigationMarker
+import bes.max.bmaps.core.mapengine.overlay.withNavigationArtwork
 import bes.max.bmaps.feature.viewer.activity.presentation.ReviewViewModel
 import bes.max.bmaps.feature.viewer.activity.presentation.ActivityReviewEffect
 import bes.max.bmaps.feature.viewer.activity.ui.ReviewPanel
@@ -59,7 +59,7 @@ import bes.max.bmaps.domain.mapbuilder.annotations.AnnotationKind
 import bes.max.bmaps.core.location.*
 import bes.max.bmaps.core.mapengine.GeographicCoordinate
 import bes.max.bmaps.core.mapengine.WebMercator
-import bes.max.bmaps.core.mapengine.currentLocationOverlays
+import bes.max.bmaps.core.mapengine.overlay.currentLocationOverlays
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -104,7 +104,7 @@ fun ViewerScreen(
     val snackbar = remember { SnackbarHostState() }
     val screenScope = rememberCoroutineScope()
     val offline = !trackScreen && activityId == null && !state.vectorOnly
-    val canTilt = offline && bes.max.bmaps.core.mapengine.supportsMapTilt
+    val canTilt = offline && bes.max.bmaps.core.mapengine.render.supportsMapTilt
     val rotation = metroViewModel<ViewerRotationViewModel>()
     val rotationEnabled by rotation.enabled.collectAsStateWithLifecycle()
     val tiltEnabled by rotation.tiltEnabled.collectAsStateWithLifecycle()
@@ -298,7 +298,7 @@ fun ViewerScreen(
         if (!trackState.pickingStart) emptyList() else trackState.startCoordinate?.let { coordinate ->
             state.annotationPyramid?.positionOf(GeographicCoordinate(coordinate.latitude, coordinate.longitude))?.let { point ->
                 val marker = MapMarker("track:start", point, "place", Color(0xFFFFB300), startLabel,
-                    anchor = bes.max.bmaps.core.mapengine.MapMarkerAnchor.CENTER, zIndex = 12f)
+                    anchor = bes.max.bmaps.core.mapengine.overlay.MapMarkerAnchor.CENTER, zIndex = 12f)
                 listOf(marker.withNavigationArtwork(MapNavigationMarker.START, nativeMarkers, startCourse, pickDensity))
             }
         }.orEmpty()

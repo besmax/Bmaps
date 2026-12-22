@@ -8,6 +8,14 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.viewer.lab
 
+import bes.max.bmaps.core.mapengine.camera.MapTiltGesture
+import bes.max.bmaps.core.mapengine.diagnostics.MapGraphicsMode
+import bes.max.bmaps.core.mapengine.diagnostics.control
+import bes.max.bmaps.core.mapengine.diagnostics.tilted
+import bes.max.bmaps.core.mapengine.overlay.MapMarkerMode
+import bes.max.bmaps.core.mapengine.terrain.FieldTerrain
+import bes.max.bmaps.core.mapengine.terrain.previewFlightPose
+import bes.max.bmaps.core.mapengine.vector.MapVectorTile
 import bes.max.bmaps.feature.viewer.map.ui.viewerImmersiveGesture
 import bes.max.mir.ClusterExpansion
 import bes.max.mir.ScenePoint

@@ -8,6 +8,9 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.constructor.map.presentation
 
+import bes.max.bmaps.core.mapengine.overlay.scaleAtZoom
+import bes.max.bmaps.core.mapengine.render.RendererRetryBudget
+import bes.max.bmaps.core.mapengine.tiles.VectorDetailSource
 import bes.max.bmaps.feature.constructor.map.fixture.openFixtureTileSource
 import bmaps.feature.constructor.generated.resources.*
 import org.jetbrains.compose.resources.StringResource

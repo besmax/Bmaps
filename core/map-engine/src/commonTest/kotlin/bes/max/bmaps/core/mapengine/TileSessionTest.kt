@@ -8,6 +8,12 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.core.mapengine
 
+import bes.max.bmaps.core.mapengine.tiles.TileMetrics
+import bes.max.bmaps.core.mapengine.tiles.TilePayload
+import bes.max.bmaps.core.mapengine.tiles.TileSession
+import bes.max.bmaps.core.mapengine.tiles.TileTrial
+import bes.max.bmaps.core.mapengine.tiles.VectorDetail
+import bes.max.bmaps.core.mapengine.tiles.VectorDetailSource
 import kotlin.test.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.updateAndGet

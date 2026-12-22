@@ -118,7 +118,7 @@ class TrackViewModelTest {
             val original = model.state.value.startCoordinate
             val world = TilePyramid(ZoomRange(0, 0))
             val point = requireNotNull(bes.max.bmaps.core.mapengine.WebMercator.normalized(GeographicCoordinate(55.0005, 37.0)))
-            val camera = bes.max.bmaps.core.mapengine.MapCameraSnapshot(1, world,
+            val camera = bes.max.bmaps.core.mapengine.camera.MapCameraSnapshot(1, world,
                 bes.max.bmaps.core.mapengine.MapViewport(point),
                 bes.max.bmaps.core.mapengine.MapWindow(point.x - 0.00001, point.y - 0.00001, point.x + 0.00001, point.y + 0.00001),
                 androidx.compose.ui.unit.IntSize(1000, 1000), 1.0, 16.0)

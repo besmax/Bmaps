@@ -8,9 +8,9 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.viewer.lab
 
-import bes.max.bmaps.core.mapengine.MapMarkerImage
-import bes.max.bmaps.core.mapengine.MapMarkerPose
-import bes.max.bmaps.core.mapengine.MapPhotoLayout
+import bes.max.bmaps.core.mapengine.overlay.MapMarkerImage
+import bes.max.bmaps.core.mapengine.overlay.MapMarkerPose
+import bes.max.bmaps.core.mapengine.overlay.MapPhotoLayout
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotSame

@@ -8,6 +8,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.viewer.position.presentation
 
+import bes.max.bmaps.core.mapengine.projection.ProjTransformerFactory
 import androidx.lifecycle.ViewModel
 import bes.max.bmaps.core.di.AppScope
 import bes.max.bmaps.core.mapengine.*

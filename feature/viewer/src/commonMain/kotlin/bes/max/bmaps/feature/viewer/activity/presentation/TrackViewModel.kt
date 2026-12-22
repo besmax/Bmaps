@@ -646,7 +646,7 @@ class TrackViewModel(
             pickOptions = kotlinx.collections.immutable.persistentListOf(), error = null) }
     }
 
-    fun pickStart(point: bes.max.bmaps.core.mapengine.MapPoint, camera: bes.max.bmaps.core.mapengine.MapCameraSnapshot, density: Float) {
+    fun pickStart(point: bes.max.bmaps.core.mapengine.MapPoint, camera: bes.max.bmaps.core.mapengine.camera.MapCameraSnapshot, density: Float) {
         if (!state.value.pickingStart) return
         val route = (if (state.value.correcting) navigationRoute else selected) ?: return
         pickJob?.cancel()

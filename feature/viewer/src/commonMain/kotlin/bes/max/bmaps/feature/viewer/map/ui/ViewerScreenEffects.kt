@@ -19,7 +19,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import bes.max.bmaps.core.mapengine.MapRenderer
 import bes.max.bmaps.core.mapengine.MapEvent
-import bes.max.bmaps.core.mapengine.MapCameraSnapshot
+import bes.max.bmaps.core.mapengine.camera.MapCameraSnapshot
 import bes.max.bmaps.core.mapengine.TilePyramid
 import bes.max.bmaps.domain.mapbuilder.model.PackageId
 import org.jetbrains.compose.resources.getString

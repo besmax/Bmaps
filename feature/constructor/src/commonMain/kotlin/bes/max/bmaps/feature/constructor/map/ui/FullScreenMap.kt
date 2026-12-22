@@ -8,6 +8,8 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.constructor.map.ui
 
+import bes.max.bmaps.core.mapengine.overlay.CurrentLocationMarker
+import bes.max.bmaps.core.mapengine.overlay.currentLocationOverlays
 import bes.max.bmaps.feature.constructor.location.ui.LocationNotice
 import bes.max.bmaps.feature.constructor.location.ui.locationMessage
 import bes.max.bmaps.feature.constructor.map.presentation.OnlineMapViewModel

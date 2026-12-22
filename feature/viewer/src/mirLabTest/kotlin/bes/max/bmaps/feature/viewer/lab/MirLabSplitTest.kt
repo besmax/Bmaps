@@ -9,7 +9,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 package bes.max.bmaps.feature.viewer.lab
 
 import androidx.compose.ui.unit.IntSize
-import bes.max.bmaps.core.mapengine.MapMarkerMode
+import bes.max.bmaps.core.mapengine.overlay.MapMarkerMode
 import bes.max.bmaps.core.mapengine.MapPoint
 import bes.max.bmaps.core.mapengine.MapViewport
 import bes.max.bmaps.core.mapengine.MapConfig

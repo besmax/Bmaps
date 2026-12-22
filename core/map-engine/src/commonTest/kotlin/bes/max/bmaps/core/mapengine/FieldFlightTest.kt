@@ -8,6 +8,8 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.core.mapengine
 
+import bes.max.bmaps.core.mapengine.terrain.FieldTerrain
+import bes.max.bmaps.core.mapengine.terrain.previewFlightPose
 import kotlin.test.*
 
 class FieldFlightTest {

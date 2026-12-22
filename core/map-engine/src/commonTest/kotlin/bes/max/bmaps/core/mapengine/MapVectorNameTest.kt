@@ -8,6 +8,17 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.core.mapengine
 
+import bes.max.bmaps.core.mapengine.camera.MapCameraSnapshot
+import bes.max.bmaps.core.mapengine.camera.screenPosition
+import bes.max.bmaps.core.mapengine.diagnostics.previewCoordinates
+import bes.max.bmaps.core.mapengine.render.MirGraphicsQuad
+import bes.max.bmaps.core.mapengine.render.MirPixels
+import bes.max.bmaps.core.mapengine.vector.MapVectorName
+import bes.max.bmaps.core.mapengine.vector.NameAtlas
+import bes.max.bmaps.core.mapengine.vector.NameHistory
+import bes.max.bmaps.core.mapengine.vector.labelFade
+import bes.max.bmaps.core.mapengine.vector.projectedName
+import bes.max.bmaps.core.mapengine.vector.vectorNameDraws
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.IntSize

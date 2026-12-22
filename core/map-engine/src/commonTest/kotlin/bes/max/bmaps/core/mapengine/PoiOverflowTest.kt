@@ -8,6 +8,10 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.core.mapengine
 
+import bes.max.bmaps.core.mapengine.camera.MapCameraSnapshot
+import bes.max.bmaps.core.mapengine.vector.MapVectorPoi
+import bes.max.bmaps.core.mapengine.vector.PoiCandidates
+import bes.max.bmaps.core.mapengine.vector.distributedPois
 import androidx.compose.ui.unit.IntSize
 import kotlin.test.*
 

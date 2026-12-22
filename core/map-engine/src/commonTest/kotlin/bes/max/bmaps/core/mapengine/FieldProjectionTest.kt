@@ -8,6 +8,11 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.core.mapengine
 
+import bes.max.bmaps.core.mapengine.render.MirGraphicsFrame
+import bes.max.bmaps.core.mapengine.render.MirGraphicsQuad
+import bes.max.bmaps.core.mapengine.render.MirPixels
+import bes.max.bmaps.core.mapengine.terrain.FieldTerrain
+import bes.max.bmaps.core.mapengine.terrain.TerrainPreview
 import bes.max.mir.graphics.PerspectiveView
 import kotlin.test.*
 

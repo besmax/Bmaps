@@ -8,8 +8,11 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.core.mapengine
 
+import bes.max.bmaps.core.mapengine.tiles.WorldTileCoverage
+import bes.max.bmaps.core.mapengine.tiles.localViewport
+import bes.max.bmaps.core.mapengine.tiles.worldTileCoverage
+import bes.max.bmaps.core.mapengine.tiles.worldViewport
 import kotlin.math.floor
-
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals

@@ -8,8 +8,8 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.core.mapengine
 
+import bes.max.bmaps.core.mapengine.render.RendererRetryBudget
 import kotlin.test.*
-
 import kotlin.time.TestTimeSource
 import kotlin.time.Duration.Companion.seconds
 

@@ -10,7 +10,7 @@ package bes.max.bmaps.feature.viewer.map.ui
 
 import androidx.compose.runtime.*
 import androidx.compose.ui.MotionDurationScale
-import bes.max.bmaps.core.mapengine.MapMarker
+import bes.max.bmaps.core.mapengine.overlay.MapMarker
 import bes.max.bmaps.feature.viewer.annotations.presentation.AnnotationHit
 import kotlin.time.TimeSource
 

@@ -15,7 +15,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.draw.clipToBounds
-import bes.max.bmaps.core.mapengine.MapCameraSnapshot
+import bes.max.bmaps.core.mapengine.camera.MapCameraSnapshot
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
@@ -39,21 +39,21 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import bes.max.bmaps.core.mapengine.MapMarker
-import bes.max.bmaps.core.mapengine.MapMarkerAnchor
-import bes.max.bmaps.core.mapengine.MapMarkerIcon
-import bes.max.bmaps.core.mapengine.MapMarkerLayer
-import bes.max.bmaps.core.mapengine.MapMarkerMode
-import bes.max.bmaps.core.mapengine.MapMarkerStats
-import bes.max.bmaps.core.mapengine.MapPath
-import bes.max.bmaps.core.mapengine.MapStroke
+import bes.max.bmaps.core.mapengine.overlay.MapMarker
+import bes.max.bmaps.core.mapengine.overlay.MapMarkerAnchor
+import bes.max.bmaps.core.mapengine.overlay.MapMarkerIcon
+import bes.max.bmaps.core.mapengine.overlay.MapMarkerLayer
+import bes.max.bmaps.core.mapengine.overlay.MapMarkerMode
+import bes.max.bmaps.core.mapengine.overlay.MapMarkerStats
+import bes.max.bmaps.core.mapengine.overlay.MapPath
+import bes.max.bmaps.core.mapengine.overlay.MapStroke
 import bes.max.mir.graphics.ScreenStroke
 import androidx.compose.runtime.collectAsState
 import bmaps.feature.viewer.generated.resources.lab_adaptive
 import bmaps.feature.viewer.generated.resources.lab_fallback
 import bes.max.bmaps.core.mapengine.MapWindow
 import bes.max.bmaps.core.mapengine.MapView
-import bes.max.bmaps.core.mapengine.MapGraphicsMode
+import bes.max.bmaps.core.mapengine.diagnostics.MapGraphicsMode
 import bes.max.bmaps.core.mapengine.MapRenderer
 import bmaps.feature.viewer.generated.resources.Res
 import bmaps.feature.viewer.generated.resources.lab_admission_badge_fallback
@@ -126,7 +126,7 @@ internal fun labLayerQueryScene(scene: MirLabScene, admission: LabLayerAdmission
 internal fun LabLayer(
     renderer: MapRenderer, scene: MirLabScene, stroke: ScreenStroke?, artwork: MirLabNativeArt?, options: LabOptions,
     time: MirLabPlayback, draft: MirLabEdit?, tiles: Int, select: (Int) -> Unit, expand: (LabGroup) -> Unit,
-    gestures: Modifier, canvasPreview: Boolean, vectorTiles: List<bes.max.bmaps.core.mapengine.MapVectorTile>,
+    gestures: Modifier, canvasPreview: Boolean, vectorTiles: List<bes.max.bmaps.core.mapengine.vector.MapVectorTile>,
 ) {
     val camera by renderer.camera.collectAsStateWithLifecycle()
     val unit = LocalDensity.current.density

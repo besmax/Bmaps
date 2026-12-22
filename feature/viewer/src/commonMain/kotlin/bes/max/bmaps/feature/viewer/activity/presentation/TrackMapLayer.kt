@@ -8,6 +8,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.viewer.activity.presentation
 
+import bes.max.bmaps.core.mapengine.overlay.MapPath
 import androidx.compose.ui.graphics.Color
 import bes.max.bmaps.core.mapengine.*
 import bes.max.bmaps.domain.activity.model.PositionMeasurement

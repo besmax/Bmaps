@@ -12,9 +12,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
-import bes.max.bmaps.core.mapengine.MapMarkerImage
-import bes.max.bmaps.core.mapengine.MapPhotoLayout
-import bes.max.bmaps.core.mapengine.MapPhotoShape
+import bes.max.bmaps.core.mapengine.overlay.MapMarkerImage
+import bes.max.bmaps.core.mapengine.overlay.MapPhotoLayout
+import bes.max.bmaps.core.mapengine.overlay.MapPhotoShape
 import bes.max.bmaps.core.sharing.PickedDocument
 import bes.max.bmaps.core.sharing.rememberNativeDocuments
 import bes.max.bmaps.domain.mapbuilder.annotations.AnnotationKind

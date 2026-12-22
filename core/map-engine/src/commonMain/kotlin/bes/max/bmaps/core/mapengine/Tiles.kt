@@ -8,6 +8,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.core.mapengine
 
+import bes.max.bmaps.core.mapengine.tiles.VectorDetail
 import kotlinx.io.bytestring.ByteString
 import kotlinx.serialization.Serializable
 
