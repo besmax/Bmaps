@@ -2,6 +2,8 @@
 
 Mir is an independent Gradle build. Its JVM test support module uses the Maven coordinates `bes.max.mir:mir-test-support:0.1.0-SNAPSHOT`. Mir owns its settings, convention build and version catalog.
 
+See the [distribution boundary and proposed coordinates](DISTRIBUTION.md).
+
 ## Connecting Mir
 
 For a project with an existing Compose Multiplatform setup, put the following entry in the consuming version catalog and declare `implementation(libs.mir.compose)` in `commonMain.dependencies`. The current distribution is local. Configure the repository described in [local publication](#local-publication) or include the source checkout. The dependency brings in the core API and the Android runtime brings in its native AAR.

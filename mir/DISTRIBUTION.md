@@ -1,0 +1,28 @@
+# Mir distribution
+
+## Release boundary
+
+Build from the independent Mir root. Keep the composite as the default in Bmaps. A published dependency never needs Bmaps, a Gradle include, the producer catalog, a provider login, a shader compiler or a CMake invocation. Source contributors use the [build instructions](README.md#standalone-host-check). Applications own the final framework and app bundle.
+
+| Entry | Gradle resolution | Intended use |
+| --- | --- | --- |
+| mir-core | Root metadata selects JVM, Android, iosArm64 or iosSimulatorArm64. Core exposes coroutines. | Kotlin scenes, geometry and picking without Compose. |
+| mir-compose | The matching target selects the same version of core and Compose Foundation. | Canvas and mobile presentation. Provide a Compose runtime for the target. |
+| mir-android-native | Android core brings this AAR at runtime. | One bgfx runtime with four Android ABIs. Do not add a second copy manually. |
+| Apple interop | Core target metadata selects the matching classified KLIB and its embedded native archives. | Link into the consuming application on Apple Silicon. |
+
+Retain Gradle Module Metadata. A POM-only mirror loses variant selection. Ship mobile variants together from one committed revision on macOS. Keep fixture support, portable-only builds, samples and Direct out of release coordinates. Preserve the existing snapshot group for local engineering. Never substitute snapshots into a release check.
+
+The preview targets JDK 21, Gradle 9.3.1, Kotlin 2.4.10, Compose Multiplatform 1.12.0 and AGP 9.1.0. Android uses compile SDK 37, minimum API 29, Java 11 bytecode and NDK 28.2.13676358. Apple targets iOS 16 ARM64 device and simulator. JVM supports the Kotlin plane. Desktop native deployment and GPU presentation remain outside the preview. Host JNI is a separate development control. Test each supported toolchain before widening the range.
+
+Keep cartographic algorithms behind the plane API. The present native target shares code and GPU resources. The pre-change arm64 Android library measured 3,234,352 bytes uncompressed including cartography. There is no isolated cartography size measurement. A second runtime would complicate ownership. Require a measured benefit before a module split. Bmaps owns transport, package semantics, provider styles and app interaction. Mir owns projection, admission, frame geometry and GPU resources. Migrate one queue at a time after comparative replay.
+
+## Identity and permissions
+
+The planned first candidate is `io.github.besmax.mir` at `0.1.0-alpha01`. Kotlin imports remain under `bes.max.mir`. The owner confirmed control of the GitHub name besmax and redistribution rights for original code under PolyForm Noncommercial 1.0.0. This does not confirm third-party terms, Central namespace registration or eligibility. Prefer anonymous Maven Central resolution if approved. Otherwise use a single owner-controlled anonymous HTTPS Maven endpoint restricted to this group. Keep local staging isolated until the owner selects and authorizes the destination. Never reuse a released version or publish competing copies.
+
+## Interface decisions
+
+Keep existing scene and Canvas entry points for ordered layers and picking. Use a camera and the actual native pixel dimensions for a managed surface. Start a fresh generation for each window. Report accepted viewport snapshots and typed failures without exposing a borrowed frame. Acquiring a native lease and opening a stream are distinct operations. Stop graphics synchronously on surface destruction and drain readers on the confined owner. A custom presenter retains responsibility for its own limits. Low-level bindings and packed protocols are implementation interfaces.
+
+The pre-change ABI dumps and comparison workloads are anchored at Bmaps revision `76fd48b9`. Opus High and Neon High reviewed the architecture and API proposal in order. Both raised disposal and error propagation concerns. A synchronous GPU stop must precede asynchronous reader cleanup. The probe at that revision confirmed tile planning needs JNI even without a GPU presenter. The Kotlin-only entry point remains the scene.
