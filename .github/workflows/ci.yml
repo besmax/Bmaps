@@ -17,7 +17,7 @@ jobs:
   quality:
     name: Documentation and notices
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
       - &checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -29,6 +29,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
+      - name: Cache the KDoc compiler and Maven plugins
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.m2/repository
+          key: kdoc-maven-${{ runner.os }}-${{ hashFiles('mir/gradle/libs.versions.toml', 'scripts/ci/kdoc_maven.py') }}
       - name: Resolve the Mir KDoc compiler runtime
         run: |
           version=$(python3 -c 'import tomllib; print(tomllib.load(open("mir/gradle/libs.versions.toml", "rb"))["versions"]["kotlin"])')
@@ -46,7 +51,8 @@ jobs:
             </dependencies>
           </project>
           EOF
-          mvn -B -ntp org.apache.maven.plugins:maven-dependency-plugin:3.8.1:build-classpath -Dmdep.outputFile=classpath.txt
+          python3 -B "$GITHUB_WORKSPACE/scripts/ci/kdoc_maven.py"
+          test -s classpath.txt
           echo "MIR_KDOC_CLASSPATH=$(cat classpath.txt)" >> "$GITHUB_ENV"
       - run: python3 -B -m unittest discover -s scripts -p 'test_*.py'
       - run: python3 -B scripts/check_docs.py
