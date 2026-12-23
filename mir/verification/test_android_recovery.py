@@ -26,3 +26,12 @@ class RecoveryTest(unittest.TestCase):
         self.assertTrue(visible(second, 1))
         self.assertFalse(visible(second, 0))
         self.assertFalse(visible(grid + bytes.fromhex('b82266') * 50, 0))
+
+    def test_hidden_submission_before_next_switch(self):
+        log = 'Mir handoff submitted 0\nMir handoff submitted 1\nMir handoff switch 1\nMir handoff submitted 1'
+        with self.assertRaises(AssertionError):
+            submitted(log, 1)
+
+    def test_unaligned_bytes_are_not_pixels(self):
+        grid = bytes.fromhex('186c86') * 60000 + bytes.fromhex('ffb042') * 501
+        self.assertFalse(visible(b'x' + grid + b'xx', 0))

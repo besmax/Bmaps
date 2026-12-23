@@ -28,7 +28,7 @@ apk=examples/preview/android/build/outputs/apk
 python3 -B verification/check_android_recovery.py "$apk/debug/android-debug.apk" "$apk/release/android-release.apk"
 ```
 
-The check requires adb and FFmpeg. It rejects hidden-host submissions and checks that only the second host shows the magenta region. It writes failure markers to the debug preview, checks the GLES fallback and terminal stop, then replaces it with the R8 build and checks for a new frame. This simulates persistent evidence of failure. Actual driver crashes require separate device evidence.
+The check requires adb, FFmpeg and two APKs signed with the same debug key. It checks every recorded switch interval and counts aligned RGB pixels. It rejects hidden-host submissions and checks that only the second host shows the magenta region. It writes failure markers to the debug preview, checks the GLES fallback and terminal stop, then replaces it with the R8 build and checks for a new frame. This simulates persistent evidence of failure. Actual driver crashes require separate device evidence.
 
 For offline API reference, extract the preview version’s `mir-compose-0.1.0-alpha01-javadoc.jar` and open `index.html`. See [API stability](#api-stability) and [mobile tile surface](#mobile-tile-surface) before replacing a custom presenter.
 
