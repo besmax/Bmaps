@@ -21,6 +21,8 @@ The [JVM check](examples/preview/plane/src/jvmMain/kotlin/Plane.kt) resolves cor
 
 From the Mir root, run `python3 -B verification/check_android_preview.py` with adb and FFmpeg on PATH against the installed preview on an unlocked 720×1280 ARM64 emulator at 320 dpi in portrait. It checks both panels, selection, native restart and return from Home.
 
+For a two-host check, build `:android:assembleDebug` with the same repository and install `android/build/outputs/apk/debug/android-debug.apk`. Run `python3 -B verification/check_android_handoff.py` from the Mir root on the same emulator. The debug activity keeps both parents attached. Space alternates their visibility. Each switch must produce a submission from the newly visible host and a visible grid and equator.
+
 For offline API reference, extract the preview version’s `mir-compose-0.1.0-alpha01-javadoc.jar` and open `index.html`. See [API stability](#api-stability) and [mobile tile surface](#mobile-tile-surface) before replacing a custom presenter.
 
 ## Quick start
@@ -273,7 +275,7 @@ The stream factories also check availability directly. A missing or incompatible
 
 ## Mobile tile surface
 
-Android 10 (API 29) uses a TextureView to preserve adjacent Compose content. Enable hardware acceleration for the host window and budget for the extra composition pass. Hiding the window or an ancestor Android view stops the renderer. Showing it starts a fresh stream. Android 11 and later use SurfaceView.
+Android 10 (API 29) uses a TextureView to preserve adjacent Compose content. Enable hardware acceleration for the host window and budget for the extra composition pass. Android 11 and later use SurfaceView. On both paths, hiding the window or an ancestor Android view stops the renderer even if Android retains the surface. Showing it starts a fresh stream. Hide the old host before showing its replacement. Opacity alone does not release the renderer.
 
 `MirTileSurface` derives a physical viewport from its native window. It opens a new stream after attachment. Keep your reader and source stable across camera updates. The host caps cold uploads at 8 MiB and retains smaller application limits. The manual presenter API keeps its own budget. A replacement reader must remain usable until earlier work drains. Change the paint revision for different visual rules. Equivalent built-in vector declarations can reuse the same revision.
 

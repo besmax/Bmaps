@@ -36,7 +36,7 @@ private fun graticule(): MirTileSource {
 }
 
 @Composable
-internal fun Preview() {
+internal fun Preview(onFrame: () -> Unit = {}) {
     var selected by remember { mutableStateOf(false) }
     var attempt by remember { mutableIntStateOf(0) }
     var error by remember { mutableStateOf<MirError?>(null) }
@@ -51,7 +51,10 @@ internal fun Preview() {
         key(generation) {
             MirTileSurface(mercatorViewport(0.0, 0.0, 2.0, 256, 256).camera,
                 Modifier.fillMaxWidth().weight(1f), onFailure = { error = it },
-                onSubmitted = { println("Mir submitted ${it.width} x ${it.height} attempt=$generation") }) {
+                onSubmitted = {
+                    println("Mir submitted ${it.width} x ${it.height} attempt=$generation")
+                    onFrame()
+                }) {
                 tileLayer("grid", source)
             }
         }

@@ -35,18 +35,39 @@ internal actual fun NativeTileWindow(modifier: Modifier, change: (SurfaceTarget?
 private class RasterWindow(context: Context, private val change: (SurfaceTarget?) -> Unit) :
     SurfaceView(context), SurfaceHolder.Callback {
 
+    private var visible = false
+    private var surfaceWidth = 0
+    private var surfaceHeight = 0
+
     init { holder.addCallback(this) }
+
+    // An invisible parent can retain the holder. A hidden host must relinquish the single renderer.
+    override fun onVisibilityAggregated(isVisible: Boolean) {
+        super.onVisibilityAggregated(isVisible)
+        if (visible == isVisible) return
+        visible = isVisible
+        if (!visible) change(null)
+        else if (surfaceWidth > 0) change(context.target(holder.surface, surfaceWidth, surfaceHeight))
+    }
 
     override fun surfaceCreated(holder: SurfaceHolder) = Unit
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-        change(context.target(holder.surface, width, height))
+        surfaceWidth = width
+        surfaceHeight = height
+        if (visible) change(context.target(holder.surface, width, height))
     }
 
-    override fun surfaceDestroyed(holder: SurfaceHolder) = change(null)
+    override fun surfaceDestroyed(holder: SurfaceHolder) = clearSurface()
 
     fun release() {
         holder.removeCallback(this)
+        clearSurface()
+    }
+
+    private fun clearSurface() {
+        surfaceWidth = 0
+        surfaceHeight = 0
         change(null)
     }
 }
