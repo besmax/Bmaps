@@ -47,10 +47,11 @@ internal fun Preview() {
             onPick = { selected = it == "gate" })
         BasicText(error?.let { "$it · Tap to retry" } ?: "Mercator · Tap to restart",
             Modifier.fillMaxWidth().clickable { error = null; attempt++ }.padding(12.dp))
-        key(attempt) {
+        val generation = attempt
+        key(generation) {
             MirTileSurface(mercatorViewport(0.0, 0.0, 2.0, 256, 256).camera,
                 Modifier.fillMaxWidth().weight(1f), onFailure = { error = it },
-                onSubmitted = { println("Mir submitted ${it.width} x ${it.height}") }) {
+                onSubmitted = { println("Mir submitted ${it.width} x ${it.height} attempt=$generation") }) {
                 tileLayer("grid", source)
             }
         }

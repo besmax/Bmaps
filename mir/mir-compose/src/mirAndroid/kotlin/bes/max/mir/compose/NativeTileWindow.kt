@@ -71,11 +71,19 @@ private class Android29Window(context: Context, private val change: (SurfaceTarg
         this.texture = texture
         val window = Surface(texture)
         surface = window
-        change(context.target(window, width, height))
+        if (windowVisibility == VISIBLE) change(context.target(window, width, height))
     }
 
     override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) {
-        if (texture === this.texture) surface?.let { change(context.target(it, width, height)) }
+        if (texture === this.texture && windowVisibility == VISIBLE) {
+            surface?.let { change(context.target(it, width, height)) }
+        }
+    }
+
+    override fun onWindowVisibilityChanged(visibility: Int) {
+        super.onWindowVisibilityChanged(visibility)
+        val window = surface ?: return
+        change(if (visibility == VISIBLE) context.target(window, width, height) else null)
     }
 
     override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
