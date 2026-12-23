@@ -44,6 +44,18 @@ Before booting a simulator, the iOS job runs the [Mir configuration check](../sc
 
 The iOS job boots an available iPhone and passes its UDID to the Keychain test convention through `bmaps.test.iosDevice`. Gradle uses one worker and the selected CMake through `bmaps.cmake` for PROJ and libtiff. The simulator tests cover KMP test binaries. The Xcode application and physical-device behavior are separate concerns.
 
+### Android gesture replay
+
+[GestureReplayTest](../androidApp/src/androidTest/kotlin/bes/max/bmaps/GestureReplayTest.kt) runs with the other Android app tests. It opens the offline fixture directly in debug mode. The pointer travels 233 pixels left and 155 down in 23 steps of 20 ms. Release follows the last move by 1 ms or 601 ms. Compose advances four seconds on its test clock. The test samples a central 256 × 256 display crop including the native surface. It requires fixture water, a changed image after motion and four matching captures at least 200 ms apart. This checks settled pixels. It does not measure native frame pacing, intermediate camera positions or input latency.
+
+For a local comparison, use a dedicated unlocked ARM64 emulator at 720 × 1280 and 320 dpi with English UI. Build `:androidApp:assembleDebug :androidApp:assembleDebugAndroidTest` with `-Pandroid.injected.build.abi=arm64-v8a` for each [Mir profile](9_MAP_ENGINE.md#bmaps-with-maven-artifacts). Copy `androidApp-debug.apk` and `androidApp-debug-androidTest.apk` to a separate directory per profile before switching builds.
+
+```sh
+python3 -B scripts/ci/gesture_replay.py "$serial" "$compositeDir" "$mavenDir" --reset-app
+```
+
+The [comparison helper](../scripts/ci/gesture_replay.py) replaces the installed debug APKs. **The optional `--reset-app` deletes all Bmaps data on that emulator before each run.** Use it only on a disposable test instance. The helper runs both cases twice per profile, rejects different starting pixels and requires one repeatable final digest per case across both profiles. The two endings must differ. The profile comparison is a separate local check.
+
 ## Results and rollout
 
 Open **Actions → Bmaps CI** or the PR checks to inspect the job summaries. The [JUnit reader](../scripts/ci/results.py) counts passed, failed and skipped cases for jobs that collect test reports. A report with no executed cases fails. The aggregate requires every applicable job to succeed. Android, iOS and distribution may be skipped on drafts.
