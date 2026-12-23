@@ -8,7 +8,7 @@
 import tempfile
 import unittest
 from pathlib import Path
-from zipfile import ZipFile
+from zipfile import ZipFile, ZipInfo
 
 from rebuild import compare
 
@@ -21,7 +21,7 @@ class MetadataTest(unittest.TestCase):
                 root.mkdir()
                 for name in ('lib.aar', 'lib.klib'):
                     with ZipFile(root / name, 'w') as archive:
-                        archive.writestr('LICENSE', b'identical')
+                        archive.writestr(ZipInfo('LICENSE'), b'identical')
                 (root / 'lib.module').write_text(root.name)
             with self.assertRaisesRegex(ValueError, 'lib.module'):
                 compare(a, b)

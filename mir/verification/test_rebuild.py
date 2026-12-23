@@ -8,7 +8,7 @@
 import tempfile
 import unittest
 from pathlib import Path
-from zipfile import ZipFile
+from zipfile import ZipFile, ZipInfo
 
 from rebuild import compare
 
@@ -20,12 +20,12 @@ class RebuildTest(unittest.TestCase):
             for root in (a, b):
                 root.mkdir()
                 with ZipFile(root / 'core.klib', 'w') as archive:
-                    archive.writestr('default/ir/strings.knt', b'plane')
+                    archive.writestr(ZipInfo('default/ir/strings.knt'), b'plane')
                 with ZipFile(root / 'native.aar', 'w') as archive:
-                    archive.writestr('jni/arm64-v8a/libmir.so', b'same')
+                    archive.writestr(ZipInfo('jni/arm64-v8a/libmir.so'), b'same')
             compare(a, b)
             with ZipFile(b / 'native.aar', 'w') as archive:
-                archive.writestr('jni/arm64-v8a/libmir.so', b'changed')
+                archive.writestr(ZipInfo('jni/arm64-v8a/libmir.so'), b'changed')
             with self.assertRaisesRegex(ValueError, 'libmir.so'):
                 compare(a, b)
             (b / 'native.aar').unlink()
