@@ -82,7 +82,7 @@ The [PR checks](https://github.com/besmax/Bmaps/pull/4/checks) report execution 
 
 ### BM-16
 
-**Shared allocation failure coverage.** For single-configuration Apple host JNI builds with AddressSanitizer in global or configuration-specific C++ flags, the [test target](../mir/CMakeLists.txt) binds the existing allocation injector inside a dedicated dylib containing the instrumented JNI target objects. This avoids dependence on interposition from the executable. The regular JNI library stays free of fault injection. See the [control runs](5_IMPLEMENTATION_PLAN.md#m7910-local-decision).
+**Shared allocation failure coverage.** For Apple host JNI builds with AddressSanitizer in global, configuration-specific or target C++ options and for multi-configuration Apple JNI builds, the [test target](../mir/CMakeLists.txt) binds the existing allocation injector inside a dedicated dylib containing the instrumented JNI target objects. This avoids dependence on interposition from the executable. The regular JNI library stays free of fault injection. See the [control runs](5_IMPLEMENTATION_PLAN.md#m7910-local-decision).
 
 ### BM-13
 
