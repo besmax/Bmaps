@@ -368,7 +368,7 @@ Opus High followed by Neon High reviewed the replay. The final runs launched wit
 
 **Remaining coverage.** Track [iOS 16](KNOWN_ISSUES.md#bm-15), [shared sanitizer injection](KNOWN_ISSUES.md#bm-16) and [driver recovery](KNOWN_ISSUES.md#bm-17) separately. Android execution covered ARM64 only. There was no API 29 Bmaps instrumentation, physical forced-GLES trial, physical Apple measurement, end-to-end input latency, peak GPU memory or power measurement. Visual comparisons cover the recorded scenes and controls.
 
-**Publication boundary.** [M80.1](plans/NATIVE_MAP_RENDERER.md#m80-deliver-and-verify-the-approved-version) has [namespace confirmation](18_LICENSING_AND_PROVENANCE.md#maven-central-decision). Publication remains blocked pending channel eligibility, organization limits, protected signing, review of a fresh production bundle and separate authorization. The owner did not authorize account operations, signing with production credentials, remote validation or upload.
+**Publication boundary.** [M80.1](plans/NATIVE_MAP_RENDERER.md#m80-deliver-and-verify-the-approved-version) has [namespace confirmation and organization limits](18_LICENSING_AND_PROVENANCE.md#maven-central-decision). Publication remains blocked pending channel eligibility, protected signing, review of a fresh production bundle and separate authorization. The owner did not authorize account operations, signing with production credentials, remote validation or upload.
 
 #### Perspective camera
 
