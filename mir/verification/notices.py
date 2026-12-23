@@ -28,12 +28,20 @@ def dokka_assets():
     return dokka_inventory()['assets']
 
 
+def generated_page(name):
+    if name in ('index.html', 'navigation.html'):
+        return True
+    parts = name.split('/')
+    return (len(parts) > 1 and parts[0] in ('mir-core', 'mir-compose') and name.endswith('.html')
+            and not any(part in ('', '.', '..') or '\\' in part for part in parts))
+
+
 def verify_dokka_assets(archive, packaged_notices):
     expected = dokka_assets()
     seen = set()
     for entry in archive.infolist():
         name = entry.filename
-        if name in packaged_notices or name.endswith('.html') or name in (
+        if name in packaged_notices or generated_page(name) or name in (
             'scripts/sourceset_dependencies.js', 'scripts/pages.json', 'package-list'
         ):
             continue

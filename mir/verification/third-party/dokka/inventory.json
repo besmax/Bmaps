@@ -1,4 +1,8 @@
 {
+  "source": {
+    "artifact": "org.jetbrains.dokka:dokka-base:2.3.0",
+    "sha256": "25f9cce85729aa04d5f906cd67cbac3cdf43e144899cd5344b31355e4700c397"
+  },
   "dokka": "2.3.0",
   "notice": "96de9367741eab8fac4dbef41fc5520574abf5f72aa0f3a4e4a639a1e0cffad2",
   "assets": {

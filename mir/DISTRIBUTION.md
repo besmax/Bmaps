@@ -39,7 +39,7 @@ Read [LICENSE](LICENSE), [NOTICE](NOTICE) and [commercial permissions](COMMERCIA
 
 Match the packaged [graphics lock](deps/bgfx.lock.json) to [third-party notices](sample-assets/third-party/bgfx). The native libraries include Mir, bgfx, bx, bimg and compiled shaders. Check the linked objects, bundled codecs and toolchain runtimes for every release. The rehearsal verifies copied texts, archive membership and input identities. It cannot grant permissions or settle Central eligibility.
 
-Each Javadoc JAR includes the offline reference and its [upstream notices](verification/third-party/dokka/NOTICE.txt) in `META-INF/mir/third-party/dokka/NOTICE.txt`. Retain that file if redistributing the reference. The [inventory](verification/third-party/dokka/inventory.json) pins the Dokka version, notice and static resources. Review new assets and upstream terms before updating the digests. Documentation pages, search data, package list and generated source-set metadata vary with the API.
+Each Javadoc JAR includes the offline reference and its [upstream notices](verification/third-party/dokka/NOTICE.txt) in `META-INF/mir/third-party/dokka/NOTICE.txt`. Retain that file if redistributing the reference. The [inventory](verification/third-party/dokka/inventory.json) pins the Dokka version, notice and static resources. Review new assets and upstream terms before updating the digests. Manually compare the Dokka Base JAR with the source digest in the inventory. The verifier allows generated HTML only for the root index, navigation and the two module trees. Search data, the package list and generated source-set metadata also vary with the API.
 
 ## Local rehearsal
 
