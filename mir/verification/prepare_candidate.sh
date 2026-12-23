@@ -21,6 +21,9 @@ cp "${MIR_DEPS_DIR:-$root/mir/build/deps}"/*.tar.gz "$out/mir/build/deps/"
 unset MIR_DEPS_DIR
 python3 -B "$out/mir/verification/prepare_bgfx.py"
 cd "$out"
+export MIR_REPRODUCIBLE_ROOT="$(pwd -P)"
+export SOURCE_DATE_EPOCH="$(git -C "$root" show -s --format=%ct "$revision")"
+export ZERO_AR_DATE=1
 ./gradlew -p mir --offline --no-build-cache --no-configuration-cache --max-workers=2 \
     -Pkotlin.compiler.execution.strategy=in-process -Pmir.dokka=true -Pmir.checkAbi=true \
     -Pmir.candidate=true -Pmir.publicationRepository="$out/raw" -I "$out/scripts/check_mir_dokka.gradle" \

@@ -7,6 +7,11 @@
 cmake_minimum_required(VERSION 3.22)
 project(Mir LANGUAGES C CXX)
 
+if(DEFINED ENV{MIR_REPRODUCIBLE_ROOT} AND CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+    file(REAL_PATH "$ENV{MIR_REPRODUCIBLE_ROOT}" export_root)
+    add_compile_options("-ffile-prefix-map=${export_root}=.")
+endif()
+
 option(MIR_BGFX "Make the pinned bgfx target available" OFF)
 option(MIR_BGFX_PROBE "Build the disposable sample lifecycle probe" OFF)
 option(MIR_RENDERER "Build the portable mobile raster renderer" OFF)

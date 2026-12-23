@@ -55,4 +55,6 @@ python3 -B "$out/mir/verification/rehearsal.py" "$out/deployment" validate "$fin
 python3 -B "$out/mir/verification/rehearsal.py" "$out/deployment" promote "$fingerprint" "$digest" "$revision"
 ```
 
+For two clean exports of one revision with the same toolchain, run `python3 -B verification/rebuild.py "$first/repo" "$second/repo"` from Mir. The rehearsal fixes the compiler clock to the commit timestamp and maps the export root out of source paths. Compare uncompressed AAR and KLIB entries separately from ZIP metadata and disposable signatures.
+
 Check the printed revision against the reviewed commit. Record the revision, fingerprint and manifest digest outside the deployment and supply them to both later steps. Run the scripts from the same trusted export within 24 hours. An expired test key requires a new rehearsal. The local service uses separate immutable directories for upload, validation and promotion. Resume a failed validation from the upload, or a failed promotion from the validated copy. Never replace an activated version. The final file repository is `$out/deployment/published/maven`. Every signature is for rehearsal only. No account, release key or remote endpoint is configured.
