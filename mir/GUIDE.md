@@ -273,7 +273,7 @@ The stream factories also check availability directly. A missing or incompatible
 
 ## Mobile tile surface
 
-Android 10 (API 29) uses a TextureView to preserve adjacent Compose content. Enable hardware acceleration for the host window and budget for the extra composition pass. Android 11 and later use SurfaceView.
+Android 10 (API 29) uses a TextureView to preserve adjacent Compose content. Enable hardware acceleration for the host window and budget for the extra composition pass. Hiding the window or an ancestor Android view stops the renderer. Showing it starts a fresh stream. Android 11 and later use SurfaceView.
 
 `MirTileSurface` derives a physical viewport from its native window. It opens a new stream after attachment. Keep your reader and source stable across camera updates. The host caps cold uploads at 8 MiB and retains smaller application limits. The manual presenter API keeps its own budget. A replacement reader must remain usable until earlier work drains. Change the paint revision for different visual rules. Equivalent built-in vector declarations can reuse the same revision.
 
