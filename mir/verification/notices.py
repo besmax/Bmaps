@@ -5,18 +5,54 @@
 # Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 """Package original permissions and native attribution in a staged copy."""
+import hashlib
 import json
+import tomllib
 from pathlib import Path
 from zipfile import ZipFile, ZipInfo, ZIP_DEFLATED
 
 MIR = Path(__file__).resolve().parents[1]
 TERMS = ('LICENSE', 'NOTICE', 'COMMERCIAL-LICENSE.md', 'THIRD-PARTY-NOTICES.md')
+DOKKA = MIR / 'verification/third-party/dokka'
+
+
+def dokka_inventory():
+    inventory = json.loads((DOKKA / 'inventory.json').read_text())
+    catalog = tomllib.loads((MIR / 'gradle/libs.versions.toml').read_text())
+    if inventory['dokka'] != catalog['versions']['dokka']:
+        raise ValueError('Review frontend licenses for the new Dokka version')
+    return inventory
+
+
+def dokka_assets():
+    return dokka_inventory()['assets']
+
+
+def verify_dokka_assets(archive, packaged_notices):
+    expected = dokka_assets()
+    seen = set()
+    for entry in archive.infolist():
+        name = entry.filename
+        if name in packaged_notices or name.endswith('.html') or name in (
+            'scripts/sourceset_dependencies.js', 'scripts/pages.json', 'package-list'
+        ):
+            continue
+        if name in seen or name not in expected or hashlib.sha256(archive.read(entry)).hexdigest() != expected[name]:
+            raise ValueError(f'Unreviewed Dokka asset: {name}')
+        seen.add(name)
+    if seen != set(expected):
+        raise ValueError(f'Missing Dokka assets: {sorted(set(expected) - seen)}')
 
 
 def notices(path, module):
     prefix = {'.aar': 'assets', '.klib': 'default/resources'}.get(path.suffix, 'META-INF')
     for name in TERMS:
         yield f'{prefix}/{module}/{name}', (MIR / name).read_bytes()
+    if path.name.endswith('-javadoc.jar'):
+        notice = (DOKKA / 'NOTICE.txt').read_bytes()
+        if hashlib.sha256(notice).hexdigest() != dokka_inventory()['notice']:
+            raise ValueError('Dokka notices differ from the reviewed inventory')
+        yield 'META-INF/mir/third-party/dokka/NOTICE.txt', notice
     if module == 'mir-android-native' or 'cinterop' in path.name:
         yield f'{prefix}/{module}/bgfx.lock.json', (MIR / 'deps/bgfx.lock.json').read_bytes()
         directory = MIR / 'sample-assets/third-party/bgfx'
@@ -41,6 +77,8 @@ def package_notices(path, module):
 
 def verify_notices(path, module):
     with ZipFile(path) as archive:
+        if path.name.endswith('-javadoc.jar'):
+            verify_dokka_assets(archive, {name for name, _ in notices(path, module)})
         for name, data in notices(path, module):
             if archive.namelist().count(name) != 1 or archive.read(name) != data:
                 raise ValueError(f'Invalid rights statement in {path}: {name}')
