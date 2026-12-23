@@ -9,6 +9,10 @@ Use the identifiers below in reports and fixes. A report describes an observed s
 | [BM-01](#bm-01) | Completed activity disappears | Owner report, potential data loss |
 | [BM-03](#bm-03) | Local finalization waits for connectivity | Scheduler code risk |
 | [BM-04](#bm-04) | Cyrillic search misses case variants | SQL risk and local SQLite example |
+| [BM-14](#bm-14) | P1 · Bmaps Maven packaging | Missing iOS resources in the local host |
+| [BM-15](#bm-15) | P1 · Mir iOS minimum | Runtime coverage gap |
+| [BM-16](#bm-16) | P2 · Mir shared sanitizer test | Allocation injection bypass on macOS |
+| [BM-17](#bm-17) | P2 · Mir Android recovery | Injected failures only |
 
 ## BM-01
 
@@ -26,6 +30,22 @@ The [iOS simulator run](https://github.com/besmax/Bmaps/actions/runs/49148408491
 
 **Case-insensitive Cyrillic search can miss results.** [PackageDatabase](../core/database/src/commonMain/kotlin/bes/max/bmaps/core/database/PackageDatabase.kt) and [ActivityCatalog](../core/database/src/commonMain/kotlin/bes/max/bmaps/core/database/ActivityCatalog.kt) use `instr(lower(name), lower(:name))`. In local Python SQLite this expression returned zero for `Карелия` and `карелия`, and one for `Map` and `map`. The app uses bundled SQLite. The expected behavior is consistent matching across case variants, including paginated maps, activities and routes.
 
+
+## BM-14
+
+**Complete Bmaps packaging in [M80.2](plans/NATIVE_MAP_RENDERER.md#m80-deliver-and-verify-the-approved-version).** Automate resource delivery from the resolved artifacts before distributing the Maven-backed app. Compare the final Android and Apple archives against the [consumer inventory](18_LICENSING_AND_PROVENANCE.md#native-distribution-terms). Verify that a missing or altered required file fails the comparison.
+
+## BM-15
+
+**Exercise the minimum iOS runtime.** The [Apple evidence](5_IMPLEMENTATION_PLAN.md#m7910-local-decision) distinguishes deployment targets from execution. Before a stable release, run the [preview](../mir/GUIDE.md#run-the-maven-preview) on iOS 16, including selection and return from background, or reconsider the advertised minimum. Disclose the runtime gap for the preview.
+
+## BM-16
+
+**Restore shared-library allocation failure coverage.** Repeat the [sanitizer check](5_IMPLEMENTATION_PLAN.md#m7910-local-decision) with `-DMIR_HOST_JNI=ON`. Verify that the failing allocation actually occurs inside the shared library and that the caller receives `MIR_OUT_OF_MEMORY` with a null session. Preserve the static and Release controls.
+
+## BM-17
+
+**Distinguish marker injection from a driver crash.** Retain the [repeatable recovery checks](5_IMPLEMENTATION_PLAN.md#m7910-local-decision). If a driver failure occurs, record the app build, device, backend and restart behavior. Verify that the same build avoids the failed backend and can present a new frame when a fallback is available.
 
 ## CI fixes
 
