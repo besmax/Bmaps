@@ -65,7 +65,7 @@ def notices(path, module):
         catalog = tomllib.loads((MIR / 'gradle/libs.versions.toml').read_text())
         runtime = (MIR / 'verification/third-party/android-runtime.txt').read_bytes()
         if (catalog['versions']['android-ndk'] != '28.2.13676358' or
-                hashlib.sha256(runtime).hexdigest() != '696bdcfbff09bd6d3f1db993a6688cb078813d7dacff46985fac89daf967f45c'):
+                hashlib.sha256(runtime).hexdigest() != 'e81bf4e9cbf91f177701843a01c9ab2567f5106391bc775f8650d6dc0c8de918'):
             raise ValueError('Review Android runtime notices for the pinned NDK')
         yield f'{prefix}/{module}/android-runtime.txt', runtime
     if module == 'mir-android-native' or 'cinterop' in path.name:

@@ -2,20 +2,6 @@ Android NDK 28.2.13676358 (r28c) runtime components embedded in libmir.so
 These notices cover upstream components only. No NDK tools are included.
 
 compiler_rt (NDK NOTICE.toolchain)
-    * Neither the names of the LLVM Team, University of Illinois at
-      Urbana-Champaign, nor the names of its contributors may be used to
-      endorse or promote products derived from this Software without specific
-      prior written permission.
-
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
-FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.  IN NO EVENT SHALL THE
-CONTRIBUTORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS WITH THE
-SOFTWARE.
-
-
 ==============================================================================
 The LLVM Project is under the Apache License v2.0 with LLVM Exceptions:
 ==============================================================================
@@ -314,8 +300,6 @@ Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
 in the Software without restriction, including without limitation the rights
 to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-
-libc++ (NDK NOTICE.toolchain)
 copies of the Software, and to permit persons to whom the Software is
 furnished to do so, subject to the following conditions:
 
@@ -330,6 +314,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
+libc++ (NDK NOTICE.toolchain)
 ==============================================================================
 The LLVM Project is under the Apache License v2.0 with LLVM Exceptions:
 ==============================================================================
@@ -628,8 +613,6 @@ Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
 in the Software without restriction, including without limitation the rights
 to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-
-libc++abi (NDK NOTICE.toolchain)
 copies of the Software, and to permit persons to whom the Software is
 furnished to do so, subject to the following conditions:
 
@@ -644,6 +627,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
+libc++abi (NDK NOTICE.toolchain)
 ==============================================================================
 The LLVM Project is under the Apache License v2.0 with LLVM Exceptions:
 ==============================================================================
@@ -942,9 +926,22 @@ Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
 in the Software without restriction, including without limitation the rights
 to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in
+all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
+THE SOFTWARE.
 
 libunwind
-https://github.com/llvm/llvm-project/blob/llvmorg-19.1.7/libunwind/LICENSE.TXT
+https://github.com/llvm/llvm-project/blob/3b5e7c83a6e226d5bd7ed2e9b67449b64812074c/libunwind/LICENSE.TXT
 ==============================================================================
 The LLVM Project is under the Apache License v2.0 with LLVM Exceptions:
 ==============================================================================
@@ -1259,7 +1256,7 @@ THE SOFTWARE.
 
 Android startup code and supporting headers (AOSP Bionic)
 
-https://github.com/aosp-mirror/platform_bionic/blob/android-15.0.0_r1/libc/arch-common/bionic/crtbegin_so.c
+https://github.com/aosp-mirror/platform_bionic/blob/b86008a9cd14a7748867d2232e6de439e4809c10/libc/arch-common/bionic/crtbegin_so.c
 /*
  * Copyright (C) 2012 The Android Open Source Project
  * All rights reserved.
@@ -1288,7 +1285,7 @@ https://github.com/aosp-mirror/platform_bionic/blob/android-15.0.0_r1/libc/arch-
  * SUCH DAMAGE.
  */
 
-https://github.com/aosp-mirror/platform_bionic/blob/android-15.0.0_r1/libc/arch-common/bionic/__dso_handle_so.h
+https://github.com/aosp-mirror/platform_bionic/blob/b86008a9cd14a7748867d2232e6de439e4809c10/libc/arch-common/bionic/__dso_handle_so.h
 /*
  * Copyright (C) 2012 The Android Open Source Project
  * All rights reserved.
@@ -1317,7 +1314,7 @@ https://github.com/aosp-mirror/platform_bionic/blob/android-15.0.0_r1/libc/arch-
  * SUCH DAMAGE.
  */
 
-https://github.com/aosp-mirror/platform_bionic/blob/android-15.0.0_r1/libc/arch-common/bionic/atexit.h
+https://github.com/aosp-mirror/platform_bionic/blob/b86008a9cd14a7748867d2232e6de439e4809c10/libc/arch-common/bionic/atexit.h
 /*
  * Copyright (C) 2012 The Android Open Source Project
  * All rights reserved.
@@ -1346,7 +1343,7 @@ https://github.com/aosp-mirror/platform_bionic/blob/android-15.0.0_r1/libc/arch-
  * SUCH DAMAGE.
  */
 
-https://github.com/aosp-mirror/platform_bionic/blob/android-15.0.0_r1/libc/arch-common/bionic/pthread_atfork.h
+https://github.com/aosp-mirror/platform_bionic/blob/b86008a9cd14a7748867d2232e6de439e4809c10/libc/arch-common/bionic/pthread_atfork.h
 /*
  * Copyright (C) 2015 The Android Open Source Project
  *
@@ -1363,7 +1360,7 @@ https://github.com/aosp-mirror/platform_bionic/blob/android-15.0.0_r1/libc/arch-
  * limitations under the License.
  */
 
-https://github.com/aosp-mirror/platform_bionic/blob/android-15.0.0_r1/libc/arch-common/bionic/crtbrand.S
+https://github.com/aosp-mirror/platform_bionic/blob/b86008a9cd14a7748867d2232e6de439e4809c10/libc/arch-common/bionic/crtbrand.S
 /*
  * Copyright (C) 2015 The Android Open Source Project
  * All rights reserved.
@@ -1392,7 +1389,7 @@ https://github.com/aosp-mirror/platform_bionic/blob/android-15.0.0_r1/libc/arch-
  * SUCH DAMAGE.
  */
 
-https://github.com/aosp-mirror/platform_bionic/blob/android-15.0.0_r1/libc/private/bionic_asm_note.h
+https://github.com/aosp-mirror/platform_bionic/blob/b86008a9cd14a7748867d2232e6de439e4809c10/libc/private/bionic_asm_note.h
 /*
  * Copyright (C) 2021 The Android Open Source Project
  * All rights reserved.
@@ -1421,7 +1418,7 @@ https://github.com/aosp-mirror/platform_bionic/blob/android-15.0.0_r1/libc/priva
  * SUCH DAMAGE.
  */
 
-https://github.com/aosp-mirror/platform_bionic/blob/android-15.0.0_r1/libc/private/bionic_asm_arm64.h
+https://github.com/aosp-mirror/platform_bionic/blob/b86008a9cd14a7748867d2232e6de439e4809c10/libc/private/bionic_asm_arm64.h
 /*	$OpenBSD: asm.h,v 1.1 2004/02/01 05:09:49 drahn Exp $	*/
 /*	$NetBSD: asm.h,v 1.4 2001/07/16 05:43:32 matt Exp $	*/
 

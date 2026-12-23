@@ -204,6 +204,9 @@ def validate(repository, signed=False):
                 metadata(path, module)
             elif path.suffix in ('.jar', '.aar', '.klib'):
                 verify_notices(path, module)
+                if module == 'mir-android-native' and name.endswith('-sources.jar'):
+                    with ZipFile(path) as archive:
+                        require(not any(item.startswith('native/tests/') for item in archive.namelist()), path)
                 if name.endswith('-cinterop-mir.klib'):
                     target, = [t for t in IOS_TARGETS if module.endswith(t.replace('_', ''))]
                     verify_interop(path, target)
@@ -223,9 +226,10 @@ def validate(repository, signed=False):
 def write_archive(path, sources):
     with ZipFile(path, 'x', compression=ZIP_DEFLATED) as archive:
         for directory in sources:
+            native = directory.resolve() == MIR / 'native'
             for file in sorted(directory.rglob('*')):
                 require(not file.is_symlink(), file)
-                if directory == MIR / "native" and file.is_relative_to(directory / "tests"):
+                if native and file.is_relative_to(directory / 'tests'):
                     continue
                 if file.is_file():
                     base = directory if directory.name == 'html' else directory.parent
