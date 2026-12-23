@@ -26,7 +26,9 @@ class HandoffActivity : ComponentActivity() {
         val root = FrameLayout(this)
         hosts = List(2) { index ->
             val panel = ComposeView(this)
-            panel.setContent { Preview { println("Mir handoff submitted $index") } }
+            panel.setContent {
+                Preview(alternateGrid = index == 1) { println("Mir handoff submitted $index") }
+            }
             FrameLayout(this).apply {
                 visibility = if (index == active) View.VISIBLE else View.INVISIBLE
                 addView(panel)
@@ -36,8 +38,9 @@ class HandoffActivity : ComponentActivity() {
         setContentView(root)
     }
 
-    override fun onKeyUp(keyCode: Int, event: KeyEvent): Boolean {
-        if (keyCode != KeyEvent.KEYCODE_SPACE) return super.onKeyUp(keyCode, event)
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.keyCode != KeyEvent.KEYCODE_SPACE) return super.dispatchKeyEvent(event)
+        if (event.action != KeyEvent.ACTION_UP || event.isCanceled) return true
         hosts[active].visibility = View.INVISIBLE
         active = 1 - active
         println("Mir handoff switch $active")

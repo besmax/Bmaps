@@ -21,7 +21,7 @@ The [JVM check](examples/preview/plane/src/jvmMain/kotlin/Plane.kt) resolves cor
 
 From the Mir root, run `python3 -B verification/check_android_preview.py` with adb and FFmpeg on PATH against the installed preview on an unlocked 720×1280 ARM64 emulator at 320 dpi in portrait. It checks both panels, selection, native restart and return from Home.
 
-For a two-host check, build `:android:assembleDebug` with the same repository and install `android/build/outputs/apk/debug/android-debug.apk`. Run `python3 -B verification/check_android_handoff.py` from the Mir root on the same emulator. The debug activity keeps both parents attached. Space alternates their visibility. Each switch must produce a submission from the newly visible host and a visible grid and equator.
+For a two-host check, build `:android:assembleDebug` with the same repository and install `android/build/outputs/apk/debug/android-debug.apk`. Run `python3 -B verification/check_android_handoff.py` from the Mir root on the same emulator. The debug activity keeps both parents attached. Space alternates their visibility. Each switch must produce a submission from the newly visible host and a visible grid and equator. Check that the right half turns magenta only for the second host. This distinguishes the two native buffers.
 
 For offline API reference, extract the preview version’s `mir-compose-0.1.0-alpha01-javadoc.jar` and open `index.html`. See [API stability](#api-stability) and [mobile tile surface](#mobile-tile-surface) before replacing a custom presenter.
 

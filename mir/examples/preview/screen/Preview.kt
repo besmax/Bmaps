@@ -19,7 +19,7 @@ import bes.max.mir.compose.*
 import bes.max.mir.tiles.*
 import kotlin.math.*
 
-private fun graticule(): MirTileSource {
+private fun graticule(alternate: Boolean): MirTileSource {
     val grid = TileGrid("graticule", 1, listOf(TileLevel(0, 256, 256, 256, 256, 1.0 / 256)),
         listOf(SceneBounds(0.0, 0.0, 1.0, 1.0)))
     val parallels = (-60..60 step 30).map { latitude ->
@@ -29,6 +29,7 @@ private fun graticule(): MirTileSource {
         when {
             abs(y - 128) < 2 -> 0xffb042
             x % 32 == 0 || y in parallels -> 0xffffff
+            alternate && x > 128 -> 0xb82266
             else -> 0x186c86
         }
     }
@@ -36,11 +37,11 @@ private fun graticule(): MirTileSource {
 }
 
 @Composable
-internal fun Preview(onFrame: () -> Unit = {}) {
+internal fun Preview(alternateGrid: Boolean = false, onFrame: () -> Unit = {}) {
     var selected by remember { mutableStateOf(false) }
     var attempt by remember { mutableIntStateOf(0) }
     var error by remember { mutableStateOf<MirError?>(null) }
-    val source = remember { graticule() }
+    val source = remember(alternateGrid) { graticule(alternateGrid) }
     Column(Modifier.fillMaxSize().safeDrawingPadding()) {
         BasicText(if (selected) "Gate selected" else "Tap the orange gate", Modifier.padding(12.dp))
         MirSceneCanvas(remember(selected) { floorPlan(selected) }, Modifier.fillMaxWidth().weight(1f),
