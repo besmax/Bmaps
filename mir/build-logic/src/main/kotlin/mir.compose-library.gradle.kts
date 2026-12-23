@@ -41,8 +41,8 @@ kotlin {
         val floor = catalog.findVersion("ios-minVersion").get().requiredVersion
         listOf(iosArm64(), iosSimulatorArm64()).forEach {
             it.compilerOptions.freeCompilerArgs.add("-Xoverride-konan-properties=minVersion.ios=$floor")
-            providers.environmentVariable("MIR_REPRODUCIBLE_ROOT").orNull?.let { base ->
-                it.compilerOptions.freeCompilerArgs.add("-Xklib-relative-path-base=$base")
+            if (providers.environmentVariable("MIR_REPRODUCIBLE_ROOT").isPresent) {
+                it.compilerOptions.freeCompilerArgs.add("-Xklib-relative-path-base=${rootProject.projectDir.canonicalPath}")
             }
         }
     }

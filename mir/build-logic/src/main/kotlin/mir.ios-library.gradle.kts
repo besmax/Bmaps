@@ -61,8 +61,8 @@ extensions.configure<KotlinMultiplatformExtension> {
         val libraries = if (graphicsEnabled) listOf("mir_core", "bgfx", "bimg", "bx", "mir_bgfx_shaders") else listOf("mir_core")
         val archives = libraries.map { name -> buildArchive.flatMap { it.archiveDirectory.file("lib$name.a") } }
         target.compilerOptions.freeCompilerArgs.add("-Xoverride-konan-properties=minVersion.ios=$iosMinimum")
-        providers.environmentVariable("MIR_REPRODUCIBLE_ROOT").orNull?.let { base ->
-            target.compilerOptions.freeCompilerArgs.add("-Xklib-relative-path-base=$base")
+        if (providers.environmentVariable("MIR_REPRODUCIBLE_ROOT").isPresent) {
+            target.compilerOptions.freeCompilerArgs.add("-Xklib-relative-path-base=${rootProject.projectDir.canonicalPath}")
         }
         target.compilations.named("main") {
             val interop = cinterops.create("mir") {
