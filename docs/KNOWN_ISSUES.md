@@ -40,7 +40,7 @@ The [iOS simulator run](https://github.com/besmax/Bmaps/actions/runs/49148408491
 
 ## BM-17
 
-**Distinguish marker injection from a driver crash.** Retain the [repeatable recovery checks](5_IMPLEMENTATION_PLAN.md#m7910-local-decision). If a driver failure occurs, record the app build, device, backend and restart behavior. Verify that the same build avoids the failed backend and can present a new frame when a fallback is available.
+**Distinguish marker injection from a driver crash.** The [automated recovery checks](../mir/GUIDE.md#run-the-maven-preview) cover both recorded failure states and app replacement. If a driver failure occurs, record the app build, device, backend and restart behavior. Verify that the same build avoids the failed backend and can present a new frame when a fallback is available.
 
 ## CI fixes
 

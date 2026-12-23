@@ -21,7 +21,14 @@ The [JVM check](examples/preview/plane/src/jvmMain/kotlin/Plane.kt) resolves cor
 
 From the Mir root, run `python3 -B verification/check_android_preview.py` with adb and FFmpeg on PATH against the installed preview on an unlocked 720×1280 ARM64 emulator at 320 dpi in portrait. It checks both panels, selection, native restart and return from Home.
 
-For a two-host check, build `:android:assembleDebug` with the same repository and install `android/build/outputs/apk/debug/android-debug.apk`. Run `python3 -B verification/check_android_handoff.py` from the Mir root on the same emulator. The debug activity keeps both parents attached. Space alternates their visibility. Each switch must produce a submission from the newly visible host and a visible grid and equator. Check that the right half turns magenta only for the second host. This distinguishes the two native buffers.
+For a two-host check, build `:android:assembleDebug` with the same repository and install `android/build/outputs/apk/debug/android-debug.apk`. Run `python3 -B verification/check_android_handoff.py` from the Mir root on the same emulator. The debug activity keeps both parents attached. Space alternates their visibility. Each switch must produce a submission from the newly visible host and a visible grid and equator. To verify the host-specific pixels and recovery together, select a fresh 720×1280 Android emulator at 320 dpi with `ANDROID_SERIAL`. Run the following from the Mir root with both APKs built, before installing the preview.
+
+```sh
+apk=examples/preview/android/build/outputs/apk
+python3 -B verification/check_android_recovery.py "$apk/debug/android-debug.apk" "$apk/release/android-release.apk"
+```
+
+The check requires adb and FFmpeg. It rejects hidden-host submissions and checks that only the second host shows the magenta region. It writes failure markers to the debug preview, checks the GLES fallback and terminal stop, then replaces it with the R8 build and checks for a new frame. This simulates persistent evidence of failure. Actual driver crashes require separate device evidence.
 
 For offline API reference, extract the preview version’s `mir-compose-0.1.0-alpha01-javadoc.jar` and open `index.html`. See [API stability](#api-stability) and [mobile tile surface](#mobile-tile-surface) before replacing a custom presenter.
 
