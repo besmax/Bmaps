@@ -1,0 +1,76 @@
+{
+  "bmaps": "6def1001",
+  "mir": "447bcdd4",
+  "device": "Honor ROD2-W09",
+  "sha256": {
+    "MirHonor6def1001.mbtiles": "f2456a73246012197893469164667ccea90243fdc66e5b32d7f87e46256ba6d4",
+    "World6def1001.mbtiles": "f32a3568fbf8efa7ef7ee5224ae8c3f49cc9e0e5edfdbe12e09b071f16bedcf0",
+    "composite.apk": "597c32f4cdaf2b6533e85625a767d99d6875d6989cff7d6c12e823d7b57cc934",
+    "maven.apk": "a439b2188e36f9db7945f01040f6b52e264c73f6abb75a2eeb06f99dcaac80d0"
+  },
+  "crop": "2400:1300:300:300 rgb24",
+  "openSha256": "59b1fd6888595ef8c176a4ddca53f04ff60371c6f6bb2d42bd8b14b0eb4e14ab",
+  "zoomSha256": "fbb805543620aa2472b162c586a0433d8a82bfb51fe44c50a12cfc0b90ff5e12",
+  "cycles": [
+    {
+      "run": "composite0",
+      "afterSwipesSha256": "d8f7382dc318160fa4545b19503a7c08b42ce162e3479898b0e5da1581b2e5e6",
+      "libraryPssKiB": 196018,
+      "elapsedSeconds": 36.3
+    },
+    {
+      "run": "composite1",
+      "afterSwipesSha256": "f52ebf3cfffecb82172f3751a99a2341492502cd696491e600f614f646c1e15b",
+      "libraryPssKiB": 193965,
+      "elapsedSeconds": 72.4
+    },
+    {
+      "run": "composite2",
+      "afterSwipesSha256": "770ea109dad3c183bb9fafb75ab469fc114cf5812b202e15ac1b8314b9a0845c",
+      "libraryPssKiB": 194835,
+      "elapsedSeconds": 108.8
+    },
+    {
+      "run": "composite3",
+      "afterSwipesSha256": "d40bae1bf4e0d4bb4fdb03aadb60917eb93af7fb23c14a7db4bdae6a50fd82c1",
+      "libraryPssKiB": 193471,
+      "elapsedSeconds": 145.1
+    },
+    {
+      "run": "composite4",
+      "afterSwipesSha256": "25b426b872da635cbd49f4eba8d6708b4739698a1a6238ac3f76f1794ca21b22",
+      "libraryPssKiB": 203311,
+      "elapsedSeconds": 181.4
+    },
+    {
+      "run": "maven0",
+      "afterSwipesSha256": "dfda7c8c4eac2eb2d6c1b7aab9d922dffd3763b41aa167b557342bca5398b2cb",
+      "libraryPssKiB": 193658,
+      "elapsedSeconds": 36.3
+    },
+    {
+      "run": "maven1",
+      "afterSwipesSha256": "8725c2b336a942e73801c6580a2238d6f62b75c098681d9efbb416157fb0314b",
+      "libraryPssKiB": 192654,
+      "elapsedSeconds": 72.5
+    },
+    {
+      "run": "maven2",
+      "afterSwipesSha256": "e298578ca892dea2649316793ec91e950b864924f3d89a60d19e4a74ac2e7a8b",
+      "libraryPssKiB": 192818,
+      "elapsedSeconds": 108.9
+    },
+    {
+      "run": "maven3",
+      "afterSwipesSha256": "5d468279ed3b48e85a195490ac49ba10ae3d6dddb2f5dfb61fa1b08c972fc07d",
+      "libraryPssKiB": 200813,
+      "elapsedSeconds": 145.4
+    },
+    {
+      "run": "maven4",
+      "afterSwipesSha256": "352b248171a7a96ebad643b0a1633a35f88c490bf4d623e6163895b5e84a3b55",
+      "libraryPssKiB": 202093,
+      "elapsedSeconds": 181.6
+    }
+  ]
+}
