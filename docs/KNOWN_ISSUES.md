@@ -9,7 +9,7 @@ Use the identifiers below in reports and fixes. A report describes an observed s
 | [BM-01](#bm-01) | Completed activity disappears | Owner report, potential data loss |
 | [BM-03](#bm-03) | Local finalization waits for connectivity | Scheduler code risk |
 | [BM-04](#bm-04) | Cyrillic search misses case variants | SQL risk and local SQLite example |
-| [BM-14](#bm-14) | P1 · Bmaps Maven packaging | Missing iOS resources in the local host |
+| [BM-14](#bm-14) | P1 · Bmaps Maven packaging | Published archive verification pending |
 | [BM-15](#bm-15) | P1 · Mir iOS minimum | Runtime coverage gap |
 | [BM-17](#bm-17) | P2 · Mir Android recovery | Injected failures only |
 
@@ -32,7 +32,7 @@ The [iOS simulator run](https://github.com/besmax/Bmaps/actions/runs/49148408491
 
 ## BM-14
 
-**Complete Bmaps packaging in [M80.2](plans/NATIVE_MAP_RENDERER.md#m80-deliver-and-verify-the-approved-version).** Automate resource delivery from the resolved artifacts before distributing the Maven-backed app. Compare the final Android and Apple archives against the [consumer inventory](18_LICENSING_AND_PROVENANCE.md#native-distribution-terms). Verify that a missing or altered required file fails the comparison.
+**Complete Bmaps packaging in [M80.2](plans/NATIVE_MAP_RENDERER.md#m80-deliver-and-verify-the-approved-version).** The local candidate now delivers the notices automatically. Repeat the checks with published dependencies before distributing the Maven-backed app. Compare the final Android and Apple archives against the [consumer inventory](18_LICENSING_AND_PROVENANCE.md#native-distribution-terms). Verify that a missing or altered required file fails the comparison.
 
 ## BM-15
 

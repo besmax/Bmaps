@@ -72,3 +72,30 @@ kotlin {
         implementation(libs.findLibrary("kotlinx-coroutines-test").get())
     }
 }
+
+if (project.path == ":feature:shell" && providers.gradleProperty("bmaps.mirCandidate").orNull == "true") {
+    val directory = layout.buildDirectory.dir("generated/mirCandidate/resources")
+    val prepare = tasks.register<Sync>("prepareMirCandidateResources") {
+        from("src/commonMain/composeResources")
+        exclude("files/third-party/bgfx/**", "files/third-party/android-runtime.txt")
+        into(directory)
+    }
+    compose.resources.customDirectory("commonMain", prepare.map { directory.get() })
+
+    // Compose overlays its Android output when switching from the composite profile.
+    tasks.matching { it.name == "copyAndroidMainComposeResourcesToAndroidAssets" }.configureEach {
+        val assets = layout.buildDirectory.dir("generated/assets/$name")
+        val stale = fileTree(assets) {
+            include("composeResources/*/files/third-party/bgfx/**",
+                "composeResources/*/files/third-party/android-runtime.txt")
+        }
+        doFirst {
+            val root = assets.get().asFile.canonicalFile
+            check(outputs.files.singleFile.canonicalFile == root)
+            for (file in stale) {
+                val relative = file.relativeTo(assets.get().asFile)
+                check(file.canonicalFile == root.resolve(relative) && file.delete()) { "Cannot prune $file" }
+            }
+        }
+    }
+}
