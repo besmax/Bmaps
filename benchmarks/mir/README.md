@@ -625,6 +625,23 @@ The ARM64 Android 36.1 Medium Tablet emulator ran the release Lab profile with b
 
 Buildings showed lit roofs and shaded walls before and after a zoom and pan at 42 and 52 degrees. Flyover showed a continuous orange ribbon at 42 degrees. Replay followed the route and a swipe interrupted playback. These checks cover a synthetic scene. Real elevation data and owner acceptance remain open.
 
+### Maven and composite on Honor
+
+On 2026-12-23 the [Bmaps consumer](../../docs/9_MAP_ENGINE.md#bmaps-with-maven-artifacts) at `ab0d7a75` ran with the composite and the [locally signed candidate](../../docs/5_IMPLEMENTATION_PLAN.md#android-renderer-handoff) from `447bcdd4`. Both used the same R8 release settings, ARM64, bgfx and one Mir Lab pane. A temporary Gradle init script set the application IDs to `bes.max.bmaps.honorcomposite` and `bes.max.bmaps.honormaven` so neither replaced the installed app. Build `:androidApp:assembleRelease` with `-Pmir.lab=true -Pandroid.injected.build.abi=arm64-v8a -Pandroid.injected.testOnly=false`. Only the second build used the repository and candidate properties. Both APK signatures verified. Installed APK hashes matched their build outputs. The DEX, six other native libraries and both local MIR2 scenes matched byte for byte. The Maven APK contained the exact ARM64 library from the candidate AAR.
+
+The [measurements](motion/honor-maven-20261223.json) include artifact and local scene fingerprints, RGB hashes and consecutive presentation intervals. The optional [field inputs](../../docs/9_MAP_ENGINE.md#innsbruck-field-scene) stay outside Git. The ROD2-W09 ran Android 16 in landscape at 3000 × 1920, 400 dpi. For each trial start a fresh process, open Innsbruck, leave pitch at 42° and sun at 315°, choose Flyover, wait at least 3.5 seconds and press Replay once. The scene uses nine z14 vector parents, a 49 × 49 terrain grid and 256 route points. The separate calibration flight is excluded. The profile order was composite, Maven, Maven, composite, then the reverse assignment.
+
+Select the current map SurfaceView BLAST layer from `dumpsys SurfaceFlinger --list`. Sample `--latency` for that layer immediately before Replay and 32 more times with 560 ms sleeps. Use column two. Discard zero, pending and pre-tap timestamps. Require the same layer and overlapping snapshots. Sort unique timestamps within each flight. Compute nearest-rank percentiles across all within-flight intervals per profile. Divide total intervals by their summed duration for the presentation rate. Read process PSS after polling and before taking a screenshot. All reported refresh periods were 16,666,666 ns.
+
+| Profile | Presentations | Presentations/s (pooled) | Range by flight | p50 / p95 / p99 / max (ms) | Intervals over 25 ms | Median PSS (MiB) |
+| --- | ---: | ---: | ---: | --- | ---: | ---: |
+| Composite | 3,654 | 57.27 | 56.93–57.55 | 16.63 / 16.63 / 33.26 / 49.89 | 163 / 3,650 (4.47%) | 336.1 |
+| Maven | 3,688 | 57.76 | 57.55–58.00 | 16.63 / 16.63 / 33.26 / 49.89 | 138 / 3,684 (3.75%) | 322.2 |
+
+Composite had 144 intervals near 33 ms and 19 near 50 ms. Maven had 125 and 13. One composite flight reached 33.26 ms p95. All others reached 16.63 ms. Adjacent active samples shared at least 26 timestamps. Battery temperature was 25.0 °C at each boundary and thermal status after each flight was zero. Process PSS ranges overlapped (319.7–342.1 and 321.8–343.5 MiB respectively). Four short runs per profile on one device show no observed slowdown from Maven in this workload. They cannot establish a speedup, a memory saving, input latency or sustained performance.
+
+**Settled images.** In a separate pass, take two lossless screenshots per pose and profile, after waiting at least 3.2 seconds and then another second. For Innsbruck capture Terrain at reset, Terrain after two zoom-in taps, then Effects off at that zoom. Switch to San Francisco (one z14 tile) and capture Terrain and Buildings. Decode each PNG with FFmpeg using `-vf crop=2880:1060:60:640 -pix_fmt rgb24 -f rawvideo` to omit the controls. For each pose all four crops matched byte for byte, including visible labels and POI icons. The five poses produced distinct hashes. The eight post-flight crops also matched one another, including the route. No images were captured during the timed flights. This comparison cannot detect a shared rendering error or differences during transitions.
+
 ### Innsbruck on Honor
 
 #### Vector source and screen overlays
