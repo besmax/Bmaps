@@ -19,7 +19,7 @@ Keep cartographic algorithms behind the plane API. The present native target sha
 
 ## Identity and permissions
 
-The planned first candidate is `io.github.besmax.mir` at `0.1.0-alpha01`. Kotlin imports remain under `bes.max.mir`. The owner confirmed control of the GitHub name besmax and redistribution rights for original code under PolyForm Noncommercial 1.0.0. This does not confirm third-party terms, Central namespace registration or eligibility. Prefer anonymous Maven Central resolution if approved. Otherwise use a single owner-controlled anonymous HTTPS Maven endpoint restricted to this group. Keep local staging isolated until the owner selects and authorizes the destination. Never reuse a released version or publish competing copies.
+The planned first candidate is `io.github.besmax.mir` at `0.1.0-alpha01`. Kotlin imports remain under `bes.max.mir`. The owner confirmed control of the GitHub name besmax and redistribution rights for original code under PolyForm Noncommercial 1.0.0. The [parent namespace](https://central.sonatype.org/publish/requirements/coordinates/) covers this group. Check third-party terms and Central eligibility separately. Prefer anonymous Maven Central resolution if approved. Otherwise use a single owner-controlled anonymous HTTPS Maven endpoint restricted to this group. Keep local staging isolated until the owner selects and authorizes the destination. Never reuse a released version or publish competing copies.
 
 ## Interface decisions
 
