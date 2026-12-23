@@ -11,7 +11,6 @@ Use the identifiers below in reports and fixes. A report describes an observed s
 | [BM-04](#bm-04) | Cyrillic search misses case variants | SQL risk and local SQLite example |
 | [BM-14](#bm-14) | P1 · Bmaps Maven packaging | Missing iOS resources in the local host |
 | [BM-15](#bm-15) | P1 · Mir iOS minimum | Runtime coverage gap |
-| [BM-16](#bm-16) | P2 · Mir shared sanitizer test | Allocation injection bypass on macOS |
 | [BM-17](#bm-17) | P2 · Mir Android recovery | Injected failures only |
 
 ## BM-01
@@ -38,10 +37,6 @@ The [iOS simulator run](https://github.com/besmax/Bmaps/actions/runs/49148408491
 ## BM-15
 
 **Exercise the minimum iOS runtime.** The [Apple evidence](5_IMPLEMENTATION_PLAN.md#m7910-local-decision) distinguishes deployment targets from execution. Before a stable release, run the [preview](../mir/GUIDE.md#run-the-maven-preview) on iOS 16, including selection and return from background, or reconsider the advertised minimum. Disclose the runtime gap for the preview.
-
-## BM-16
-
-**Restore shared-library allocation failure coverage.** Repeat the [sanitizer check](5_IMPLEMENTATION_PLAN.md#m7910-local-decision) with `-DMIR_HOST_JNI=ON`. Verify that the failing allocation actually occurs inside the shared library and that the caller receives `MIR_OUT_OF_MEMORY` with a null session. Preserve the static and Release controls.
 
 ## BM-17
 
@@ -84,6 +79,10 @@ The [PR checks](https://github.com/besmax/Bmaps/pull/4/checks) report execution 
 **Raster map navigation.** [RasterMapChecks](../androidApp/src/sharedTest/kotlin/bes/max/bmaps/RasterMapChecks.kt) selects the Back icon by its accessibility description and checks the intermediate constructor destination before returning to the library.
 
 ## Resolved issues
+
+### BM-16
+
+**Shared allocation failure coverage.** For Apple host JNI builds with AddressSanitizer in `CMAKE_CXX_FLAGS`, the [test target](../mir/CMakeLists.txt) binds the existing allocation injector inside a dedicated dylib containing the instrumented JNI target objects. This avoids dependence on interposition from the executable. The regular JNI library stays free of fault injection. See the [control runs](5_IMPLEMENTATION_PLAN.md#m7910-local-decision).
 
 ### BM-13
 
