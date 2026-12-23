@@ -9,9 +9,12 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 package bes.max.mir.compose
 
 import android.content.Context
+import android.graphics.SurfaceTexture
+import android.os.Build
 import android.view.Surface
 import android.view.SurfaceHolder
 import android.view.SurfaceView
+import android.view.TextureView
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.viewinterop.AndroidView
@@ -22,7 +25,11 @@ import java.io.File
 
 @Composable
 internal actual fun NativeTileWindow(modifier: Modifier, change: (SurfaceTarget?) -> Unit) {
-    AndroidView(factory = { RasterWindow(it, change) }, modifier = modifier, onRelease = { it.release() })
+    if (Build.VERSION.SDK_INT == Build.VERSION_CODES.Q) {
+        AndroidView(factory = { Android29Window(it, change) }, modifier = modifier, onRelease = { it.release() })
+    } else {
+        AndroidView(factory = { RasterWindow(it, change) }, modifier = modifier, onRelease = { it.release() })
+    }
 }
 
 private class RasterWindow(context: Context, private val change: (SurfaceTarget?) -> Unit) :
@@ -33,10 +40,7 @@ private class RasterWindow(context: Context, private val change: (SurfaceTarget?
     override fun surfaceCreated(holder: SurfaceHolder) = Unit
 
     override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) {
-        if (!holder.surface.isValid || width !in 1..65535 || height !in 1..65535) return change(null)
-        val build = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
-        val file = File(context.noBackupFilesDir, "mir-tile-$build-fatal")
-        change(SurfaceTarget(width, height, AndroidTiles(holder.surface, width, height, file)))
+        change(context.target(holder.surface, width, height))
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) = change(null)
@@ -44,6 +48,57 @@ private class RasterWindow(context: Context, private val change: (SurfaceTarget?
     fun release() {
         holder.removeCallback(this)
         change(null)
+    }
+}
+
+private fun Context.target(surface: Surface, width: Int, height: Int): SurfaceTarget? {
+    if (!surface.isValid || width !in 1..65535 || height !in 1..65535) return null
+    val build = packageManager.getPackageInfo(packageName, 0).lastUpdateTime
+    val file = File(noBackupFilesDir, "mir-tile-$build-fatal")
+    return SurfaceTarget(width, height, AndroidTiles(surface, width, height, file))
+}
+
+// Android 10 can black out adjacent Compose content when composing a separate SurfaceView layer.
+private class Android29Window(context: Context, private val change: (SurfaceTarget?) -> Unit) :
+    TextureView(context), TextureView.SurfaceTextureListener {
+    private var texture: SurfaceTexture? = null
+    private var surface: Surface? = null
+
+    init { surfaceTextureListener = this }
+
+    override fun onSurfaceTextureAvailable(texture: SurfaceTexture, width: Int, height: Int) {
+        detachSurface()
+        this.texture = texture
+        val window = Surface(texture)
+        surface = window
+        change(context.target(window, width, height))
+    }
+
+    override fun onSurfaceTextureSizeChanged(texture: SurfaceTexture, width: Int, height: Int) {
+        if (texture === this.texture) surface?.let { change(context.target(it, width, height)) }
+    }
+
+    override fun onSurfaceTextureDestroyed(texture: SurfaceTexture): Boolean {
+        if (texture === this.texture) detachSurface()
+        return true
+    }
+
+    override fun onSurfaceTextureUpdated(texture: SurfaceTexture) = Unit
+
+    fun release() {
+        surfaceTextureListener = null
+        detachSurface()
+    }
+
+    private fun detachSurface() {
+        val window = surface ?: return
+        surface = null
+        texture = null
+        try {
+            change(null)
+        } finally {
+            window.release()
+        }
     }
 }
 

@@ -19,6 +19,8 @@ Select a single Android target with `ANDROID_SERIAL` and an ARM64 iPhone simulat
 
 The [JVM check](examples/preview/plane/src/jvmMain/kotlin/Plane.kt) resolves core alone. It verifies selection, projection and missing JNI. The mobile [screen](examples/preview/screen/Preview.kt) shows a [floor plan](examples/preview/src/commonMain/kotlin/FloorPlan.kt) in local pixels and a generated Mercator graticule. Tap the orange gate. It turns blue. Tap an empty room to clear selection. Tap the caption above the lower view to replace the native surface. The white grid and orange equator should return. The grid uses normalized world bounds and a single local RGBA tile. Supply your own reader for map imagery.
 
+From the Mir root, run `python3 -B verification/check_android_preview.py` with adb and FFmpeg on PATH against the installed preview on an unlocked 720×1280 ARM64 emulator at 320 dpi in portrait. It checks both panels, selection, native restart and return from Home.
+
 For offline API reference, extract the preview version’s `mir-compose-0.1.0-alpha01-javadoc.jar` and open `index.html`. See [API stability](#api-stability) and [mobile tile surface](#mobile-tile-surface) before replacing a custom presenter.
 
 ## Quick start
@@ -270,6 +272,8 @@ fun openPlan(owner: CoroutineScope, limits: TileLimits): MirResult<MirRenderer> 
 The stream factories also check availability directly. A missing or incompatible JNI protocol returns `DriverFailure` before allocating native work. Nullable vector and path operations report failure through their normal return values. JNI availability is fixed on first use in a class loader. Keep the matching Android native dependency selected by Gradle.
 
 ## Mobile tile surface
+
+Android 10 (API 29) uses a TextureView to preserve adjacent Compose content. Enable hardware acceleration for the host window and budget for the extra composition pass. Android 11 and later use SurfaceView.
 
 `MirTileSurface` derives a physical viewport from its native window. It opens a new stream after attachment. Keep your reader and source stable across camera updates. The host caps cold uploads at 8 MiB and retains smaller application limits. The manual presenter API keeps its own budget. A replacement reader must remain usable until earlier work drains. Change the paint revision for different visual rules. Equivalent built-in vector declarations can reuse the same revision.
 
