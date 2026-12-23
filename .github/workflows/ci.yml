@@ -57,7 +57,7 @@ jobs:
       - run: python3 -B -m unittest discover -s scripts -p 'test_*.py'
       - name: Check Mir candidate metadata and deployment rules
         working-directory: mir/verification
-        run: python3 -B -m unittest test_candidate test_preview_graph test_notices test_rehearsal test_variant_files test_artifact_identity test_dokka_notices test_dokka_inventory
+        run: python3 -B -m unittest test_candidate test_preview_graph test_notices test_rehearsal test_variant_files test_artifact_identity test_dokka_notices test_dokka_inventory test_native_rights
       - run: python3 -B scripts/check_docs.py
       - run: python3 -B scripts/license_headers.py
       - name: Check whitespace against the PR base

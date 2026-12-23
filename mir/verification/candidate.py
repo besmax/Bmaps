@@ -225,6 +225,8 @@ def write_archive(path, sources):
         for directory in sources:
             for file in sorted(directory.rglob('*')):
                 require(not file.is_symlink(), file)
+                if directory == MIR / "native" and file.is_relative_to(directory / "tests"):
+                    continue
                 if file.is_file():
                     base = directory if directory.name == 'html' else directory.parent
                     if base != directory and file.suffix in ('.gz', '.o', '.dylib', '.so', '.a'):

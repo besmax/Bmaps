@@ -8,3 +8,4 @@ COMMERCIAL-LICENSE.md -text whitespace=-blank-at-eol
 
 # Preserve upstream license text and its reviewed digest.
 verification/third-party/dokka/NOTICE.txt -text -whitespace
+verification/third-party/android-runtime.txt -text -whitespace
