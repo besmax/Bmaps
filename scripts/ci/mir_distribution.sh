@@ -23,7 +23,7 @@ cp "${MIR_DEPS_DIR:-$root/mir/build/deps}"/*.tar.gz "$mir/build/deps/"
 unset MIR_DEPS_DIR
 cd "$work"
 python3 -B "$mir/verification/prepare_bgfx.py"
-(cd "$mir/verification" && python3 -B -m unittest test_shared_bgfx_link test_shared_bgfx_m21_link compare_vulkan_test test_android_abi)
+(cd "$mir/verification" && python3 -B -m unittest test_shared_bgfx_link test_shared_bgfx_m21_link compare_vulkan_test test_android_abi test_android_exports)
 
 gradle=("$work/host/gradlew" --no-daemon --no-configuration-cache --console=plain --max-workers=2
     -Pmir.mobile=true -Pmir.compose=true -Pmir.renderer=true -Pmir.samples=false

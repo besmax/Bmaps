@@ -41,6 +41,10 @@ Match the packaged [graphics lock](deps/bgfx.lock.json) to [third-party notices]
 
 Each Javadoc JAR includes the offline reference and its [upstream notices](verification/third-party/dokka/NOTICE.txt) in `META-INF/mir/third-party/dokka/NOTICE.txt`. Retain that file if redistributing the reference. The [inventory](verification/third-party/dokka/inventory.json) pins the Dokka version, notice and static resources. Review new assets and upstream terms before updating the digests. Manually compare the Dokka Base JAR with the source digest in the inventory. The verifier allows generated HTML only for the root index, navigation and the two module trees. Search data, the package list and generated source-set metadata also vary with the API.
 
+### Android symbol boundary
+
+The linker [version script](native/android-exports.map) hides C++ implementation symbols and static dependencies in `libmir.so`. The [mobile baseline](verification/android-exports.api) lists all supported C and JNI exports. The [ABI check](verification/android_abi.py) compares the four packaged libraries with this list using the pinned NDK under `ANDROID_HOME` or `ANDROID_SDK_ROOT`. Review new entries explicitly. Updating Kotlin descriptors does not approve native exports. Keep allocations, exceptions and C++ types inside their owning library.
+
 ## Local rehearsal
 
 Use macOS, Python 3.11+, GnuPG, the toolchain above and a populated offline dependency cache. From a clean checkout with pinned graphics inputs, run the following with a new absolute scratch directory. The script exports the committed producer, generates Dokka and binaries, checks ABI, adds notices, validates all eleven modules and signs them with a disposable key. Gradle project identity remains `bes.max.mir` to preserve JVM and KLIB signatures. Maven publication identity is independent.
