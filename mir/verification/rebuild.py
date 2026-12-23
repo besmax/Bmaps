@@ -5,7 +5,7 @@
 # Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 
-"""Compare uncompressed AAR and KLIB contents from two validated candidate repositories."""
+"""Compare unsigned artifacts and diagnose AAR and KLIB differences from two validated candidate repositories."""
 import hashlib
 import sys
 from pathlib import Path
@@ -27,6 +27,9 @@ def inventory(root):
                     if key in entries:
                         raise ValueError(f'Duplicate {key}')
                     entries[key] = hashlib.sha256(archive.read(entry)).digest()
+    for path in root.rglob('*'):
+        if path.is_file() and path.suffix not in ('.md5', '.sha1', '.sha256', '.sha512', '.asc'):
+            entries[path.relative_to(root).as_posix()] = hashlib.sha256(path.read_bytes()).digest()
     return entries
 
 
@@ -35,7 +38,8 @@ def compare(first, second):
     changed = sorted(key for key in a.keys() | b.keys() if a.get(key) != b.get(key))
     if changed:
         raise ValueError('Different payloads:\n' + '\n'.join(changed))
-    print(f'Matched {len(a)} AAR and KLIB entries')
+    members = sum('!' in key for key in a)
+    print(f'Matched {len(a) - members} artifacts and {members} AAR and KLIB entries')
 
 
 if __name__ == '__main__':
