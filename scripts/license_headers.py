@@ -25,11 +25,13 @@ PACKAGED = ROOT / "feature/shell/src/commonMain/composeResources/files"
 DOCUMENTS = {
     "LICENSE": "bmaps_license.txt",
     "NOTICE": "bmaps_notice.txt",
-    "mir/verification/third-party/android-runtime.txt": "third-party/android-runtime.txt",
     "COMMERCIAL-LICENSE.md": "bmaps_commercial_license.txt",
     **{str(path.relative_to(ROOT)): f"third-party/bgfx/{path.name}"
        for path in (ROOT / "mir/sample-assets/third-party/bgfx").glob("*.txt")},
 }
+
+if (ROOT / "mir").is_dir():
+    DOCUMENTS["mir/verification/third-party/android-runtime.txt"] = "third-party/android-runtime.txt"
 
 
 def source_paths():
