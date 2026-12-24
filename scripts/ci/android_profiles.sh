@@ -18,7 +18,7 @@ entry=assets/composeResources/bmaps.feature.viewer.generated.resources/files/ter
 for profile in lab normal lab; do
     enabled=false
     if [[ $profile == lab ]]; then enabled=true; fi
-    ./gradlew --console=plain --no-build-cache -Pmir.lab="$enabled" \
+    ./gradlew -Pbmaps.mirMode=composite --console=plain --no-build-cache -Pmir.lab="$enabled" \
         -Pandroid.injected.build.abi=arm64-v8a -Pandroid.injected.testOnly=false \
         :androidApp:assembleDebug
     python3 -B scripts/check_mir_lab_assets.py --expect "$profile" --require-ui "$apk"

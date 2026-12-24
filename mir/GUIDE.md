@@ -253,13 +253,13 @@ Use the [replay and capture formats](README.md#renderer-replay-and-frame-capture
 
 ## API stability
 
-Pin the Mir revision and artifact version together. The catalog currently identifies a snapshot. A snapshot version alone cannot identify the exact source that produced it.
+Pin the published release. For engineering snapshots also record the source revision because the same snapshot coordinate can refer to different builds.
 
 | Surface | Compatibility policy |
 | --- | --- |
 | Versioned C boundary | Use the [C ABI version](README.md#c-abi) and the public include paths. Check the version before creating a session. Keep matching headers and binaries together. |
-| Published Kotlin libraries | Use public declarations from the chosen release and matching KDoc. Recompile consumer tests when upgrading snapshots. Publication alone gives no cross-version binary compatibility guarantee. |
-| Ordered scene layers, motion and Compose integration | Treat these as experimental during this rollout. Keep adapter code in one place and replay selection, ordering and camera tests on upgrade. |
+| Published Kotlin libraries | Use public declarations from the chosen release and matching KDoc. Recompile consumer tests when upgrading snapshots. Follow the [compatibility policy](DISTRIBUTION.md#compatibility) for release upgrades. |
+| Scene and integration behavior | Check the compatibility baseline for ordered layers and the experimental status of streaming, composition and backend APIs. Keep adapter code in one place and replay selection, ordering and camera tests on upgrade. |
 | Renderer internals, sample hosts and verification tools | Treat these as implementation examples. Avoid depending on private headers, generated shader names, JNI entry points or fixture internals from application code. |
 
 Run `gradle -Pmir.checkAbi=true checkKotlinAbi` from the default mobile build on macOS. Kotlin compares the core and Compose JVM and iOS declarations with the checked-in dumps. After a [local mobile publication](README.md#local-publication), run `python3 verification/android_abi.py /absolute/path/to/repository` with JDK 21. It compares the Android session factory and bgfx JNI method descriptors in the AAR. The checks cover signatures. They cannot establish source compatibility of all call sites, default values or rendering behavior.

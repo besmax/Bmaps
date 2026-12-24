@@ -47,7 +47,7 @@ if (project.path == ":feature:viewer") {
     val directory = if (labEnabled) "mirLab" else "noLab"
     kotlin.sourceSets.commonMain { kotlin.srcDir("src/$directory/kotlin") }
     if (labEnabled) {
-        kotlin.sourceSets.commonMain { dependencies { implementation(libs.findLibrary(if (providers.gradleProperty("bmaps.mirCandidate").orNull == "true") "preview-mir-core" else "mir-core").get()) } }
+        kotlin.sourceSets.commonMain { dependencies { implementation(libs.findLibrary("${mirPrefix}mir-core").get()) } }
         kotlin.sourceSets.commonTest { kotlin.srcDir("src/mirLabTest/kotlin") }
         val merged = layout.buildDirectory.dir("generated/mirLab/resources")
         val prepareLab = tasks.register<Sync>("mergeMirLabResources") {
@@ -73,7 +73,7 @@ kotlin {
     }
 }
 
-if (project.path == ":feature:shell" && providers.gradleProperty("bmaps.mirCandidate").orNull == "true") {
+if (project.path == ":feature:shell" && mirPrefix.isNotEmpty()) {
     val directory = layout.buildDirectory.dir("generated/mirCandidate/resources")
     val prepare = tasks.register<Sync>("prepareMirCandidateResources") {
         from("src/commonMain/composeResources")

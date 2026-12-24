@@ -2,19 +2,19 @@
 
 Mir is an independent Gradle build. Its JVM test support module uses the Maven coordinates `bes.max.mir:mir-test-support:0.1.0-SNAPSHOT`. Mir owns its settings, convention build and version catalog.
 
-See the [distribution boundary and proposed coordinates](DISTRIBUTION.md).
+See the [distribution boundary and coordinates](DISTRIBUTION.md).
 
 ## Connecting Mir
 
-For the signed **local preview** use the [standalone example](GUIDE.md#run-the-maven-preview). In an existing Compose Multiplatform project, copy its [repository filter](examples/preview/settings.gradle.kts) and add one dependency to `commonMain.dependencies`.
+Mir is available from [Maven Central](https://repo.maven.apache.org/maven2/io/github/besmax/mir/). In an existing Compose Multiplatform project, include `mavenCentral()` and `google()` in the dependency repositories and add one dependency to `commonMain.dependencies`.
 
 ```kotlin
 implementation("io.github.besmax.mir:mir-compose:0.1.0-alpha01")
 ```
 
-Choose `mir-core` instead for a Kotlin plane without Compose. The Compose dependency brings core and the Android runtime pulls in its native AAR. Use Gradle Module Metadata. Keep one version across all targets. Review [permissions and notices](DISTRIBUTION.md#redistributing-binaries) before integrating. The preview has no public download endpoint.
+Choose `mir-core` instead for a Kotlin plane without Compose. The Compose dependency brings core and the Android runtime pulls in its native AAR. Use Gradle Module Metadata. Keep one version across all targets. Review [permissions and notices](DISTRIBUTION.md#redistributing-binaries) before integrating. The [standalone example](GUIDE.md#run-the-maven-preview) uses an isolated local repository for release rehearsals.
 
-The [engineering snapshot](#local-publication) and composite use `bes.max.mir:mir-compose:0.1.0-SNAPSHOT`. To switch to the preview, remove source substitution and the snapshot dependency, select the preview repository and update the coordinate. Kotlin imports remain unchanged.
+The [engineering snapshot](#local-publication) and composite use `bes.max.mir:mir-compose:0.1.0-SNAPSHOT`. To switch to the preview, remove source substitution and the snapshot dependency, enable Maven Central and update the coordinate. Kotlin imports remain unchanged. Check transitive dependencies too. For a JVM application run `gradle dependencyInsight --configuration runtimeClasspath --dependency mir-core`. Gradle can resolve both groups together even though they contain duplicate classes. Inspect the full dependency report for both `bes.max.mir:` and `io.github.besmax.mir:` across modules. Check `debugRuntimeClasspath` and `releaseRuntimeClasspath` on Android and each target’s compile configuration in KMP. Remove the old dependency at its source.
 
 For source development, add `includeBuild("../mir")` to the consumer settings. The checkout directory and the included build name are arbitrary. Prepare the [pinned graphics inputs](GRAPHICS.md#pinned-inputs) before compiling mobile graphics from source.
 
@@ -454,7 +454,7 @@ half-open world rectangles. Empty coverage requests nothing. For example,
 The native [fragment planner](native/include/mir/tiles/plan.h) clips against actual edges,
 deduplicates coverage and tests rotated view visibility under a work ceiling. The Kotlin
 adapter ranks declared levels by log density and retains a 0.15 octave hysteresis advantage.
-See the [implementation sequence](../docs/plans/MIR_TILE_STREAMING.md#delivery-and-exit-tests).
+See the [implementation sequence](https://github.com/besmax/Bmaps/blob/889feedf9b739046159e23eab441c8c2f64ad46c/docs/plans/MIR_TILE_STREAMING.md#delivery-and-exit-tests).
 
 Open one `openTileStream(owner, limits, requestFrame)` per view on a confined dispatcher.
 Replace immutable layer registrations, compose their placement order, then update with a

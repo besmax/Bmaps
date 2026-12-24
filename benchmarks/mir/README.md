@@ -651,6 +651,21 @@ Start one fresh process per profile. Open the raster from the library, capture t
 
 The [ten cycles](motion/honor-viewer-20261223.json) ran composite first (five in 181.4 s), then Maven (five in 181.6 s). Each process kept its PID. Each opening created a fresh map surface that disappeared on return. All ten opening crops matched, as did all ten zoomed crops. Final swipe positions varied within each profile, so use the [timed replay](../../docs/23_CI_CD.md#android-gesture-replay) for gesture parity. Library PSS ranged from 193,471 to 203,311 KiB for composite and 192,654 to 202,093 KiB for Maven. The cycle durations include waits and screenshot capture. This short navigation check cannot establish sustained memory stability or frame pacing.
 
+#### Public release on Honor
+
+On 2026-12-24 Bmaps `50026ac5` repeated the [same Honor protocol](#maven-and-composite-on-honor) with `-Pbmaps.mirMode=composite` and `-Pbmaps.mirMode=published`. [Raw intervals, crop hashes and APK fingerprints](motion/honor-central-20261224.json) cover the eight primary flights in the original order. Both installed APKs matched the build outputs. The Lab DEX, other native libraries and scenes matched between profiles. The published ARM64 renderer matched Central. The first calibration used the whole SurfaceFlinger listing line and returned no times. All measured flights used the layer name through its numeric ID. Consecutive samples overlapped by at least nine presentations.
+
+| Profile | Presentations | Presentations/s | p50 / p95 / p99 / max (ms) | Intervals over 25 ms | Median PSS (MiB) |
+| --- | ---: | ---: | --- | ---: | ---: |
+| Composite | 3,666 | 57.43 | 16.63 / 16.63 / 33.26 / 49.89 | 162 / 3,662 | 327.4 |
+| Central | 3,672 | 57.49 | 16.63 / 16.63 / 33.26 / 182.94 | 145 / 3,668 | 339.5 |
+
+The last public flight contained the only interval over 50 ms, between presentations 67 and 68. The pooled rates lie within the earlier flight ranges. Four runs per profile cannot establish a memory or speed advantage. Two additional flights in published then composite order reached 57.24 and 58.12 presentations/s with maxima of 49.89 ms each. All ten final route crops reproduced the M79 hash. The isolated stall remains unexplained.
+
+Innsbruck at reset and San Francisco terrain matched M79. The first San Francisco menu tap selected Relief. Selecting Buildings by label reproduced the reference in both profiles. With 1.2 seconds between zoom taps, the published Innsbruck terrain crop differed from the composite at 16,880 of 3,052,800 pixels. With effects off, 1,506 pixels differed by at most two channel levels. Each pair of captures within one profile was stable. Reversing the order and allowing 3.6 seconds between taps reproduced both M79 hashes in both profiles. The two missing combinations completed the comparison. With 1.2 seconds and published first, the reference and alternate crops traded places between profiles, including the terrain hash. With 3.6 seconds and composite first, the published crops matched the reference. Composite produced a third terrain hash and the same alternate flat crop. Both builds can reach different settled images. Neither the pause nor the dependency source alone explains the variation.
+
+With `-Pmir.lab=false`, both installed release APKs matched their local hashes. Their DEX and non-Mir native entries matched each other. The published renderer matched Central. Neither library added the repacked nine-tile Innsbruck vector fixture. Both imported the 341-tile Blue Marble raster and reported Ready offline. Each profile retained its PID through five viewer cycles with one map surface on entry and none after leaving. The ten initial and ten zoomed crops reproduced the M79 viewer hashes. Final swipe crops varied within each profile. Library PSS ranged from 184.5 to 189.1 MiB for composite and 145.1 to 193.4 MiB for published. These short runs do not establish a memory trend.
+
 ### Innsbruck on Honor
 
 #### Vector source and screen overlays

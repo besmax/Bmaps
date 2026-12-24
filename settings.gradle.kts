@@ -24,32 +24,57 @@ pluginManagement {
     }
 }
 
-val mirRepository = providers.gradleProperty("bmaps.mirRepository").orNull?.let { path ->
-    val directory = File(path)
-    require(directory.isAbsolute && directory.isDirectory) {
-        "bmaps.mirRepository must point to an existing absolute local Maven repository."
+val localMir = providers.gradleProperty("bmaps.mirRepository").orNull
+val mirMode = providers.gradleProperty("bmaps.mirMode").orNull
+    ?: if (localMir == null) "published" else "local"
+val mirCandidate = providers.gradleProperty("bmaps.mirCandidate").map {
+    it.toBooleanStrictOrNull() ?: error("bmaps.mirCandidate must be true or false.")
+}.getOrElse(false)
+require(mirMode in setOf("composite", "local", "published")) {
+    "bmaps.mirMode must be composite, local or published."
+}
+require((mirMode == "local") == (localMir != null)) {
+    "Only local mode accepts and requires bmaps.mirRepository."
+}
+require(!mirCandidate || mirMode == "local") { "A local Mir candidate requires bmaps.mirRepository." }
+
+val mirPrefix = when {
+    mirMode == "published" -> "published-"
+    mirCandidate -> "preview-"
+    else -> ""
+}
+gradle.extra["bmapsMirPrefix"] = mirPrefix
+
+val mirRepository = when (mirMode) {
+    "published" -> uri("https://repo.maven.apache.org/maven2/")
+    "local" -> {
+        val directory = File(requireNotNull(localMir))
+        require(directory.isAbsolute && directory.isDirectory) {
+            "bmaps.mirRepository must point to an existing absolute local Maven repository."
+        }
+        directory.toURI()
     }
+    else -> null
+}
+if (mirRepository != null) {
     require(providers.gradleProperty("mir.direct").orNull != "true" &&
         providers.gradleProperty("mir.driver").orNull != "direct") {
-        "Published Mir uses bgfx. Select the composite build to experiment with Direct."
+        "Maven builds of Mir use bgfx. Select the composite build to experiment with Direct."
     }
-    directory
 }
 
-val mirCandidate = providers.gradleProperty("bmaps.mirCandidate").orNull == "true"
-require(!mirCandidate || mirRepository != null) { "A local Mir candidate requires bmaps.mirRepository." }
-
 dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
-        mirRepository?.let { directory ->
+        mirRepository?.let { repository ->
             exclusiveContent {
                 forRepository {
                     maven {
                         name = "MirArtifacts"
-                        url = directory.toURI()
+                        url = repository
                     }
                 }
-                if (mirCandidate) filter { includeGroup("io.github.besmax.mir") }
+                if (mirPrefix.isNotEmpty()) filter { includeGroup("io.github.besmax.mir") }
                 else filter { includeGroup("bes.max.mir") }
             }
         }

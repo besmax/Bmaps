@@ -55,3 +55,42 @@ rm -r -- "$work/consumer"
 run_gradle host -p "$work/host" -Pbmaps.mirRepository="$repo" \
     -Pandroid.injected.build.abi=arm64-v8a -Pandroid.injected.testOnly=false \
     :androidApp:assembleDebug :shared:compileKotlinIosSimulatorArm64 :shared:linkDebugFrameworkIosSimulatorArm64
+
+# Xcode invokes a separate Gradle process in this disposable host export.
+cd "$work/host"
+unset BMAPS_MIR_LAB
+cat >> gradle.properties <<'EOF'
+
+org.gradle.workers.max=2
+org.gradle.daemon=false
+mir.lab=false
+mir.driver=bgfx
+mir.direct=false
+EOF
+run_gradle published -I scripts/check_mir_resolution.gradle :androidApp:clean verifyMirResolution \
+    -Pandroid.injected.build.abi=arm64-v8a :androidApp:assembleDebug
+shopt -s nullglob
+apks=(androidApp/build/{intermediates,outputs}/apk/debug/*.apk)
+shopt -u nullglob
+if [[ ${#apks[@]} != 1 ]]; then
+    echo "Expected one fresh debug APK, found ${#apks[@]}" >&2
+    exit 1
+fi
+aar=$(cat build/mirVerification/android.path)
+python3 -B scripts/mir_app_notices.py verify "$aar" "${apks[0]}"
+unzip -p "$aar" jni/arm64-v8a/libmir.so > "$work/mir.so"
+unzip -p "${apks[0]}" lib/arm64-v8a/libmir.so | cmp - "$work/mir.so"
+xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp -configuration Debug \
+    -destination 'generic/platform=iOS Simulator' -derivedDataPath "$work/Derived" \
+    ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build
+python3 -B scripts/mir_app_notices.py verify "$(cat build/mirVerification/simulator.path)" \
+    "$work/Derived/Build/Products/Debug-iphonesimulator/Bmaps.app"
+
+# A warm Central cache must not mask a missing variant in an explicit local candidate.
+mkdir "$work/empty"
+if "${gradle[@]}" -Pbmaps.mirMode=local -Pbmaps.mirRepository="$work/empty" \
+    -Pbmaps.mirCandidate=true :shared:stageMirNoticesIosArm64 > "$work/missing.log" 2>&1; then
+    echo "Missing Mir unexpectedly resolved" >&2
+    exit 1
+fi
+grep -F 'Could not find io.github.besmax.mir:mir-core-iosarm64:' "$work/missing.log" || { cat "$work/missing.log"; exit 1; }
