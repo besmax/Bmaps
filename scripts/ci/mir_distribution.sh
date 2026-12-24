@@ -61,7 +61,6 @@ cd "$work/host"
 unset BMAPS_MIR_LAB
 cat >> gradle.properties <<'EOF'
 
-bmaps.mirMode=published
 org.gradle.workers.max=2
 org.gradle.daemon=false
 mir.lab=false

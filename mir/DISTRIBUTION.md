@@ -2,7 +2,7 @@
 
 ## Release boundary
 
-Build from the independent Mir root. Keep the composite as the default in Bmaps. A published dependency never needs Bmaps, a Gradle include, the producer catalog, a provider login, a shader compiler or a CMake invocation. Source contributors use the [build instructions](README.md#standalone-host-check). Applications own the final framework and app bundle.
+Build from the independent Mir root. A published dependency never needs Bmaps, a Gradle include, the producer catalog, a provider login, a shader compiler or a CMake invocation. Source contributors use the [build instructions](README.md#standalone-host-check). Applications own the final framework and app bundle.
 
 | Entry | Gradle resolution | Intended use |
 | --- | --- | --- |

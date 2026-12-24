@@ -38,11 +38,11 @@ The Bmaps viewer schedules tiles through `MirTileFrames`. The independent [Mir s
 
 ## Mir renderer
 
-Mir with bgfx is the standard renderer for debug and release. No `mir.renderer`, `mir.mobile` or `mir.samples` property is required by Bmaps. Prepare the [pinned graphics sources](../mir/GRAPHICS.md#pinned-inputs) before the first native build. From the repository root, the helper below downloads missing archives and invokes the offline verifier. Renderer builds without a host `shaderc` use the checked-in shader variants after CMake verifies their hashes, source inputs and dependency lock.
+Mir with bgfx is the standard renderer for debug and release. No `mir.renderer`, `mir.mobile` or `mir.samples` property is required by Bmaps. For source development only, configure the [Mir SDK](../mir/MOBILE.md#android-studio-sync) and prepare the [pinned graphics sources](../mir/GRAPHICS.md#pinned-inputs) before the first composite build. From the repository root, the helper below downloads missing archives and invokes the offline verifier. Renderer builds without a host `shaderc` use the checked-in shader variants after CMake verifies their hashes, source inputs and dependency lock.
 
 ```sh
 python3 -B scripts/ci/prepare_mir.py
-./gradlew :androidApp:assembleDebug
+./gradlew -Pbmaps.mirMode=composite :androidApp:assembleDebug
 python3 -B scripts/check_mir_apk.py androidApp/build/outputs/apk/debug/androidApp-debug.apk
 ```
 
@@ -62,16 +62,16 @@ Select the renderer source with `bmaps.mirMode`. Gradle and the Xcode framework 
 
 | Mode | Mir source | Version in the [catalog](../gradle/libs.versions.toml) |
 | --- | --- | --- |
-| `composite` (default) | Included `mir/` checkout, required for Direct | `mir` |
+| `composite` | Included `mir/` checkout, required for Direct | `mir` |
 | `local` | Absolute directory in `bmaps.mirRepository` with the [engineering snapshot](../mir/README.md#local-publication) | `mir` |
 | `local` with `bmaps.mirCandidate=true` | Same directory setting with a [staged preview](../mir/DISTRIBUTION.md) | `mirPreview` |
-| `published` | Maven Central, anonymous resolution of `io.github.besmax.mir` | `mirPublished` |
+| `published` (default) | Maven Central, anonymous resolution of `io.github.besmax.mir` | `mirPublished` |
 
-Both Maven modes exclude the included build and require bgfx. Only local mode accepts a directory. Supplying the directory alone still selects local mode. Remove all three properties to restore the default. Keep the published version pinned until the next release passes public verification. A new local candidate can have a different version.
+Both Maven modes exclude the included build and require bgfx. Only local mode accepts a directory. Supplying the directory alone still selects local mode. To switch back to source, remove the directory and candidate settings and set `bmaps.mirMode=composite`. Remove all three properties to restore the pinned release. Keep the published version pinned until the next release passes public verification. A new local candidate can have a different version.
 
 ```sh
-./gradlew -Pbmaps.mirMode=published :androidApp:assembleDebug
-./gradlew -Pbmaps.mirMode=published --no-configuration-cache -I scripts/check_mir_resolution.gradle verifyMirResolution
+./gradlew :androidApp:assembleDebug
+./gradlew --no-configuration-cache -I scripts/check_mir_resolution.gradle verifyMirResolution
 ```
 
 The [graph check](../scripts/check_mir_resolution.gradle) runs on macOS and records the resolved Android AAR and simulator interop KLIB paths in `build/mirVerification` for the [app notice checks](18_LICENSING_AND_PROVENANCE.md#native-distribution-terms). Bmaps still builds its own native dependencies in every mode.

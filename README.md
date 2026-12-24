@@ -61,13 +61,7 @@ Android requires API 30 or newer. Install the SDK and NDK versions from the cata
 
 Local project builds and local device runs belong to the user. Agents run focused tests without devices and ask before a full test run; see the [verification policy](AGENTS.md#verification-policy). Documentation changes use the [local documentation checks](CONTRIBUTING.md#documentation-maintenance), also run in CI.
 
-Use JDK 21 and Python 3.11 or newer. Install the Android SDK and NDK versions in both [Bmaps](gradle/libs.versions.toml) and [Mir](mir/gradle/libs.versions.toml) catalogs, including SDK CMake 3.22.1 with Ninja. Set `ANDROID_HOME` or configure `sdk.dir` in both builds as explained in [Android Studio sync](mir/MOBILE.md#android-studio-sync).
-
-Before the first IDE sync or native build, fetch and verify the pinned graphics sources. The raster renderer includes precompiled shaders.
-
-```sh
-python3 -B scripts/ci/prepare_mir.py
-```
+Use JDK 21 and Python 3.11 or newer. Install the Android SDK and NDK versions from the [Bmaps catalog](gradle/libs.versions.toml), including SDK CMake 3.22.1 with Ninja. Set `ANDROID_HOME` or configure `sdk.dir`. Bmaps resolves [Mir from Maven Central](docs/9_MAP_ENGINE.md#bmaps-with-maven-artifacts). Only source development needs the Mir checkout and [graphics inputs](docs/9_MAP_ENGINE.md#mir-renderer).
 
 Use Android Studio with the configured JDK/Android SDK to run `androidApp`, or build its APK:
 

@@ -26,7 +26,7 @@ pluginManagement {
 
 val localMir = providers.gradleProperty("bmaps.mirRepository").orNull
 val mirMode = providers.gradleProperty("bmaps.mirMode").orNull
-    ?: if (localMir == null) "composite" else "local"
+    ?: if (localMir == null) "published" else "local"
 val mirCandidate = providers.gradleProperty("bmaps.mirCandidate").map {
     it.toBooleanStrictOrNull() ?: error("bmaps.mirCandidate must be true or false.")
 }.getOrElse(false)
