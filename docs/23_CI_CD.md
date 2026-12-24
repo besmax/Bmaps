@@ -19,6 +19,10 @@ A new run cancels older work for the same PR. Manual runs use a separate group p
 
 The six jobs can run independently. A failed host test leaves device jobs running. All Gradle jobs use JDK 21, the repository wrapper and Gradle caching. The iOS job also caches Kotlin/Native dependencies.
 
+The [Enhanced Caching provider](https://github.com/gradle/actions/blob/v6.5.0/docs/setup-gradle.md#enhanced-caching) separates Gradle User Home entries by job and deduplicates shared content. It uses a [proprietary CI component](https://github.com/gradle/actions/blob/v6.5.0/DISTRIBUTION.md) that is free for public repositories. Fork PRs have read-only Gradle cache access. GitHub scopes PR writes to the merge ref. To warm caches for other PRs, run the existing full workflow manually on trusted `main` after dependency changes. No credentials or signing inputs belong in these caches.
+
+For a cold and warm comparison, run the full workflow twice on the same revision. Compare successful job durations separately from queue time and check the Gradle setup and post steps for cache hits and save conflicts. The distribution summary reports elapsed seconds for the Mir producer, independent consumer and Bmaps host Gradle invocations. Each run still exports fresh source trees and uses a new local Maven repository.
+
 | Job | Environment | Coverage |
 | --- | --- | --- |
 | Quality | Ubuntu 24.04 | Python tests, [documentation checks](../CONTRIBUTING.md#documentation-maintenance), source notices and whitespace in the proposed merge |
