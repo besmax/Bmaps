@@ -12,6 +12,8 @@ cd "$root"
 test -z "$(git status --porcelain -- mir gradlew gradle/wrapper scripts/check_mir_dokka.gradle)" || { echo 'Commit Mir changes first' >&2; exit 1; }
 revision=$(git rev-parse HEAD)
 out=${1:?Pass a new absolute scratch directory}
+mode=${2:---rehearsal}
+[[ $# -le 2 && ( "$mode" == --unsigned || "$mode" == --rehearsal ) ]] || exit 2
 case "$out" in /*) ;; *) exit 2 ;; esac
 mkdir "$out"
 echo "Producer revision $revision"
@@ -30,4 +32,8 @@ export ZERO_AR_DATE=1
     checkKotlinAbi :verifyMirDokka publishAllPublicationsToMirLocalRepository
 python3 -B mir/verification/candidate.py "$out/repo" --stage-from "$out/raw"
 python3 -B mir/verification/android_abi.py "$out/repo"
+if [[ "$mode" == --unsigned ]]; then
+    python3 -B mir/verification/central_bundle.py "$out/repo" "$revision" pin
+    exit 0
+fi
 python3 -B mir/verification/rehearsal.py "$out/deployment" prepare "$out/repo" "$revision"

@@ -58,3 +58,21 @@ python3 -B "$out/mir/verification/rehearsal.py" "$out/deployment" promote "$fing
 For two clean exports of one revision with the same toolchain, run `python3 -B verification/rebuild.py "$first/repo" "$second/repo"` from Mir. The rehearsal fixes the compiler clock to the commit timestamp and maps the export root out of source paths. Compare all unsigned artifacts byte for byte, including archive metadata. The checker identifies individual changed AAR and KLIB entries. It excludes checksums and disposable signatures.
 
 Check the printed revision against the reviewed commit. Record the revision, fingerprint and manifest digest outside the deployment and supply them to both later steps. Run the scripts from the same trusted export within 24 hours. An expired test key requires a new rehearsal. The local service uses separate immutable directories for upload, validation and promotion. Resume a failed validation from the upload, or a failed promotion from the validated copy. Never replace an activated version. The final file repository is `$out/deployment/published/maven`. Every signature is for rehearsal only. No account, release key or remote endpoint is configured.
+
+## Central release bundle
+
+Keep signing on a trusted local machine outside Gradle and PR jobs. Use a clean export of the reviewed producer revision. Review and pin the signing tools separately if they postdate the producer. No Central token is needed to prepare the ZIP. Keep the dedicated GnuPG home, passphrase and offline recovery material outside the checkout, build caches and deployment directory.
+
+Run `bash mir/verification/prepare_candidate.sh "$out" --unsigned` to validate all modules and print the SHA-256 pin over the revision, coordinates and sorted file inventory. Record that pin independently. For a producer predating this option, stop its preparation script after the Android ABI check and use the first command below. Rehearse the same inputs separately. Compare the unsigned bytes before approving signing.
+
+From the reviewed tooling checkout, use the full producer commit ID and the full uppercase fingerprint of the exact signing key. Unlock it through the local GnuPG agent. Use a new ZIP path outside the repository.
+
+```sh
+python3 -B mir/verification/central_bundle.py "$out/repo" "$revision" pin
+python3 -B mir/verification/central_bundle.py "$out/repo" "$revision" sign \
+    "$pin" "$signing_home" "$fingerprint" "$zip"
+```
+
+The signing step copies the validated inputs into private staging, signs only primary files, checks signatures in an isolated public keyring and reads back every ZIP entry. Keep the exact ZIP and its digest. Re-signing changes the bytes. Independently verify the public key from a supported keyserver before upload. Obtain separate approval before sending a key to any server.
+
+Review the [Central conditions](../docs/18_LICENSING_AND_PROVENANCE.md#maven-central-decision) and remaining monthly allowance. Bind approval to the destination, version, revision and signed ZIP SHA-256. Recheck that digest immediately before a single manual-release deployment. Record its ID and inspect validation before promotion. Verify anonymous downloads against the approved archive and public key after propagation. Never retry an ambiguous upload without checking deployment state.
