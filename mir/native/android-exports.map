@@ -1,0 +1,7 @@
+{
+    global:
+        mir_*;
+        Java_bes_max_mir_*;
+    local:
+        *;
+};

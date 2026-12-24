@@ -47,16 +47,20 @@ class MirTileSource private constructor(private val template: TileLayer) {
         fun vector(
             grid: TileGrid, reader: TileReader, layers: List<String>, style: VectorFeatureStyle, paintRevision: Long,
         ): MirTileSource {
-            val names = layers.toList()
-            val painter = TilePainter { target, bytes ->
-                if (target.sourceWidth != 512 || target.sourceHeight != 512)
-                    return@TilePainter MirResult.Err(MirError.InvalidArgument)
-                val rgba = decodeVectorFeatures(bytes, names)?.evaluate(style, target.address.level.toDouble())
-                    ?.renderRgba() ?: return@TilePainter MirResult.Err(MirError.SourceFailure)
-                rgbaTilePainter().paint(target, rgba)
-            }
+            val painter = VectorTilePainter(layers.toList(), style)
             return custom(grid, reader, painter, paintRevision, TileCost(2097152, 0, 128L shl 20))
         }
+    }
+}
+
+internal data class VectorTilePainter(val names: List<String>, val style: VectorFeatureStyle) : TilePainter {
+    override suspend fun paint(target: TileTarget, bytes: ByteArray): MirResult<bes.max.mir.graphics.TextureImage> {
+        if (target.sourceWidth != 512 || target.sourceHeight != 512)
+            return MirResult.Err(MirError.InvalidArgument)
+        if (!mirNativeAvailable()) return MirResult.Err(MirError.DriverFailure)
+        val rgba = decodeVectorFeatures(bytes, names)?.evaluate(style, target.address.level.toDouble())
+            ?.renderRgba() ?: return MirResult.Err(MirError.SourceFailure)
+        return rgbaTilePainter().paint(target, rgba)
     }
 }
 

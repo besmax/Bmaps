@@ -26,6 +26,7 @@ internal class TileCapacity(private val epoch: Long) {
         if (generation != epoch) return null
         require(limit >= 0 && demand >= 0)
         val flags = (if (saturated) 1 else 0) or (if (benefit) 2 else 0) or (if (pressure) 4 else 0)
+        check(bes.max.mir.mirNativeAvailable()) { "Native Mir capacity planner unavailable" }
         val target = tileCapacity(state, limit, demand, event.code, flags)
         check(target in 0..minOf(limit, demand))
         return target

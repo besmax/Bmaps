@@ -25,6 +25,13 @@ sealed interface MirResult<out T> {
     data class Err(val reason: MirError) : MirResult<Nothing>
 }
 
+/**
+ * Whether this process can use Mir native algorithms with a compatible bridge.
+ * On JVM the scene and camera remain available when this returns false.
+ * This check does not acquire a GPU lease or verify driver support.
+ */
+expect fun mirNativeAvailable(): Boolean
+
 /** Failure reported by session, driver or source operations. */
 enum class MirError {
     /** The caller is outside the session’s owner thread. */

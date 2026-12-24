@@ -11,12 +11,9 @@ package bes.max.bmaps.core.mapengine.vector
 import bes.max.mir.VectorMesh
 import bes.max.mir.VectorPaint
 import bes.max.mir.decodeVectorTile
-import bes.max.mir.decodeVectorPaths
 
 /** Fixed local style for the first offline vector package profile. */
 object OfflineVectorStyle {
-    const val MAX_BYTES = 1_048_576
-
     internal val paints = listOf(
         VectorPaint("ocean", 0xff98cce4.toInt()),
         VectorPaint("land", 0xfff1eee4.toInt()),
@@ -35,14 +32,4 @@ object OfflineVectorStyle {
 
     internal fun mesh(bytes: ByteArray): VectorMesh? =
         decodeVectorTile(bytes, paints, pixels = 512, maxTriangles = 16384) as? VectorMesh
-
-    fun acceptsDense(bytes: ByteArray): Boolean =
-        bytes.isNotEmpty() && decodeVectorPaths(bytes, denseVectorLayers) != null
-
-    enum class Content { INVALID, EMPTY, DRAWABLE }
-
-    fun inspect(bytes: ByteArray): Content {
-        val mesh = mesh(bytes) ?: return Content.INVALID
-        return if (mesh.size > 0 || mesh.names.isNotEmpty()) Content.DRAWABLE else Content.EMPTY
-    }
 }

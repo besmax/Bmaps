@@ -6,10 +6,24 @@ License: https://polyformproject.org/licenses/noncommercial/1.0.0
 Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 */
 
+@file:JvmName("MirCapabilities")
+
 package bes.max.mir
 
+/** Returns the result of the first native binding check in this class loader. */
+actual fun mirNativeAvailable(): Boolean = MirJni.available
+
 internal object MirJni {
-    init { System.loadLibrary("mir") }
+    private external fun protocol(): Int
+
+    val available = try {
+        System.loadLibrary("mir")
+        protocol() == 0x10001
+    } catch (_: LinkageError) {
+        false
+    } catch (_: SecurityException) {
+        false
+    }
 
     external fun trackIndex(xy: DoubleArray, values: DoubleArray, tolerance: Double, errors: DoubleArray): Boolean
     external fun trackRender(

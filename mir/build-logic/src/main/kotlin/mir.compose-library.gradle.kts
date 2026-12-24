@@ -26,6 +26,7 @@ val hostArch = when (providers.systemProperty("os.arch").get()) {
     else -> "x64"
 }
 val mobile = mirMobileEnabled
+val renderer = mirRendererEnabled
 if (mobile) pluginManager.apply("mir.compose-android")
 
 kotlin {
@@ -40,6 +41,9 @@ kotlin {
         val floor = catalog.findVersion("ios-minVersion").get().requiredVersion
         listOf(iosArm64(), iosSimulatorArm64()).forEach {
             it.compilerOptions.freeCompilerArgs.add("-Xoverride-konan-properties=minVersion.ios=$floor")
+            if (providers.environmentVariable("MIR_REPRODUCIBLE_ROOT").isPresent) {
+                it.compilerOptions.freeCompilerArgs.add("-Xklib-relative-path-base=${rootProject.projectDir.canonicalPath}")
+            }
         }
     }
     sourceSets {
@@ -54,6 +58,11 @@ kotlin {
             implementation(catalog.findLibrary("kotlin-test").get())
         }
         configureEach {
+            when (name) {
+                "jvmMain" -> kotlin.srcDir("src/noRenderer/kotlin")
+                "androidMain" -> kotlin.srcDir(if (renderer) "src/mirAndroid/kotlin" else "src/noRenderer/kotlin")
+                "iosMain" -> kotlin.srcDir(if (renderer) "src/mirIos/kotlin" else "src/noRenderer/kotlin")
+            }
             if (name == "jvmMain" || name == "iosMain") kotlin.srcDir("src/skiaMain/kotlin")
         }
     }

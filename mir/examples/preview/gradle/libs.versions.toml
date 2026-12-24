@@ -1,0 +1,13 @@
+[versions]
+kotlin = "2.4.10"
+mir = "0.1.0-alpha01"
+
+[libraries]
+android-gradle-plugin = { module = "com.android.tools.build:gradle", version = "9.1.0" }
+activity-compose = { module = "androidx.activity:activity-compose", version = "1.13.0" }
+mir-core = { module = "io.github.besmax.mir:mir-core", version.ref = "mir" }
+mir-compose = { module = "io.github.besmax.mir:mir-compose", version.ref = "mir" }
+
+[plugins]
+kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "kotlin" }
+kotlin-multiplatform = { id = "org.jetbrains.kotlin.multiplatform", version.ref = "kotlin" }

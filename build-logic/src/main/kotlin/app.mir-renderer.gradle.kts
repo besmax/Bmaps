@@ -20,7 +20,7 @@ if (disabledFeatures.isNotEmpty()) {
     // The standalone JVM fixture check can still resolve its own graph.
     configurations.configureEach {
         incoming.beforeResolve {
-            if (dependencies.any { it.group == "bes.max.mir" }) {
+            if (dependencies.any { it.group == "bes.max.mir" || it.group == "io.github.besmax.mir" }) {
                 error("Bmaps requires mobile Mir with the renderer and Compose. Remove overrides for ${disabledFeatures.joinToString()}.")
             }
         }
@@ -44,8 +44,13 @@ kotlin {
     sourceSets.commonMain {
         kotlin.srcDir("src/mirMain/kotlin")
         dependencies {
-            implementation(catalog.findLibrary("mir-core").get())
-            implementation(catalog.findLibrary("mir-compose").get())
+            if (providers.gradleProperty("bmaps.mirCandidate").orNull == "true") {
+                implementation(catalog.findLibrary("preview-mir-core").get())
+                implementation(catalog.findLibrary("preview-mir-compose").get())
+            } else {
+                implementation(catalog.findLibrary("mir-core").get())
+                implementation(catalog.findLibrary("mir-compose").get())
+            }
         }
     }
     sourceSets.configureEach {

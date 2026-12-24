@@ -47,7 +47,7 @@ if (project.path == ":feature:viewer") {
     val directory = if (labEnabled) "mirLab" else "noLab"
     kotlin.sourceSets.commonMain { kotlin.srcDir("src/$directory/kotlin") }
     if (labEnabled) {
-        kotlin.sourceSets.commonMain { dependencies { implementation(libs.findLibrary("mir-core").get()) } }
+        kotlin.sourceSets.commonMain { dependencies { implementation(libs.findLibrary(if (providers.gradleProperty("bmaps.mirCandidate").orNull == "true") "preview-mir-core" else "mir-core").get()) } }
         kotlin.sourceSets.commonTest { kotlin.srcDir("src/mirLabTest/kotlin") }
         val merged = layout.buildDirectory.dir("generated/mirLab/resources")
         val prepareLab = tasks.register<Sync>("mergeMirLabResources") {
@@ -70,5 +70,32 @@ kotlin {
     }
     sourceSets.commonTest.dependencies {
         implementation(libs.findLibrary("kotlinx-coroutines-test").get())
+    }
+}
+
+if (project.path == ":feature:shell" && providers.gradleProperty("bmaps.mirCandidate").orNull == "true") {
+    val directory = layout.buildDirectory.dir("generated/mirCandidate/resources")
+    val prepare = tasks.register<Sync>("prepareMirCandidateResources") {
+        from("src/commonMain/composeResources")
+        exclude("files/third-party/bgfx/**", "files/third-party/android-runtime.txt")
+        into(directory)
+    }
+    compose.resources.customDirectory("commonMain", prepare.map { directory.get() })
+
+    // Compose overlays its Android output when switching from the composite profile.
+    tasks.matching { it.name == "copyAndroidMainComposeResourcesToAndroidAssets" }.configureEach {
+        val assets = layout.buildDirectory.dir("generated/assets/$name")
+        val stale = fileTree(assets) {
+            include("composeResources/*/files/third-party/bgfx/**",
+                "composeResources/*/files/third-party/android-runtime.txt")
+        }
+        doFirst {
+            val root = assets.get().asFile.canonicalFile
+            check(outputs.files.singleFile.canonicalFile == root)
+            for (file in stale) {
+                val relative = file.relativeTo(assets.get().asFile)
+                check(file.canonicalFile == root.resolve(relative) && file.delete()) { "Cannot prune $file" }
+            }
+        }
     }
 }

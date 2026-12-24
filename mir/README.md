@@ -2,14 +2,19 @@
 
 Mir is an independent Gradle build. Its JVM test support module uses the Maven coordinates `bes.max.mir:mir-test-support:0.1.0-SNAPSHOT`. Mir owns its settings, convention build and version catalog.
 
+See the [distribution boundary and proposed coordinates](DISTRIBUTION.md).
+
 ## Connecting Mir
 
-For a project with an existing Compose Multiplatform setup, put the following entry in the consuming version catalog and declare `implementation(libs.mir.compose)` in `commonMain.dependencies`. The current distribution is local. Configure the repository described in [local publication](#local-publication) or include the source checkout. The dependency brings in the core API and the Android runtime brings in its native AAR.
+For the signed **local preview** use the [standalone example](GUIDE.md#run-the-maven-preview). In an existing Compose Multiplatform project, copy its [repository filter](examples/preview/settings.gradle.kts) and add one dependency to `commonMain.dependencies`.
 
-```toml
-[libraries]
-mir-compose = { module = "bes.max.mir:mir-compose", version = "0.1.0-SNAPSHOT" }
+```kotlin
+implementation("io.github.besmax.mir:mir-compose:0.1.0-alpha01")
 ```
+
+Choose `mir-core` instead for a Kotlin plane without Compose. The Compose dependency brings core and the Android runtime pulls in its native AAR. Use Gradle Module Metadata. Keep one version across all targets. Review [permissions and notices](DISTRIBUTION.md#redistributing-binaries) before integrating. The preview has no public download endpoint.
+
+The [engineering snapshot](#local-publication) and composite use `bes.max.mir:mir-compose:0.1.0-SNAPSHOT`. To switch to the preview, remove source substitution and the snapshot dependency, select the preview repository and update the coordinate. Kotlin imports remain unchanged.
 
 For source development, add `includeBuild("../mir")` to the consumer settings. The checkout directory and the included build name are arbitrary. Prepare the [pinned graphics inputs](GRAPHICS.md#pinned-inputs) before compiling mobile graphics from source.
 

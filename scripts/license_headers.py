@@ -30,6 +30,9 @@ DOCUMENTS = {
        for path in (ROOT / "mir/sample-assets/third-party/bgfx").glob("*.txt")},
 }
 
+if (ROOT / "mir").is_dir():
+    DOCUMENTS["mir/verification/third-party/android-runtime.txt"] = "third-party/android-runtime.txt"
+
 
 def source_paths():
     output = subprocess.check_output(

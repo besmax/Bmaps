@@ -138,6 +138,7 @@ internal class AndroidMirDriver private constructor() : MirDriver {
 
     companion object {
         fun create(): MirResult<AndroidMirDriver> {
+            if (!mirNativeAvailable()) return MirResult.Err(MirError.DriverFailure)
             val result = MirResult.Ok(AndroidMirDriver())
             result.value.handle = try {
                 MirJni.create()

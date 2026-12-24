@@ -287,7 +287,8 @@ private class AndroidMirGraphics(recovery: AndroidMirRecovery) {
     private val fatalPath = recovery.fatalPath
     val availability get() = renderer.availability
 
-    fun start(surface: Surface, width: Int, height: Int): MirSurfaceStart<Long> = renderer.start { attempt, output ->
+    fun start(surface: Surface, width: Int, height: Int): MirSurfaceStart<Long> = renderer.start open@{ attempt, output ->
+        if (!bes.max.mir.mirNativeAvailable()) return@open AndroidMirStatus.UNSUPPORTED
         val backend = if (attempt.backend == RendererBackend.Vulkan) 1 else 2
         try {
             MirAndroidNative.start(surface, width, height, backend, fatalPath, attempt.token, output).also {

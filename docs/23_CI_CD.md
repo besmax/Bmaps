@@ -28,7 +28,9 @@ The six jobs can run independently. A failed host test leaves device jobs runnin
 | iOS | macOS 26 ARM64 | `iosSimulatorArm64Test` across modules, including common tests and native Keychain, DEM, SQLite and repository scenarios |
 | Distribution | macOS 26 ARM64 | [Mir isolation and consumption](../scripts/ci/mir_distribution.sh) on full runs |
 
-The distribution job exports Mir and Bmaps into separate directories from the same commit. It uses the repository Gradle launcher and copies pinned graphics archives into the Mir export. It checks the [ABI baselines](../mir/GUIDE.md#api-stability), publishes to a fresh temporary Maven directory, verifies the AAR and Apple variants, runs the independent JVM consumer and builds the Android consumer and iOS executables. The standalone consumer compiles in process with a 3 GiB Gradle heap and 1 GiB of metaspace for the Android build and both Kotlin/Native links. The [Bmaps consumer](9_MAP_ENGINE.md#bmaps-with-maven-artifacts) assembles an ARM64 Android debug APK and links the shared iOS simulator framework without the Mir source tree. No artifacts leave the runner.
+The distribution job exports Mir and Bmaps into separate directories from the same commit. It uses the repository Gradle launcher and copies pinned graphics archives into the Mir export. It checks the [ABI baselines](../mir/GUIDE.md#api-stability), publishes to a fresh temporary Maven directory, checks the [Android native inventory and exports](../mir/DISTRIBUTION.md#android-symbol-boundary) and Apple variants, runs the independent JVM consumer and builds the Android consumer and iOS executables. The standalone consumer compiles in process with a 3 GiB Gradle heap and 1 GiB of metaspace for the Android build and both Kotlin/Native links. The [Bmaps consumer](9_MAP_ENGINE.md#bmaps-with-maven-artifacts) assembles an ARM64 Android debug APK and links the shared iOS simulator framework without the Mir source tree. No artifacts leave the runner.
+
+Quality checks the preview coordinates in both builds and the standalone example. It runs the metadata, notice and deployment unit tests without keys or signing commands. The distribution job uses the engineering snapshot. The [signed local rehearsal](../mir/DISTRIBUTION.md#local-rehearsal) remains separate from PR checks.
 
 Quality uses JDK 21 and Maven to resolve the Kotlin compiler runtime pinned by the Mir catalog. The Maven repository cache key includes the Mir catalog and [resolver](../scripts/ci/kdoc_maven.py). Transient transfer failures, including HTTP 429, allow two retries after 15 and 30 seconds. A failed resolution or empty classpath fails the job. Quality exports `MIR_KDOC_CLASSPATH` for the KDoc checker tests so they can run without a local Kotlin/Native installation.
 
@@ -42,9 +44,21 @@ Before booting a simulator, the iOS job runs the [Mir configuration check](../sc
 
 The iOS job boots an available iPhone and passes its UDID to the Keychain test convention through `bmaps.test.iosDevice`. Gradle uses one worker and the selected CMake through `bmaps.cmake` for PROJ and libtiff. The simulator tests cover KMP test binaries. The Xcode application and physical-device behavior are separate concerns.
 
+### Android gesture replay
+
+[GestureReplayTest](../androidApp/src/androidTest/kotlin/bes/max/bmaps/GestureReplayTest.kt) runs with the other Android app tests. It opens the offline fixture directly in debug mode. The pointer travels 233 pixels left and 155 down in 23 steps of 20 ms. Release follows the last move by 1 ms or 601 ms. Compose advances four seconds on its test clock. The test samples a central 256 × 256 display crop including the native surface. It requires fixture water, a changed image after motion and four matching captures at least 200 ms apart. This checks settled pixels. It does not measure native frame pacing, intermediate camera positions or input latency.
+
+For a local comparison, use a dedicated unlocked ARM64 emulator at 720 × 1280 and 320 dpi with English UI. Build `:androidApp:assembleDebug :androidApp:assembleDebugAndroidTest` with `-Pandroid.injected.build.abi=arm64-v8a` for each [Mir profile](9_MAP_ENGINE.md#bmaps-with-maven-artifacts). Copy `androidApp-debug.apk` and `androidApp-debug-androidTest.apk` to a separate directory per profile before switching builds.
+
+```sh
+python3 -B scripts/ci/gesture_replay.py "$serial" "$compositeDir" "$mavenDir" --reset-app
+```
+
+The [comparison helper](../scripts/ci/gesture_replay.py) replaces the installed debug APKs. **The optional `--reset-app` deletes all Bmaps data on that emulator before each run.** Use it only on a disposable test instance. The helper runs both cases twice per profile, rejects different starting pixels and requires one repeatable final digest per case across both profiles. The two endings must differ. The profile comparison is a separate local check.
+
 ## Results and rollout
 
-Open **Actions → Bmaps CI** or the PR checks to inspect the job summaries. The [JUnit reader](../scripts/ci/results.py) counts passed, failed and skipped cases separately for each Gradle job. A job with no executed cases fails. The aggregate requires every applicable job to succeed. Only the two device jobs may be skipped on drafts.
+Open **Actions → Bmaps CI** or the PR checks to inspect the job summaries. The [JUnit reader](../scripts/ci/results.py) counts passed, failed and skipped cases for jobs that collect test reports. A report with no executed cases fails. The aggregate requires every applicable job to succeed. Android, iOS and distribution may be skipped on drafts.
 
 Failure artifacts expire after five days. They include available HTML and XML reports, a bounded iOS simulator error log or the native test log. Android connected test failures preserve an emulator screenshot, recent Logcat output, the separate crash buffer, process events and Bmaps exit reasons. A setup failure can occur before diagnostics exist. Use synthetic data and offline fixtures. Keep provider credentials, signing material and personal recordings out of CI.
 

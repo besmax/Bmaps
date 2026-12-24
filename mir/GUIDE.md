@@ -2,6 +2,36 @@
 
 Build a map, a live navigator or an image inspector on the same two-dimensional plane. Start with a [working scene](#quick-start), choose a [cookbook recipe](COOKBOOK.md), or jump to [API stability](#api-stability).
 
+## Run the Maven preview
+
+Use the [supported toolchain](DISTRIBUTION.md#release-boundary), a local [rehearsal repository](DISTRIBUTION.md#local-rehearsal) and a copy of [examples/preview](examples/preview). Copy [LICENSE](LICENSE), [NOTICE](NOTICE), [commercial permissions](COMMERCIAL-LICENSE.md) and [third-party information](THIRD-PARTY-NOTICES.md) alongside its settings file. The example has its own catalog and settings. It needs no Bmaps files, source substitution, API key or remote tile service. Run these commands from the example root. Set `repo` to the absolute promoted Maven directory. This combined example configures mobile targets, so use macOS with Xcode and the Android SDK.
+
+```sh
+gradle -Pmir.repository="$repo" verifyPlane :android:assembleRelease
+adb install -r android/build/outputs/apk/release/android-release.apk
+adb shell am start -W org.example.mirpreview/.PreviewActivity
+gradle -Pmir.repository="$repo" linkDebugExecutableIosSimulatorArm64 linkDebugExecutableIosArm64
+xcrun simctl bootstatus "$udid" -b
+python3 -B simulator.py "$repo" "$udid"
+```
+
+Select a single Android target with `ANDROID_SERIAL` and an ARM64 iPhone simulator from `xcrun simctl list devices available` with `udid`. The R8 build uses a debug key for local installation. The [simulator launcher](examples/preview/simulator.py) copies the terms from the matching interop KLIB. Keep the corresponding [notices](DISTRIBUTION.md#redistributing-binaries) in your own app.
+
+The [JVM check](examples/preview/plane/src/jvmMain/kotlin/Plane.kt) resolves core alone. It verifies selection, projection and missing JNI. The mobile [screen](examples/preview/screen/Preview.kt) shows a [floor plan](examples/preview/src/commonMain/kotlin/FloorPlan.kt) in local pixels and a generated Mercator graticule. Tap the orange gate. It turns blue. Tap an empty room to clear selection. Tap the caption above the lower view to replace the native surface. The white grid and orange equator should return. The grid uses normalized world bounds and a single local RGBA tile. Supply your own reader for map imagery.
+
+From the Mir root, run `python3 -B verification/check_android_preview.py` with adb and FFmpeg on PATH against the installed preview on an unlocked 720×1280 ARM64 emulator at 320 dpi in portrait. It checks both panels, selection, native restart and return from Home.
+
+For a two-host check, build `:android:assembleDebug` with the same repository and install `android/build/outputs/apk/debug/android-debug.apk`. Run `python3 -B verification/check_android_handoff.py` from the Mir root on the same emulator. The debug activity keeps both parents attached. Space alternates their visibility. Each switch must produce a submission from the newly visible host and a visible grid and equator. To verify the host-specific pixels and recovery together, select a fresh 720×1280 Android emulator at 320 dpi with `ANDROID_SERIAL`. Run the following from the Mir root with both APKs built, before installing the preview.
+
+```sh
+apk=examples/preview/android/build/outputs/apk
+python3 -B verification/check_android_recovery.py "$apk/debug/android-debug.apk" "$apk/release/android-release.apk"
+```
+
+The check requires adb, FFmpeg and two APKs signed with the same debug key. It checks every recorded switch interval and counts aligned RGB pixels. It rejects hidden-host submissions and checks that only the second host shows the magenta region. It writes failure markers to the debug preview, checks the GLES fallback and terminal stop, then replaces it with the R8 build and checks for a new frame. This simulates persistent evidence of failure. Actual driver crashes require separate device evidence.
+
+For offline API reference, extract the preview version’s `mir-compose-0.1.0-alpha01-javadoc.jar` and open `index.html`. See [API stability](#api-stability) and [mobile tile surface](#mobile-tile-surface) before replacing a custom presenter.
+
 ## Quick start
 
 From the Mir directory, use JDK 21 and Gradle 9.3.1. The first example runs on the JVM with no mobile SDK, GPU, tile service or Bmaps code.
@@ -237,3 +267,34 @@ Run `gradle -Pmir.checkAbi=true checkKotlinAbi` from the default mobile build on
 Only after reviewing intended API changes, regenerate the affected references with `updateKotlinAbi` under the same flag or `android_abi.py --update` with the repository path. Review the diff before committing it.
 
 Before adopting a new revision, compare the public declarations and defaults, run the cookbook and verify the [independent consumer](README.md#local-publication) for each target you ship. The portable and mobile publication checks cover different dependency and linkage paths.
+
+## Native capabilities
+
+Call `mirNativeAvailable()` before constructing a `MirClusterIndex`, building `PathDetail` or using `TilePreparationRamp`. A JVM application without the native library can still build a `MirScene`, project a camera and pick objects. Use the [quick start](#quick-start) on that path. Native availability does not guarantee a mobile surface or GPU lease.
+
+```kotlin
+fun openPlan(owner: CoroutineScope, limits: TileLimits): MirResult<MirRenderer> =
+    if (mirNativeAvailable()) openMirRenderer(owner, limits)
+    else MirResult.Err(MirError.DriverFailure)
+```
+
+The stream factories also check availability directly. A missing or incompatible JNI protocol returns `DriverFailure` before allocating native work. Nullable vector and path operations report failure through their normal return values. JNI availability is fixed on first use in a class loader. Keep the matching Android native dependency selected by Gradle.
+
+## Mobile tile surface
+
+Android 10 (API 29) uses a TextureView to preserve adjacent Compose content. Enable hardware acceleration for the host window and budget for the extra composition pass. Android 11 and later use SurfaceView. On both paths, hiding the window or an ancestor Android view stops the renderer even if Android retains the surface. Showing it starts a fresh stream. Hide the old host before showing its replacement. Opacity alone does not release the renderer.
+
+`MirTileSurface` derives a physical viewport from its native window. It opens a new stream after attachment. Keep your reader and source stable across camera updates. The host caps cold uploads at 8 MiB and retains smaller application limits. The manual presenter API keeps its own budget. A replacement reader must remain usable until earlier work drains. Change the paint revision for different visual rules. Equivalent built-in vector declarations can reuse the same revision.
+
+```kotlin
+@Composable
+fun Drawing(camera: Camera, scan: MirTileSource, report: (MirError) -> Unit) {
+    MirTileSurface(camera, Modifier.fillMaxSize(), onFailure = report) {
+        tileLayer("scan", scan)
+    }
+}
+```
+
+Use the `onFailure` overloads of `MirView` and geographic `MirMap` to distinguish invalid content, closure and driver loss. Their older overloads stop presenting the failed generation without reporting the reason. The surface reports a failed native stop synchronously before draining readers, even during coroutine cancellation. After a fatal graphics error Android can skip Vulkan and try GLES. Fatal GLES and Metal evidence prevents another unsafe start for the same application build. A new Android installation timestamp or Apple bundle build number starts with fresh evidence.
+
+Only one raster window can own bgfx at once. The host retries a busy lease for about two seconds. It stops native work on window destruction. On effect cancellation it stops the device before closing the stream and joining readers. Each new window gets one attempt to finish a previously failed stop. Failure reports a driver error and keeps the owner reserved. A failure callback is not a reader disposal signal. A new window gets an empty texture cache. Use a changed Compose key to retry persistent errors. An accepted viewport is a submission record. Display timing requires platform instrumentation. Keep a custom presenter if you need per-address retry or independent submission control. Owner cancellation closes the frame channel after child work returns. Always close the renderer on its owner thread.

@@ -19,7 +19,7 @@ check(project.path == ":shared") { "Only :shared may generate the application fr
 
 val mirLinkSmoke = providers.gradleProperty("mir.linkSmoke").orNull == "true"
 val catalog = extensions.getByType<VersionCatalogsExtension>().named("libs")
-val mirCore = catalog.findLibrary("mir-core").get()
+val mirCore = catalog.findLibrary(if (providers.gradleProperty("bmaps.mirCandidate").orNull == "true") "preview-mir-core" else "mir-core").get()
 val iosMinimum = catalog.findVersion("mir-ios-minVersion").get().requiredVersion
 
 if (mirLinkSmoke) {
@@ -66,6 +66,47 @@ kotlin {
                     "-framework", "CoreFoundation",
                     "-framework", "Foundation",
                 )
+            }
+        }
+    }
+}
+
+if (providers.gradleProperty("bmaps.mirCandidate").orNull == "true") {
+    val core = mirCore.get()
+    val script = rootProject.layout.projectDirectory.file("scripts/mir_app_notices.py")
+    val sdk = providers.environmentVariable("SDK_NAME").orNull
+    val bundle = providers.environmentVariable("TARGET_BUILD_DIR")
+        .zip(providers.environmentVariable("UNLOCALIZED_RESOURCES_FOLDER_PATH")) { root, path -> File(root, path) }
+    mapOf("IosArm64" to "iphoneos", "IosSimulatorArm64" to "iphonesimulator").forEach { (target, platform) ->
+        val module = "${core.name}-${target.lowercase()}"
+        val interop = configurations.create("mirNotices$target") {
+            isCanBeConsumed = false
+            isTransitive = false
+            attributes.attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage::class.java, "kotlin-api"))
+            attributes.attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category::class.java, Category.LIBRARY))
+        }
+        dependencies.add(interop.name, "${core.group}:$module:${core.version}:cinterop-mir@klib")
+        val destination = layout.buildDirectory.dir("mirNotices/$target")
+        val artifact = interop.elements.map { it.single().asFile }
+        val stage = tasks.register<Exec>("stageMirNotices$target") {
+            inputs.files(interop)
+            inputs.file(script)
+            outputs.dir(destination)
+            executable("python3")
+            argumentProviders.add(CommandLineArgumentProvider {
+                listOf("-B", script.asFile.path, "stage", artifact.get().path, destination.get().asFile.path)
+            })
+        }
+        if (sdk?.startsWith(platform) == true && bundle.isPresent) {
+            val copy = mapOf("Terms" to module, "Graphics" to "mir/third-party/bgfx").map { (kind, path) ->
+                tasks.register<Sync>("embedMir$kind$target") {
+                    dependsOn(stage)
+                    from(destination.map { it.dir(path) })
+                    into(bundle.map { it.resolve(path) })
+                }
+            }
+            tasks.matching { it.name == "embedAndSignAppleFrameworkForXcode" }.configureEach {
+                dependsOn(copy)
             }
         }
     }

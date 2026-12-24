@@ -58,7 +58,22 @@ def visit_archive(cache, entry, files, destination):
                         shutil.copyfileobj(members.extractfile(member), output)
 
 
+SUPPLEMENTAL = {
+    "bgfx/LICENSE": ("bgfx/src/renderer_mtl.h", "bgfx/src/renderer_mtl.cpp"),
+    "bx/LICENSE": ("bx/src/dtoa.cpp",),
+}
+
+
 def notice_bytes(source, files):
+    if source in SUPPLEMENTAL:
+        blocks = []
+        for path in SUPPLEMENTAL[source]:
+            comments = re.findall(rb"/\*.*?\*/", files[path], re.DOTALL)
+            author = b"Milo Yip" if source == "bx/LICENSE" else b"Attila Kocsis"
+            block, = [comment for comment in comments if author in comment]
+            if block not in blocks:
+                blocks.append(block)
+        return files[source] + b"\n" + b"\n".join(blocks) + b"\n"
     if source.endswith("/khronos"):
         notices = []
         for name, data in sorted(files.items()):
@@ -82,6 +97,8 @@ def notice_bytes(source, files):
 def validate(cache, lock, destination):
     sources = lock["notices"].values()
     files = {path: None for path in sources if not path.endswith("/khronos")}
+    for source in sources:
+        files.update(dict.fromkeys(SUPPLEMENTAL.get(source, ())))
     files["bgfx.cmake/CMakeLists.txt"] = None
     files["bgfx/3rdparty/metal-cpp/metal.hpp"] = None
     for entry in lock["archives"]:

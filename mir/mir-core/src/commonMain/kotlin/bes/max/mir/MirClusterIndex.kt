@@ -31,7 +31,7 @@ data class MirClusterPoint(val id: Long, val x: Double, val y: Double, val group
  */
 data class MirClusterNode(val key: Long, val id: Long, val x: Double, val y: Double, val count: Int, val radiusPx: Double)
 
-/** A native planar cluster catalog. Calls on one index are serialized, including [close]. */
+/** A native planar cluster catalog. Requires [mirNativeAvailable] at construction. Calls on one index are serialized, including [close]. */
 class MirClusterIndex {
     private val backend = createMirClusterBackend()
     private var closed = false

@@ -8,7 +8,10 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.mir
 
-internal actual fun createMirClusterBackend(): MirClusterBackend = JniMirClusterIndex()
+internal actual fun createMirClusterBackend(): MirClusterBackend {
+    check(mirNativeAvailable()) { "Native Mir clustering unavailable" }
+    return JniMirClusterIndex()
+}
 
 private const val POINT_WORDS = 5
 private const val NODE_WORDS = 6

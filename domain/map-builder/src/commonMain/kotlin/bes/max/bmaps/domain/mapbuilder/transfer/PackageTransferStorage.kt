@@ -9,7 +9,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 package bes.max.bmaps.domain.mapbuilder.transfer
 
 import bes.max.bmaps.core.mapengine.tiles.RasterTileValidation
-import bes.max.bmaps.core.mapengine.vector.OfflineVectorStyle
+import bes.max.bmaps.core.mapengine.vector.VectorPackageV1
 import bes.max.bmaps.core.mapengine.*
 import bes.max.bmaps.core.mbtiles.*
 import bes.max.bmaps.core.storage.*
@@ -94,7 +94,7 @@ internal suspend fun PackageFiles.readTransfer(source: RawSource, id: PackageId)
             val vectors = if (layer.content.isBasicVector && !layer.isDownloadedVector) VectorCoverage() else null
             database.visitTiles { tile ->
                 if (layer.isDownloadedVector) {
-                    if (!OfflineVectorStyle.acceptsDense(tile.bytes)) throw PackageStorageException(PackageFailure.UnsupportedContent)
+                    if (!VectorPackageV1.acceptsDense(tile.bytes)) throw PackageStorageException(PackageFailure.UnsupportedContent)
                 } else if (vectors != null) {
                     vectors.inspect(tile.bytes)
                 } else {
@@ -150,10 +150,10 @@ private class VectorCoverage {
     private var drawable = false
 
     fun inspect(bytes: ByteArray) {
-        when (OfflineVectorStyle.inspect(bytes)) {
-            OfflineVectorStyle.Content.INVALID -> throw PackageStorageException(PackageFailure.UnsupportedContent)
-            OfflineVectorStyle.Content.EMPTY -> Unit
-            OfflineVectorStyle.Content.DRAWABLE -> drawable = true
+        when (VectorPackageV1.inspect(bytes)) {
+            VectorPackageV1.Content.INVALID -> throw PackageStorageException(PackageFailure.UnsupportedContent)
+            VectorPackageV1.Content.EMPTY -> Unit
+            VectorPackageV1.Content.DRAWABLE -> drawable = true
         }
     }
 

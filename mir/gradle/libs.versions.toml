@@ -3,6 +3,7 @@ skiko = "0.150.1"
 compose = "1.12.0"
 activity = "1.13.0"
 mir = "0.1.0-SNAPSHOT"
+mirPreview = "0.1.0-alpha01"
 junit = "4.13.2"
 
 dokka = "2.3.0"
@@ -17,6 +18,8 @@ native-cmake = "3.22.1"
 ios-minVersion = "16.0"
 
 [libraries]
+preview-mir-core = { module = "io.github.besmax.mir:mir-core", version.ref = "mirPreview" }
+preview-mir-compose = { module = "io.github.besmax.mir:mir-compose", version.ref = "mirPreview" }
 skiko-macos-x64 = { module = "org.jetbrains.skiko:skiko-awt-runtime-macos-x64", version.ref = "skiko" }
 skiko-macos-arm64 = { module = "org.jetbrains.skiko:skiko-awt-runtime-macos-arm64", version.ref = "skiko" }
 skiko-linux-x64 = { module = "org.jetbrains.skiko:skiko-awt-runtime-linux-x64", version.ref = "skiko" }

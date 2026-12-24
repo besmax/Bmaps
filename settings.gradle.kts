@@ -36,6 +36,9 @@ val mirRepository = providers.gradleProperty("bmaps.mirRepository").orNull?.let 
     directory
 }
 
+val mirCandidate = providers.gradleProperty("bmaps.mirCandidate").orNull == "true"
+require(!mirCandidate || mirRepository != null) { "A local Mir candidate requires bmaps.mirRepository." }
+
 dependencyResolutionManagement {
     repositories {
         mirRepository?.let { directory ->
@@ -46,7 +49,8 @@ dependencyResolutionManagement {
                         url = directory.toURI()
                     }
                 }
-                filter { includeGroup("bes.max.mir") }
+                if (mirCandidate) filter { includeGroup("io.github.besmax.mir") }
+                else filter { includeGroup("bes.max.mir") }
             }
         }
         ivy {
@@ -78,7 +82,10 @@ dependencyResolutionManagement {
             }
         }
         mavenCentral {
-            content { excludeGroup("bes.max.mir") }
+            content {
+                excludeGroup("bes.max.mir")
+                excludeGroup("io.github.besmax.mir")
+            }
         }
     }
 }

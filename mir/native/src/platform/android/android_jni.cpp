@@ -177,6 +177,11 @@ mir_status submit(JNIEnv* env, mir_session* session, jintArray kinds, jdoubleArr
 
 extern "C" {
 
+JNIEXPORT jint MIR_JNI(protocol)(JNIEnv*, jobject) {
+    // High word identifies the JNI packet format. Low word identifies the C ABI.
+    return static_cast<jint>((1u << 16) | mir_abi_version());
+}
+
 JNIEXPORT jlong MIR_JNI(create)(JNIEnv*, jobject) {
     std::unique_ptr<AndroidSession> owner(new (std::nothrow) AndroidSession);
     if (!owner || mir_session_create(MIR_ABI_VERSION, &owner->session) != MIR_OK) return 0;

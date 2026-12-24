@@ -8,7 +8,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.domain.mapbuilder.repository
 
-import bes.max.bmaps.core.mapengine.vector.OfflineVectorStyle
+import bes.max.bmaps.core.mapengine.vector.VectorPackageV1
 import bes.max.bmaps.core.database.*
 import bes.max.bmaps.core.di.AppScope
 import bes.max.bmaps.core.mapengine.*
@@ -376,7 +376,7 @@ class LocalPackageRepository(
         val writes = tiles.map {
             val bytes = it.bytes.toByteArray()
             if (layer.isDownloadedVector) {
-                if (!OfflineVectorStyle.acceptsDense(bytes)) fail(PackageFailure.CorruptData)
+                if (!VectorPackageV1.acceptsDense(bytes)) fail(PackageFailure.CorruptData)
             } else require(rasterFormat(bytes) in layer.content.rasterFormats)
             TileWrite(it.key.address(), bytes)
         }

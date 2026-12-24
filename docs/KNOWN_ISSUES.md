@@ -9,6 +9,9 @@ Use the identifiers below in reports and fixes. A report describes an observed s
 | [BM-01](#bm-01) | Completed activity disappears | Owner report, potential data loss |
 | [BM-03](#bm-03) | Local finalization waits for connectivity | Scheduler code risk |
 | [BM-04](#bm-04) | Cyrillic search misses case variants | SQL risk and local SQLite example |
+| [BM-14](#bm-14) | P1 · Bmaps Maven packaging | Published archive verification pending |
+| [BM-15](#bm-15) | P1 · Mir iOS minimum | Runtime coverage gap |
+| [BM-17](#bm-17) | P2 · Mir Android recovery | Injected failures only |
 
 ## BM-01
 
@@ -26,6 +29,18 @@ The [iOS simulator run](https://github.com/besmax/Bmaps/actions/runs/49148408491
 
 **Case-insensitive Cyrillic search can miss results.** [PackageDatabase](../core/database/src/commonMain/kotlin/bes/max/bmaps/core/database/PackageDatabase.kt) and [ActivityCatalog](../core/database/src/commonMain/kotlin/bes/max/bmaps/core/database/ActivityCatalog.kt) use `instr(lower(name), lower(:name))`. In local Python SQLite this expression returned zero for `Карелия` and `карелия`, and one for `Map` and `map`. The app uses bundled SQLite. The expected behavior is consistent matching across case variants, including paginated maps, activities and routes.
 
+
+## BM-14
+
+**Complete Bmaps packaging in [M80.2](plans/NATIVE_MAP_RENDERER.md#m80-deliver-and-verify-the-approved-version).** The local candidate now delivers the notices automatically. Repeat the checks with published dependencies before distributing the Maven-backed app. Compare the final Android and Apple archives against the [consumer inventory](18_LICENSING_AND_PROVENANCE.md#native-distribution-terms). Verify that a missing or altered required file fails the comparison.
+
+## BM-15
+
+**Exercise the minimum iOS runtime.** The [Apple evidence](5_IMPLEMENTATION_PLAN.md#m7910-local-decision) distinguishes deployment targets from execution. Before a stable release, run the [preview](../mir/GUIDE.md#run-the-maven-preview) on iOS 16, including selection and return from background, or reconsider the advertised minimum. Disclose the runtime gap for the preview.
+
+## BM-17
+
+**Distinguish marker injection from a driver crash.** The [automated recovery checks](../mir/GUIDE.md#run-the-maven-preview) cover both recorded failure states and app replacement. If a driver failure occurs, record the app build, device, backend and restart behavior. Verify that the same build avoids the failed backend and can present a new frame when a fallback is available.
 
 ## CI fixes
 
@@ -64,6 +79,10 @@ The [PR checks](https://github.com/besmax/Bmaps/pull/4/checks) report execution 
 **Raster map navigation.** [RasterMapChecks](../androidApp/src/sharedTest/kotlin/bes/max/bmaps/RasterMapChecks.kt) selects the Back icon by its accessibility description and checks the intermediate constructor destination before returning to the library.
 
 ## Resolved issues
+
+### BM-16
+
+**Shared allocation failure coverage.** For Apple host JNI builds with AddressSanitizer in global, configuration-specific or target C++ options and for multi-configuration Apple JNI builds, the [test target](../mir/CMakeLists.txt) binds the existing allocation injector inside a dedicated dylib containing the instrumented JNI target objects. This avoids dependence on interposition from the executable. The regular JNI library stays free of fault injection. See the [control runs](5_IMPLEMENTATION_PLAN.md#m7910-local-decision).
 
 ### BM-13
 
