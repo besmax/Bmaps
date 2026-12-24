@@ -1,5 +1,7 @@
 # Mir public distribution audit
 
+See the [M80.4 post-release audit](#m804-post-release-audit) for the current recommendation and risk owners. The original findings below describe the pre-release checkout.
+
 M79.1 · 2026-12-22 · [besmax/Bmaps at 76fd48b9](https://github.com/besmax/Bmaps/tree/76fd48b96eb174add9bbda28141d5f57e0604a7a/mir)
 
 **Hold public release. Keep the composite.** A separate project can already resolve one Compose dependency, run a floor plan on the JVM and link both mobile targets from local files. A developer trying to display a GPU scene still has to build a presenter. A JVM developer can compile a tile viewer that fails on its first visible tile. Changing the repository location would solve neither problem.
@@ -227,3 +229,94 @@ git diff --check
 ```
 
 The 23 focused boundary and distribution tests and 17 documentation checker tests passed. The KDoc scan covered 901 declarations in 104 files. The documentation, notice and whitespace checks passed. This audit did not rebuild Bmaps, run the complete workflow, launch a mobile app or measure mobile performance. Physical Apple hardware was unavailable.
+
+## M80.4 post-release audit
+
+**Recommend accepting Stage 10 for the alpha01 preview.** Scope is the published Kotlin libraries and their integration at `b3cddde2`. The [release evidence](../5_IMPLEMENTATION_PLAN.md#m801-central-publication) identifies the producer at `889feedf`. `git diff --stat 889feedf..b3cddde2 -- mir/` lists only README, DISTRIBUTION and three verification files (`central_bundle.py`, `prepare_candidate.sh`, `test_central_bundle.py`). The M80.4 follow-up changes only Markdown, including GUIDE and GRAPHICS. `git diff 809b9613 -- mir/verification` is empty against the release tooling revision. No library source or build changes separate these revisions. The composite at this integration revision is the source fallback for alpha01. Restore that checkout and use `-Pbmaps.mirMode=composite` if the published dependency becomes unusable. This review covers the delta from `76fd48b9` and uses the earlier mobile results where indicated.
+
+### Dependency direction and rendering ownership
+
+* The eleven public POMs and corresponding Gradle metadata from the verified Central download reference the release group and version for internal edges. External libraries belong to Kotlin, coroutines and Compose. Compose exposes core and the Android runtime pulls in the native artifact. No published edge leads back to Bmaps. A production source search found no Bmaps imports, MBTiles or OpenFreeMap integration in Mir.
+* The Bmaps settings select one origin. The application and KMP library conventions apply `app.mir-resolution` to check requested and target coordinates. The [resolution check](../../scripts/check_mir_resolution.gradle) separately inspects resolved Android and Apple graphs. Direct Kotlin imports are confined to the map engine and viewer Lab sources and tests. The package check found no production cycle. [M80.3](../5_IMPLEMENTATION_PLAN.md#m803-public-regression) exercised the host without Mir sources.
+* Bmaps owns package readers, provider policy, camera state and map-specific scheduling in `MapRenderer` and `MirTileFrames`. Mir owns projection, layout, picking and rendering. Bmaps uses Mir label layout and history and confirms submitted frames on its platform surfaces. The standalone `MirRenderer` drives its own stream. No `MirTileSurface(` call exists in Bmaps Kotlin sources. These are alternative integrations. The Compose lease guards only its own windows. Mir maintainers must verify mutual exclusion before supporting simultaneous custom and managed hosts. Do not start a second stream for the same view. Keep separate recovery and performance checks until both paths can demonstrate equivalent behavior. The Bmaps renderer team must compare traces before [TS6](MIR_TILE_STREAMING.md#delivery-and-exit-tests). Mir graphics maintainers keep M56 Direct parity outside the bgfx release pending separate approval.
+
+### Consumer experiment
+
+A new JDK 21.0.12.1, Gradle 9.3.1 and Kotlin/JVM 2.4.10 application with an empty Gradle home used Maven Central and only `io.github.besmax.mir:mir-core:0.1.0-alpha01`. The runtime added only stdlib, annotations and coroutines to the JVM library. With no native library, the capability check returned false. In a 640 × 480 drawing two fasteners shared the point (−10000.25, 6024.5). Reversing the layers changed the selected ID to the new top object. An empty pick and a projection round trip also passed. This exercises the plane without a provider, geographic coordinates or UI.
+
+For the final replay use `rootProject.name = "drawing"` in settings, put the probe in `src/main/kotlin/Drawing.kt` and use this build script.
+
+```kotlin
+plugins {
+    kotlin("jvm") version "2.4.10"
+    application
+}
+repositories { mavenCentral() }
+dependencies { implementation("io.github.besmax.mir:mir-core:0.1.0-alpha01") }
+application { mainClass.set("DrawingKt") }
+```
+
+<details>
+<summary>Drawing.kt</summary>
+
+```kotlin
+import bes.max.mir.*
+import kotlin.math.abs
+import bes.max.mir.tiles.*
+import kotlinx.coroutines.runBlocking
+
+fun main() {
+    check(!mirNativeAvailable())
+    runBlocking {
+        val limits = TileLimits(1, 1, 2, 1000, 16, 8, 4096, 4096, 4096, 4096, 4096)
+        check(openMirRenderer(this, limits) == MirResult.Err(MirError.DriverFailure))
+    }
+    check(runCatching { MirClusterIndex() }.exceptionOrNull() is IllegalStateException)
+    check(decodeVectorFeatures(byteArrayOf(1), listOf("room")) == null)
+    val scene = MirScene()
+    val icon = SceneImage(1, 1, byteArrayOf(-1, 0, 0, -1))
+    val origin = ScenePoint(-10000.25, 6024.5)
+    fun pin(id: String) = MarkerLayer("layer-$id", listOf(SceneMarker(id, origin, icon, 24.0)))
+    val view = SceneViewport(Camera(origin.x - 6, origin.y + 23, 2.7, 37.0), 640, 480)
+    for (ids in listOf(listOf("bolt", "nut"), listOf("nut", "bolt"))) {
+        scene.replaceLayers(ids.map(::pin))
+        val frame = scene.frame(view)
+        check(frame.pick(view.project(origin)) == ids.last())
+        check(frame.pick(ScenePoint(10.0, 10.0)) == null)
+        val back = view.unproject(view.project(origin))
+        check(abs(back.x - origin.x) < 1e-9 && abs(back.y - origin.y) < 1e-9)
+    }
+    println("Drawing OK")
+}
+```
+
+</details>
+
+With a populated cache, `gradle --offline clean run dependencies --configuration runtimeClasspath` passed. The selected libraries were mir-core-jvm 0.1.0-alpha01, kotlin-stdlib 2.4.10, annotations 23.0.0 and kotlinx-coroutines-core-jvm 1.11.0 with the matching coroutines BOM.
+
+A second `clean run` with the same Central core JAR (SHA-256 `a5972f3a775136c6f8e4c817b2419de34c9cb3c66cbbbccea4b96d044b74094f`) used different layer and marker IDs, an offset camera, 2.7 pixels per unit and 37° rotation. Picks returned marker IDs and round-trip error stayed below 1e-9 per axis. The [plane client](../../mir/examples/preview/plane/src/jvmMain/kotlin/Plane.kt) missing-library check also passed in the temporary application. `openMirRenderer` returned `DriverFailure`, `MirClusterIndex()` threw `IllegalStateException` and invalid vector input returned null. No linkage error escaped.
+
+[Central metadata](https://repo.maven.apache.org/maven2/io/github/besmax/mir/mir-core/maven-metadata.xml) listed only alpha01 on 2026-12-24. Switching to the current engineering snapshot and back restored the identical Central JAR. Both versions contained 321 identical class files. A deliberately mixed runtime resolved both groups, so consumers must check transitive dependencies too.
+
+For a distinct baseline, export `76fd48b9:mir` and run `:mir-core:publishAllPublicationsToMirLocalRepository` with `-Pmir.mobile=false` and an isolated publication repository. Compile the drawing without the new capability call against both the resulting `bes.max.mir:mir-core:0.1.0-portable-SNAPSHOT` and alpha01. Each compiled client passed on the other runtime alone. The old client also passed after restoring the old runtime. Keeping the alpha01 capability call and substituting the old runtime produced `NoClassDefFoundError` for `MirCapabilities`. Restore compatible client code and dependencies together. This demonstrates a JVM migration for shared APIs. It cannot establish compatibility across public releases or mobile ABIs.
+
+### Disposition of the original risks
+
+| Original priority and risk | Evidence and remaining responsibility |
+| --- | --- |
+| P0 JVM linkage | Closed for the documented subset by the drawing probe and the native availability guard in tile streaming. Mir maintainers must test missing libraries on each release. |
+| P0 mobile host | Closed for the preview by [mobile consumer and recovery checks](../5_IMPLEMENTATION_PLAN.md#m803-public-regression). Mobile maintainers retain [BM-15](../KNOWN_ISSUES.md#bm-15) before stable support and [BM-17](../KNOWN_ISSUES.md#bm-17) before stronger recovery claims. Simulator evidence excludes physical Apple GPU and device signing. |
+| P0 redistribution | Closed for this payload by the [inventory](../18_LICENSING_AND_PROVENANCE.md#mir-redistribution-review) and [package checks](../KNOWN_ISSUES.md#bm-14). Release owner rechecks changed dependencies, notices and terms before another publication. |
+| P0 hosting and identity | Closed by signed publication and anonymous byte comparison. Release owner checks quotas and credentials per release. |
+| P1 stream limits and lifetime | The Compose surface caps upload at 8 MiB. Stream validation limits images to 64 and draws to 10,000, matching the texture cache. The [renderer test](../../mir/mir-core/src/nativeClusterTest/kotlin/bes/max/mir/tiles/RendererReleaseTest.kt) covers equivalent vector declarations. Custom presenters own their upload capacity. Mir maintainers retain reader lifetime and budget tests when admission changes. |
+| P1 API exposure and version skew | [Compatibility policy](../../mir/DISTRIBUTION.md#compatibility), ABI references and resolution checks cover the preview. Evaluate a shared Gradle capability for mixed groups. Before the next release Mir maintainers must run source and compiled alpha01 clients on the candidate, test ordering and native matching, then restore the complete pin. |
+| P1 separate integrations | Both paths were exercised. Bmaps maintainers monitor [BM-18](../KNOWN_ISSUES.md#bm-18) and [BM-19](../KNOWN_ISSUES.md#bm-19) on repeat runs and require green [hosted CI](../../.github/workflows/ci.yml) on the PR carrying the default switch before merging. It includes composite iOS tests and the published distribution job. |
+| P2 scale, packaging and documentation | Mir maintainers should profile offscreen cost and large-coordinate precision before promising large drawing workloads. Measure binary cost before splitting cartography. Keep contributor tooling separate from the [consumer guide](../../mir/GUIDE.md). |
+
+The standalone link check found 301 valid local targets and one incorrect relative path in the packaged `THIRD-PARTY-NOTICES.md`. The [graphics notices](../../mir/sample-assets/third-party/bgfx) are present. Preserve the byte comparison against alpha01. The release owner should correct the navigation link when preparing the next notice baseline. The consumer documentation fixes apply to the source checkout and leave published bytes unchanged.
+
+### Source hosting recommendation
+
+Keep Mir in Bmaps as an independent Gradle build with explicit composite development and published consumption by default. A standalone export passed `gradle --offline -Pmir.checkAbi=true checkKotlinAbi` with cached tools and four pinned graphics archives prepared by `verification/prepare_bgfx.py`. Without those inputs the graphics check stopped as expected. Release preparation still archives the parent wrapper and Dokka script. SCM links, provenance and CI also depend on this repository. A move would add coordination to changes that currently test both consumers together.
+
+Reconsider when maintainer permissions or release cadence need separation. First give Mir independent build tooling and CI, preserve historical source and license links, and rehearse a release and rollback across both repositories. A move requires its own owner decision.

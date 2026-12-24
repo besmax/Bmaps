@@ -714,7 +714,7 @@ The preceding 9.1–9.5 numbers are local to the Stage 9 field checks. The follo
 
 ### Stage 10. Prepare independent Maven distribution (M79–M80)
 
-Use the [M79.1 audit](MIR_DISTRIBUTION_AUDIT.md) as the risk register and [implementation status](../5_IMPLEMENTATION_PLAN.md#mir-distribution) for completed work. Keep Mir in its independent Gradle composite in Bmaps. A move remains an open, separately authorized decision. Keep bgfx as the supported mobile renderer, CPU vector painting as the default and Direct experimental in source builds.
+Use the [M79.1 audit](MIR_DISTRIBUTION_AUDIT.md) as the initial risk register, the [M80.4 audit](MIR_DISTRIBUTION_AUDIT.md#m804-post-release-audit) for risk disposition and [implementation status](../5_IMPLEMENTATION_PLAN.md#mir-distribution) for completed work. Keep Mir in its independent Gradle composite in Bmaps. A move remains an open, separately authorized decision. Keep bgfx as the supported mobile renderer, CPU vector painting as the default and Direct experimental in source builds.
 
 **Proposed first release.** Aim for an explicitly scoped 0.x preview. A developer with a supported Gradle KMP project should add one Compose dependency to display and pick content, or use core alone without UI. Start with a plane in local units. Cartography adds projection and tile addressing. Keep provider, storage and application policy in Bmaps. Make the promised JVM subset safe on a machine without native libraries. Select a repository that permits anonymous reads, subject to the [rights and hosting decision](MIR_DISTRIBUTION_AUDIT.md#rights-and-repository-choice).
 

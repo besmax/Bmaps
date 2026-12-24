@@ -226,7 +226,7 @@ Launch the Android debug motion sample with `--es m27 vulkan --es path clips --e
 
 ## Graphics acceptance
 
-The owner accepted [the M28 evidence](../docs/5_IMPLEMENTATION_PLAN.md#mir-graphics-evidence) for entry to Stage 4 with the following exceptions. M05 limits remain unchanged. Approval to proceed does not establish hardware acceptance.
+The owner accepted [the M28 evidence](https://github.com/besmax/Bmaps/blob/889feedf9b739046159e23eab441c8c2f64ad46c/docs/5_IMPLEMENTATION_PLAN.md#mir-graphics-evidence) for entry to Stage 4 with the following exceptions. M05 limits remain unchanged. Approval to proceed does not establish hardware acceptance.
 
 | Due | Outstanding verification |
 | --- | --- |
@@ -247,11 +247,11 @@ In the M27 sample the upper strip records the camera revision used for the GPU s
 
 From the repository root run `python3 -B mir/verification/measure_motion.py frame-1.png frame-2.png` with FFmpeg on PATH. Supply lossless, unscaled motion captures in order. The JSON reports Compose minus GPU in revisions and pixels. A negative revision difference means Compose shows an older snapshot. Gaps between screenshots count unseen revisions, which can include normally displayed frames. Missing, ambiguous or corrupt strips cannot establish agreement. The decoder recognizes sRGB and the measured Honor primaries. Check the palette before interpreting missing strips on another display.
 
-Save one JSON report per launch as `sample-backend-motion.json` and the matching Mir log as its sibling `.log`. Run `python3 -B mir/verification/trace_motion.py *.json` in the repository root with the report paths. The trace joins the GPU revision to a unique submission, then owner, input and EGL ID to a unique display record. A physical Metal presentation can provide input and display times directly. Ambiguous or unavailable clocks remain empty. For the [S3 replay](../benchmarks/mir/graphics/live-revisions.csv), A denotes the iOS simulator in transaction mode. Compose lagged Mir in 37 of 48 captures and matched in 11. Only the 16 GLES captures had correlated display times. The strips measure relative revision order. They cannot identify the scheduler responsible for the delay.
+Save one JSON report per launch as `sample-backend-motion.json` and the matching Mir log as its sibling `.log`. Run `python3 -B mir/verification/trace_motion.py *.json` in the repository root with the report paths. The trace joins the GPU revision to a unique submission, then owner, input and EGL ID to a unique display record. A physical Metal presentation can provide input and display times directly. Ambiguous or unavailable clocks remain empty. For the [S3 replay](https://github.com/besmax/Bmaps/blob/889feedf9b739046159e23eab441c8c2f64ad46c/benchmarks/mir/graphics/live-revisions.csv), A denotes the iOS simulator in transaction mode. Compose lagged Mir in 37 of 48 captures and matched in 11. Only the 16 GLES captures had correlated display times. The strips measure relative revision order. They cannot identify the scheduler responsible for the delay.
 
 For the S4 controls launch the Android debug sample with `--es m27 gles --es motion Combined --es path gpu` (or `vulkan`). On the iOS simulator pass `m27 Combined gpu`. Repeat with Pan, Zoom and Rotation and substitute `live` or `late` for the path. Live draws the ring in Compose. Late holds one GPU sample during continuous motion. This increases the age of the map input and assumes a scheduler offset that may change. The Android controls retain the API 29 SurfaceView path.
 
-GPU mode draws a reusable marker texture in the same submission as the cyan reference, with the ring centered on the projection and a white glyph ending about 20 px above it. The lower strip still tracks Compose. In this control `distance_px` measures GPU ring to reference alignment, while `delta` measures Compose revision minus GPU revision. Small distances here say nothing about live UI synchronization. Compare the [GPU control](../benchmarks/mir/graphics/gpu-revisions.csv) and [delayed submission](../benchmarks/mir/graphics/late-revisions.csv) with the live replay above. In all three datasets, coordinates identify ring alignment only. Every ios,A row denotes simulator Metal in transaction mode. Physical Metal timing remains unavailable.
+GPU mode draws a reusable marker texture in the same submission as the cyan reference, with the ring centered on the projection and a white glyph ending about 20 px above it. The lower strip still tracks Compose. In this control `distance_px` measures GPU ring to reference alignment, while `delta` measures Compose revision minus GPU revision. Small distances here say nothing about live UI synchronization. Compare the [GPU control](https://github.com/besmax/Bmaps/blob/889feedf9b739046159e23eab441c8c2f64ad46c/benchmarks/mir/graphics/gpu-revisions.csv) and [delayed submission](https://github.com/besmax/Bmaps/blob/889feedf9b739046159e23eab441c8c2f64ad46c/benchmarks/mir/graphics/late-revisions.csv) with the live replay above. In all three datasets, coordinates identify ring alignment only. Every ios,A row denotes simulator Metal in transaction mode. Physical Metal timing remains unavailable.
 
 Use path `base` to test the bottom anchor independently. The renderer crops the white pin from the same texture through its last opaque row and places the bottom midpoint on the projected coordinate. The cyan disc remains visible around it. The magenta calibration ring is absent, so the two-marker decoder should report an incomplete pair in this mode.
 
@@ -275,7 +275,7 @@ python3 -B mir/verification/dense/test_dense.py
 python3 -B -m unittest discover -s mir/verification -p 'test_*motion.py'
 ```
 
-Run `sh mir/verification/dense/run.sh` to print a fresh CPU replay. Alternate this with `sh mir/verification/dense/run.sh reverse` for three pairs of independent processes. Group each run by object count and image mode and take the median of frame_ns divided by one million. Compare counters with the [recorded run](../docs/5_IMPLEMENTATION_PLAN.md#mir-graphics-evidence). Timings vary with JVM warm-up, collection and host load.
+Run `sh mir/verification/dense/run.sh` to print a fresh CPU replay. Alternate this with `sh mir/verification/dense/run.sh reverse` for three pairs of independent processes. Group each run by object count and image mode and take the median of frame_ns divided by one million. Compare counters with the [recorded run](https://github.com/besmax/Bmaps/blob/889feedf9b739046159e23eab441c8c2f64ad46c/docs/5_IMPLEMENTATION_PLAN.md#mir-graphics-evidence). Timings vary with JVM warm-up, collection and host load.
 
 ### Raster transition comparison
 
@@ -283,7 +283,7 @@ For 2×2 texture pages, `mir_bgfx_raster_atlas_frame` accepts a 64-bit slot mask
 
 After building the simulator framework, run `sh mir/iosApp/link.sh iphonesimulator transitions`. Install `mir/build/iosSimulatorArm64/TransitionBoard.app` on the simulator and launch with `m27 Pan raster`. The comparison build uses the same sample bundle ID. Reinstall MirProbe.app for normal motion runs.
 
-The [Metal comparison](../benchmarks/mir/graphics/raster-transitions.png) shows instant replacement on the left and adaptive replacement on the right. From top to bottom the samples use 0, 24, 60 and 120 ms after arrival. A block-sampled local image gains detail while the label moves four texels. Both columns use the same source PNGs. The board displays fixed time samples and cannot measure animation cadence.
+The [Metal comparison](https://github.com/besmax/Bmaps/blob/889feedf9b739046159e23eab441c8c2f64ad46c/benchmarks/mir/graphics/raster-transitions.png) shows instant replacement on the left and adaptive replacement on the right. From top to bottom the samples use 0, 24, 60 and 120 ms after arrival. A block-sampled local image gains detail while the label moves four texels. Both columns use the same source PNGs. The board displays fixed time samples and cannot measure animation cadence.
 
 ## Native dense replay
 
