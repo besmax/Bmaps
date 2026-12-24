@@ -63,6 +63,8 @@ Check the printed revision against the reviewed commit. Record the revision, fin
 
 Keep signing on a trusted local machine outside Gradle and PR jobs. Use a clean export of the reviewed producer revision. Review and pin the signing tools separately if they postdate the producer. No Central token is needed to prepare the ZIP. Keep the dedicated GnuPG home, passphrase and offline recovery material outside the checkout, build caches and deployment directory.
 
+Use two different export directories under a physical path such as `$HOME/Builds`. On macOS, Clang may use `/tmp` when CMake maps `/private/tmp`, embedding the temporary directory in native files. The release pin rejects these paths. Compare the exports with the [rebuild check](#local-rehearsal).
+
 Run `bash mir/verification/prepare_candidate.sh "$out" --unsigned` to validate all modules and print the SHA-256 pin over the revision, coordinates and sorted file inventory. Record that pin independently. For a producer predating this option, stop its preparation script after the Android ABI check and use the first command below. Rehearse the same inputs separately. Compare the unsigned bytes before approving signing.
 
 From the reviewed tooling checkout, use the full producer commit ID and the full uppercase fingerprint of the exact signing key. Unlock it through the local GnuPG agent. Use a new ZIP path outside the repository.

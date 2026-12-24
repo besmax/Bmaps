@@ -19,7 +19,20 @@ from candidate import GROUP, VERSION, require, validate
 from rehearsal import activate, digest, gpg, inventory, packages, temporary_keys, verify
 
 
+def check_native_paths(repo):
+    for path in packages(repo):
+        if path.suffix not in ('.aar', '.klib'):
+            continue
+        with ZipFile(path) as archive:
+            for name in archive.namelist():
+                if name.endswith(('.so', '.a')):
+                    data = archive.read(name)
+                    for root in (b'/Users/', b'/tmp/', b'/var/folders/'):
+                        require(root not in data, f'local build path in {path.name}!{name}')
+
+
 def pin(repo, revision):
+    check_native_paths(repo)
     require(re.fullmatch('[a-f0-9]{40}', revision), 'revision')
     data = dict(group=GROUP, version=VERSION, revision=revision, files=inventory(repo))
     return hashlib.sha256(json.dumps(data, sort_keys=True).encode()).hexdigest()

@@ -73,3 +73,15 @@ class CentralBundleTest(unittest.TestCase):
         for state, usage in [('e', 'scSC'), ('r', 'scSC'), ('u', 'cC')]:
             with self.assertRaises(ValueError):
                 bundle.check_key(key, f'sec:{state}:4096:1:id:123::::::{usage}:::+:\nfpr:::::::::{key}:')
+
+    def test_build_paths_in_native_payload_block_signing(self):
+        for suffix, member in [('aar', 'jni/x86/libmir.so'), ('klib', 'default/targets/ios/included/libbx.a')]:
+            archive = self.repo / f'native.{suffix}'
+            for root in (b'/tmp/random', b'/Users/developer/work'):
+                with ZipFile(archive, 'w') as z:
+                    z.writestr(member, b'prefix\x00' + root + b'/mir/build/deps/bgfx-src/bx/src/bx.cpp')
+                with self.assertRaises(ValueError):
+                    bundle.check_native_paths(self.repo)
+            with ZipFile(archive, 'w') as z:
+                z.writestr(member, b'prefix\x00./mir/build/deps/bgfx-src/bx/src/bx.cpp')
+            bundle.check_native_paths(self.repo)
