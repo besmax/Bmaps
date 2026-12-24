@@ -1,5 +1,6 @@
 [versions]
 mir = "0.1.0-SNAPSHOT"
+mirPublished = "0.1.0-alpha01"
 mirPreview = "0.1.0-alpha01"
 mir-ios-minVersion = "16.0"
 xmlutil = "1.0.1"
@@ -47,7 +48,9 @@ robolectric = "4.16.1"
 play-services-location = "21.4.0"
 
 [libraries]
+published-mir-core = { module = "io.github.besmax.mir:mir-core", version.ref = "mirPublished" }
 preview-mir-core = { module = "io.github.besmax.mir:mir-core", version.ref = "mirPreview" }
+published-mir-compose = { module = "io.github.besmax.mir:mir-compose", version.ref = "mirPublished" }
 preview-mir-compose = { module = "io.github.besmax.mir:mir-compose", version.ref = "mirPreview" }
 mir-core = { module = "bes.max.mir:mir-core", version.ref = "mir" }
 mir-compose = { module = "bes.max.mir:mir-compose", version.ref = "mir" }

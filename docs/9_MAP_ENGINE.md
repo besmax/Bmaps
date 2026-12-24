@@ -58,15 +58,23 @@ The platform adapters submit ordered premultiplied RGBA quads with at most 64 te
 
 ### Bmaps with Maven artifacts
 
-The default build includes the Mir source tree. To exercise the consumer boundary, first [publish the standard mobile artifacts](../mir/README.md#local-publication) into a fresh local directory. Pass the same absolute directory to Bmaps with `-Pbmaps.mirRepository=/absolute/path`. The catalog pins the version. This setting excludes the Mir composite, restricts all `bes.max.mir` modules to that repository and rejects Direct graphics. A missing artifact fails resolution. No public repository or credentials are required.
+Select the renderer source with `bmaps.mirMode`. Gradle and the Xcode framework phase must use the same properties. For an IDE or Xcode session put them in the root `gradle.properties` locally and sync Gradle. A command-line `-P` applies only to that Gradle invocation. Use a clean Xcode build folder when changing modes to avoid stale resources.
 
-For a [local preview candidate](../mir/DISTRIBUTION.md) add `-Pbmaps.mirCandidate=true` to the same command. This requires an explicit local repository and selects the pinned `io.github.besmax.mir` catalog entries. Candidate mode never enables Direct. Remove both properties to return to the composite.
+| Mode | Mir source | Version in the [catalog](../gradle/libs.versions.toml) |
+| --- | --- | --- |
+| `composite` (default) | Included `mir/` checkout, required for Direct | `mir` |
+| `local` | Absolute directory in `bmaps.mirRepository` with the [engineering snapshot](../mir/README.md#local-publication) | `mir` |
+| `local` with `bmaps.mirCandidate=true` | Same directory setting with a [staged preview](../mir/DISTRIBUTION.md) | `mirPreview` |
+| `published` | Maven Central, anonymous resolution of `io.github.besmax.mir` | `mirPublished` |
+
+Both Maven modes exclude the included build and require bgfx. Only local mode accepts a directory. Supplying the directory alone still selects local mode. Remove all three properties to restore the default. Keep the published version pinned until the next release passes public verification. A new local candidate can have a different version.
 
 ```sh
-repository=$(mktemp -d)
-./gradlew -p mir -Pmir.publicationRepository="$repository" publishAllPublicationsToMirLocalRepository
-./gradlew -Pbmaps.mirRepository="$repository" :androidApp:assembleDebug :shared:compileKotlinIosSimulatorArm64
+./gradlew -Pbmaps.mirMode=published :androidApp:assembleDebug
+./gradlew -Pbmaps.mirMode=published --no-configuration-cache -I scripts/check_mir_resolution.gradle verifyMirResolution
 ```
+
+The [graph check](../scripts/check_mir_resolution.gradle) runs on macOS and records the resolved Android AAR and simulator interop KLIB paths in `build/mirVerification` for the [app notice checks](18_LICENSING_AND_PROVENANCE.md#native-distribution-terms). Bmaps still builds its own native dependencies in every mode.
 
 ### Tile loading and transitions
 

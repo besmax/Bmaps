@@ -24,7 +24,7 @@
 | Mir · Stage 8 | [Map graphics](#map-graphics) | M78d–g implemented. Styled tracks, composition, density, comparison and relief have Lab examples. Device acceptance remains partial. |
 | Mir · Stage 9 | [Perspective camera](#perspective-camera) | Optional offline viewer tilt. Perspective, terrain, buildings and flyovers in Mir Lab. Device acceptance remains open. |
 | Mir · Stage 9.1 | [Rendering ownership and correctness](#rendering-ownership-and-correctness) | Merged in PR #12. Stream migration remains conditional. |
-| Mir · Stage 10 | [Mir distribution](#mir-distribution) | [M79 closed with owner acceptance of the local rehearsal](#m7910-local-decision). [M80.1](#m801-central-publication) verified on Maven Central. Bmaps still uses the composite by default. |
+| Mir · Stage 10 | [Mir distribution](#mir-distribution) | [M79 closed with owner acceptance of the local rehearsal](#m7910-local-decision). [M80.2](#m802-published-consumption) supports the published Mir release. The composite remains the default through M80.3. |
 
 This table describes the source tree. The [roadmap](ROADMAP.md) lists planned features. The [issue register](KNOWN_ISSUES.md) distinguishes reports, observed test failures and risks identified in code. The [raster layer size policy](6_CONTRACTS_AND_PACKAGE_FORMAT.md#raster-layer-size-policy) is disabled across the application. Device storage and transfer limits still apply.
 
@@ -232,7 +232,7 @@ The [distribution job](../scripts/ci/mir_distribution.sh) passed locally at `24c
 
 #### Mir distribution
 
-See the [accepted local rehearsal](#m7910-local-decision). The [M79.1 audit](plans/MIR_DISTRIBUTION_AUDIT.md) covers the merged Stage 9.1 sources at `76fd48b9`. The owner reported passing CI for PR #12. The [distribution contract](../mir/DISTRIBUTION.md) defines the preview. The [candidate profile](9_MAP_ENGINE.md#bmaps-with-maven-artifacts) disables substitution. Bmaps still defaults to the composite.
+See the [accepted local rehearsal](#m7910-local-decision). The [M79.1 audit](plans/MIR_DISTRIBUTION_AUDIT.md) covers the merged Stage 9.1 sources at `76fd48b9`. The owner reported passing CI for PR #12. The [distribution contract](../mir/DISTRIBUTION.md) defines the preview. The [Maven profiles](9_MAP_ENGINE.md#bmaps-with-maven-artifacts) disable substitution. Bmaps still defaults to the composite.
 
 **Historical candidate.** On 2026-12-22 the committed export at `82a083ee93cc71ac7e57376e9ce0f9e3e88e4832` produced eleven modules under `io.github.besmax.mir` at `0.1.0-alpha01`. The [local rehearsal](../mir/DISTRIBUTION.md#local-rehearsal) used the disposable fingerprint `14E3DF24A3AE6FAE36D945757E26738E77294326` and manifest SHA-256 `6332a934d14f5635552ce56ec5293f6f31246990a079fa646250013e5da68502`. The destination was a temporary file repository under `deployment/published/maven`. The manifest identifies a test deployment. The owner confirmed the original code rights and control of the GitHub name. No public deployment, account action, license change or release key was involved.
 
@@ -393,7 +393,17 @@ The owner authorized validation of ZIP SHA-256 `eb2eaddd06aaa7f6fcc24ae981a1ed55
 
 Central accepted the ZIP for `USER_MANAGED` validation with HTTP 201 and deployment ID `e683b54b-f96a-42c1-9425-0e68da5deb17`. The owner confirmed VALIDATED in the Portal after the API status request returned HTTP 403. The automation sent no promotion request.
 
-On 2026-12-24 anonymous Maven Central downloads of all 390 paths matched the approved ZIP byte for byte. The downloaded repository passed the signed candidate checks for all eleven modules, including metadata, checksums, mobile binaries and notices. All 65 detached signatures verified with the freshly retrieved public key. This completes M80.1. Bmaps consumption and regression through the public repository remain M80.2 and M80.3.
+On 2026-12-24 anonymous Maven Central downloads of all 390 paths matched the approved ZIP byte for byte. The downloaded repository passed the signed candidate checks for all eleven modules, including metadata, checksums, mobile binaries and notices. All 65 detached signatures verified with the freshly retrieved public key. This completes M80.1. Full application regression belongs to M80.3.
+
+##### M80.2 Published consumption
+
+The [consumer settings](9_MAP_ENGINE.md#bmaps-with-maven-artifacts) select the published release independently of the next local candidate. Before the change the isolated Gradle build failed on a missing included build. With no Mir checkout, the published build produced a debug APK and an unsigned ARM64 simulator app through Xcode. Both passed the [notice checker](18_LICENSING_AND_PROVENANCE.md#native-distribution-terms). Removing or changing the required NOTICE on copies of each package failed verification. This closes [BM-14](KNOWN_ISSUES.md#bm-14) for the tested hosts. No signed iOS device archive or runtime test was part of this check.
+
+Local execution of the [published CI steps](23_CI_CD.md#test-jobs) verified Android compile and debug/release runtime graphs, both Apple compile graphs and both classified notice artifacts. The same seven checks passed with a populated local candidate. An empty local repository and a missing device interop KLIB failed despite cached public artifacts. A forced version initially reached Central. The revised guard rejected the override before lookup. Invalid modes, contradictory properties and Direct in Maven mode failed configuration.
+
+In the same Android workspace, removing the mode properties restored project substitution. Switching back to published artifacts without cleaning passed notice verification and matched all four packaged `libmir.so` files to the resolved AAR byte for byte. A repeat reused the configuration cache. The legacy directory-only invocation built the APK from a fresh local engineering snapshot.
+
+Opus High and Neon High reviewed the consumer boundary in sequence. Follow-up separated the release pin, centralized selection, checked repository URLs and rejected unresolved dependencies. GitHub-hosted CI and the M80.3 regression matrix remain unverified for this change.
 
 #### Perspective camera
 

@@ -9,6 +9,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 import org.gradle.api.artifacts.VersionCatalogsExtension
 
 plugins {
+    id("app.mir-resolution")
     id("org.jetbrains.kotlin.multiplatform")
 }
 

@@ -1,0 +1,77 @@
+/*
+SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+Required Notice: Copyright (c) 2026 Maksim Bespalov.
+Required Notice: Bmaps — https://github.com/besmax/Bmaps
+License: https://polyformproject.org/licenses/noncommercial/1.0.0
+Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
+*/
+
+gradle.settingsEvaluated { settings ->
+    if (settings.rootProject.name != 'Bmaps') return
+    def repo = settings.dependencyResolutionManagement.repositories.getByName('MirArtifacts')
+    def local = settings.providers.gradleProperty('bmaps.mirRepository').orNull
+    def expected = local ? new File(local).toURI() : new URI('https://repo.maven.apache.org/maven2/')
+    assert repo.url == expected
+}
+
+gradle.projectsEvaluated {
+    def app = rootProject.findProject(':androidApp')
+    if (app == null) return
+    rootProject.tasks.register('verifyMirResolution') {
+        doLast {
+            def shared = rootProject.project(':shared')
+            def catalog = shared.extensions.getByType(VersionCatalogsExtension).named('libs')
+            def prefix = gradle.ext.bmapsMirPrefix
+            assert prefix in ['published-', 'preview-']
+            def core = catalog.findLibrary(prefix + 'mir-core').get().get()
+            def group = core.group
+            def version = core.version
+            assert !gradle.includedBuilds.any { it.name == 'mir' }
+            def checkGraph = { configuration, required ->
+                def graph = configuration.incoming.resolutionResult
+                def missing = graph.allDependencies.findAll { it instanceof UnresolvedDependencyResult }
+                assert missing.empty : missing.collect { it.attempted }
+                def names = [] as Set
+                graph.allComponents.each { node ->
+                    def id = node.moduleVersion
+                    assert id?.group != 'bes.max.mir'
+                    if (id?.group == group) {
+                        assert node.id instanceof ModuleComponentIdentifier
+                        assert node.repositoryName == 'MirArtifacts'
+                        assert id.version == version
+                        names.add(id.name)
+                    }
+                }
+                assert names.containsAll(required)
+                println "Mir ${configuration.name} $version from MirArtifacts: $names"
+            }
+            def android = app.configurations.debugRuntimeClasspath
+            def runtime = ['mir-core-android', 'mir-compose-android', 'mir-android-native']
+            checkGraph(android, runtime)
+            checkGraph(app.configurations.releaseRuntimeClasspath, runtime)
+            def engine = rootProject.project(':core:map-engine')
+            def mainAndroid = engine.kotlin.targets.getByName('android').compilations.getByName('main')
+            checkGraph(engine.configurations.getByName(mainAndroid.compileDependencyConfigurationName),
+                       ['mir-core-android', 'mir-compose-android'])
+            def nativeAar = android.incoming.artifactView {
+                componentFilter { it instanceof ModuleComponentIdentifier && it.group == group && it.module == 'mir-android-native' }
+            }.files.singleFile
+            def output = rootProject.layout.buildDirectory.dir('mirVerification').get().asFile
+            output.mkdirs()
+            assert nativeAar.name.endsWith('.aar')
+            new File(output, 'android.path').text = nativeAar.absolutePath
+            ['iosArm64', 'iosSimulatorArm64'].each { target ->
+                def main = shared.kotlin.targets.getByName(target).compilations.getByName('main')
+                def platform = target.toLowerCase(Locale.ROOT)
+                def coreName = 'mir-core-' + platform
+                checkGraph(shared.configurations.getByName(main.compileDependencyConfigurationName),
+                           [coreName, 'mir-compose-' + platform])
+                def interop = shared.configurations.getByName('mirNotices' + target.capitalize())
+                checkGraph(interop, [coreName])
+                def file = interop.singleFile
+                assert file.name.endsWith('-cinterop-mir.klib')
+                if (target == 'iosSimulatorArm64') new File(output, 'simulator.path').text = file.absolutePath
+            }
+        }
+    }
+}

@@ -44,9 +44,9 @@ kotlin {
     sourceSets.commonMain {
         kotlin.srcDir("src/mirMain/kotlin")
         dependencies {
-            if (providers.gradleProperty("bmaps.mirCandidate").orNull == "true") {
-                implementation(catalog.findLibrary("preview-mir-core").get())
-                implementation(catalog.findLibrary("preview-mir-compose").get())
+            if (mirPrefix.isNotEmpty()) {
+                implementation(catalog.findLibrary("${mirPrefix}mir-core").get())
+                implementation(catalog.findLibrary("${mirPrefix}mir-compose").get())
             } else {
                 implementation(catalog.findLibrary("mir-core").get())
                 implementation(catalog.findLibrary("mir-compose").get())

@@ -19,7 +19,7 @@ check(project.path == ":shared") { "Only :shared may generate the application fr
 
 val mirLinkSmoke = providers.gradleProperty("mir.linkSmoke").orNull == "true"
 val catalog = extensions.getByType<VersionCatalogsExtension>().named("libs")
-val mirCore = catalog.findLibrary(if (providers.gradleProperty("bmaps.mirCandidate").orNull == "true") "preview-mir-core" else "mir-core").get()
+val mirCore = catalog.findLibrary("${mirPrefix}mir-core").get()
 val iosMinimum = catalog.findVersion("mir-ios-minVersion").get().requiredVersion
 
 if (mirLinkSmoke) {
@@ -71,7 +71,7 @@ kotlin {
     }
 }
 
-if (providers.gradleProperty("bmaps.mirCandidate").orNull == "true") {
+if (mirPrefix.isNotEmpty()) {
     val core = mirCore.get()
     val script = rootProject.layout.projectDirectory.file("scripts/mir_app_notices.py")
     val sdk = providers.environmentVariable("SDK_NAME").orNull
