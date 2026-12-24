@@ -28,7 +28,18 @@ python3 -B "$mir/verification/prepare_bgfx.py"
 gradle=("$work/host/gradlew" --no-daemon --no-configuration-cache --console=plain --max-workers=2
     -Pmir.mobile=true -Pmir.compose=true -Pmir.renderer=true -Pmir.samples=false
     -Pmir.direct=false -Pmir.driver=bgfx -Pmir.lab=false -Pkotlin.compiler.execution.strategy=in-process)
-"${gradle[@]}" -p "$mir" -Pmir.checkAbi=true -Pmir.publicationRepository="$repo" \
+run_gradle() {
+    local phase=$1 started=$SECONDS
+    shift
+    "${gradle[@]}" "$@"
+    local elapsed=$((SECONDS - started))
+    echo "Mir $phase completed in ${elapsed}s"
+    if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+        echo "- Mir $phase took ${elapsed}s" >> "$GITHUB_STEP_SUMMARY"
+    fi
+}
+
+run_gradle mir -p "$mir" -Pmir.checkAbi=true -Pmir.publicationRepository="$repo" \
     checkKotlinAbi publishAllPublicationsToMirLocalRepository
 python3 -B "$mir/verification/publication_check.py" "$repo" mobile
 python3 -B "$mir/verification/android_abi.py" "$repo"
@@ -37,10 +48,10 @@ mkdir -p "$work/consumer/gradle"
 cp "$mir/gradle/libs.versions.toml" "$work/consumer/gradle/"
 rm -r -- "$mir"
 test ! -e "$mir"
-"${gradle[@]}" -p "$work/consumer" -Pmir.publicationRepository="$repo" \
+run_gradle consumer -p "$work/consumer" -Pmir.publicationRepository="$repo" \
     verifyJvmPublication :android:verifyAndroidPublication \
     linkDebugExecutableIosArm64 linkDebugExecutableIosSimulatorArm64
 rm -r -- "$work/consumer"
-"${gradle[@]}" -p "$work/host" -Pbmaps.mirRepository="$repo" \
+run_gradle host -p "$work/host" -Pbmaps.mirRepository="$repo" \
     -Pandroid.injected.build.abi=arm64-v8a -Pandroid.injected.testOnly=false \
     :androidApp:assembleDebug :shared:compileKotlinIosSimulatorArm64 :shared:linkDebugFrameworkIosSimulatorArm64
