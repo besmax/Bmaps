@@ -68,10 +68,19 @@ mir.lab=false
 mir.driver=bgfx
 mir.direct=false
 EOF
-run_gradle published -I scripts/check_mir_resolution.gradle verifyMirResolution \
+run_gradle published -I scripts/check_mir_resolution.gradle :androidApp:clean verifyMirResolution \
     -Pandroid.injected.build.abi=arm64-v8a :androidApp:assembleDebug
-python3 -B scripts/mir_app_notices.py verify "$(cat build/mirVerification/android.path)" \
-    androidApp/build/outputs/apk/debug/androidApp-debug.apk
+shopt -s nullglob
+apks=(androidApp/build/{intermediates,outputs}/apk/debug/*.apk)
+shopt -u nullglob
+if [[ ${#apks[@]} != 1 ]]; then
+    echo "Expected one fresh debug APK, found ${#apks[@]}" >&2
+    exit 1
+fi
+aar=$(cat build/mirVerification/android.path)
+python3 -B scripts/mir_app_notices.py verify "$aar" "${apks[0]}"
+unzip -p "$aar" jni/arm64-v8a/libmir.so > "$work/mir.so"
+unzip -p "${apks[0]}" lib/arm64-v8a/libmir.so | cmp - "$work/mir.so"
 xcodebuild -project iosApp/iosApp.xcodeproj -scheme iosApp -configuration Debug \
     -destination 'generic/platform=iOS Simulator' -derivedDataPath "$work/Derived" \
     ARCHS=arm64 CODE_SIGNING_ALLOWED=NO build
