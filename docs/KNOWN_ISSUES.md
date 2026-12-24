@@ -11,6 +11,8 @@ Use the identifiers below in reports and fixes. A report describes an observed s
 | [BM-04](#bm-04) | Cyrillic search misses case variants | SQL risk and local SQLite example |
 | [BM-15](#bm-15) | P1 · Mir iOS minimum | Runtime coverage gap |
 | [BM-17](#bm-17) | P2 · Mir Android recovery | Injected failures only |
+| [BM-18](#bm-18) | P2 · Gesture and zoom repeatability | Different settled crops within both profiles |
+| [BM-19](#bm-19) | P2 · Honor flight pacing | One long presentation interval |
 
 ## BM-01
 
@@ -40,6 +42,14 @@ The [iOS simulator run](https://github.com/besmax/Bmaps/actions/runs/49148408491
 ## BM-17
 
 **Distinguish marker injection from a driver crash.** The [automated recovery checks](../mir/GUIDE.md#run-the-maven-preview) cover both recorded failure states and app replacement. If a driver failure occurs, record the app build, device, backend and restart behavior. Verify that the same build avoids the failed backend and can present a new frame when a fallback is available.
+
+## BM-18
+
+**Separate input timing from tile readiness.** Repeat the [gesture comparison](5_IMPLEMENTATION_PLAN.md#m803-public-regression) both idle and during builds. Record camera coordinates and loaded levels alongside the first and last crops. On Honor repeat the [zoom matrix](../benchmarks/mir/README.md#public-release-on-honor) and capture the label set and camera at each tap. Investigate any divergence for identical settled state. Keep the existing pixel assertions.
+
+## BM-19
+
+**Trace the Honor flight if the stall recurs.** Repeat the [public comparison](../benchmarks/mir/README.md#public-release-on-honor) in alternating order. Correlate any interval over 100 ms with renderer submissions, CPU scheduling and SurfaceFlinger timestamps. Escalate if the stall repeats on the published path alone or affects ordinary navigation.
 
 ## CI fixes
 
