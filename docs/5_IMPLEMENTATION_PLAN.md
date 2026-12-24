@@ -24,7 +24,7 @@
 | Mir · Stage 8 | [Map graphics](#map-graphics) | M78d–g implemented. Styled tracks, composition, density, comparison and relief have Lab examples. Device acceptance remains partial. |
 | Mir · Stage 9 | [Perspective camera](#perspective-camera) | Optional offline viewer tilt. Perspective, terrain, buildings and flyovers in Mir Lab. Device acceptance remains open. |
 | Mir · Stage 9.1 | [Rendering ownership and correctness](#rendering-ownership-and-correctness) | Merged in PR #12. Stream migration remains conditional. |
-| Mir · Stage 10 | [Mir distribution](#mir-distribution) | [M79 closed with owner acceptance of the local rehearsal](#m7910-local-decision). [M80.1](#m801-central-validation) is in progress. |
+| Mir · Stage 10 | [Mir distribution](#mir-distribution) | [M79 closed with owner acceptance of the local rehearsal](#m7910-local-decision). [M80.1](#m801-central-publication) verified on Maven Central. Bmaps still uses the composite by default. |
 
 This table describes the source tree. The [roadmap](ROADMAP.md) lists planned features. The [issue register](KNOWN_ISSUES.md) distinguishes reports, observed test failures and risks identified in code. The [raster layer size policy](6_CONTRACTS_AND_PACKAGE_FORMAT.md#raster-layer-size-policy) is disabled across the application. Device storage and transfer limits still apply.
 
@@ -381,7 +381,7 @@ Opus High followed by Neon High reviewed the replay. The final runs launched wit
 **Reviewed producer.** Repeated both clean exports at `df91173c` after the host test changes. All 65 unsigned artifacts and 383 AAR and KLIB members matched within that revision. The local rehearsal validated and promoted manifest SHA-256 `cd2b8fafb67913bddd18f8b04de4475f15554361c521f73d86754b02c2d3bd2d` with disposable fingerprint `E809E428BEBA2BA618D8D51CF909968EA6CE02F7`. The existing debug APK and simulator bundle passed notice checks against these artifacts. The mobile regression counts above refer to their respective earlier exports. Between `1f0efdfa` and `df91173c`, the Apple archive differences were confined to the compiler clock in both copies of `libbx.a`. Rebuilding only `bx.cpp.o` with each commit's `SOURCE_DATE_EPOCH`, relinking and stripping reproduced each revision's four Android libraries exactly. Recheck the intended release commit before external signing.
 
 
-##### M80.1 Central validation
+##### M80.1 Central publication
 
 The owner confirmed the [Central hosting rights and publishing purpose](18_LICENSING_AND_PROVENANCE.md#maven-central-decision) and authorized local signing with a dedicated protected key. The initial validation approval covered a superseded ZIP with embedded temporary paths. It was never sent to Central.
 
@@ -389,9 +389,11 @@ The [release bundle](../mir/DISTRIBUTION.md#central-release-bundle) for `io.gith
 
 Compared with `df91173c`, rebuilding `bx.cpp` with the release commit clock and relinking reproduced the two Apple `libbx.a` archives and all four stripped Android libraries. A scan of 14,236 entries inside the release JARs, KLIBs and AARs found no local account or export paths. The ten distinct external POMs declared by the modules returned HTTP 200 from Central.
 
-The owner authorized validation of ZIP SHA-256 `eb2eaddd06aaa7f6fcc24ae981a1ed55cb51eae120caf96797cb3006956d69df` only. It contains 390 files across eleven modules, 41,838,397 bytes compressed and 45,685,055 bytes unpacked. Verification from this ZIP with a fresh keyring and the Ubuntu keyserver certificate `025197CB73A6C0FCD7CCB37F76BEBF769FF3D6D7` passed all 65 SHA-256 signatures. Opus High and Neon High reviewed the signing path and the final candidate evidence in sequence. Both found no remaining technical blocker after clarification of the two ZIP identities. Public release requires a separate decision.
+The owner authorized validation of ZIP SHA-256 `eb2eaddd06aaa7f6fcc24ae981a1ed55cb51eae120caf96797cb3006956d69df` only. It contains 390 files across eleven modules, 41,838,397 bytes compressed and 45,685,055 bytes unpacked. Verification from this ZIP with a fresh keyring and the Ubuntu keyserver certificate `025197CB73A6C0FCD7CCB37F76BEBF769FF3D6D7` passed all 65 SHA-256 signatures. Opus High and Neon High reviewed the signing path and the final candidate evidence in sequence. Both found no remaining technical blocker after clarification of the two ZIP identities.
 
-Central accepted the ZIP for `USER_MANAGED` validation with HTTP 201 and deployment ID `e683b54b-f96a-42c1-9425-0e68da5deb17`. The status request returned HTTP 403. Check the existing deployment before any further action. No publication request was sent.
+Central accepted the ZIP for `USER_MANAGED` validation with HTTP 201 and deployment ID `e683b54b-f96a-42c1-9425-0e68da5deb17`. The owner confirmed VALIDATED in the Portal after the API status request returned HTTP 403. The automation sent no promotion request.
+
+On 2026-12-24 anonymous Maven Central downloads of all 390 paths matched the approved ZIP byte for byte. The downloaded repository passed the signed candidate checks for all eleven modules, including metadata, checksums, mobile binaries and notices. All 65 detached signatures verified with the freshly retrieved public key. This completes M80.1. Bmaps consumption and regression through the public repository remain M80.2 and M80.3.
 
 #### Perspective camera
 
