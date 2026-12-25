@@ -11,6 +11,7 @@ Use this guide to select documentation, not as a mandatory reading checklist:
 
 | Task area | Relevant documentation |
 | --- | --- |
+| Engineering standards audit and adoption | [Baseline and pilot](docs/plans/ENGINEERING_STANDARDS.md) |
 | Code organization, comments, commit language, function design, dependency injection and result types | [Code style](CODE_STYLE.md) |
 | Product scope and requirements | [Product scope](docs/1_VISION_AND_PRODUCT.md) |
 | Architecture, dependency flow and umbrella boundaries | [Dependency flow](docs/2_ARCHITECTURE.md#1-macro-architecture--dependency-flow), [Umbrella](docs/2_ARCHITECTURE.md#2-the-umbrella-pattern-shared) |
