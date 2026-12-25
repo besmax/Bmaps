@@ -4,11 +4,23 @@
 
 **Bmaps** is an Android and iOS mapping app built with Mir. Use the regular app to see how the engine handles offline maps and recorded routes. Open **Mir Lab** to change one rendering option at a time and compare the results on your device.
 
-[Try Mir Lab](#try-mir-lab) · [Watch the demos](#rendering-gallery) · [Explore Bmaps](#mir-in-the-app) · [Use Mir in your project](#use-mir-in-your-project)
+[Animated markers](#animated-markers-and-photos) · [Try Mir Lab](#try-mir-lab) · [Watch the demos](#rendering-gallery) · [Explore Bmaps](#mir-in-the-app) · [Use Mir in your project](#use-mir-in-your-project)
 
 ![A cursor follows a dashed route across the Atlantic, Africa and Asia. The stroke changes from blue to orange with distance.](docs/media/mir/track.gif)
 
 **One million input vertices.** The line follows a synthetic route over NASA Blue Marble. Mir simplifies the visible geometry as the camera moves. The gradient follows distance along the original path. In Lab, select **All markers → Track**, choose **Vertices → 1000000**, then enable **Distance gradient** and **Moving dashes**. Toggle **Adaptive detail** and zoom into a bend to [inspect the trade-off](docs/9_MAP_ENGINE.md#track-gradient-preview).
+
+## Animated markers and photos
+
+A marker can show live progress or hold a whole photo album. In Mir Lab, Mir keeps each marker anchored as you pan. Compose draws the animated card and opens a swipeable gallery when you tap a photo group.
+
+| [Live progress · 5 s](docs/media/mir/pulse.mp4) | [Four photos in one marker · 11 s](docs/media/mir/gallery.mp4) |
+| --- | --- |
+| [![The ring and progress bar on a Pulse card animate as the map moves across North Africa.](docs/media/mir/pulse.gif)](docs/media/mir/pulse.mp4) | [![A four-photo grid opens into a gallery. Swipe from Grand Canyon to Mount Rainier, Yosemite and Yellowstone.](docs/media/mir/gallery.gif)](docs/media/mir/gallery.mp4) |
+
+In [Mir Lab](#try-mir-lab), choose **Blue Marble → All markers**, set the count to **100**, keep **Hybrid markers** and tap **Reset**. Drag the map, then tap the four-photo grid near the center and swipe through the images. Switch to **Photo groups** to compare stacks, fans and grids. See [how Bmaps builds the gallery](feature/viewer/src/mirLab/kotlin/bes/max/bmaps/feature/viewer/lab/MirLabArtwork.kt) and [how to use photos as markers in Mir](mir/GUIDE.md#markers).
+
+**[Photo credits](feature/viewer/src/mirLab/composeResources/files/lab/credits.txt).** Cropped and resized from Grand Canyon by Michael Quinn, National Park Service, and Yosemite by Tim Wilson (both [CC BY 2.0](https://creativecommons.org/licenses/by/2.0/)), Mount Rainier by Vulturesong (CC0) and Yellowstone by Jan Kronsell (public domain).
 
 ## Try Mir Lab
 
