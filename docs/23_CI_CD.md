@@ -4,20 +4,20 @@
 
 ## Triggers
 
-| Event | Checks |
-| --- | --- |
-| Open, push to, or reopen a draft PR targeting `main` | Quality, host and native |
-| Open, push to, or reopen a regular PR targeting `main` | All six jobs |
-| Mark a draft ready for review | All six jobs |
-| Convert a PR to draft | Quality, host and native |
-| Run workflow manually from Actions | All six jobs on the selected ref |
-| Push without a PR | None |
+| Event | Documentation only | Other changes |
+| --- | --- | --- |
+| Open, update, reopen or convert to a draft PR targeting `main` | Quality | Quality, host and native |
+| Open, update, reopen or mark a PR ready for review targeting `main` | Quality | All six jobs |
+| Run workflow manually from Actions | All six jobs | All six jobs |
+| Push without a PR | None | None |
 
-A new run cancels older work for the same PR. Manual runs use a separate group per ref. Documentation changes follow the same rules as code changes. A merge to `main` does not repeat the PR run.
+[Classify changes](../scripts/ci/scope.py) compares the proposed merge to its first parent, including both paths of a rename. The shorter run covers Markdown under `docs/`, listed project and Mir guides, and showcase images and videos under `docs/media/mir/`. A single unlisted path, including a packaged notice, test fixture or workflow file, keeps the normal checks. An empty diff also keeps them.
+
+A new run cancels older work for the same PR. Manual runs use a separate group per ref. A merge to `main` does not repeat the PR run.
 
 ## Test jobs
 
-The six jobs can run independently. A failed host test leaves device jobs running. All Gradle jobs use JDK 21, the repository wrapper and Gradle caching. The iOS job also caches Kotlin/Native dependencies.
+Quality starts alongside classification. The other five jobs wait for classification and can then run independently. A failed host test leaves device jobs running. All Gradle jobs use JDK 21, the repository wrapper and Gradle caching. The iOS job also caches Kotlin/Native dependencies.
 
 The [Enhanced Caching provider](https://github.com/gradle/actions/blob/v6.5.0/docs/setup-gradle.md#enhanced-caching) separates Gradle User Home entries by job and deduplicates shared content. It uses a [proprietary CI component](https://github.com/gradle/actions/blob/v6.5.0/DISTRIBUTION.md) that is free for public repositories. Fork PRs have read-only Gradle cache access. GitHub scopes PR writes to the merge ref. To warm caches for other PRs, run the existing full workflow manually on trusted `main` after dependency changes. No credentials or signing inputs belong in these caches.
 
@@ -68,7 +68,7 @@ The [comparison helper](../scripts/ci/gesture_replay.py) replaces the installed 
 
 ## Results and rollout
 
-Open **Actions → Bmaps CI** or the PR checks to inspect the job summaries. The [JUnit reader](../scripts/ci/results.py) counts passed, failed and skipped cases for jobs that collect test reports. A report with no executed cases fails. The aggregate requires every applicable job to succeed. Android, iOS and distribution may be skipped on drafts.
+Open **Actions → Bmaps CI** or the PR checks to inspect the job summaries. The [JUnit reader](../scripts/ci/results.py) counts passed, failed and skipped cases for jobs that collect test reports. A report with no executed cases fails. The aggregate requires a valid classification and a successful Quality job. It accepts skipped jobs only as listed in [Triggers](#triggers). Failures and cancellations always block success.
 
 Failure artifacts expire after five days. They include available HTML and XML reports, a bounded iOS simulator error log or the native test log. Android connected test failures preserve an emulator screenshot, recent Logcat output, the separate crash buffer, process events and Bmaps exit reasons. A setup failure can occur before diagnostics exist. Use synthetic data and offline fixtures. Keep provider credentials, signing material and personal recordings out of CI.
 
