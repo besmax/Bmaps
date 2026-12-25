@@ -9,7 +9,9 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 package bes.max.bmaps.feature.shell.settings.ui
 
 import bes.max.bmaps.feature.shell.about.ui.ProjectLicensingContent
+import bes.max.bmaps.feature.shell.settings.presentation.MapSettingsUi
 import bes.max.bmaps.feature.shell.settings.presentation.PreferenceSetting
+import bes.max.bmaps.feature.shell.settings.presentation.PreferenceStatus
 import bes.max.bmaps.feature.shell.settings.presentation.PreferencesState
 import bes.max.bmaps.feature.shell.settings.presentation.PreferencesViewModel
 import androidx.compose.foundation.layout.*
@@ -34,10 +36,26 @@ import dev.zacsweers.metrox.viewmodel.metroViewModel
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(onBack: () -> Unit, viewModel: PreferencesViewModel = metroViewModel()) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    SettingsContent(
+        state, onBack, viewModel::loadPreferences, viewModel::selectTheme,
+        viewModel::clusterMapObjects, viewModel::selectCoordinateSystem, viewModel::selectCoordinateFormat,
+    )
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SettingsContent(
+    state: PreferencesState,
+    onBack: () -> Unit,
+    retry: () -> Unit,
+    selectTheme: (ThemePreference) -> Unit,
+    cluster: (Boolean) -> Unit,
+    selectSystem: (String) -> Unit,
+    selectFormat: (CoordinateFormat) -> Unit,
+) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val landscape = maxWidth > maxHeight && maxWidth >= 600.dp
         Scaffold(topBar = {
@@ -51,21 +69,21 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: PreferencesViewModel = metroVi
                         horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                         Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(vertical = 16.dp),
                             verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                            SettingsLoadState(state, viewModel::loadPreferences)
-                            if (!state.isLoading && !state.loadFailed) AppearanceSettings(state, viewModel)
+                            SettingsLoadState(state.isLoading, state.loadFailed, retry)
+                            if (state.ready) AppearanceSettings(state.selectedTheme, state.status(PreferenceSetting.THEME), selectTheme)
                             ProjectLicensingContent()
                         }
                         Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState()).padding(vertical = 16.dp)) {
-                            if (!state.isLoading && !state.loadFailed) MapSettings(state, viewModel)
+                            if (state.ready) MapSettings(state.mapSettings, cluster, selectSystem, selectFormat)
                         }
                     }
                 } else {
                     Column(Modifier.widthIn(max = 720.dp).fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                        SettingsLoadState(state, viewModel::loadPreferences)
-                        if (!state.isLoading && !state.loadFailed) {
-                            AppearanceSettings(state, viewModel)
-                            MapSettings(state, viewModel)
+                        SettingsLoadState(state.isLoading, state.loadFailed, retry)
+                        if (state.ready) {
+                            AppearanceSettings(state.selectedTheme, state.status(PreferenceSetting.THEME), selectTheme)
+                            MapSettings(state.mapSettings, cluster, selectSystem, selectFormat)
                         }
                         ProjectLicensingContent()
                     }
@@ -76,9 +94,9 @@ fun SettingsScreen(onBack: () -> Unit, viewModel: PreferencesViewModel = metroVi
 }
 
 @Composable
-private fun SettingsLoadState(state: PreferencesState, retry: () -> Unit) {
-    if (state.isLoading) CircularProgressIndicator()
-    if (state.loadFailed) {
+private fun SettingsLoadState(loading: Boolean, failed: Boolean, retry: () -> Unit) {
+    if (loading) CircularProgressIndicator()
+    if (failed) {
         Text(stringResource(Res.string.your_preferences_could_not_be_loaded), color = MaterialTheme.colorScheme.error)
         TextButton(onClick = retry) { Text(stringResource(Res.string.retry)) }
     }
@@ -86,14 +104,14 @@ private fun SettingsLoadState(state: PreferencesState, retry: () -> Unit) {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun AppearanceSettings(state: PreferencesState, model: PreferencesViewModel) {
+private fun AppearanceSettings(selected: ThemePreference, status: PreferenceStatus, select: (ThemePreference) -> Unit) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(stringResource(Res.string.appearance), style = MaterialTheme.typography.titleMedium)
             SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
                 ThemePreference.entries.forEachIndexed { index, theme ->
-                    SegmentedButton(selected = state.selectedTheme == theme, modifier = Modifier.heightIn(min = 48.dp), icon = {},
-                        onClick = { model.selectTheme(theme) }, enabled = PreferenceSetting.THEME !in state.saving,
+                    SegmentedButton(selected = selected == theme, modifier = Modifier.heightIn(min = 48.dp), icon = {},
+                        onClick = { select(theme) }, enabled = status.enabled,
                         shape = SegmentedButtonDefaults.itemShape(index, ThemePreference.entries.size)) {
                         Text(stringResource(when (theme) {
                             ThemePreference.SYSTEM -> Res.string.system
@@ -103,58 +121,78 @@ private fun AppearanceSettings(state: PreferencesState, model: PreferencesViewMo
                     }
                 }
             }
-            SettingStatus(state, PreferenceSetting.THEME)
+            SettingStatus(status)
         }
     }
 }
 
 @Composable
-private fun MapSettings(state: PreferencesState, model: PreferencesViewModel) {
+private fun MapSettings(
+    state: MapSettingsUi,
+    cluster: (Boolean) -> Unit,
+    selectSystem: (String) -> Unit,
+    selectFormat: (CoordinateFormat) -> Unit,
+) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(
-                value = state.clusterMapObjects, enabled = PreferenceSetting.CLUSTERING !in state.saving,
-                role = Role.Switch, onValueChange = model::clusterMapObjects,
-            ), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Column(Modifier.weight(1f)) {
-                    Text(stringResource(Res.string.cluster_map_objects))
-                    Text(stringResource(Res.string.cluster_map_objects_hint), style = MaterialTheme.typography.bodySmall)
-                }
-                Switch(state.clusterMapObjects, onCheckedChange = null, enabled = PreferenceSetting.CLUSTERING !in state.saving)
-            }
-            SettingStatus(state, PreferenceSetting.CLUSTERING)
+            ClusteringSetting(state.clusterMapObjects, state.clusteringStatus, cluster)
             HorizontalDivider()
-            Text(stringResource(Res.string.default_coordinate_system), style = MaterialTheme.typography.titleMedium)
-            Column(Modifier.selectableGroup()) {
-                DisplayCoordinateSystem.entries.forEach { system ->
-                    SettingOption(selected = state.defaultCoordinateSystem == system.identifier,
-                        enabled = PreferenceSetting.COORDINATE_SYSTEM !in state.saving,
-                        onClick = { model.selectCoordinateSystem(system.identifier) }, label = stringResource(when (system) {
-                            DisplayCoordinateSystem.WGS_84 -> Res.string.wgs_84
-                            DisplayCoordinateSystem.PULKOVO_1942 -> Res.string.pulkovo_1942
-                            DisplayCoordinateSystem.PZ_90_11 -> Res.string.pz_90_11
-                        }))
-                }
-            }
-            SettingStatus(state, PreferenceSetting.COORDINATE_SYSTEM)
-            if (DisplayCoordinateSystem.fromIdentifier(state.defaultCoordinateSystem) != null) {
+            CoordinateSystems(state.coordinateSystem, state.systemStatus, selectSystem)
+            if (state.coordinateFormat != null) {
                 HorizontalDivider()
-                Text(stringResource(Res.string.coordinate_format), style = MaterialTheme.typography.titleMedium)
-                Column(Modifier.selectableGroup()) {
-                    CoordinateFormat.entries.forEach { format ->
-                        SettingOption(selected = state.coordinateFormat == format,
-                            enabled = PreferenceSetting.COORDINATE_FORMAT !in state.saving,
-                            onClick = { model.selectCoordinateFormat(format) }, label = stringResource(when (format) {
-                                CoordinateFormat.DECIMAL_DEGREES -> Res.string.coordinate_decimal
-                                CoordinateFormat.DEGREES_MINUTES -> Res.string.coordinate_minutes
-                                CoordinateFormat.DEGREES_MINUTES_SECONDS -> Res.string.coordinate_seconds
-                            }))
-                    }
-                }
-                SettingStatus(state, PreferenceSetting.COORDINATE_FORMAT)
+                CoordinateFormats(state.coordinateFormat, state.formatStatus, selectFormat)
             }
         }
     }
+}
+
+@Composable
+private fun ClusteringSetting(enabled: Boolean, status: PreferenceStatus, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(
+        value = enabled, enabled = status.enabled,
+        role = Role.Switch, onValueChange = onChange,
+    ), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(Res.string.cluster_map_objects))
+            Text(stringResource(Res.string.cluster_map_objects_hint), style = MaterialTheme.typography.bodySmall)
+        }
+        Switch(enabled, onCheckedChange = null, enabled = status.enabled)
+    }
+    SettingStatus(status)
+}
+
+@Composable
+private fun CoordinateSystems(selected: String, status: PreferenceStatus, select: (String) -> Unit) {
+    Text(stringResource(Res.string.default_coordinate_system), style = MaterialTheme.typography.titleMedium)
+    Column(Modifier.selectableGroup()) {
+        DisplayCoordinateSystem.entries.forEach { system ->
+            SettingOption(selected = selected == system.identifier,
+                enabled = status.enabled,
+                onClick = { select(system.identifier) }, label = stringResource(when (system) {
+                    DisplayCoordinateSystem.WGS_84 -> Res.string.wgs_84
+                    DisplayCoordinateSystem.PULKOVO_1942 -> Res.string.pulkovo_1942
+                    DisplayCoordinateSystem.PZ_90_11 -> Res.string.pz_90_11
+                }))
+        }
+    }
+    SettingStatus(status)
+}
+
+@Composable
+private fun CoordinateFormats(selected: CoordinateFormat, status: PreferenceStatus, select: (CoordinateFormat) -> Unit) {
+    Text(stringResource(Res.string.coordinate_format), style = MaterialTheme.typography.titleMedium)
+    Column(Modifier.selectableGroup()) {
+        CoordinateFormat.entries.forEach { format ->
+            SettingOption(selected = selected == format,
+                enabled = status.enabled,
+                onClick = { select(format) }, label = stringResource(when (format) {
+                    CoordinateFormat.DECIMAL_DEGREES -> Res.string.coordinate_decimal
+                    CoordinateFormat.DEGREES_MINUTES -> Res.string.coordinate_minutes
+                    CoordinateFormat.DEGREES_MINUTES_SECONDS -> Res.string.coordinate_seconds
+                }))
+        }
+    }
+    SettingStatus(status)
 }
 
 @Composable
@@ -168,8 +206,8 @@ private fun SettingOption(selected: Boolean, enabled: Boolean, onClick: () -> Un
 }
 
 @Composable
-private fun SettingStatus(state: PreferencesState, setting: PreferenceSetting) {
-    if (setting in state.saving) Text(stringResource(Res.string.saving), style = MaterialTheme.typography.bodySmall)
-    if (setting in state.saveErrors) Text(stringResource(Res.string.setting_save_failed), color = MaterialTheme.colorScheme.error,
+private fun SettingStatus(status: PreferenceStatus) {
+    if (status == PreferenceStatus.SAVING) Text(stringResource(Res.string.saving), style = MaterialTheme.typography.bodySmall)
+    if (status == PreferenceStatus.FAILED) Text(stringResource(Res.string.setting_save_failed), color = MaterialTheme.colorScheme.error,
         style = MaterialTheme.typography.bodySmall)
 }
