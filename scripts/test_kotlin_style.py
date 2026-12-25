@@ -82,3 +82,11 @@ class GoodViewModel {
     def test_malformed_input_fails(self):
         self.source("Broken", "class Broken(")
         self.assertIn("syntax", self.check(1))
+
+    def test_exposed_top_level_and_constructor_flows(self):
+        self.source("Counter", """val shared = MutableStateFlow(1)
+class Counter(val exposed: MutableStateFlow<Int>, private val hidden: MutableStateFlow<Int>)""")
+        output = self.check(1)
+        self.assertIn("shared", output)
+        self.assertIn("Counter.exposed", output)
+        self.assertNotIn("hidden", output)
