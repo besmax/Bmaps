@@ -33,4 +33,8 @@ Production size grew by 149 lines across six files, including file headers and f
 
 The shell navigation pilot narrows an observed data model to the only value consumed by the shell. A new host test first failed when changing clustering invalidated the shell snapshot. After the change, all 12 shell host tests passed. `./gradlew --offline --max-workers=3 :feature:shell:testAndroidHostTest :shared:testAndroidHostTest` also compiled the Android consumer. The shared module had no host test sources. The previous navigation import is a source alias. Recompile consumers after moving the enum.
 
-For subsequent work select one responsibility at a time from the baseline. Start with route picking in TrackViewModel. Test cancellation on route change, stale hits, and Back before changing ownership. Keep renderer shutdown and editor import work separate. Do not equate passing change checks with clearing the historical backlog.
+## Route selection follow-up
+
+The [route start picker](../22_TRACK_MODE_AND_TELEMETRY.md#810-map-preparation-and-tracking-ui) now owns scan cancellation. TrackViewModel no longer keeps a second start position or a picking job. See [track test coverage](../22_TRACK_MODE_AND_TELEMETRY.md#9-current-state-and-evidence).
+
+For subsequent work select one responsibility at a time from the baseline. Keep renderer shutdown and editor import work separate. Do not equate passing change checks with clearing the historical backlog.
