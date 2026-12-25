@@ -14,7 +14,7 @@ Follow the authoritative [verification policy](AGENTS.md#verification-policy): t
 
 ## Documentation maintenance
 
-Use the [task guide](AGENTS.md#project-documentation) to find relevant sections. Update current contracts in place, keep application status in document 5 and activity status in document 22, and link to detailed contracts instead of copying update paragraphs. The large documents have section outlines; no split is required yet. Every Markdown document under `docs/`, including proposals, must have an entry in the AGENTS task guide.
+Use the [task guide](AGENTS.md#project-documentation) to find relevant sections. Update current contracts in place, keep application status in document 5 and activity status in document 22, and link to detailed contracts instead of copying update paragraphs. When a milestone closes, replace intermediate run logs with the decision, tested revision, evidence, limitations and open issues. Link to a reproducible script or a fixed Git revision for older commands and measurements. Keep release digests and unresolved failures traceable. Mark historical findings with their source revision. Put current guidance first. Every Markdown document under `docs/`, including proposals, must have an entry in the AGENTS task guide.
 
 Run the focused documentation checks from the repository root:
 
@@ -29,4 +29,4 @@ git diff --check
 
 The checker supports inline and explicit reference links, ATX/Setext headings, repeated GitHub-style heading anchors and local relative paths, including URL-encoded paths. It skips fenced examples, inline code, HTML comments and external URLs. It does not fetch external links, resolve prose references such as "document 22", evaluate dynamic Gradle settings or verify the semantic correctness of contracts. Keep task-guide entries as actual Markdown links with section anchors where useful. If Gradle project paths become dynamic or use custom directories, update the checker and its focused regression tests with that change.
 
-The [Bmaps CI workflow](.github/workflows/ci.yml) runs these checks and all Python tests in its quality job. See [CI triggers and test jobs](docs/23_CI_CD.md) for the draft, ready-for-review and manual run policies.
+The [Bmaps CI workflow](.github/workflows/ci.yml) runs these checks, the Python suite under `scripts/` and selected Mir verification tests in its quality job. See [CI triggers and test jobs](docs/23_CI_CD.md) for the draft, ready-for-review and manual run policies.
