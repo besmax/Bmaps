@@ -18,3 +18,13 @@ The initial sweep found no direct single-line repository imports ending in `Repo
 Use the [coding conventions](../../CODE_STYLE.md) for decisions and [verification instructions](../../CONTRIBUTING.md#documentation-maintenance) for checks. Measure adoption against the PR base. Avoid unrelated rewrites to satisfy historical findings.
 
 Start with settings. Require existing persistence and cancellation tests, including exit during a write. Exercise a repository change during a failed write. Keep confirmed values distinct from optimistic values and verify independent rollback. Measure local checks with no Kotlin changes and with the pilot changes. Then address another isolated responsibility. Defer route, renderer and editor lifetime changes to separate tested changes with explicit ownership reviews.
+
+## Settings pilot
+
+At `5b244575`, the settings entry point alone resolves the ViewModel. The map controls receive an immutable projection, and a single presentation rule governs command acceptance and button availability. Keep both private fields in the ViewModel. The loading job owns cancellation of observation and is scoped to the ViewModel. The observation collector alone writes the last persisted snapshot. Only failed writes read it for rollback. Neither field is an independent editable selection.
+
+The new delayed-write test passed before and after the refactor. The two availability tests first failed to compile against missing predicates. All 11 shell host tests then passed with `./gradlew --offline --max-workers=3 :feature:shell:testAndroidHostTest`. Static review identified an overly broad map input and missed constructor and file-level flow properties in the checker. A new checker test reproduced the latter, then all five checker tests passed. No device performance or iOS result is inferred.
+
+On this Mac with JDK 21, five fresh Python processes per case ran `python3 -B scripts/check_kotlin_style.py --base REV` in a clean checkout at the pilot commit. Median elapsed time was 82 ms for REV equal to HEAD and 751 ms for HEAD^ (six production files). Includes Git, parser startup and source compilation when needed. These are local samples, not CI budgets.
+
+Production size grew by 149 lines across six files, including file headers and formatting. No mutable field was added. Keep small private helpers with their callers. Use separate files for independently named contracts. Judge future changes by whether testing and reasoning about transitions becomes easier.
