@@ -9,7 +9,7 @@ Read only the documentation relevant to the current task before making changes. 
 
 Use the index below. Search headings inside the relevant file.
 
-- [Style](CODE_STYLE.md), [contribution and checks](CONTRIBUTING.md), [verification policy](#verification-policy).
+- [Style](CODE_STYLE.md), [Kotlin change checks](CONTRIBUTING.md#kotlin-change-checks), [contribution and checks](CONTRIBUTING.md), [verification policy](#verification-policy).
 - [Vision and product](docs/1_VISION_AND_PRODUCT.md)
 - [Architecture](docs/2_ARCHITECTURE.md)
 - [Modules](docs/3_MODULES.md)
@@ -56,6 +56,7 @@ Documents under `docs/plans/` describe proposals and implementation approaches; 
 * The [Bmaps CI workflow](docs/23_CI_CD.md) may automatically run the configured test suites, including test compilation, Android instrumentation and iOS simulator tests, on isolated GitHub-hosted runners. This exception grants no permission to push changes or dispatch remote runs independently.
 * Locally, project/application builds, APK assembly, framework linking, app launches and every device/emulator/simulator run belong to the user. Agents must not launch these tasks independently, including device-backed automated suites.
 * Locally, agents run only focused automated tests relevant to their change and runnable without a device/emulator/simulator. Compilation required by the selected test task is permitted; separate build/assembly/link tasks remain with the user. For documentation/checker changes, use the Python checks documented in [CONTRIBUTING.md](CONTRIBUTING.md#documentation-maintenance).
+* For Kotlin production changes run `python3 -B scripts/check_kotlin_style.py` before committing. Explain new review signals.
 * Select the smallest meaningful test scope. Record the exact commands and results, failures or environmental blockers. Do not treat authored tests, syntax checks or historical passing results as verification of current behavior.
 * At the end of each task, after focused verification, ask whether the user wants all tests run. Do not start the full suite without that answer. Full automated runs by the agent still exclude device/emulator/simulator tasks; hand those to the user.
 * Earlier handoffs assigning automated tests to the user describe the previous policy and do not override this section. Preserve their actual execution evidence without turning unrun checks into passing results.
