@@ -24,7 +24,6 @@ internal class AnnotationQueries(
     private val scope: CoroutineScope,
     private val repository: AnnotationRepository,
     private val state: MutableStateFlow<AnnotationEditorState>,
-    private val managers: List<AnnotationLayer>,
     private val cancelExpansion: () -> Unit,
 ) {
     private var bounds: BoundingBox? = null
@@ -70,11 +69,10 @@ internal class AnnotationQueries(
                     cursor = page.nextCursor
                     require(cursor == null || cursors.add(cursor))
                 } while (cursor != null && items.size < AnnotationGeoJson.MAX_FEATURES)
-                if (!state.value.catalogReady) managers.forEach { it.retainObjects(items) }
                 state.update {
                     it.copy(
                         items = items,
-                        layers = managers.map { layer -> layer.state },
+                        layers = if (it.catalogReady) it.layers else it.layers.retainObjects(items),
                         truncated = cursor != null,
                         error = it.error.takeUnless { message -> message == Res.string.annotations_load_error }
                     )
@@ -119,9 +117,8 @@ internal class AnnotationQueries(
                         return@launch
                     }
                 } while (cursor != null)
-                managers.forEach { it.retainObjects(values) }
                 state.update {
-                    it.copy(catalog = values, catalogReady = true, layers = managers.map { layer -> layer.state })
+                    it.copy(catalog = values, catalogReady = true, layers = it.layers.retainObjects(values))
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled

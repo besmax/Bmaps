@@ -22,7 +22,6 @@ import bes.max.bmaps.domain.mapbuilder.annotations.AnnotationKind
 import bes.max.bmaps.domain.mapbuilder.annotations.AnnotationRepository
 import bes.max.bmaps.domain.mapbuilder.annotations.AnnotationValidation
 import bes.max.bmaps.domain.mapbuilder.model.PackageId
-import bes.max.bmaps.feature.viewer.annotations.ui.icons.MarkerIcons
 import bmaps.feature.viewer.generated.resources.*
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
@@ -44,18 +43,15 @@ class AnnotationEditorViewModel(
     internal val state = mutableState.asStateFlow()
     private val channel = Channel<StringResource>(Channel.BUFFERED)
     val events = channel.receiveAsFlow()
-    private val managers = listOf(MarkersLayer(), RouteLayer(), PolygonLayer())
-    private val queries = AnnotationQueries(viewModelScope, repository, mutableState, managers, ::cancelExpansion)
+    private val queries = AnnotationQueries(viewModelScope, repository, mutableState, ::cancelExpansion)
     private val operations = AnnotationOperations(viewModelScope, repository, elevations, mutableState, channel, queries, ::onSaved)
     private val overlays = AnnotationOverlaySession(viewModelScope, mutableState)
-    private var markerColor = "#E53935"
-    private var markerIcon = "place"
+    private val drafts = AnnotationDraftEditor(mutableState, channel, operations, ::cancelExpansion)
 
     init {
         viewModelScope.launch {
             preferences.preferences.retryWhen { _, _ -> delay(1000); true }.collect { saved ->
-                markerColor = saved.markerColor
-                markerIcon = saved.markerIcon
+                drafts.updateStyle(saved.markerColor, saved.markerIcon)
                 if (saved.clusterMapObjects != state.value.clusteringEnabled) cancelExpansion()
                 mutableState.update { it.copy(clusteringEnabled = saved.clusterMapObjects, clusterMembers = emptyList()) }
             }
@@ -67,7 +63,6 @@ class AnnotationEditorViewModel(
         if (id == queries.packageId) return
         overlays.reset()
         operations.detach()
-        managers.forEach { it.visibility(true); it.clearInteractions() }
         mutableState.value = AnnotationEditorState(clusteringEnabled = state.value.clusteringEnabled,
             overlayRevision = state.value.overlayRevision + 1)
         queries.open(id)
@@ -97,10 +92,9 @@ class AnnotationEditorViewModel(
     fun retry() = queries.reload()
     fun visibility(kind: AnnotationKind, visible: Boolean) {
         cancelExpansion()
-        managers.first { it.kind == kind }.visibility(visible)
         mutableState.update {
             it.copy(
-                layers = managers.map { layer -> layer.state },
+                layers = AnnotationLayer.forKind(kind).visibility(it.layers, visible),
                 clusterMembers = emptyList())
         }
     }
@@ -113,17 +107,15 @@ class AnnotationEditorViewModel(
         }
         cancelExpansion()
         val value = state.value.source.firstOrNull { it.id == id } ?: return
-        val manager = managers.first { it.kind == value.kind }
-        if (!manager.state.visible) return
+        val manager = AnnotationLayer.forKind(value.kind)
+        if (state.value.layers.none { it.kind == value.kind && it.visible }) return
         val coordinate = if (position == null || value.kind == AnnotationKind.MARKER) {
             value.coordinates.firstOrNull() ?: return
         } else overlays.mapPyramid?.coordinateAt(position) ?: return
-        managers.forEach { it.clearInteractions() }
-        manager.openCallout(id, coordinate)
         mutableState.update {
             it.copy(
                 clusterMembers = emptyList(),
-                layers = managers.map { layer -> layer.state },
+                layers = manager.openCallout(it.layers, id, coordinate),
                 panel = false,
                 error = null,
             )
@@ -131,11 +123,10 @@ class AnnotationEditorViewModel(
     }
 
     fun dismissSelection() {
-        managers.forEach { it.clearInteractions() }
         mutableState.update {
             it.copy(
                 clusterMembers = emptyList(),
-                layers = managers.map { layer -> layer.state })
+                layers = it.layers.clearInteractions())
         }
     }
 
@@ -149,250 +140,42 @@ class AnnotationEditorViewModel(
         mutableState.update { it.copy(choosing = false, pressedPoint = null) }
     }
 
-    fun create(kind: AnnotationKind) {
-        val point = state.value.pressedPoint
-        if (!state.value.choosing || state.value.busy) return
-        if (kind == AnnotationKind.MARKER && point != null) {
-            quickMarker(point)
-            return
-        }
-        start(kind)
-        centerMode(kind == AnnotationKind.MARKER)
-        if (point != null) addPoint(point)
-    }
-
-    fun centerMode(enabled: Boolean) {
-        if (state.value.busy || state.value.draft == null) return
-        mutableState.update { it.copy(centerMode = enabled, enteredPoint = null) }
-    }
-
-    fun manualPoint(point: GeographicCoordinate?) {
-        if (!state.value.centerMode || !state.value.newMarker || state.value.busy) return
-        if (point != null && !point.isValidMarkerPoint()) return
-        mutableState.update { it.copy(enteredPoint = point) }
-    }
-
-    fun markerProperties(point: GeographicCoordinate) {
-        if (state.value.busy || state.value.draft?.kind != AnnotationKind.MARKER) return
-        if (state.value.centerMode) {
-            centerMode(false)
-            addPoint(point)
-        }
-        properties(true)
-    }
-
-    fun quickMarker(point: GeographicCoordinate) {
-        if (state.value.busy || state.value.draft != null || !point.isValidMarkerPoint()) return
-        start(AnnotationKind.MARKER)
-        placeMarker(point)
-    }
-
-    fun placeMarker(point: GeographicCoordinate) {
-        if (!state.value.newMarker || state.value.busy || !point.isValidMarkerPoint()) return
-        centerMode(false)
-        if (state.value.draft?.coordinates?.singleOrNull() != point) addPoint(point)
-        save()
-    }
-
-    fun repeatMarker(id: String) {
-        if (state.value.busy || state.value.undoMarkerId != id || state.value.draft != null) return
-        start(AnnotationKind.MARKER)
-        centerMode(true)
-    }
-
-    fun undoMarker(id: String) {
-        if (state.value.undoMarkerId != id) return
-        expireUndo(id)
-        if (state.value.busy || state.value.draft != null) return
-        operations.delete(id)
-    }
-
-    fun expireUndo(id: String) {
-        mutableState.update { if (it.undoMarkerId == id) it.copy(undoMarkerId = null) else it }
-    }
-
-    fun start(kind: AnnotationKind) {
-        if (state.value.busy) return
-        cancelExpansion()
-        managers.forEach { it.clearInteractions() }
-        mutableState.update {
-            it.copy(
-                layers = managers.map { layer -> layer.state },
-                overlayRevision = it.overlayRevision + 1,
-                draft = if (kind == AnnotationKind.MARKER)
-                    Annotation(kind = kind, coordinates = emptyList(), color = markerColor, icon = markerIcon)
-                else Annotation(kind = kind, coordinates = emptyList()),
-                newMarker = kind == AnnotationKind.MARKER,
-                undoMarkerId = null,
-                choosing = false,
-                pressedPoint = null,
-                history = emptyList(),
-                redoHistory = emptyList(),
-                centerMode = false,
-                enteredPoint = null,
-                discardRequested = false,
-                panel = false,
-                clusterMembers = emptyList(),
-                propertiesOpen = false,
-                replacingVertex = null,
-                error = null
-            )
-        }
-    }
-
-    fun edit(id: String? = state.value.activeObjectId) {
-        if (id == null || state.value.busy || state.value.objectUi(id) == null) return
-        val value = state.value.source.firstOrNull { it.id == id } ?: return
-        cancelExpansion()
-        managers.forEach { it.clearInteractions() }
-        mutableState.update {
-            it.copy(
-                overlayRevision = it.overlayRevision + 1,
-                draft = value,
-                newMarker = false,
-                undoMarkerId = null,
-                layers = managers.map { layer -> layer.state },
-                history = emptyList(),
-                redoHistory = emptyList(),
-                centerMode = false,
-                enteredPoint = null,
-                discardRequested = false,
-                propertiesOpen = true,
-                replacingVertex = null
-            )
-        }
-    }
+    fun create(kind: AnnotationKind) = drafts.create(kind)
+    fun centerMode(enabled: Boolean) = drafts.centerMode(enabled)
+    fun manualPoint(point: GeographicCoordinate?) = drafts.manualPoint(point)
+    fun markerProperties(point: GeographicCoordinate) = drafts.markerProperties(point)
+    fun quickMarker(point: GeographicCoordinate) = drafts.quickMarker(point)
+    fun placeMarker(point: GeographicCoordinate) = drafts.placeMarker(point)
+    fun repeatMarker(id: String) = drafts.repeatMarker(id)
+    fun undoMarker(id: String) = drafts.undoMarker(id)
+    fun expireUndo(id: String) = drafts.expireUndo(id)
+    fun start(kind: AnnotationKind) = drafts.start(kind)
+    fun edit(id: String? = state.value.activeObjectId) = drafts.edit(id)
+    fun addPoint(point: GeographicCoordinate) = drafts.addPoint(point)
+    fun name(value: String) = drafts.name(value)
+    fun description(value: String) = drafts.description(value)
+    fun color(value: String) = drafts.color(value)
+    fun icon(value: String) = drafts.icon(value)
+    fun undo() = drafts.undo()
+    fun redo() = drafts.redo()
+    fun requestDiscard(show: Boolean = true) = drafts.requestDiscard(show)
+    fun removeVertex(index: Int) = drafts.removeVertex(index)
+    fun replaceVertex(index: Int) = drafts.replaceVertex(index)
+    fun properties(show: Boolean) = drafts.properties(show)
+    fun cancel() = drafts.cancel()
+    fun save() = drafts.save()
 
     fun moveObject(id: String) {
         if (state.value.busy || state.value.objectUi(id) == null) return
         val value = state.value.source.firstOrNull { it.id == id } ?: return
         if (value.kind != AnnotationKind.MARKER) return
-        managers.first { it.kind == value.kind }.beginMove(id)
-        mutableState.update { it.copy(layers = managers.map { layer -> layer.state }, error = null) }
-    }
-
-    fun addPoint(point: GeographicCoordinate) {
-        if (state.value.busy || state.value.propertiesOpen) return
-        val draft = state.value.draft ?: return
-        val index = state.value.replacingVertex
-        val points = when {
-            index != null -> draft.coordinates.mapIndexed { i, old -> if (i == index) point else old }
-            draft.kind == AnnotationKind.MARKER -> listOf(point)
-            draft.coordinates.size < AnnotationValidation.MAX_VERTICES -> draft.coordinates + point
-            else -> {
-                channel.trySend(Res.string.annotations_vertex_limit); return
-            }
-        }
-        val heights = points.mapIndexed { i, coordinate ->
-            draft.elevations.getOrNull(i).takeIf { draft.coordinates.getOrNull(i) == coordinate }
-        }
-        change(draft.copy(coordinates = points, elevations = heights.takeIf { it.any { height -> height != null } }.orEmpty()))
-        mutableState.update { it.copy(
-            replacingVertex = null,
-            markerPlacementVersion = if (draft.kind == AnnotationKind.MARKER && draft.coordinates != points)
-                it.markerPlacementVersion + 1 else it.markerPlacementVersion,
-        ) }
-    }
-
-    fun name(value: String) {
-        state.value.draft?.let { change(it.copy(name = value.take(120))) }
-    }
-
-    fun description(value: String) {
-        state.value.draft?.let { change(it.copy(description = value.take(4000))) }
-    }
-
-    fun color(value: String) {
-        if (Regex("#[0-9a-fA-F]{6}").matches(value)) state.value.draft?.let { change(it.copy(color = value)) }
-    }
-
-    fun icon(value: String) {
-        if (MarkerIcons.entries.any { it.id == value }) state.value.draft?.let { change(it.copy(icon = value)) }
-    }
-
-    fun undo() {
-        if (state.value.busy) return
-        val previous = state.value.history.lastOrNull() ?: return
-        mutableState.update {
-            it.copy(
-                overlayRevision = it.overlayRevision + 1,
-                draft = previous,
-                history = it.history.dropLast(1),
-                redoHistory = it.redoHistory + listOfNotNull(it.draft),
-                replacingVertex = null,
-                error = null
-            )
-        }
-    }
-
-    fun redo() {
-        if (state.value.busy) return
-        val next = state.value.redoHistory.lastOrNull() ?: return
-        mutableState.update {
-            it.copy(
-                overlayRevision = it.overlayRevision + 1,
-                draft = next,
-                redoHistory = it.redoHistory.dropLast(1),
-                history = it.history + listOfNotNull(it.draft),
-                replacingVertex = null,
-                error = null,
-            )
-        }
-    }
-
-    fun requestDiscard(show: Boolean = true) {
-        if (state.value.busy) return
-        if (show && state.value.history.isEmpty() && state.value.draft?.coordinates.isNullOrEmpty()) cancel()
-        else mutableState.update { it.copy(discardRequested = show) }
-    }
-
-    fun removeVertex(index: Int) {
-        state.value.draft?.let { value -> change(value.copy(coordinates = value.coordinates.filterIndexed { i, _ -> i != index },
-            elevations = value.elevations.filterIndexed { i, _ -> i != index }
-                .takeIf { it.any { height -> height != null } }.orEmpty())) }
-    }
-
-    fun replaceVertex(index: Int) {
-        if (state.value.busy || index !in state.value.draft?.coordinates.orEmpty().indices) return
-        mutableState.update { it.copy(replacingVertex = index, propertiesOpen = false) }
-    }
-
-    fun properties(show: Boolean) {
-        mutableState.update { it.copy(propertiesOpen = show, replacingVertex = null) }
-    }
-
-    fun cancel() {
-        if (state.value.busy) return
-        mutableState.update {
-            it.copy(
-                overlayRevision = it.overlayRevision + 1,
-                draft = null,
-                newMarker = false,
-                history = emptyList(),
-                redoHistory = emptyList(),
-                centerMode = false,
-                enteredPoint = null,
-                discardRequested = false,
-                propertiesOpen = false,
-                replacingVertex = null,
-                error = null
-            )
-        }
-    }
-
-    fun save() {
-        val draft = state.value.draft ?: return
-        if (AnnotationValidation.error(draft) != null) {
-            mutableState.update { it.copy(error = Res.string.annotations_invalid) }; return
-        }
-        operations.save(draft, rememberMarker = true)
+        mutableState.update { it.copy(layers = AnnotationLayer.MarkersLayer.moving(it.layers, id, true), error = null) }
     }
 
     fun confirmDelete(id: String, show: Boolean) {
         if (state.value.busy || state.value.objectUi(id) == null) return
         val value = state.value.source.firstOrNull { it.id == id } ?: return
-        managers.first { it.kind == value.kind }.confirmDelete(id, show)
-        mutableState.update { it.copy(layers = managers.map { layer -> layer.state }) }
+        mutableState.update { it.copy(layers = AnnotationLayer.forKind(value.kind).confirmDelete(it.layers, id, show)) }
     }
 
     fun delete(id: String) {
@@ -430,67 +213,35 @@ class AnnotationEditorViewModel(
 
     internal fun cancelExpansion() = overlays.clusters.cancel()
 
-    private fun GeographicCoordinate.isValidMarkerPoint() =
-        latitude in -90.0..90.0 && longitude in -180.0..180.0
-
     private fun moveObjectTo(id: String, point: MapPoint) {
         val value = state.value.source.firstOrNull { it.id == id } ?: return
         if (state.value.busy || state.value.objectUi(id)?.moving != true || value.kind != AnnotationKind.MARKER) return
         val pyramid = overlays.mapPyramid ?: return
         val destination = pyramid.coordinateAt(point) ?: return
         val moved = value.copy(coordinates = listOf(destination), elevations = emptyList())
-        managers.first { it.kind == value.kind }.endMove(id)
         if (AnnotationValidation.error(moved) != null) {
-            mutableState.update { it.copy(layers = managers.map { layer -> layer.state }, error = Res.string.annotations_invalid) }
+            mutableState.update { it.copy(layers = AnnotationLayer.MarkersLayer.moving(it.layers, id, false), error = Res.string.annotations_invalid) }
             return
         }
-        mutableState.update { it.copy(layers = managers.map { layer -> layer.state }) }
+        mutableState.update { it.copy(layers = AnnotationLayer.MarkersLayer.moving(it.layers, id, false)) }
         operations.save(moved)
-    }
-
-    private fun change(value: Annotation) {
-        val previous = state.value.draft ?: return
-        if (state.value.busy || previous == value) return
-        mutableState.update {
-            it.copy(
-                overlayRevision = it.overlayRevision + 1,
-                draft = value,
-                history = (it.history + previous).takeLast(1000),
-                redoHistory = emptyList(),
-                error = null
-            )
-        }
     }
 
     private fun onSaved(savedMarker: Annotation?) {
         if (savedMarker != null) rememberStyle(savedMarker)
-        managers.forEach { it.clearInteractions() }
         mutableState.update {
-            it.copy(
-                overlayRevision = it.overlayRevision + 1,
+            it.withoutDraft().copy(
                 undoMarkerId = savedMarker?.id?.takeIf { _ -> it.newMarker },
-                draft = null,
-                newMarker = false,
-                history = emptyList(),
-                redoHistory = emptyList(),
-                centerMode = false,
-                enteredPoint = null,
-                discardRequested = false,
                 clusterMembers = emptyList(),
-                propertiesOpen = false,
-                error = null,
                 geoJsonOpen = false,
                 geoJson = "",
-                replacingVertex = null,
-                layers = managers.map { layer -> layer.state }
+                layers = it.layers.clearInteractions()
             )
         }
     }
 
     private fun rememberStyle(marker: Annotation) {
-        if (markerColor == marker.color && markerIcon == marker.icon) return
-        markerColor = marker.color
-        markerIcon = marker.icon
+        if (!drafts.updateStyle(marker.color, marker.icon)) return
         viewModelScope.launch {
             try {
                 preferences.setMarkerStyle(marker.color, marker.icon)

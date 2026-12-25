@@ -11,7 +11,6 @@ package bes.max.bmaps.feature.viewer.annotations.presentation
 import bes.max.bmaps.core.mapengine.*
 import bes.max.bmaps.domain.mapbuilder.annotations.Annotation
 import bes.max.bmaps.domain.mapbuilder.annotations.AnnotationKind
-import kotlinx.collections.immutable.toImmutableList
 import org.jetbrains.compose.resources.StringResource
 
 internal data class AnnotationEditorState(
@@ -47,12 +46,6 @@ internal data class AnnotationEditorState(
     val geoJsonExport: Boolean = false,
 ) {
     val source: List<Annotation> get() = if (catalogReady) catalog else items
-    val objectItems = items.filter { it.kind != AnnotationKind.LINE }.map {
-        MapAnnotationItem(it.id, it.name, it.kind)
-    }.toImmutableList()
-    val routeItems = source.filter { it.kind == AnnotationKind.LINE }.map {
-        MapRouteItem(it.id, it.name, 1, it.coordinates.size)
-    }.toImmutableList()
     val activeObjectId: String? get() = layers.firstNotNullOfOrNull { layer ->
         layer.objectStates.entries.firstOrNull { it.value.calloutOpen }?.key
     }
