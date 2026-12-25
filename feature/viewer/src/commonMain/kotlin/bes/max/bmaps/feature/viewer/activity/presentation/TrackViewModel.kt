@@ -13,226 +13,65 @@ import androidx.lifecycle.viewModelScope
 import bes.max.bmaps.core.di.AppScope
 import bes.max.bmaps.core.location.LocationFix
 import bes.max.bmaps.core.mapengine.MapPoint
-import bes.max.bmaps.core.mapengine.camera.MapCameraSnapshot
 import bes.max.bmaps.core.mapengine.TilePyramid
-import bes.max.bmaps.core.mapengine.positionOf
-import bes.max.bmaps.domain.activity.recording.ActivityAction
-import bes.max.bmaps.domain.activity.recording.ActivityCommand
-import bes.max.bmaps.domain.activity.model.ActivityDataAvailability
-import bes.max.bmaps.domain.activity.model.ActivityEventKind
+import bes.max.bmaps.core.mapengine.camera.MapCameraSnapshot
 import bes.max.bmaps.domain.activity.model.ActivityFailure
-import bes.max.bmaps.domain.activity.recording.ActivityLifecycle
-import bes.max.bmaps.domain.activity.model.ActivityLimits
-import bes.max.bmaps.domain.activity.recording.ActivityLiveState
-import bes.max.bmaps.domain.activity.navigation.ActivityNavigationAction
-import bes.max.bmaps.domain.activity.navigation.ActivityNavigationCommand
-import bes.max.bmaps.domain.activity.navigation.ActivityPositionQuery
 import bes.max.bmaps.domain.activity.model.ActivityProfile
-import bes.max.bmaps.domain.activity.repository.ActivityRepository
 import bes.max.bmaps.domain.activity.model.ActivityResult
-import bes.max.bmaps.domain.activity.model.ActivityRoute
-import bes.max.bmaps.domain.activity.route.ActivityRouteAdapter
-import bes.max.bmaps.domain.activity.route.ActivityRoutePreview
-import bes.max.bmaps.domain.activity.repository.ActivityRouteQuery
-import bes.max.bmaps.domain.activity.repository.ActivityRouteRepository
-import bes.max.bmaps.domain.activity.recording.ActivitySession
-import bes.max.bmaps.domain.activity.recording.ActivityStartRequest
 import bes.max.bmaps.domain.activity.model.ActivityStatus
 import bes.max.bmaps.domain.activity.model.ActivityValidation
-import bes.max.bmaps.domain.activity.model.ElevationMeasurement
-import bes.max.bmaps.domain.activity.model.PositionMeasurement
-import bes.max.bmaps.domain.activity.model.routePackageId
-import bes.max.bmaps.domain.activity.model.packageRouteId
-import bes.max.bmaps.domain.activity.model.RouteDirection
 import bes.max.bmaps.domain.activity.model.RoutePosition
-import bes.max.bmaps.domain.activity.model.RouteSelection
-import bes.max.bmaps.domain.activity.model.RouteVertex
+import bes.max.bmaps.domain.activity.navigation.ActivityNavigationAction
+import bes.max.bmaps.domain.activity.navigation.ActivityNavigationCommand
+import bes.max.bmaps.domain.activity.recording.ActivityAction
+import bes.max.bmaps.domain.activity.recording.ActivityCommand
+import bes.max.bmaps.domain.activity.recording.ActivityLifecycle
+import bes.max.bmaps.domain.activity.recording.ActivitySession
+import bes.max.bmaps.domain.activity.repository.ActivityRepository
+import bes.max.bmaps.domain.activity.repository.ActivityRouteRepository
 import bes.max.bmaps.domain.mapbuilder.annotations.Annotation
-import bes.max.bmaps.domain.mapbuilder.annotations.AnnotationKind
-import bes.max.bmaps.domain.mapbuilder.annotations.AnnotationValidation
 import bmaps.feature.viewer.generated.resources.*
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
+import kotlin.uuid.Uuid
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
 import org.jetbrains.compose.resources.StringResource
-import kotlin.uuid.Uuid
 
 @Inject
 @ViewModelKey
 @ContributesIntoMap(AppScope::class)
 class TrackViewModel(
     private val session: ActivitySession,
-    private val activities: ActivityRepository,
-    private val routes: ActivityRouteRepository,
+    activities: ActivityRepository,
+    routes: ActivityRouteRepository,
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(TrackState())
     internal val state = mutableState.asStateFlow()
     private val channel = Channel<TrackEvent>(Channel.BUFFERED)
     internal val events = channel.receiveAsFlow()
-    private var live: ActivityLiveState? = null
-    private var selected: ActivityRoute? = null
-    private var navigationRoute: ActivityRoute? = null
-    private var coveragePyramid: TilePyramid? = null
-    private var coverageJob: Job? = null
-    private var annotationPreviewJob: Job? = null
-    private var workJob: Job? = null
-    private var nextRoute: String? = null
-    private var sourcePackage: String? = null
-    private var lastCourseFix: LocationFix? = null
-    private var markerCourse: Double? = null
-    private var displayedCourse = "—"
-    private var trackScreenEntered = false
     private val startPicker = TrackStartPickingSession(viewModelScope, mutableState)
+    private val active = TrackLiveSession(session, activities, mutableState, startPicker, ::error, channel)
+    private val preparation = TrackRoutePreparation(viewModelScope, mutableState, startPicker, active, ::error)
+    private val catalog = TrackRouteCatalog(routes, mutableState, ::error)
+    private val annotationPreview = TrackAnnotationPreview(viewModelScope, mutableState)
 
     init {
-        session.initialize()
-        viewModelScope.launch {
-            session.live.collect { snapshot ->
-                val value = snapshot?.takeIf { it.record.status != ActivityStatus.COMPLETED }
-                val current = state.value
-                if ((current.correcting && value == null) || (current.preparing && value != null)) {
-                    startPicker.discard()
-                }
-                live = value
-                mutableState.update { current ->
-                    current.copy(
-                        metrics = value?.let { trackMetrics(it, navigationRoute).copy(course = displayedCourse) },
-                        packageId = value?.record?.packageId,
-                        correcting = current.correcting && value != null,
-                        preparing = current.preparing && value == null,
-                        choosing = current.choosing && value == null,
-                        position = (value?.position?.measurement as? PositionMeasurement)?.coordinate?.takeIf {
-                            value != null && value.record.status == ActivityStatus.RECORDING && value.positionAvailability == ActivityDataAvailability.LIVE && value.failure == null
-                        }?.let { TrackCoordinate(it.latitude, it.longitude) },
-                        positionId = value?.position?.id,
-                        following = current.following && (value != null || trackScreenEntered),
-                    )
-                }
-            }
-        }
-        viewModelScope.launch {
-            session.active.map { record ->
-                record?.let {
-                    Triple(
-                        it.id,
-                        it.route?.snapshot?.id,
-                        it.navigation?.routeId
-                    )
-                }
-            }
-                .distinctUntilChanged().collectLatest { key ->
-                    if (state.value.correcting) {
-                        startPicker.discard()
-                        mutableState.update { it.copy(correcting = false) }
-                    }
-                    navigationRoute = null
-                    if (key == null) {
-                        mutableState.update {
-                            it.copy(
-                                planned = emptyList<TrackLine>().toImmutableList(),
-                                guidance = emptyList<TrackLine>().toImmutableList()
-                            )
-                        }
-                        return@collectLatest
-                    }
-                    val record = live?.record?.takeIf { it.id == key.first }
-                        ?: (activities.get(key.first) as? ActivityResult.Success)?.value
-                        ?: return@collectLatest
-                    val planned = withContext(Dispatchers.Default) {
-                        record.route?.snapshot?.let(::preview).orEmpty().toImmutableList()
-                    }
-                    when (val result = activities.navigationRoute(key.first)) {
-                        is ActivityResult.Failure -> error(result.reason)
-                        is ActivityResult.Success -> {
-                            navigationRoute = result.value
-                            val guidance = withContext(Dispatchers.Default) {
-                                result.value?.let(::preview).orEmpty().toImmutableList()
-                            }
-                            mutableState.update {
-                                it.copy(
-                                    planned = planned, guidance = guidance,
-                                    metrics = live?.let { value ->
-                                        trackMetrics(
-                                            value,
-                                            result.value
-                                        )
-                                    })
-                            }
-                        }
-                    }
-                }
-        }
-        viewModelScope.launch {
-            session.active.map { it?.id }.distinctUntilChanged().collectLatest { id ->
-                mutableState.update { it.copy(recorded = emptyList<TrackLine>().toImmutableList()) }
-                if (id == null) return@collectLatest
-                val path = TrackPathBuffer()
-                var cursor = 0L
-                while (isActive) {
-                    when (val page = activities.positions(id, ActivityPositionQuery(cursor))) {
-                        is ActivityResult.Failure -> {
-                            error(page.reason); delay(3000)
-                        }
-
-                        is ActivityResult.Success -> {
-                            withContext(Dispatchers.Default) { page.value.items.forEach(path::add) }
-                            if (page.value.items.isNotEmpty() && page.value.nextSequence == null) mutableState.update {
-                                it.copy(
-                                    recorded = path.snapshot()
-                                )
-                            }
-                            val next = page.value.lastSequence ?: page.value.nextSequence
-                            if (next != null && next > cursor) cursor = next
-                            if (page.value.items.size < ActivityLimits.MAX_PAGE_SIZE) delay(1000)
-                        }
-                    }
-                }
-            }
-        }
-        viewModelScope.launch {
-            session.navigationAlerts.collect { alert ->
-                val label = when (alert.kind) {
-                    ActivityEventKind.ROUTE_DEVIATED, ActivityEventKind.ROUTE_DEVIATION_REMINDER -> Res.string.track_off_route
-                    ActivityEventKind.ROUTE_REJOINED -> Res.string.track_rejoined
-                    ActivityEventKind.ROUTE_GAP -> Res.string.track_segment_gap
-                    ActivityEventKind.ROUTE_END -> Res.string.track_end_reached
-                    ActivityEventKind.CONTROL_POINT -> Res.string.track_control_reached
-                    else -> null
-                }
-                if (label != null) channel.trySend(TrackEvent.Message(label, haptic = true))
-            }
-        }
+        active.observe(viewModelScope)
     }
 
-    fun mapLocation(fix: LocationFix?, usable: Boolean) {
-        val course = fix?.courseDegrees?.takeIf { usable && it.isFinite() && it in 0.0..<360.0 &&
-            (fix.speedMetersPerSecond ?: 0.0) >= 1.0 && fix.accuracyMeters <= 35.0 }
-        if (course != null && fix != lastCourseFix) {
-            lastCourseFix = fix
-            val previous = markerCourse
-            markerCourse = if (previous == null) course else previous + ((course - ((previous % 360.0 + 360.0) % 360.0) + 540.0) % 360.0 - 180.0) * 0.35
-        }
-        displayedCourse = course?.let { trackNumber(it, 0) + "°" } ?: "—"
-        mutableState.update { it.copy(markerCourse = markerCourse?.takeIf { usable && fix != null }?.toFloat(),
-            metrics = it.metrics?.copy(course = displayedCourse)) }
-    }
-    fun context(packageId: String?) { sourcePackage = packageId }
+    fun mapLocation(fix: LocationFix?, usable: Boolean) = active.mapLocation(fix, usable)
+
+    fun context(packageId: String?) = preparation.context(packageId)
+
+    fun enterTrackScreen() = active.enterTrackScreen()
+
+    fun mapCoverage(pyramid: TilePyramid?) = preparation.mapCoverage(pyramid)
+
     fun panel() { mutableState.update { it.copy(panelCollapsed = !it.panelCollapsed) } }
-    fun enterTrackScreen() {
-        if (trackScreenEntered) return
-        trackScreenEntered = true
-        followPosition()
-    }
-
-    fun mapCoverage(pyramid: TilePyramid?) {
-        if (coveragePyramid == pyramid) return
-        coveragePyramid = pyramid
-        updateCoverage()
-    }
 
     fun toggle() {
         mutableState.update {
@@ -262,29 +101,10 @@ class TrackViewModel(
         }
     }
 
-    fun prepareFree() {
-        if (live != null || state.value.busy) return
-        if (sourcePackage == null) { mutableState.update { it.copy(expanded = true, error = Res.string.track_needs_map) }; return }
-        startPicker.discard()
-        selected = null
-        updateCoverage()
-        mutableState.update {
-            it.copy(
-                menu = false,
-                expanded = true,
-                preparing = true,
-                choosing = false,
-                route = null,
-                preview = emptyList<TrackLine>().toImmutableList(),
-                start = null,
-                correcting = false,
-                error = null
-            )
-        }
-    }
+    fun prepareFree() = preparation.prepareFree()
 
     fun chooseRoutes() {
-        if (live != null || state.value.busy) return
+        if (active.live != null || state.value.busy) return
         startPicker.discard()
         mutableState.update {
             it.copy(
@@ -296,109 +116,34 @@ class TrackViewModel(
                 routes = emptyList<TrackRouteItem>().toImmutableList()
             )
         }
-        nextRoute = null
-        loadRoutes(false)
+        work { catalog.load(false) }
     }
 
-    fun loadMoreRoutes() = loadRoutes(true)
-    fun refreshRoutes() { if (state.value.choosing && !state.value.busy) { nextRoute = null; loadRoutes(false) } }
+    fun loadMoreRoutes() = work { catalog.load(true) }
 
-    fun selectRoute(id: String) = work {
-        when (val result = routes.get(id)) {
-            is ActivityResult.Failure -> error(result.reason)
-            is ActivityResult.Success -> {
-                val owner = sourcePackage
-                val route = result.value
-                if (owner != null && routePackageId(route.id) == null) {
-                    val copied = route.copy(id = packageRouteId(owner, Uuid.random().toString()), revision = 0)
-                    when (val saved = routes.saveImported(listOf(copied))) {
-                        is ActivityResult.Failure -> error(saved.reason)
-                        is ActivityResult.Success -> prepare(copied)
-                    }
-                } else prepare(route)
-            }
-        }
+    fun refreshRoutes() {
+        if (state.value.choosing) work { catalog.load(false) }
     }
 
-    fun inspectAnnotation(annotation: Annotation?) {
-        annotationPreviewJob?.cancel()
-        mutableState.update {
-            it.copy(
-                selectedAnnotationId = annotation?.id,
-                selectedAnnotationLength = null
-            )
-        }
-        if (annotation?.kind != AnnotationKind.LINE || AnnotationValidation.error(annotation) != null) return
-        annotationPreviewJob = viewModelScope.launch {
-            val length = withContext(Dispatchers.Default) {
-                val route = ActivityRouteAdapter.line(
-                    "preview",
-                    annotation.name,
-                    annotation.coordinates.map { RouteVertex(it) })
-                trackNumber(trackLength(route) / 1000)
-            }
-            mutableState.update { it.copy(selectedAnnotationLength = length) }
-        }
-    }
+    fun selectRoute(id: String) = work { preparation.selectRoute(catalog, id) }
 
-    fun followAnnotation(annotation: Annotation) = work {
-        if (annotation.kind != AnnotationKind.LINE || AnnotationValidation.error(annotation) != null || live != null) return@work
-        val route = withContext(Dispatchers.Default) {
-            ActivityRouteAdapter.line(
-                Uuid.random().toString(),
-                annotation.name,
-                annotation.coordinates.mapIndexed { index, coordinate ->
-                    RouteVertex(
-                        coordinate,
-                        annotation.elevations.getOrNull(index)
-                            ?.let { ElevationMeasurement(it.meters, it.verticalReference) })
-                },
-                annotation.description
-            )
-        }
-        prepare(route)
-    }
+    fun inspectAnnotation(annotation: Annotation?) = annotationPreview.inspectAnnotation(annotation)
+
+    fun followAnnotation(annotation: Annotation) = work { preparation.followAnnotation(annotation) }
 
     fun profile(index: Int) {
         if (index in ActivityProfile.entries.indices) mutableState.update { it.copy(profile = index) }
     }
 
-    fun reverse(value: Boolean) {
-        val route = selected ?: return
-        val segment = if (value) route.segments.lastIndex else 0
-        val edge = if (value) route.segments[segment].vertices.lastIndex - 1 else 0
-        startPicker.discard()
-        val pick = routeStartPick(route, segment, edge, if (value) 1.0 else 0.0)
-        mutableState.update { it.copy(reverse = value, start = route.startSelection(pick)) }
-    }
+    fun reverse(value: Boolean) = preparation.reverse(value)
 
-    fun segment(index: Int) {
-        val route = currentRoute() ?: return
-        if (index in route.segments.indices) selectEdge(route, index, 0)
-    }
+    fun segment(index: Int) = preparation.segment(index)
 
-    fun edge(index: Int) {
-        val route = currentRoute() ?: return
-        val segment = state.value.segment
-        val vertices = route.segments.getOrNull(segment)?.vertices ?: return
-        if (index in 0 until vertices.lastIndex) selectEdge(route, segment, index)
-    }
+    fun edge(index: Int) = preparation.edge(index)
 
     fun start() = work {
-        if (live != null || !state.value.preparing || state.value.pickingStart) return@work
-        val state = state.value
-        val selection = selected?.let {
-            RouteSelection(
-                it, if (state.reverse) RouteDirection.REVERSE else RouteDirection.FORWARD,
-                RoutePosition(state.segment, state.edge, state.startFraction)
-            )
-        }
-        val request = ActivityStartRequest(
-            Uuid.random().toString(),
-            selected?.name.orEmpty(),
-            ActivityProfile.entries[state.profile],
-            selection, packageId = sourcePackage
-        )
+        if (active.live != null || !state.value.preparing || state.value.pickingStart) return@work
+        val request = preparation.startRequest()
         if (ActivityValidation.start(request) != null) {
             error(ActivityFailure.InvalidInput("start")); return@work
         }
@@ -433,9 +178,10 @@ class TrackViewModel(
     }
 
     fun pauseResume() =
-        action(if (live?.record?.status == ActivityStatus.RECORDING) ActivityAction.PAUSE else ActivityAction.RESUME)
+        action(if (active.live?.record?.status == ActivityStatus.RECORDING) ActivityAction.PAUSE else ActivityAction.RESUME)
 
     fun markControlPoint() = action(ActivityAction.MARK_CONTROL_POINT)
+
     fun confirmFinish(show: Boolean) {
         mutableState.update { it.copy(finishConfirmation = show) }
     }
@@ -443,45 +189,21 @@ class TrackViewModel(
     fun finish() = action(ActivityAction.FINISH)
 
     fun returnAlongRecording() = navigate(ActivityNavigationAction.RETURN_ALONG_RECORDING)
+
     fun followPlanned() = navigate(ActivityNavigationAction.FOLLOW_PLANNED)
+
     fun toggleAlerts() = navigate(
         ActivityNavigationAction.SET_ALERTS_ENABLED,
-        alerts = !(live?.record?.navigation?.alertsEnabled ?: true)
+        alerts = !(active.live?.record?.navigation?.alertsEnabled ?: true)
     )
 
-    fun correct() = work {
-        val route = navigationRoute ?: return@work
-        val position = live?.record?.navigation?.checkpoint ?: return@work
-        val display = withContext(Dispatchers.Default) { preview(route).toImmutableList() }
-        val length = withContext(Dispatchers.Default) { trackNumber(trackLength(route) / 1000) }
-        val selection = withContext(Dispatchers.Default) {
-            route.startSelection(routeStartPick(route, position.segmentIndex, position.edgeIndex, position.fraction))
-        }
-        if (navigationRoute !== route || live == null) return@work
-        startPicker.discard()
-        mutableState.update {
-            it.copy(
-                correcting = true,
-                reverse = live?.record?.navigation?.direction == RouteDirection.REVERSE,
-                preparing = false,
-                expanded = true,
-                start = selection,
-                preview = display,
-                route = TrackRouteDisplay(
-                    route.name,
-                    length,
-                    route.segments.size
-                )
-            )
-        }
-        updateCoverage()
-    }
+    fun correct() = work { preparation.correct() }
 
     fun applyCorrection() {
         val state = state.value
         if (!state.correcting || state.pickingStart) return
         val position = RoutePosition(state.segment, state.edge, state.startFraction)
-        if (navigationRoute?.let {
+        if (active.navigationRoute?.let {
                 ActivityValidation.validRoutePosition(
                     it,
                     position
@@ -492,9 +214,8 @@ class TrackViewModel(
 
     fun beginStartPick() = startPicker.begin()
 
-    fun pickStart(point: MapPoint, camera: MapCameraSnapshot, density: Float) {
-        startPicker.pick(currentRoute() ?: return, point, camera, density)
-    }
+    fun pickStart(point: MapPoint, camera: MapCameraSnapshot, density: Float) =
+        preparation.pickStart(point, camera, density)
 
     fun nextStartPick() = startPicker.next()
 
@@ -502,9 +223,7 @@ class TrackViewModel(
 
     fun selectionCoordinate(): TrackCoordinate? = state.value.startCoordinate
 
-    fun followPosition() {
-        mutableState.update { if (it.pickingStart) it else it.copy(following = true) }
-    }
+    fun followPosition() = active.followPosition()
 
     fun inspect() {
         mutableState.update { it.copy(following = false) }
@@ -514,74 +233,8 @@ class TrackViewModel(
         mutableState.update { it.copy(details = show) }
     }
 
-    private fun updateCoverage() {
-        coverageJob?.cancel()
-        val route = currentRoute()
-        val pyramid = coveragePyramid
-        coverageJob = viewModelScope.launch {
-            val missing = withContext(Dispatchers.Default) {
-                route?.segments?.any { segment -> segment.vertices.any { pyramid?.positionOf(it.coordinate) == null } } == true
-            }
-            mutableState.update { it.copy(coverageMissing = missing) }
-        }
-    }
-
-    private fun loadRoutes(append: Boolean) = work {
-        when (val result =
-            routes.routes(ActivityRouteQuery(afterId = if (append) nextRoute else null))) {
-            is ActivityResult.Failure -> error(result.reason)
-            is ActivityResult.Success -> {
-                nextRoute = result.value.nextId
-                val items = result.value.items.map {
-                    TrackRouteItem(
-                        it.id,
-                        it.name,
-                        it.segmentCount,
-                        it.vertexCount
-                    )
-                }
-                mutableState.update {
-                    it.copy(
-                        routes = (if (append) it.routes + items else items).toImmutableList(),
-                        moreRoutes = nextRoute != null
-                    )
-                }
-            }
-        }
-    }
-
-    private suspend fun prepare(route: ActivityRoute) {
-        if (live != null || ActivityValidation.route(route) != null) {
-            error(ActivityFailure.InvalidInput("route")); return
-        }
-        val length = withContext(Dispatchers.Default) { trackNumber(trackLength(route) / 1000) }
-        val display = withContext(Dispatchers.Default) { preview(route).toImmutableList() }
-        if (live != null) return
-        startPicker.discard()
-        selected = route
-        mutableState.update {
-            it.copy(
-                menu = false,
-                choosing = false,
-                preparing = true,
-                correcting = false,
-                expanded = true,
-                preview = display,
-                reverse = false,
-                start = route.startSelection(routeStartPick(route, 0, 0, 0.0)),
-                route = TrackRouteDisplay(
-                    route.name,
-                    length,
-                    route.segments.size
-                ),
-                error = null
-            )
-        }
-        updateCoverage()
-    }
-
     private fun action(action: ActivityAction) = work {
-        val record = live?.record ?: return@work
+        val record = active.live?.record ?: return@work
         if (ActivityLifecycle.next(record.status, action) == null) {
             error(ActivityFailure.InvalidTransition(record.status, action)); return@work
         }
@@ -611,7 +264,7 @@ class TrackViewModel(
         position: RoutePosition? = null,
         alerts: Boolean? = null
     ) = work {
-        val record = live?.record ?: return@work
+        val record = active.live?.record ?: return@work
         if (state.value.pickingStart) return@work
         val command = ActivityNavigationCommand(
             Uuid.random().toString(),
@@ -636,18 +289,10 @@ class TrackViewModel(
         }
     }
 
-    private fun currentRoute() = if (state.value.correcting) navigationRoute else selected
-
-    private fun selectEdge(route: ActivityRoute, segment: Int, edge: Int) {
-        startPicker.discard()
-        val pick = routeStartPick(route, segment, edge, state.value.startFraction)
-        mutableState.update { it.copy(start = route.startSelection(pick)) }
-    }
-
     private fun work(block: suspend () -> Unit) {
         if (state.value.busy) return
         mutableState.update { it.copy(busy = true, error = null) }
-        workJob = viewModelScope.launch {
+        viewModelScope.launch {
             try {
                 block()
             } catch (cancelled: CancellationException) {
@@ -673,11 +318,3 @@ class TrackViewModel(
         mutableState.update { it.copy(error = text) }
     }
 }
-
-private fun preview(route: ActivityRoute): List<TrackLine> =
-    ActivityRoutePreview.create(route).segments.map { segment ->
-        TrackLine(
-            segment.sourceSegmentId,
-            segment.coordinates.map { TrackCoordinate(it.latitude, it.longitude) }.toImmutableList()
-        )
-    }
