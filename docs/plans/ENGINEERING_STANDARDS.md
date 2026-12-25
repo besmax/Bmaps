@@ -28,3 +28,9 @@ The new delayed-write test passed before and after the refactor. The two availab
 On this Mac with JDK 21, five fresh Python processes per case ran `python3 -B scripts/check_kotlin_style.py --base REV` in a clean checkout at the pilot commit. Median elapsed time was 82 ms for REV equal to HEAD and 751 ms for HEAD^ (six production files). Includes Git, parser startup and source compilation when needed. These are local samples, not CI budgets.
 
 Production size grew by 149 lines across six files, including file headers and formatting. No mutable field was added. Keep small private helpers with their callers. Use separate files for independently named contracts. Judge future changes by whether testing and reasoning about transitions becomes easier.
+
+## First follow-up
+
+The shell navigation pilot narrows an observed data model to the only value consumed by the shell. A new host test first failed when changing clustering invalidated the shell snapshot. After the change, all 12 shell host tests passed. `./gradlew --offline --max-workers=3 :feature:shell:testAndroidHostTest :shared:testAndroidHostTest` also compiled the Android consumer. The shared module had no host test sources. The previous navigation import is a source alias. Recompile consumers after moving the enum.
+
+For subsequent work select one responsibility at a time from the baseline. Start with route picking in TrackViewModel. Test cancellation on route change, stale hits, and Back before changing ownership. Keep renderer shutdown and editor import work separate. Do not equate passing change checks with clearing the historical backlog.
