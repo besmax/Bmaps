@@ -71,19 +71,134 @@ Detailed routes belong to the map. Recordings and frozen route snapshots belong 
 
 ## Use Mir in your project
 
-Mir is available independently from Maven Central. In a Compose Multiplatform project with `mavenCentral()` and `google()`, add the preview to `commonMain.dependencies`.
+Mir is published on [Maven Central](https://repo.maven.apache.org/maven2/io/github/besmax/mir/). You can use it without cloning Bmaps, building C++ or choosing a map provider. Start with **one** dependency.
+
+| Your project | Artifact | What you get |
+| --- | --- | --- |
+| Compose Multiplatform or Android with Compose | `mir-compose` | Everything in core, Compose drawing, tap handling and mobile tile surfaces |
+| Kotlin Multiplatform or plain Kotlin/JVM | `mir-core` | Camera transforms, ordered layers, geometry and hit testing without a UI toolkit |
+
+### 1. Configure Gradle
+
+In the root `settings.gradle.kts`, make sure these repositories are in the dependency block. Keep your existing plugin repositories.
 
 ```kotlin
-implementation("io.github.besmax.mir:mir-compose:0.1.0-alpha01")
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
 ```
 
-For a Kotlin scene without Compose, use `mir-core` instead. Start with a [pickable marker](mir/GUIDE.md#quick-start) or an [image inspector](mir/COOKBOOK.md#image-inspection). The plane accepts local coordinates. Cartography adds geographic projection and tile addressing.
+In an existing Compose Multiplatform module with the Compose compiler plugin (`org.jetbrains.kotlin.plugin.compose`) enabled, add this to `build.gradle.kts` inside the existing `kotlin` block.
+
+```kotlin
+sourceSets {
+    commonMain.dependencies {
+        implementation("io.github.besmax.mir:mir-compose:0.1.0-alpha01")
+    }
+}
+```
+
+For a **Kotlin-only KMP module**, replace `mir-compose` with `mir-core` on that line. For a **single-platform module**, put the chosen dependency in the module's top-level `dependencies` block instead.
+
+<details>
+<summary>Android, JVM and version catalog examples</summary>
+
+**Android with Compose** — in the app module's `build.gradle.kts`, with Compose already enabled.
+
+```kotlin
+dependencies {
+    implementation("io.github.besmax.mir:mir-compose:0.1.0-alpha01")
+}
+```
+
+**Kotlin/JVM** — for scene math and picking without a native renderer.
+
+```kotlin
+dependencies {
+    implementation("io.github.besmax.mir:mir-core:0.1.0-alpha01")
+}
+```
+
+**Version catalog** — merge these entries into the matching sections of `gradle/libs.versions.toml`.
+
+```toml
+[versions]
+mir = "0.1.0-alpha01"
+
+[libraries]
+mir-compose = { module = "io.github.besmax.mir:mir-compose", version.ref = "mir" }
+mir-core = { module = "io.github.besmax.mir:mir-core", version.ref = "mir" }
+```
+
+Use `implementation(libs.mir.compose)` or `implementation(libs.mir.core)` in place of the corresponding string dependency.
+
+</details>
+
+**Platform setup.** The preview targets Android API 29+ and iOS 16+ on ARM64 devices and Apple Silicon simulators. `mir-compose` brings in `mir-core` and Compose Foundation. Gradle selects the Android native AAR or Apple interop library automatically. No separate `mir-android-native` dependency is needed. Keep Gradle Module Metadata enabled and all Mir artifacts on the same version. The JVM supports the Kotlin plane. Native GPU presentation is mobile-only. See the [tested toolchain and platform limits](mir/DISTRIBUTION.md#release-boundary).
+
+### 2. Draw and select a marker
+
+Create `FirstScene.kt` in `src/commonMain/kotlin` (or `src/main/kotlin` on Android). Kotlin imports start with `bes.max.mir` even though the Maven group is `io.github.besmax.mir`. Sync Gradle and call `FirstScene()` from your existing Compose screen. A blue square appears at the center of a 240 dp canvas. Tap the square to turn it orange, then tap empty space to clear the selection.
+
+<details open>
+<summary>FirstScene.kt · complete Compose example</summary>
+
+```kotlin
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import bes.max.mir.Camera
+import bes.max.mir.MarkerLayer
+import bes.max.mir.SceneImage
+import bes.max.mir.SceneMarker
+import bes.max.mir.ScenePoint
+import bes.max.mir.SceneViewport
+import bes.max.mir.compose.MirMap
+
+@Composable
+fun FirstScene() {
+    var selected by remember { mutableStateOf<String?>(null) }
+    val layers = remember(selected) {
+        val rgba = if (selected == "gate") {
+            byteArrayOf(-1, 90, 0, -1)
+        } else {
+            byteArrayOf(0, 90, -1, -1)
+        }
+        val icon = SceneImage(1, 1, rgba)
+        val gate = SceneMarker("gate", ScenePoint(0.0, 0.0), icon, 48.0)
+        listOf(MarkerLayer("doors", listOf(gate)))
+    }
+    MirMap(
+        viewport = SceneViewport(Camera(0.0, 0.0, 1.0, 0.0), 240, 240),
+        layers = layers,
+        modifier = Modifier.size(240.dp),
+        selectedId = selected,
+        onPick = { selected = it }
+    )
+}
+```
+
+</details>
+
+The camera looks at the origin in local units. A single RGBA pixel supplies the marker color. `onPick` returns the frontmost object ID or `null` for empty space. The Compose screen owns selection. This example uses a fixed camera and needs no network access.
+
+### 3. Choose your next step
+
+For a **Kotlin-only** project, follow the [JVM picking example](mir/GUIDE.md#quick-start). For a **mobile map**, start with [MirTileSurface](mir/GUIDE.md#mobile-tile-surface) and supply your own tile reader. The [standalone clients](mir/examples/preview) also show Android and iOS entry points. Their Gradle settings use a local rehearsal repository, so use the Central settings above in your own project.
 
 - **Scene and input** — [ordered layers](mir/GUIDE.md#layers), [gesture anchors](mir/GUIDE.md#gestures), [selection](mir/COOKBOOK.md#compose-selection) and [batched edits](mir/COOKBOOK.md#batched-marker-edits).
 - **Streaming** — [raster and vector sources](mir/COOKBOOK.md#stream-a-raster-and-a-styled-vector-layer), [label layout](mir/COOKBOOK.md#place-point-and-road-labels) and [shared work budgets](mir/README.md#shared-tile-capacity).
 - **Graphics** — [styled paths](mir/GUIDE.md#styled-paths), [heatmaps and masks](mir/COOKBOOK.md#compose-map-graphics), [perspective](mir/COOKBOOK.md#perspective-surfaces) and [building geometry](mir/COOKBOOK.md#extrude-a-footprint-with-holes).
 
-Check [supported targets](mir/DISTRIBUTION.md#release-boundary), [API stability](mir/GUIDE.md#api-stability) and [redistribution terms](mir/DISTRIBUTION.md#redistributing-binaries) before shipping. The JVM supports the Kotlin plane. Native GPU presentation targets Android and iOS.
+Review [API stability](mir/GUIDE.md#api-stability) and [redistribution terms](mir/DISTRIBUTION.md#redistributing-binaries) before shipping.
 
 ## Build and run
 
