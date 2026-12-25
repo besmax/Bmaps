@@ -1,6 +1,15 @@
 # Mir native map renderer implementation plan
 
-This plan describes proposed work and retains earlier migration steps for traceability. [Map engine contracts](../9_MAP_ENGINE.md) and [viewer lifetime](../13_LIBRARY_AND_OFFLINE_VIEWER.md#offline-rendering-and-lifetime) remain authoritative. Mir renders the standard app. Use [implementation status](../5_IMPLEMENTATION_PLAN.md#mir-distribution) for delivery evidence. Keep Compose Multiplatform responsible for UI.
+This plan describes proposed work and retains earlier migration steps for traceability. [Map engine contracts](../9_MAP_ENGINE.md) and [viewer lifetime](../13_LIBRARY_AND_OFFLINE_VIEWER.md#offline-rendering-and-lifetime) remain authoritative. Mir renders the standard app. Keep Compose Multiplatform responsible for UI.
+
+For a current change, start with the [implementation status](../5_IMPLEMENTATION_PLAN.md#current-implementation-status) and use only the relevant part of this plan.
+
+| Area | Plan |
+| --- | --- |
+| Rendering | [Graphics decision](#graphics-decision), [delivery sequence](#delivery-sequence), [bgfx migration](#stage-64-make-mir-the-bmaps-renderer) |
+| Map features | [Vectors](#stage-71-native-vector-rendering), [streaming](#stage-73-motion-and-tile-streaming), [graphics](#stage-8-extend-map-graphics), [terrain](#stage-9-explore-perspective-and-terrain) |
+| Architecture and release | [Ownership](#stage-91-rendering-ownership-and-correctness), [distribution](#stage-10-prepare-independent-maven-distribution-m79m80), [conditional Direct reassessment](#stage-11-reassess-direct-graphics-conditional) |
+| Review | [Checkpoints](#implementation-reviews), [criteria](#verification-and-decision-criteria), [prior decisions](#temporary-decision-log) |
 
 ## Agreed scope
 
@@ -13,7 +22,7 @@ Set the Android API 29 library and sample floor and record the selected iOS libr
 
 ## Ownership and dependencies
 
-Give the included build its own settings, convention plugins, version catalog, CMake targets, tests, benchmarks, documentation and publishing coordinates. Resolve the same coordinates through local dependency substitution during development. Verify standalone consumption from a local publication before extraction.
+Give the included build its own settings, convention plugins, version catalog, CMake targets, tests, benchmarks, documentation and publishing coordinates. Use [explicit composite mode](../9_MAP_ENGINE.md#bmaps-with-maven-artifacts) for source development. Engineering and release coordinates use different groups. Verify standalone consumption from a local publication before extraction.
 
 | Component | Responsibility |
 | --- | --- |
@@ -714,7 +723,7 @@ The preceding 9.1–9.5 numbers are local to the Stage 9 field checks. The follo
 
 ### Stage 10. Prepare independent Maven distribution (M79–M80)
 
-Use the [M79.1 audit](MIR_DISTRIBUTION_AUDIT.md) as the initial risk register, the [M80.4 audit](MIR_DISTRIBUTION_AUDIT.md#m804-post-release-audit) for risk disposition and [implementation status](../5_IMPLEMENTATION_PLAN.md#mir-distribution) for completed work. Keep Mir in its independent Gradle composite in Bmaps. A move remains an open, separately authorized decision. Keep bgfx as the supported mobile renderer, CPU vector painting as the default and Direct experimental in source builds.
+Use the [M79.1 audit](MIR_DISTRIBUTION_AUDIT.md#m791-pre-release-audit) as the initial risk register, the [M80.4 audit](MIR_DISTRIBUTION_AUDIT.md#m804-post-release-audit) for risk disposition and [implementation status](../5_IMPLEMENTATION_PLAN.md#mir-distribution) for completed work. Keep Mir in its independent Gradle composite in Bmaps. A move remains an open, separately authorized decision. Keep bgfx as the supported mobile renderer, CPU vector painting as the default and Direct experimental in source builds.
 
 **Proposed first release.** Aim for an explicitly scoped 0.x preview. A developer with a supported Gradle KMP project should add one Compose dependency to display and pick content, or use core alone without UI. Start with a plane in local units. Cartography adds projection and tile addressing. Keep provider, storage and application policy in Bmaps. Make the promised JVM subset safe on a machine without native libraries. Select a repository that permits anonymous reads, subject to the [rights and hosting decision](MIR_DISTRIBUTION_AUDIT.md#rights-and-repository-choice).
 
@@ -774,7 +783,7 @@ Preserve the [local publisher](../../mir/build-logic/src/main/kotlin/mir.local-p
 | ID | Commit subject and scope | Completion evidence | Model and reasoning | Review point |
 | --- | --- | --- | --- | --- |
 | M80.1 | Record the authorized Mir publication | Obtain explicit authorization for the exact destination, version, revision and signed bundle digest before any remote validation or upload. Validate and promote the same bytes under the approved scope. Record deployment identity and verify anonymous retrieval, hashes, signatures and all variants after propagation. | GPT-6.3 Astra · Persistent | Paired review before upload. Check validation results and owner authority before promotion. Stop on any mismatch. |
-| M80.2 | Connect Bmaps to the pinned Mir release | Support explicit published consumption alongside the default composite and existing local file mode. Resolve only the pinned group and versions from the approved channel. Build both hosts without the Mir checkout. Close [BM-14](../KNOWN_ISSUES.md#bm-14) with automatic iOS resource delivery and final archive checks on both platforms. Prove missing variants cannot fall back to source or a stale repository. Verify switchback. | GPT-6.3 Astra · Ultra | Paired review of repository isolation, resolved graphs and host linkage before wider regression. |
+| M80.2 | Connect Bmaps to the pinned Mir release | Add published consumption alongside composite and local file modes. Preserve the pre-migration default until M80.3. Resolve only the pinned group and versions from the approved channel. Build both hosts without the Mir checkout. Close [BM-14](../KNOWN_ISSUES.md#bm-14) with automatic iOS resource delivery and final archive checks on both platforms. Prove missing variants cannot fall back to source or a stale repository. Verify switchback. | GPT-6.3 Astra · Ultra | Paired review of repository isolation, resolved graphs and host linkage before wider regression. |
 | M80.3 | Record full regression against published Mir | Repeat the candidate matrix using anonymous public resolution. Compare provenance, behavior, images and measurements with M79.10. Account for all skipped or failed tests and retest fixes. After acceptance, switch ordinary Bmaps builds to the published release by default and keep explicit composite integration coverage. Verify rollback. | GPT-6.3 Astra · Ultra | Paired review of deltas and missing evidence before acceptance. Owner reviews mobile results and exceptions. |
 | M80.4 | Reaudit Mir independence after release | Recheck dependencies both ways, sole ownership, non-map reuse, API compatibility, upgrade and rollback using a clean third-party setup. Close the risk register with evidence and owners for deferred items. Record a separate recommendation on source hosting. | GPT-6.3 Astra · Persistent | Paired review of the cumulative stage and remaining risks. Owner decides acceptance and any later repository move. |
 

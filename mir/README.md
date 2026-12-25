@@ -1,8 +1,6 @@
 # Mir
 
-Mir is an independent Gradle build. Its JVM test support module uses the Maven coordinates `bes.max.mir:mir-test-support:0.1.0-SNAPSHOT`. Mir owns its settings, convention build and version catalog.
-
-See the [distribution boundary and coordinates](DISTRIBUTION.md).
+Mir renders interactive 2D scenes in local or map coordinates. Use [core or Compose](#connecting-mir) in an application. See [distribution](DISTRIBUTION.md) for supported targets and release terms.
 
 ## Connecting Mir
 
@@ -74,13 +72,13 @@ To create a local graphics repository, prepare the [graphics inputs](GRAPHICS.md
 
 ## Bmaps composite check
 
-Run the composite smoke check from the Bmaps root.
+From the Bmaps root, select the included build explicitly. The default Maven Central profile excludes the engineering test module.
 
 ```sh
-./gradlew -I mir/verification/bootstrap.init.gradle.kts :mirCompositeSmoke --configure-on-demand --no-configuration-cache
+./gradlew -Pbmaps.mirMode=composite -I mir/verification/bootstrap.init.gradle.kts :mirCompositeSmoke --configure-on-demand --no-configuration-cache
 ```
 
-The check requests the Maven coordinates in an isolated configuration and verifies that Gradle selected `:mir-test-support` from the `:mir` included build. Bmaps consumes Mir through its map engine adapter. The check resolves the JVM dependency graph without assembling the application.
+The check verifies that Gradle selects `:mir:mir-test-support` for the engineering snapshot without assembling Bmaps.
 
 ## Raster comparison fixtures
 

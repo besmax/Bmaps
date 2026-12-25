@@ -4,20 +4,20 @@
 
 ## Triggers
 
-| Event | Checks |
-| --- | --- |
-| Open, push to, or reopen a draft PR targeting `main` | Quality, host and native |
-| Open, push to, or reopen a regular PR targeting `main` | All six jobs |
-| Mark a draft ready for review | All six jobs |
-| Convert a PR to draft | Quality, host and native |
-| Run workflow manually from Actions | All six jobs on the selected ref |
-| Push without a PR | None |
+| Event | Documentation only | Other changes |
+| --- | --- | --- |
+| Open, update, reopen or convert to a draft PR targeting `main` | Quality | Quality, host and native |
+| Open, update, reopen or mark a PR ready for review targeting `main` | Quality | All six jobs |
+| Run workflow manually from Actions | All six jobs | All six jobs |
+| Push without a PR | None | None |
 
-A new run cancels older work for the same PR. Manual runs use a separate group per ref. Documentation changes follow the same rules as code changes. A merge to `main` does not repeat the PR run.
+[Classify changes](../scripts/ci/scope.py) compares the proposed merge to its first parent, including both paths of a rename. The shorter run covers Markdown under `docs/`, listed project and Mir guides, and showcase images and videos under `docs/media/mir/`. A single unlisted path, including a packaged notice, test fixture or workflow file, keeps the normal checks. An empty diff also keeps them.
+
+A new run cancels older work for the same PR. Manual runs use a separate group per ref. A merge to `main` does not repeat the PR run.
 
 ## Test jobs
 
-The six jobs can run independently. A failed host test leaves device jobs running. All Gradle jobs use JDK 21, the repository wrapper and Gradle caching. The iOS job also caches Kotlin/Native dependencies.
+Quality starts alongside classification. The other five jobs wait for classification and can then run independently. A failed host test leaves device jobs running. All Gradle jobs use JDK 21, the repository wrapper and Gradle caching. The iOS job also caches Kotlin/Native dependencies.
 
 The [Enhanced Caching provider](https://github.com/gradle/actions/blob/v6.5.0/docs/setup-gradle.md#enhanced-caching) separates Gradle User Home entries by job and deduplicates shared content. It uses a [proprietary CI component](https://github.com/gradle/actions/blob/v6.5.0/DISTRIBUTION.md) that is free for public repositories. Fork PRs have read-only Gradle cache access. GitHub scopes PR writes to the merge ref. To warm caches for other PRs, run the existing full workflow manually on trusted `main` after dependency changes. No credentials or signing inputs belong in these caches.
 
@@ -32,9 +32,15 @@ For a cold and warm comparison, run the full workflow twice on the same revision
 | iOS | macOS 26 ARM64 | `iosSimulatorArm64Test` across modules, including common tests and native Keychain, DEM, SQLite and repository scenarios |
 | Distribution | macOS 26 ARM64 | [Mir isolation and consumption](../scripts/ci/mir_distribution.sh) on full runs |
 
-The distribution job exports Mir and Bmaps into separate directories from the same commit. It uses the repository Gradle launcher and copies pinned graphics archives into the Mir export. It checks the [ABI baselines](../mir/GUIDE.md#api-stability), publishes to a fresh temporary Maven directory, checks the [Android native inventory and exports](../mir/DISTRIBUTION.md#android-symbol-boundary) and Apple variants, runs the independent JVM consumer and builds the Android consumer and iOS executables. The standalone consumer compiles in process with a 3 GiB Gradle heap and 1 GiB of metaspace for the Android build and both Kotlin/Native links. The [Bmaps consumer](9_MAP_ENGINE.md#bmaps-with-maven-artifacts) assembles an ARM64 Android debug APK and links the shared iOS simulator framework without the Mir source tree. No artifacts leave the runner.
+Quality checks preview coordinates in both builds and the standalone example. Metadata, notice and deployment tests use no signing keys. The [signed rehearsal](../mir/DISTRIBUTION.md#local-rehearsal) runs separately.
 
-Quality checks the preview coordinates in both builds and the standalone example. It runs the metadata, notice and deployment unit tests without keys or signing commands. The distribution job checks the engineering snapshot first. It then switches the same host without Mir sources to the [published release](9_MAP_ENGINE.md#bmaps-with-maven-artifacts), checks Android and both Apple dependency graphs, builds an ARM64 APK and an unsigned simulator app through Xcode, and compares packaged notices with the resolved binaries. Before the published build the job cleans the app module. It requires exactly one debug APK across the two Gradle output locations and compares its ARM64 library byte for byte with the resolved native AAR. An empty local candidate repository must fail even after Central has populated the cache. The [signed local rehearsal](../mir/DISTRIBUTION.md#local-rehearsal) remains separate from PR checks.
+The [distribution job](../scripts/ci/mir_distribution.sh) exports Mir and Bmaps separately from the same commit. It uses the project wrapper and pinned graphics archives. Each phase tests a different [resolution mode](9_MAP_ENGINE.md#bmaps-with-maven-artifacts).
+
+| Phase | Required result |
+| --- | --- |
+| Local snapshot | Verify [ABI baselines](../mir/GUIDE.md#api-stability), [Android exports](../mir/DISTRIBUTION.md#android-symbol-boundary) and Apple variants in a temporary Maven repository. Remove the Mir checkout before running the standalone JVM client, checking Android and linking both Apple clients. Bmaps must build an ARM64 APK and link its simulator framework. |
+| Published default | Check Android and Apple graphs. Clean the app module and require exactly one fresh debug APK across both output locations. Compare its ARM64 library with the resolved AAR byte for byte. Verify notices in the APK and the unsigned Xcode simulator app. |
+| Empty local candidate | With Central cached, staging device notices must fail specifically because the local iOS ARM64 module is missing. |
 
 Quality uses JDK 21 and Maven to resolve the Kotlin compiler runtime pinned by the Mir catalog. The Maven repository cache key includes the Mir catalog and [resolver](../scripts/ci/kdoc_maven.py). Transient transfer failures, including HTTP 429, allow two retries after 15 and 30 seconds. A failed resolution or empty classpath fails the job. Quality exports `MIR_KDOC_CLASSPATH` for the KDoc checker tests so they can run without a local Kotlin/Native installation.
 
@@ -62,7 +68,7 @@ The [comparison helper](../scripts/ci/gesture_replay.py) replaces the installed 
 
 ## Results and rollout
 
-Open **Actions → Bmaps CI** or the PR checks to inspect the job summaries. The [JUnit reader](../scripts/ci/results.py) counts passed, failed and skipped cases for jobs that collect test reports. A report with no executed cases fails. The aggregate requires every applicable job to succeed. Android, iOS and distribution may be skipped on drafts.
+Open **Actions → Bmaps CI** or the PR checks to inspect the job summaries. The [JUnit reader](../scripts/ci/results.py) counts passed, failed and skipped cases for jobs that collect test reports. A report with no executed cases fails. The aggregate requires a valid classification and a successful Quality job. It accepts skipped jobs only as listed in [Triggers](#triggers). Failures and cancellations always block success.
 
 Failure artifacts expire after five days. They include available HTML and XML reports, a bounded iOS simulator error log or the native test log. Android connected test failures preserve an emulator screenshot, recent Logcat output, the separate crash buffer, process events and Bmaps exit reasons. A setup failure can occur before diagnostics exist. Use synthetic data and offline fixtures. Keep provider credentials, signing material and personal recordings out of CI.
 

@@ -17,7 +17,7 @@ The preview targets JDK 21, Gradle 9.3.1, Kotlin 2.4.10, Compose Multiplatform 1
 
 Keep cartographic algorithms behind the plane API. The present native target shares code and GPU resources. The pre-change arm64 Android library measured 3,234,352 bytes uncompressed including cartography. There is no isolated cartography size measurement. A second runtime would complicate ownership. Require a measured benefit before a module split. Bmaps owns transport, package semantics, provider styles and app interaction. Mir owns projection, admission, frame geometry and GPU resources. Migrate one queue at a time after comparative replay.
 
-For alpha01, Android runtime checks covered ARM64 on API 29 and 35. The other three Android ABIs have packaging checks. Apple checks covered an iOS 26.0 ARM64 simulator and device linking. The iOS 16 deployment target, physical device execution and signed device archives still need runtime or release verification.
+For alpha01, the standalone Android preview ran on ARM64 API 29 and 35. Bmaps also ran [instrumentation on x86_64 API 35](https://github.com/besmax/Bmaps/actions/runs/51603938519). Both 32-bit ABIs have packaging checks only. Apple checks covered an iOS 26.0 ARM64 simulator and device linking. The iOS 16 deployment target, physical device execution and signed device archives still need runtime or release verification.
 
 ## Identity and permissions
 
