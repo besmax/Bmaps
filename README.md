@@ -4,7 +4,30 @@
 
 **Bmaps** is an Android and iOS mapping app built with Mir. Use the regular app to see how the engine handles offline maps and recorded routes. Open **Mir Lab** to change one rendering option at a time and compare the results on your device.
 
-[Animated markers](#animated-markers-and-photos) · [Try Mir Lab](#try-mir-lab) · [Watch the demos](#rendering-gallery) · [Explore Bmaps](#mir-in-the-app) · [Use Mir in your project](#use-mir-in-your-project)
+[Maps](#maps-in-bmaps) · [Animated markers](#animated-markers-and-photos) · [Try Mir Lab](#try-mir-lab) · [Watch the demos](#rendering-gallery) · [Use Mir in your project](#use-mir-in-your-project)
+
+## Maps in Bmaps
+
+Mir draws streets, buildings and labels from vector tiles, blends raster layers and projects geometry onto terrain. Bmaps connects the renderer to tile providers and stores the maps you take offline.
+
+| [Buildings · 6 s](docs/media/mir/city.mp4) | [Terrain lighting · 6 s](docs/media/mir/terrain.mp4) |
+| --- | --- |
+| [![Extruded buildings, street labels and points of interest by the San Francisco waterfront](docs/media/mir/city.jpg)](docs/media/mir/city.mp4) | [![Relief and streets in the Inn valley north of central Innsbruck](docs/media/mir/terrain.jpg)](docs/media/mir/terrain.mp4) |
+| **San Francisco.** Select **Buildings** and tilt the camera. Pan across the waterfront to see how footprints rise from the ground and labels move across the screen. | **Innsbruck.** Select **Terrain** and move **Terrain sun** to change the light across the slopes. Add a GPX route to the scene and choose **Flyover → Replay** to follow it. |
+
+Both clips were recorded in Mir Lab on an Android emulator with locally prepared data. To reproduce them with your own area, [pack vector and elevation tiles](docs/9_MAP_ENGINE.md#innsbruck-field-scene) before building Lab. To try the effects immediately, select **Map only** on Blue Marble and use the [built-in previews](docs/9_MAP_ENGINE.md#composition-preview).
+
+### Try a map in the standard app
+
+1. **Explore a city.** Open **Your maps → + → Build a map → OpenFreeMap · Vector → Open map**. Zoom in until buildings and street names appear. Toggle **Night** to restyle the same streets. Pan across a busy junction in **High detail** and **Economy** to compare [how many tiles Mir draws at full detail](docs/9_MAP_ENGINE.md#online-vector-detail).
+2. **Take it offline.** Tap **Choose area**, draw a rectangle, tap **Accept**, choose zoom levels and tap **Download map**. Once the [download](docs/12_DOWNLOAD_PIPELINE.md#openfreemap-offline-areas) finishes, disconnect and reopen the map from **Your maps**. With automatic level selection, zoom past the highest saved level. Mir can redraw the same geometry up to three levels closer without requesting more data.
+3. **Compare raster layers.** Start a separate raster map. After selecting an area, use **Add provider layer** to pair a street map with compatible aerial imagery. Download it, open **Layers** and move the street map above the imagery. Lower its opacity to line up roads with rooftops. **Cancel** restores the saved [layer settings](docs/14_RASTER_LAYER_COMPOSITION.md).
+
+Check [provider permissions and keys](docs/8_PROVIDER_NETWORKING_AND_CREDENTIALS.md#online-constructor-and-provider-availability) before downloading. Allow at least twice the estimated size in free storage.
+
+**Map credits.** Blue Marble imagery by NASA Earth Observatory and Reto Stöckli, NASA Goddard Space Flight Center ([source](feature/viewer/src/mirLab/composeResources/files/lab/credits.txt)). City scenes use [OpenFreeMap](https://openfreemap.org/), © [OpenMapTiles](https://openmaptiles.org/) and © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), with [Mapzen Terrain Tiles and source credits](https://github.com/tilezen/joerd/blob/master/docs/attribution.md).
+
+## Tracks at scale
 
 ![A cursor follows a dashed route across the Atlantic, Africa and Asia. The stroke changes from blue to orange with distance.](docs/media/mir/track.gif)
 
@@ -38,33 +61,23 @@ For a performance comparison, return to **Single** and run the 50-second workloa
 
 ## Rendering gallery
 
-Each picture links to a short MP4 captured in Mir Lab on an Android emulator. The first two scenes use the bundled map.
+Both demos use the bundled Blue Marble map. Select a picture to watch the recording.
 
 | [Marker clusters · 6 s](docs/media/mir/group.mp4) | [Comparison lens · 6 s](docs/media/mir/lens.mp4) |
 | --- | --- |
 | [![Numbered clusters over a vector grid on Blue Marble](docs/media/mir/group.jpg)](docs/media/mir/group.mp4) | [![A circular lens magnifies a tinted copy of the map over the Mediterranean](docs/media/mir/lens.jpg)](docs/media/mir/lens.mp4) |
 | Choose **Clusters** and turn on **Vector grid**. Tap a group to inspect nearby objects. Try a catalog of 100,000 points and watch how the visible groups change with scale. | Choose **Map only → Effects off → Lens**. Drag the ring to magnify the second layer 2×. Drag outside it to pan both layers. Try **Divider** for a straight boundary. |
-| **[Buildings · 6 s](docs/media/mir/city.mp4)** | **[Terrain lighting · 6 s](docs/media/mir/terrain.mp4)** |
-| [![Extruded buildings, street labels and points of interest by the San Francisco waterfront](docs/media/mir/city.jpg)](docs/media/mir/city.mp4) | [![Relief and streets in the Inn valley north of central Innsbruck](docs/media/mir/terrain.jpg)](docs/media/mir/terrain.mp4) |
-| **San Francisco.** Select **Buildings** and tilt the camera. Pan across the waterfront to see how footprints rise from the ground and labels move across the screen. | **Innsbruck.** Select **Terrain** and move **Terrain sun** to change the light across the slopes. Add a GPX route to the scene and choose **Flyover → Replay** to follow it. |
-
-The two city recordings use locally prepared data. To reproduce them with your own area, [pack vector and elevation tiles](docs/9_MAP_ENGINE.md#innsbruck-field-scene) before building Lab. To try the effects immediately, select **Map only** on Blue Marble and use the [built-in previews](docs/9_MAP_ENGINE.md#composition-preview).
-
-**Map credits.** Blue Marble imagery by NASA Earth Observatory and Reto Stöckli, NASA Goddard Space Flight Center ([source](feature/viewer/src/mirLab/composeResources/files/lab/credits.txt)). City scenes use [OpenFreeMap](https://openfreemap.org/), © [OpenMapTiles](https://openmaptiles.org/) and © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), with [Mapzen Terrain Tiles and source credits](https://github.com/tilezen/joerd/blob/master/docs/attribution.md).
 
 ## Mir in the app
 
-Bmaps supplies the data, manages downloads and stores edits. Mir renders the scene and resolves what the user touches. These examples work in the standard build.
+On a downloaded map, try these tools in the standard app. To color terrain by altitude, [generate a relief layer](docs/21_ELEVATION_COLOR_LAYERS.md) from downloaded elevation data.
 
 | Try in Bmaps | What to look for |
 | --- | --- |
-| **Your maps → + → Build a map → OpenFreeMap · Vector → Open map** | Follow a road across tile boundaries. Switch between **High detail** and **Economy** to compare feature density and [label placement](docs/9_MAP_ENGINE.md#online-vector-detail). |
-| **Choose area**, draw a rectangle and tap **Accept** | Finish the [download](docs/12_DOWNLOAD_PIPELINE.md#openfreemap-offline-areas), disconnect and revisit the area. Pan and zoom to see how the viewer [replaces overview tiles](docs/9_MAP_ENGINE.md#tile-loading-and-transitions) as detail arrives. |
-| [Build a layered raster map](docs/14_RASTER_LAYER_COMPOSITION.md) | Reorder layers and vary opacity to compare aligned sources. With a downloaded elevation model, generate a [colored relief layer](docs/21_ELEVATION_COLOR_LAYERS.md). |
 | [Add map objects](docs/15_ANNOTATIONS_AND_GEOJSON.md) | Hold a point to drop a pin. Draw a measured line or polygon, then pan, enable rotation and select objects to check how their hit areas follow the view. |
 | [Record an activity](docs/22_TRACK_MODE_AND_TELEMETRY.md#3-map-entry-points-and-layout) | Follow a route or record freely. Review a completed track with a synchronized map, timeline, elevation and speed charts. See [BM-01](docs/KNOWN_ISSUES.md#bm-01) before reusing a recording as a route. |
 
-Check [provider permissions and keys](docs/8_PROVIDER_NETWORKING_AND_CREDENTIALS.md#online-constructor-and-provider-availability) before downloading. Allow at least twice the estimated size in free storage. Maps, annotations and activities stay on the device until you export them.
+Maps, annotations and activities stay on the device until you export them.
 
 <details>
 <summary>Import and export formats</summary>
