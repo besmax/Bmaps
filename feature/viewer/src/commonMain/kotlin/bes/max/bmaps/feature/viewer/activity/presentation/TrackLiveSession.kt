@@ -77,7 +77,7 @@ internal class TrackLiveSession(
             live = value
             mutableState.update { current ->
                 current.copy(
-                    metrics = value?.let { trackMetrics(it, navigationRoute).copy(course = course.label) },
+                    metrics = value?.let { course.navigationMetrics(it, navigationRoute) },
                     packageId = value?.record?.packageId,
                     correcting = current.correcting && value != null,
                     preparing = current.preparing && value == null,

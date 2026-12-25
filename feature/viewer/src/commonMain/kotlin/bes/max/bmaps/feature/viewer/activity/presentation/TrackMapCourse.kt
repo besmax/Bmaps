@@ -36,5 +36,5 @@ internal class TrackMapCourse {
     }
 
     fun navigationMetrics(live: ActivityLiveState, route: ActivityRoute?): TrackMetrics =
-        trackMetrics(live, route)
+        trackMetrics(live, route).copy(course = label)
 }
