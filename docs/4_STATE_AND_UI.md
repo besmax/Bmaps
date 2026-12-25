@@ -28,6 +28,14 @@ Screen entry points resolve ViewModels, observe state, handle lifecycle/event co
 * **Single Immutable State:** Each ViewModel exposes exactly one immutable state object (e.g., `data class ScreenState`), exposed to Compose via a `StateFlow`.
 * **One-Off Events:** Side effects (e.g., showing a snackbar, triggering a navigation route, displaying a toast) must be handled using Kotlin `Channel` and exposed to the UI as a `Flow` (via `receiveAsFlow()`). Do not use state variables to model one-off events.
 
+### Ownership review
+
+For each new or repurposed mutable field identify its writer, lifetime, reset and late-result policy in the change review. Derive action eligibility and display values from the authoritative state. Do not copy the same selection, loading flag or draft into another mutable field. A confirmed rollback snapshot and an unconfirmed edit have different lifetimes. Test what happens if an observation arrives before a failed write.
+
+Keep cancellation handles and native sessions private to their owner. Keep high-rate rendering samples out of the screen state. Give separately observed streams a specific consumer and lifetime. Keep state update lambdas free of side effects. Preserve cancellation and reject stale callbacks after replacement or teardown.
+
+UI owns rendering, layout, focus, scroll and animation. Presentation validates input, selects visible content, computes available actions and coordinates requests. Domain enforces business invariants. Data owns queries and persistence. Child composables accept display data and callbacks. Do not pass repository or ViewModel instances down the tree.
+
 ## 3. Map-Specific UI Architecture
 Map screens (like `feature:viewer` and `feature:constructor`) contain complex internal states independent of the standard screen UI. To manage this, the map presentation layer must be decomposed into dedicated layer classes.
 * **Dedicated Layer Managers:** Implement distinct presentation classes for specific map elements, such as `MarkersLayer` and `RouteLayer`.
