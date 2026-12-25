@@ -24,7 +24,7 @@
 | Mir · Stage 8 | [Map graphics](#map-graphics) | M78d–g implemented. Styled tracks, composition, density, comparison and relief have Lab examples. Device acceptance remains partial. |
 | Mir · Stage 9 | [Perspective camera](#perspective-camera) | Optional offline viewer tilt. Perspective, terrain, buildings and flyovers in Mir Lab. Device acceptance remains open. |
 | Mir · Stage 9.1 | [Rendering ownership and correctness](#rendering-ownership-and-correctness) | Merged in PR #12. Stream migration remains conditional. |
-| Mir · Stage 10 | [Mir distribution](#mir-distribution) | [M79 closed with owner acceptance of the local rehearsal](#m7910-local-decision). [M80.2](#m802-published-consumption) supports the published Mir release. [M80.3](#m803-public-regression) is complete. Published Mir is the default. [M80.4](#m804-independence-audit) is complete locally. Stage acceptance awaits PR checks and the owner. |
+| Mir · Stage 10 | [Mir distribution](#mir-distribution) | Bmaps uses Mir from Central by default. [PR #15 passed CI](#m804-independence-audit). Owner acceptance is pending. |
 
 This table describes the source tree. The [roadmap](ROADMAP.md) lists planned features. The [issue register](KNOWN_ISSUES.md) distinguishes reports, observed test failures and risks identified in code. The [raster layer size policy](6_CONTRACTS_AND_PACKAGE_FORMAT.md#raster-layer-size-policy) is disabled across the application. Device storage and transfer limits still apply.
 
@@ -401,7 +401,7 @@ The [consumer settings](9_MAP_ENGINE.md#bmaps-with-maven-artifacts) select the p
 
 Local execution of the [published CI steps](23_CI_CD.md#test-jobs) verified Android compile and debug/release runtime graphs, both Apple compile graphs and both classified notice artifacts. The same seven checks passed with a populated local candidate. An empty local repository and a missing device interop KLIB failed despite cached public artifacts. A forced version initially reached Central. The revised guard rejected the override before lookup. Invalid modes, contradictory properties and Direct in Maven mode failed configuration.
 
-In the same Android workspace, removing the mode properties restored project substitution. Switching back to published artifacts without cleaning passed notice verification and matched all four packaged `libmir.so` files to the resolved AAR byte for byte. A repeat reused the configuration cache. The legacy directory-only invocation built the APK from a fresh local engineering snapshot.
+Before the default changed, removing the mode properties restored project substitution in the same Android workspace. Switching back to published artifacts without cleaning passed notice verification and matched all four packaged `libmir.so` files to the resolved AAR byte for byte. A repeat reused the configuration cache. The legacy directory-only invocation built the APK from a fresh local engineering snapshot.
 
 Opus High and Neon High reviewed the consumer boundary in sequence. Follow-up separated the release pin, centralized selection, checked repository URLs and rejected unresolved dependencies. The public regression follows below.
 
@@ -426,7 +426,7 @@ In a temporary export without Mir, removing the mode property initially failed o
 
 **After the switch (`b3cddde2`).** The unqualified graph check failed before the settings change and passed all seven configurations afterwards. The default repeated the 774 host results. The Android cache and rollback sequence passed again. Xcode and the four-ABI APK check passed in the isolated export without a mode property. A first manual check selected an older ARM64-only intermediate. The fresh output matched the AAR for every ABI. The published Lab APK passed asset verification. The explicit composite Lab, normal and Lab sequence passed despite Kotlin incremental compilation diagnostics for `RasterTileFormat` during profile changes. Gradle completed all three builds and package checks.
 
-Opus High followed by Neon High found no blocking issue in the switch. The Android SDK preparation step still configures CMake and Ninja independently of the graphics source step. After removing the explicit published property, the host and subsequent steps of the distribution script passed locally with a prepared engineering repository, including Xcode and the missing-variant check. The hosted workflow remains to be verified on a PR.
+Opus High followed by Neon High found no blocking issue in the switch. The [distribution script](../scripts/ci/mir_distribution.sh) passed locally from the host step onward with a prepared engineering repository.
 
 ##### M80.4 Independence audit
 
@@ -434,7 +434,7 @@ On 2026-12-24 the [post-release audit](plans/MIR_DISTRIBUTION_AUDIT.md#m804-post
 
 Claude Opus High followed by Gemini Neon High reviewed the cumulative stage and repeated the review with the producer diff, device records, workflow and extended JVM probe. Both found no blocking technical defect for alpha01. The first review questioned whether gesture variation blocked adoption. The [M80.3 decision](#m803-public-regression) explicitly covers BM-18 and BM-19. Their causes remain open. Investigate any CI failure before retrying.
 
-Local checks passed 149 script tests and 38 Mir distribution tests. The hosted run must cover the final revision of the non-draft PR carrying the switch, including Android instrumentation, [composite Android profiles](../scripts/ci/android_profiles.sh), composite iOS tests and the complete distribution job. Record the run and revision before final owner acceptance.
+Local checks passed 149 script tests and 38 Mir distribution tests. [GitHub Actions](https://github.com/besmax/Bmaps/actions/runs/51603938519) passed all six jobs and the aggregate check on [PR #15](https://github.com/besmax/Bmaps/pull/15) at `08f086d4`. This included x86_64 API 35 instrumentation with the published default, composite Android profile builds, composite iOS simulator tests and the full distribution job. The result applies to that revision.
 
 #### Perspective camera
 
