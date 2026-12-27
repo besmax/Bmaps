@@ -6,7 +6,7 @@
 
 `AnnotationEditorViewModel` owns editing independently of `ViewerViewModel`. `MarkersLayer`, `RouteLayer` and `PolygonLayer` apply visibility and selection changes directly to the layer snapshots in `AnnotationEditorState`. The viewer projects their geographic content through `core:map-engine` and routes taps through the current camera. Changing the source level or date-line region updates the projected overlays. A Mir restart leaves the editor, geographic geometry and undo history with the navigation entry. Overlays require no network tile source.
 
-`AnnotationQueries` owns the current package and independent viewport and catalog reads. `AnnotationOperations` serializes writes and exports for that editor session. Switching packages cancels the old jobs. A late elevation result cannot start a save, and a cancelled job cannot release a newer operation’s busy flag, even after returning to the same package. Cancellation does not roll back an already committed write.
+`AnnotationQueries` owns the current package and independent viewport and catalog reads. `AnnotationOperations` serializes writes and exports for that editor session. Switching packages cancels the old jobs. A late elevation result cannot start a save, and a cancelled job cannot release a newer operation’s busy flag, even after returning to the same package. Cancellation does not roll back an already committed write. The document dialog holds either editable input with its validation result or read-only export text. The dialog shows only its own validation. A viewport failure remains available after leaving the dialog or draft. Retrying the read only clears the viewport failure.
 
 ### Creation and drawing
 

@@ -17,7 +17,6 @@ import bes.max.bmaps.domain.mapbuilder.annotations.AnnotationRepository
 import bes.max.bmaps.domain.mapbuilder.annotations.AnnotationValidation
 import bes.max.bmaps.domain.mapbuilder.model.PackageId
 import bes.max.bmaps.domain.mapbuilder.model.PackageResult
-import bmaps.feature.viewer.generated.resources.*
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
@@ -36,36 +35,34 @@ internal class AnnotationExchange(
         if (state.value.busy) return
         reset()
         state.update {
-            it.copy(
-                geoJsonOpen = show,
-                geoJson = "",
-                geoJsonExport = false,
-                panel = false,
-                error = it.error.takeUnless { message -> message == Res.string.annotations_geojson_error }
-            )
+            it.copy(document = if (show) AnnotationDocument.Import() else null, panel = false)
         }
     }
 
     fun geoJsonText(value: String) {
-        if (state.value.busy || value.length > AnnotationGeoJson.MAX_BYTES) return
-        if (state.value.geoJson != value) reset()
-        state.update { it.copy(geoJson = value, error = null) }
+        if (state.value.document !is AnnotationDocument.Import || state.value.busy || value.length > AnnotationGeoJson.MAX_BYTES) return
+        if (state.value.geoJson == value) return
+        reset()
+        state.update { it.copy(document = AnnotationDocument.Import(value)) }
     }
 
     suspend fun prepareImport(): List<Annotation>? {
+        val document = state.value.document as? AnnotationDocument.Import ?: return null
         pending?.let { return it }
-        val text = state.value.geoJson
+        val text = document.text
         return try {
             withContext(Dispatchers.Default) {
                 val decoded = AnnotationImport.decode(text)
                 require(decoded.isNotEmpty() && decoded.all { AnnotationValidation.error(it) == null })
                 decoded.map { it.copy(id = Uuid.random().toString()) }
-            }.also { pending = it }
+            }.also { currentCoroutineContext().ensureActive() }
+                .takeIf { state.value.document === document }
+                ?.also { pending = it }
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (_: Exception) {
             currentCoroutineContext().ensureActive()
-            state.update { it.copy(error = Res.string.annotations_geojson_error) }
+            state.update { if (it.document === document) it.copy(document = document.copy(invalid = true)) else it }
             null
         }
     }
@@ -84,7 +81,8 @@ internal class AnnotationExchange(
             require(cursor == null || cursors.add(cursor))
         } while (cursor != null)
         val text = withContext(Dispatchers.Default) { AnnotationGeoJson.encode(values) }
+        currentCoroutineContext().ensureActive()
         reset()
-        state.update { it.copy(geoJson = text, geoJsonOpen = true, geoJsonExport = true, panel = false) }
+        state.update { it.copy(document = AnnotationDocument.Export(text), panel = false) }
     }
 }

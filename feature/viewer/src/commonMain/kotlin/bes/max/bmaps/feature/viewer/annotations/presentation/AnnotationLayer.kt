@@ -41,7 +41,10 @@ internal sealed class AnnotationLayer(val kind: AnnotationKind) {
 
     object MarkersLayer : AnnotationLayer(AnnotationKind.MARKER) {
         fun moving(layers: List<AnnotationLayerState>, id: String, moving: Boolean) =
-            updateObject(layers, id) { it.copy(moving = moving, deleteConfirmation = false) }
+            updateObject(layers, id) { it.copy(moving = moving, invalidMove = false, deleteConfirmation = false) }
+
+        fun rejectMove(layers: List<AnnotationLayerState>, id: String) =
+            updateObject(layers, id) { it.copy(moving = false, invalidMove = true) }
     }
 
     object RouteLayer : AnnotationLayer(AnnotationKind.LINE)

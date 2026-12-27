@@ -157,7 +157,7 @@ internal class AnnotationDraftEditor(
                 history = it.history.dropLast(1),
                 redoHistory = it.redoHistory + listOfNotNull(it.draft),
                 replacingVertex = null,
-                error = null
+                invalidGeometry = false
             )
         }
     }
@@ -172,7 +172,7 @@ internal class AnnotationDraftEditor(
                 redoHistory = it.redoHistory.dropLast(1),
                 history = it.history + listOfNotNull(it.draft),
                 replacingVertex = null,
-                error = null,
+                invalidGeometry = false,
             )
         }
     }
@@ -205,7 +205,7 @@ internal class AnnotationDraftEditor(
     fun save() {
         val draft = state.value.draft ?: return
         if (AnnotationValidation.error(draft) != null) {
-            state.update { it.copy(error = Res.string.annotations_invalid) }; return
+            state.update { it.copy(invalidGeometry = true) }; return
         }
         operations.save(draft, rememberMarker = true)
     }
@@ -230,7 +230,7 @@ internal class AnnotationDraftEditor(
                 clusterMembers = emptyList(),
                 propertiesOpen = editing,
                 replacingVertex = null,
-                error = null,
+                invalidGeometry = false,
             )
         }
     }
@@ -247,7 +247,7 @@ internal class AnnotationDraftEditor(
                 draft = value,
                 history = (it.history + previous).takeLast(1000),
                 redoHistory = emptyList(),
-                error = null
+                invalidGeometry = false
             )
         }
     }
@@ -266,5 +266,5 @@ internal fun AnnotationEditorState.withoutDraft() = copy(
     discardRequested = false,
     propertiesOpen = false,
     replacingVertex = null,
-    error = null,
+    invalidGeometry = false,
 )

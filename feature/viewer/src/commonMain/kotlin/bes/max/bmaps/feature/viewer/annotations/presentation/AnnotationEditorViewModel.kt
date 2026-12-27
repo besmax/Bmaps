@@ -22,7 +22,6 @@ import bes.max.bmaps.domain.mapbuilder.annotations.AnnotationKind
 import bes.max.bmaps.domain.mapbuilder.annotations.AnnotationRepository
 import bes.max.bmaps.domain.mapbuilder.annotations.AnnotationValidation
 import bes.max.bmaps.domain.mapbuilder.model.PackageId
-import bmaps.feature.viewer.generated.resources.*
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
@@ -117,7 +116,6 @@ class AnnotationEditorViewModel(
                 clusterMembers = emptyList(),
                 layers = manager.openCallout(it.layers, id, coordinate),
                 panel = false,
-                error = null,
             )
         }
     }
@@ -169,7 +167,7 @@ class AnnotationEditorViewModel(
         if (state.value.busy || state.value.objectUi(id) == null) return
         val value = state.value.source.firstOrNull { it.id == id } ?: return
         if (value.kind != AnnotationKind.MARKER) return
-        mutableState.update { it.copy(layers = AnnotationLayer.MarkersLayer.moving(it.layers, id, true), error = null) }
+        mutableState.update { it.copy(layers = AnnotationLayer.MarkersLayer.moving(it.layers, id, true)) }
     }
 
     fun confirmDelete(id: String, show: Boolean) {
@@ -220,7 +218,7 @@ class AnnotationEditorViewModel(
         val destination = pyramid.coordinateAt(point) ?: return
         val moved = value.copy(coordinates = listOf(destination), elevations = emptyList())
         if (AnnotationValidation.error(moved) != null) {
-            mutableState.update { it.copy(layers = AnnotationLayer.MarkersLayer.moving(it.layers, id, false), error = Res.string.annotations_invalid) }
+            mutableState.update { it.copy(layers = AnnotationLayer.MarkersLayer.rejectMove(it.layers, id)) }
             return
         }
         mutableState.update { it.copy(layers = AnnotationLayer.MarkersLayer.moving(it.layers, id, false)) }
@@ -233,8 +231,7 @@ class AnnotationEditorViewModel(
             it.withoutDraft().copy(
                 undoMarkerId = savedMarker?.id?.takeIf { _ -> it.newMarker },
                 clusterMembers = emptyList(),
-                geoJsonOpen = false,
-                geoJson = "",
+                document = null,
                 layers = it.layers.clearInteractions()
             )
         }

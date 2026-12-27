@@ -14,5 +14,6 @@ internal data class AnnotationObjectUiState(
     val calloutOpen: Boolean = false,
     val calloutCoordinate: GeographicCoordinate? = null,
     val moving: Boolean = false,
+    val invalidMove: Boolean = false,
     val deleteConfirmation: Boolean = false,
 )

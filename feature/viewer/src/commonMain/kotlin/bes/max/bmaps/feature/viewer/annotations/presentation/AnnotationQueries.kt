@@ -16,7 +16,6 @@ import bes.max.bmaps.domain.mapbuilder.annotations.AnnotationPage
 import bes.max.bmaps.domain.mapbuilder.annotations.AnnotationRepository
 import bes.max.bmaps.domain.mapbuilder.model.PackageId
 import bes.max.bmaps.domain.mapbuilder.model.PackageResult
-import bmaps.feature.viewer.generated.resources.*
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
@@ -74,14 +73,14 @@ internal class AnnotationQueries(
                         items = items,
                         layers = if (it.catalogReady) it.layers else it.layers.retainObjects(items),
                         truncated = cursor != null,
-                        error = it.error.takeUnless { message -> message == Res.string.annotations_load_error }
+                        viewportFailed = false
                     )
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
                 ensureActive()
-                state.update { it.copy(error = Res.string.annotations_load_error) }
+                state.update { it.copy(viewportFailed = true) }
             }
         }
     }

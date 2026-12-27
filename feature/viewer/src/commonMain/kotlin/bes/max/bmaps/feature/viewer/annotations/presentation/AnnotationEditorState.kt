@@ -11,6 +11,7 @@ package bes.max.bmaps.feature.viewer.annotations.presentation
 import bes.max.bmaps.core.mapengine.*
 import bes.max.bmaps.domain.mapbuilder.annotations.Annotation
 import bes.max.bmaps.domain.mapbuilder.annotations.AnnotationKind
+import bmaps.feature.viewer.generated.resources.*
 import org.jetbrains.compose.resources.StringResource
 
 internal data class AnnotationEditorState(
@@ -40,11 +41,20 @@ internal data class AnnotationEditorState(
     val replacingVertex: Int? = null,
     val busy: Boolean = false,
     val truncated: Boolean = false,
-    val error: StringResource? = null,
-    val geoJsonOpen: Boolean = false,
-    val geoJson: String = "",
-    val geoJsonExport: Boolean = false,
+    val viewportFailed: Boolean = false,
+    val invalidGeometry: Boolean = false,
+    val document: AnnotationDocument? = null,
 ) {
+    val geoJsonOpen get() = document != null
+    val geoJson get() = document?.text.orEmpty()
+    val geoJsonExport get() = document is AnnotationDocument.Export
+    val error: StringResource? get() = when {
+        document is AnnotationDocument.Import && document.invalid -> Res.string.annotations_geojson_error
+        document != null -> null
+        invalidGeometry || activeObjectUi?.invalidMove == true -> Res.string.annotations_invalid
+        viewportFailed && draft == null -> Res.string.annotations_load_error
+        else -> null
+    }
     val source: List<Annotation> get() = if (catalogReady) catalog else items
     val activeObjectId: String? get() = layers.firstNotNullOfOrNull { layer ->
         layer.objectStates.entries.firstOrNull { it.value.calloutOpen }?.key
