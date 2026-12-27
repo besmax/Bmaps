@@ -28,6 +28,7 @@ import bes.max.bmaps.domain.mapbuilder.annotations.AnnotationKind
 import bes.max.bmaps.domain.mapbuilder.annotations.AnnotationValidation
 import bmaps.feature.viewer.generated.resources.*
 import kotlin.uuid.Uuid
+import kotlinx.collections.immutable.persistentListOf
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
@@ -37,27 +38,87 @@ internal class TrackRoutePreparation(
     private val mutableState: MutableStateFlow<TrackState>,
     private val startPicker: TrackStartPickingSession,
     private val active: TrackLiveSession,
+    private val operations: TrackOperations,
     private val error: (ActivityFailure) -> Unit,
 ) {
     private val coverage = TrackRouteCoverage(scope) { missing ->
         mutableState.update { it.copy(coverageMissing = missing) }
     }
-    private var selected: ActivityRoute? = null
+    private var selected: TrackRouteDraft? = null
     private var sourcePackage: String? = null
 
     fun context(packageId: String?) {
+        if (sourcePackage == packageId) return
         sourcePackage = packageId
+        if (active.live != null) return
+        operations.cancelLoad()
+        if (mutableState.value.preparing || mutableState.value.choosing) collapse()
     }
 
     fun mapCoverage(pyramid: TilePyramid?) = coverage.mapCoverage(pyramid, currentRoute())
 
+    fun collapse() {
+        operations.cancelLoad()
+        clearSelection()
+        mutableState.update {
+            it.copy(expanded = false, menu = false, preparing = false, choosing = false, correcting = false, details = false)
+        }
+    }
+
+    fun sessionChanged() {
+        operations.cancelLoad()
+        val state = mutableState.value
+        if (state.preparing || state.choosing || state.correcting) {
+            clearSelection()
+            mutableState.update { it.copy(preparing = false, choosing = false, correcting = false) }
+        }
+    }
+
+    fun navigationChanged() {
+        if (active.live != null) operations.cancelLoad()
+        if (mutableState.value.correcting) {
+            clearSelection()
+            mutableState.update { it.copy(correcting = false) }
+        }
+    }
+
+    fun started() {
+        clearSelection()
+        mutableState.update {
+            it.copy(preparing = false, choosing = false, expanded = false, menu = false, following = true, error = null)
+        }
+    }
+
+    fun navigationApplied() {
+        if (mutableState.value.correcting) clearSelection()
+        mutableState.update { it.copy(correcting = false, error = null) }
+    }
+
+    fun chooseRoutes(): Boolean {
+        if (active.live != null || mutableState.value.busy) return false
+        clearSelection()
+        mutableState.update {
+            it.copy(
+                menu = false,
+                choosing = true,
+                moreRoutes = false,
+                expanded = true,
+                preparing = false,
+                correcting = false,
+                error = null,
+                routes = persistentListOf()
+            )
+        }
+        return true
+    }
+
     suspend fun selectRoute(catalog: TrackRouteCatalog, id: String) {
-        catalog.resolve(id) { sourcePackage }?.let { prepare(it) }
+        catalog.resolve(id, sourcePackage)?.let { prepare(it) }
     }
 
     fun startRequest(): ActivityStartRequest {
         val state = mutableState.value
-        val selection = selected?.let {
+        val selection = selected?.route?.let {
             RouteSelection(
                 it, if (state.reverse) RouteDirection.REVERSE else RouteDirection.FORWARD,
                 RoutePosition(state.segment, state.edge, state.startFraction)
@@ -65,10 +126,15 @@ internal class TrackRoutePreparation(
         }
         return ActivityStartRequest(
             Uuid.random().toString(),
-            selected?.name.orEmpty(),
+            selected?.route?.name.orEmpty(),
             ActivityProfile.entries[state.profile],
             selection, packageId = sourcePackage
         )
+    }
+
+    suspend fun savePendingCopy(catalog: TrackRouteCatalog): Boolean {
+        val draft = selected ?: return true
+        return !draft.requiresImport || catalog.saveCopy(draft.route)
     }
 
     fun prepareFree() {
@@ -87,7 +153,7 @@ internal class TrackRoutePreparation(
                 preparing = true,
                 choosing = false,
                 route = null,
-                preview = emptyList<TrackLine>().toImmutableList(),
+                preview = persistentListOf(),
                 start = null,
                 correcting = false,
                 error = null
@@ -110,11 +176,11 @@ internal class TrackRoutePreparation(
                 annotation.description
             )
         }
-        prepare(route)
+        prepare(TrackRouteDraft(route))
     }
 
     fun reverse(value: Boolean) {
-        val route = selected ?: return
+        val route = selected?.route ?: return
         val segment = if (value) route.segments.lastIndex else 0
         val edge = if (value) route.segments[segment].vertices.lastIndex - 1 else 0
         startPicker.discard()
@@ -136,18 +202,23 @@ internal class TrackRoutePreparation(
 
     suspend fun correct() {
         val route = active.navigationRoute ?: return
-        val position = active.live?.record?.navigation?.checkpoint ?: return
+        val navigation = active.live?.record?.navigation ?: return
+        if (route.id != navigation.routeId || route.revision != navigation.routeRevision) return
+        val position = navigation.checkpoint
         val display = withContext(Dispatchers.Default) { trackPreview(route).toImmutableList() }
         val length = withContext(Dispatchers.Default) { trackNumber(trackLength(route) / 1000) }
         val selection = withContext(Dispatchers.Default) {
             route.startSelection(routeStartPick(route, position.segmentIndex, position.edgeIndex, position.fraction))
         }
-        if (active.navigationRoute !== route || active.live == null) return
+        val current = active.live?.record?.navigation ?: return
+        if (active.navigationRoute !== route || current.routeId != route.id ||
+            current.routeRevision != route.revision || current.direction != navigation.direction) return
         startPicker.discard()
         mutableState.update {
             it.copy(
                 correcting = true,
-                reverse = active.live?.record?.navigation?.direction == RouteDirection.REVERSE,
+                choosing = false,
+                reverse = navigation.direction == RouteDirection.REVERSE,
                 preparing = false,
                 expanded = true,
                 start = selection,
@@ -166,7 +237,8 @@ internal class TrackRoutePreparation(
         startPicker.pick(currentRoute() ?: return, point, camera, density)
     }
 
-    private suspend fun prepare(route: ActivityRoute) {
+    private suspend fun prepare(draft: TrackRouteDraft) {
+        val route = draft.route
         if (active.live != null || ActivityValidation.route(route) != null) {
             error(ActivityFailure.InvalidInput("route"))
             return
@@ -175,7 +247,7 @@ internal class TrackRoutePreparation(
         val display = withContext(Dispatchers.Default) { trackPreview(route).toImmutableList() }
         if (active.live != null) return
         startPicker.discard()
-        selected = route
+        selected = draft
         mutableState.update {
             it.copy(
                 menu = false,
@@ -197,7 +269,16 @@ internal class TrackRoutePreparation(
         coverage.update(currentRoute())
     }
 
-    private fun currentRoute() = if (mutableState.value.correcting) active.navigationRoute else selected
+    private fun clearSelection() {
+        selected = null
+        startPicker.discard()
+        coverage.update(null)
+        mutableState.update {
+            it.copy(route = null, start = null, preview = persistentListOf(), coverageMissing = false)
+        }
+    }
+
+    private fun currentRoute() = if (mutableState.value.correcting) active.navigationRoute else selected?.route
 
     private fun selectEdge(route: ActivityRoute, segment: Int, edge: Int) {
         startPicker.discard()

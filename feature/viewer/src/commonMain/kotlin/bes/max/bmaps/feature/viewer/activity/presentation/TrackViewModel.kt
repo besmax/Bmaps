@@ -35,8 +35,6 @@ import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import kotlin.uuid.Uuid
-import kotlinx.collections.immutable.toImmutableList
-import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
 import org.jetbrains.compose.resources.StringResource
@@ -54,13 +52,14 @@ class TrackViewModel(
     private val channel = Channel<TrackEvent>(Channel.BUFFERED)
     internal val events = channel.receiveAsFlow()
     private val startPicker = TrackStartPickingSession(viewModelScope, mutableState)
-    private val active = TrackLiveSession(session, activities, mutableState, startPicker, ::error, channel)
-    private val preparation = TrackRoutePreparation(viewModelScope, mutableState, startPicker, active, ::error)
+    private val active = TrackLiveSession(session, activities, mutableState, ::error, channel)
+    private val operations = TrackOperations(viewModelScope, mutableState, ::error)
+    private val preparation = TrackRoutePreparation(viewModelScope, mutableState, startPicker, active, operations, ::error)
     private val catalog = TrackRouteCatalog(routes, mutableState, ::error)
     private val annotationPreview = TrackAnnotationPreview(viewModelScope, mutableState)
 
     init {
-        active.observe(viewModelScope)
+        active.observe(viewModelScope, preparation::sessionChanged, preparation::navigationChanged)
     }
 
     fun mapLocation(fix: LocationFix?, usable: Boolean) = active.mapLocation(fix, usable)
@@ -87,49 +86,25 @@ class TrackViewModel(
         mutableState.update { it.copy(menu = show) }
     }
 
-    fun collapse() {
-        startPicker.discard()
-        mutableState.update {
-            it.copy(
-                expanded = false,
-                menu = false,
-                preparing = false,
-                choosing = false,
-                correcting = false,
-                details = false
-            )
-        }
-    }
+    fun collapse() = preparation.collapse()
 
     fun prepareFree() = preparation.prepareFree()
 
     fun chooseRoutes() {
-        if (active.live != null || state.value.busy) return
-        startPicker.discard()
-        mutableState.update {
-            it.copy(
-                menu = false,
-                choosing = true,
-                expanded = true,
-                preparing = false,
-                error = null,
-                routes = emptyList<TrackRouteItem>().toImmutableList()
-            )
-        }
-        work { catalog.load(false) }
+        if (preparation.chooseRoutes()) operations.load { catalog.load(false) }
     }
 
-    fun loadMoreRoutes() = work { catalog.load(true) }
+    fun loadMoreRoutes() = operations.load { catalog.load(true) }
 
     fun refreshRoutes() {
-        if (state.value.choosing) work { catalog.load(false) }
+        if (state.value.choosing) operations.load { catalog.load(false) }
     }
 
-    fun selectRoute(id: String) = work { preparation.selectRoute(catalog, id) }
+    fun selectRoute(id: String) = operations.load { preparation.selectRoute(catalog, id) }
 
     fun inspectAnnotation(annotation: Annotation?) = annotationPreview.inspectAnnotation(annotation)
 
-    fun followAnnotation(annotation: Annotation) = work { preparation.followAnnotation(annotation) }
+    fun followAnnotation(annotation: Annotation) = operations.load { preparation.followAnnotation(annotation) }
 
     fun profile(index: Int) {
         if (index in ActivityProfile.entries.indices) mutableState.update { it.copy(profile = index) }
@@ -141,31 +116,23 @@ class TrackViewModel(
 
     fun edge(index: Int) = preparation.edge(index)
 
-    fun start() = work {
-        if (active.live != null || !state.value.preparing || state.value.pickingStart) return@work
+    fun start() = operations.command {
+        if (active.live != null || !state.value.preparing || state.value.pickingStart) return@command
         val request = preparation.startRequest()
         if (ActivityValidation.start(request) != null) {
-            error(ActivityFailure.InvalidInput("start")); return@work
+            error(ActivityFailure.InvalidInput("start")); return@command
         }
+        if (!preparation.savePendingCopy(catalog)) return@command
         when (val result = session.start(request)) {
             is ActivityResult.Failure -> error(result.reason)
             is ActivityResult.Success -> {
                 channel.trySend(TrackEvent.Started(result.value.packageId))
-                mutableState.update {
-                    it.copy(
-                        preparing = false,
-                        choosing = false,
-                        expanded = false,
-                        menu = false,
-                        following = true,
-                        error = null
-                    )
-                }
+                preparation.started()
             }
         }
     }
 
-    fun recover() = work {
+    fun recover() = operations.command {
         when (val result = session.recover()) {
             is ActivityResult.Failure -> error(result.reason)
             is ActivityResult.Success -> mutableState.update {
@@ -197,7 +164,7 @@ class TrackViewModel(
         alerts = !(active.live?.record?.navigation?.alertsEnabled ?: true)
     )
 
-    fun correct() = work { preparation.correct() }
+    fun correct() = operations.load { preparation.correct() }
 
     fun applyCorrection() {
         val state = state.value
@@ -233,10 +200,10 @@ class TrackViewModel(
         mutableState.update { it.copy(details = show) }
     }
 
-    private fun action(action: ActivityAction) = work {
-        val record = active.live?.record ?: return@work
+    private fun action(action: ActivityAction) = operations.command {
+        val record = active.live?.record ?: return@command
         if (ActivityLifecycle.next(record.status, action) == null) {
-            error(ActivityFailure.InvalidTransition(record.status, action)); return@work
+            error(ActivityFailure.InvalidTransition(record.status, action)); return@command
         }
         val command = ActivityCommand(
             Uuid.random().toString(),
@@ -263,9 +230,9 @@ class TrackViewModel(
         action: ActivityNavigationAction,
         position: RoutePosition? = null,
         alerts: Boolean? = null
-    ) = work {
-        val record = active.live?.record ?: return@work
-        if (state.value.pickingStart) return@work
+    ) = operations.command {
+        val record = active.live?.record ?: return@command
+        if (state.value.pickingStart) return@command
         val command = ActivityNavigationCommand(
             Uuid.random().toString(),
             record.id,
@@ -276,32 +243,11 @@ class TrackViewModel(
             alerts
         )
         if (ActivityValidation.navigationCommand(command) != null) {
-            error(ActivityFailure.InvalidInput("navigation")); return@work
+            error(ActivityFailure.InvalidInput("navigation")); return@command
         }
         when (val result = session.navigate(command)) {
             is ActivityResult.Failure -> error(result.reason)
-            is ActivityResult.Success -> mutableState.update {
-                it.copy(
-                    correcting = false,
-                    error = null
-                )
-            }
-        }
-    }
-
-    private fun work(block: suspend () -> Unit) {
-        if (state.value.busy) return
-        mutableState.update { it.copy(busy = true, error = null) }
-        viewModelScope.launch {
-            try {
-                block()
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (_: Exception) {
-                error(ActivityFailure.StorageUnavailable)
-            } finally {
-                mutableState.update { it.copy(busy = false) }
-            }
+            is ActivityResult.Success -> preparation.navigationApplied()
         }
     }
 

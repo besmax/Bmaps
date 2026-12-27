@@ -12,6 +12,7 @@ import bes.max.bmaps.core.location.LocationFix
 import bes.max.bmaps.domain.activity.model.ActivityDataAvailability
 import bes.max.bmaps.domain.activity.model.ActivityEventKind
 import bes.max.bmaps.domain.activity.model.ActivityFailure
+import bes.max.bmaps.domain.activity.model.ActivityRecord
 import bes.max.bmaps.domain.activity.model.ActivityResult
 import bes.max.bmaps.domain.activity.model.ActivityRoute
 import bes.max.bmaps.domain.activity.model.ActivityStatus
@@ -30,7 +31,6 @@ internal class TrackLiveSession(
     private val session: ActivitySession,
     private val activities: ActivityRepository,
     private val mutableState: MutableStateFlow<TrackState>,
-    private val startPicker: TrackStartPickingSession,
     private val error: (ActivityFailure) -> Unit,
     private val channel: Channel<TrackEvent>,
 ) {
@@ -42,10 +42,10 @@ internal class TrackLiveSession(
     var navigationRoute: ActivityRoute? = null
         private set
 
-    fun observe(scope: CoroutineScope) {
+    fun observe(scope: CoroutineScope, sessionChanged: () -> Unit, navigationChanged: () -> Unit) {
         session.initialize()
-        scope.launch { observeLive() }
-        scope.launch { observeNavigation() }
+        scope.launch { observeLive(sessionChanged) }
+        scope.launch { observeNavigation(navigationChanged) }
         scope.launch { recorded.observe(session) }
         scope.launch { observeAlerts() }
     }
@@ -67,21 +67,18 @@ internal class TrackLiveSession(
         mutableState.update { if (it.pickingStart) it else it.copy(following = true) }
     }
 
-    private suspend fun observeLive() {
+    private suspend fun observeLive(sessionChanged: () -> Unit) {
         session.live.collect { snapshot ->
             val value = snapshot?.takeIf { it.record.status != ActivityStatus.COMPLETED }
-            val current = mutableState.value
-            if ((current.correcting && value == null) || (current.preparing && value != null)) {
-                startPicker.discard()
-            }
+            val previous = live?.record
             live = value
+            if (previous?.id != value?.record?.id || previous?.sessionGeneration != value?.record?.sessionGeneration) {
+                sessionChanged()
+            }
             mutableState.update { current ->
                 current.copy(
                     metrics = value?.let { course.navigationMetrics(it, navigationRoute) },
                     packageId = value?.record?.packageId,
-                    correcting = current.correcting && value != null,
-                    preparing = current.preparing && value == null,
-                    choosing = current.choosing && value == null,
                     position = (value?.position?.measurement as? PositionMeasurement)?.coordinate?.takeIf {
                         value.record.status == ActivityStatus.RECORDING &&
                             value.positionAvailability == ActivityDataAvailability.LIVE && value.failure == null
@@ -93,31 +90,32 @@ internal class TrackLiveSession(
         }
     }
 
-    private suspend fun observeNavigation() {
-        session.active.map { record ->
-            record?.let { Triple(it.id, it.route?.snapshot?.id, it.navigation?.routeId) }
-        }.distinctUntilChanged().collectLatest { key ->
-            if (mutableState.value.correcting) {
-                startPicker.discard()
-                mutableState.update { it.copy(correcting = false) }
+    private suspend fun observeNavigation(navigationChanged: () -> Unit) {
+        session.active.distinctUntilChangedBy { record ->
+            record?.let {
+                NavigationKey(
+                    it.id, it.sessionGeneration, it.route?.snapshot?.id, it.route?.snapshot?.revision,
+                    it.navigation?.routeId, it.navigation?.routeRevision,
+                )
             }
+        }.collectLatest { record ->
             navigationRoute = null
-            if (key == null) {
+            navigationChanged()
+            if (record == null) {
                 mutableState.update { it.copy(planned = persistentListOf(), guidance = persistentListOf()) }
             } else {
-                loadNavigation(key.first)
+                loadNavigation(record)
             }
         }
     }
 
-    private suspend fun loadNavigation(id: String) {
-        val record = live?.record?.takeIf { it.id == id }
-            ?: (activities.get(id) as? ActivityResult.Success)?.value
-            ?: return
+    private suspend fun loadNavigation(record: ActivityRecord) {
         val planned = withContext(Dispatchers.Default) {
             record.route?.snapshot?.let(::trackPreview).orEmpty().toImmutableList()
         }
-        when (val result = activities.navigationRoute(id)) {
+        val result = activities.navigationRoute(record.id)
+        currentCoroutineContext().ensureActive()
+        when (result) {
             is ActivityResult.Failure -> error(result.reason)
             is ActivityResult.Success -> {
                 navigationRoute = result.value
@@ -148,4 +146,13 @@ internal class TrackLiveSession(
             if (label != null) channel.trySend(TrackEvent.Message(label, haptic = true))
         }
     }
+
+    private data class NavigationKey(
+        val activityId: String,
+        val generation: String,
+        val plannedId: String?,
+        val plannedRevision: Long?,
+        val routeId: String?,
+        val routeRevision: Long?,
+    )
 }

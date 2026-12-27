@@ -17,6 +17,8 @@ import bes.max.bmaps.domain.activity.repository.ActivityRouteQuery
 import bes.max.bmaps.domain.activity.repository.ActivityRouteRepository
 import kotlin.uuid.Uuid
 import kotlinx.collections.immutable.toImmutableList
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.*
 
 internal class TrackRouteCatalog(
@@ -27,9 +29,11 @@ internal class TrackRouteCatalog(
     private var nextRoute: String? = null
 
     suspend fun load(append: Boolean) {
-        if (!append) nextRoute = null
-        val query = ActivityRouteQuery(afterId = nextRoute)
-        when (val result = routes.routes(query)) {
+        if (append && nextRoute == null) return
+        val query = ActivityRouteQuery(afterId = nextRoute.takeIf { append })
+        val result = routes.routes(query)
+        currentCoroutineContext().ensureActive()
+        when (result) {
             is ActivityResult.Failure -> error(result.reason)
             is ActivityResult.Success -> {
                 nextRoute = result.value.nextId
@@ -51,23 +55,30 @@ internal class TrackRouteCatalog(
         }
     }
 
-    suspend fun resolve(id: String, sourcePackage: () -> String?): ActivityRoute? {
-        val route = when (val result = routes.get(id)) {
+    suspend fun resolve(id: String, sourcePackage: String?): TrackRouteDraft? {
+        val result = routes.get(id)
+        currentCoroutineContext().ensureActive()
+        val route = when (result) {
             is ActivityResult.Failure -> {
                 error(result.reason)
                 return null
             }
             is ActivityResult.Success -> result.value
         }
-        val owner = sourcePackage()
-        if (owner == null || routePackageId(route.id) != null) return route
-        val copy = route.copy(id = packageRouteId(owner, Uuid.random().toString()), revision = 0)
-        return when (val saved = routes.saveImported(listOf(copy))) {
+        if (sourcePackage == null || routePackageId(route.id) != null) return TrackRouteDraft(route)
+        val copy = route.copy(id = packageRouteId(sourcePackage, Uuid.random().toString()), revision = 0)
+        return TrackRouteDraft(copy, requiresImport = true)
+    }
+
+    suspend fun saveCopy(route: ActivityRoute): Boolean {
+        val saved = routes.saveImported(listOf(route))
+        currentCoroutineContext().ensureActive()
+        return when (saved) {
             is ActivityResult.Failure -> {
                 error(saved.reason)
-                null
+                false
             }
-            is ActivityResult.Success -> copy
+            is ActivityResult.Success -> true
         }
     }
 }
