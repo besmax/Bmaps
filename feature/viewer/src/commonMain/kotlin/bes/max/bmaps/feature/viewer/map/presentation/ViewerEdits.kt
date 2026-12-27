@@ -11,7 +11,6 @@ package bes.max.bmaps.feature.viewer.map.presentation
 import bes.max.bmaps.domain.mapbuilder.model.LayerId
 import bes.max.bmaps.domain.mapbuilder.model.MapAvatar
 import bes.max.bmaps.domain.mapbuilder.model.PackageId
-import bes.max.bmaps.domain.mapbuilder.model.PackageLayer
 import bes.max.bmaps.domain.mapbuilder.model.PackageResult
 import bes.max.bmaps.domain.mapbuilder.repository.LayerPresentation
 import bes.max.bmaps.domain.mapbuilder.repository.PackageRepository
@@ -35,7 +34,10 @@ internal class ViewerEdits(
         saving = null
     }
 
+    fun reopen() = session.reopen(afterSave = saving)
+
     fun showLayers() {
+        if (!session.isOpen || mutableState.value.busy) return
         val manifest = mutableState.value.manifest ?: return
         mutableState.update { it.copy(layersVisible = true, layerDraft = manifest.layers.sortedBy { layer -> layer.renderOrder }) }
     }
@@ -70,28 +72,32 @@ internal class ViewerEdits(
     }
 
     fun saveLayers() {
-        if (session.packageId == null || mutableState.value.busy) return
+        if (!session.isOpen || !mutableState.value.layersVisible || mutableState.value.busy) return
         val layers = mutableState.value.layerDraft.mapIndexed { index, layer -> layer.copy(renderOrder = index) }
         if (!alignedLayers(layers)) {
             channel.trySend(Res.string.layer_alignment_error)
             return
         }
         val presentation = layers.map { LayerPresentation(it.id, it.visible, it.opacity, it.renderOrder) }
-        change(onSaved = { applyLayers(layers) }) { packages.setLayerPresentation(it, presentation) }
+        change(onSaved = { applyLayers(presentation) }) { packages.setLayerPresentation(it, presentation) }
     }
 
     fun favourite() = change { packages.setFavourite(it, !(mutableState.value.summary?.favourite ?: false)) }
 
     fun avatar(value: MapAvatar) = change { packages.setAvatar(it, value) }
 
-    private fun applyLayers(layers: List<PackageLayer>) {
+    private fun applyLayers(layers: List<LayerPresentation>) {
+        if (!session.isOpen) return
         val byId = layers.associateBy { it.id }
         mutableState.update { current ->
             val manifest = current.manifest ?: return@update current
             current.copy(
                 layersVisible = false,
                 layerDraft = emptyList(),
-                manifest = manifest.copy(layers = manifest.layers.map { byId.getValue(it.id) })
+                manifest = manifest.copy(layers = manifest.layers.map { layer ->
+                    val saved = byId.getValue(layer.id)
+                    layer.copy(visible = saved.visible, opacity = saved.opacity, renderOrder = saved.order)
+                })
             )
         }
         previewLayers()
@@ -110,13 +116,13 @@ internal class ViewerEdits(
                 ensureActive()
                 when (result) {
                     is PackageResult.Success -> onSaved()
-                    is PackageResult.Failure -> channel.send(Res.string.viewer_save_error)
+                    is PackageResult.Failure -> channel.trySend(Res.string.viewer_save_error)
                 }
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Exception) {
                 ensureActive()
-                channel.send(Res.string.viewer_save_error)
+                channel.trySend(Res.string.viewer_save_error)
             } finally {
                 if (isActive) mutableState.update { it.copy(busy = false) }
             }

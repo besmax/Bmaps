@@ -37,6 +37,8 @@ internal class ViewerPackageSession(
     var packageId: PackageId? = null
         private set
 
+    val isOpen: Boolean get() = opened != null
+
     fun open(id: PackageId) {
         packageId = id
         observation?.cancel()
@@ -58,11 +60,16 @@ internal class ViewerPackageSession(
         replace { scene.runRenderers() }
     }
 
-    fun reopen() {
+    fun reopen(afterSave: Job? = null) {
         val id = packageId ?: return
         scene.resetScene()
-        mutableState.update { it.copy(loading = true, error = null, tileWarning = null) }
-        replace { runPackage(id) }
+        mutableState.update {
+            it.copy(loading = true, error = null, tileWarning = null, layersVisible = false, layerDraft = emptyList())
+        }
+        replace {
+            afterSave?.join()
+            runPackage(id)
+        }
     }
 
     fun configure(level: Int?) {

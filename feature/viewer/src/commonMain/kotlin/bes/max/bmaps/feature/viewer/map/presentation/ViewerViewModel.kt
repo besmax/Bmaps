@@ -69,7 +69,7 @@ class ViewerViewModel(packages: PackageRepository) : ViewModel() {
 
     fun retry() {
         if (scene.retryStopped()) return
-        if (state.value.vectorOnly) openActivityMap(force = true) else session.reopen()
+        if (state.value.vectorOnly) openActivityMap(force = true) else edits.reopen()
     }
 
     fun selectLevel(level: Int?) {
@@ -103,10 +103,7 @@ class ViewerViewModel(packages: PackageRepository) : ViewModel() {
 
     fun dismissReliefSettings() { mutableState.update { it.copy(reliefDialogVisible = false) } }
 
-    fun refreshRelief() {
-        mutableState.update { it.copy(layersVisible = false, layerDraft = emptyList()) }
-        session.reopen()
-    }
+    fun refreshRelief() = edits.reopen()
 
     fun showLayers() = edits.showLayers()
 
