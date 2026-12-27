@@ -9,18 +9,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 package bes.max.bmaps.feature.library.catalog.ui
 
 import bes.max.bmaps.domain.mapbuilder.model.MapAvatar
-import bes.max.bmaps.domain.mapbuilder.model.PackageState
 import bmaps.feature.library.generated.resources.*
-
-internal fun stateLabel(state: PackageState) = when (state) {
-    PackageState.READY -> Res.string.library_ready
-    PackageState.BUILDING -> Res.string.library_downloading
-    PackageState.FINALIZING -> Res.string.library_finalizing
-    PackageState.PAUSED -> Res.string.library_paused
-    PackageState.FAILED -> Res.string.library_failed
-    PackageState.DELETING -> Res.string.library_deleting
-    PackageState.CORRUPT, PackageState.MISSING -> Res.string.library_damaged
-}
 
 internal fun megabytes(bytes: Long): String = "${bytes / 1_000_000}.${bytes / 100_000 % 10}"
 

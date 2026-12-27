@@ -20,7 +20,6 @@ import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import bes.max.bmaps.domain.mapbuilder.model.MapAvatar
 import bes.max.bmaps.domain.mapbuilder.model.PackageId
-import bes.max.bmaps.domain.mapbuilder.model.PackageState
 import bes.max.bmaps.domain.mapbuilder.repository.PackageVerificationStage
 import bes.max.bmaps.feature.library.catalog.presentation.LibraryMapUi
 import bes.max.bmaps.feature.library.catalog.presentation.PackageVerificationViewModel
@@ -45,8 +44,8 @@ internal fun PackageDetailsDialog(initialMap: LibraryMapUi, busy: Boolean, onAva
                 Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text(stringResource(stateLabel(map.state)))
-                if (map.state in setOf(PackageState.READY, PackageState.CORRUPT, PackageState.MISSING)) {
+                Text(stringResource(map.statusLabel))
+                if (map.canVerify) {
                     Button(onClick = { model.start(PackageId(map.id)) }, enabled = !busy && !verification.running) {
                         Text(stringResource(Res.string.verification_start))
                     }

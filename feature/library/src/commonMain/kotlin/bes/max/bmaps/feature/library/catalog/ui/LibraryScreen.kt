@@ -29,9 +29,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import bes.max.bmaps.core.sharing.rememberNativeDocuments
-import bes.max.bmaps.domain.mapbuilder.download.BuildJobState
 import bes.max.bmaps.domain.mapbuilder.model.PackageId
-import bes.max.bmaps.domain.mapbuilder.model.PackageState
 import bes.max.bmaps.domain.providers.OPENTOPOGRAPHY_CREDENTIAL
 import bes.max.bmaps.feature.library.catalog.presentation.LibraryMapUi
 import bes.max.bmaps.feature.library.catalog.presentation.LibraryMapHeaderUi
@@ -110,8 +108,7 @@ fun LibraryScreen(
         )
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(bottom = 88.dp))
     }
-    state.details?.let { details ->
-        val map = state.maps.firstOrNull { it.id == details.id } ?: details
+    state.details?.let { map ->
         PackageDetailsDialog(
             map,
             map.id in state.busy,
@@ -150,6 +147,7 @@ private fun LibraryList(
     modifier: Modifier = Modifier,
 ) {
     val gridState = rememberLazyGridState()
+    val activeDownloads = remember(state.progress) { state.activeDownloads }
     LibraryLayout(
         landscape, margin, state.search, state.filter, transferBusy,
         onCancelTransfer, onSearch, onFilter, modifier,
@@ -173,13 +171,7 @@ private fun LibraryList(
                 )
             }
             items(
-                state.progress.filter {
-                    it.state in setOf(
-                        BuildJobState.RUNNING,
-                        BuildJobState.QUEUED,
-                        BuildJobState.FINALIZING
-                    )
-                },
+                activeDownloads,
                 key = { "progress-${it.jobId}" },
                 span = { GridItemSpan(maxLineSpan) },
             ) { progress ->
@@ -367,15 +359,7 @@ private fun LibraryDownloadItem(
     ElevatedCard(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(packageName ?: stringResource(Res.string.library_downloading))
-            Text(
-                stringResource(
-                    when (progress.state) {
-                        BuildJobState.QUEUED -> Res.string.library_queued
-                        BuildJobState.FINALIZING -> Res.string.library_finalizing
-                        else -> if (progress.missingTiles == 0L) Res.string.library_finishing_assets else Res.string.library_downloading
-                    }
-                )
-            )
+            progress.statusLabel?.let { Text(stringResource(it)) }
             LinearProgressIndicator(
                 progress = {
                     if (progress.totalTiles == 0L) 0f
@@ -421,23 +405,23 @@ private fun LibraryMapItem(
     onCredentials: () -> Unit,
 ) {
     OutlinedCard(
-        onClick = { if (map.state == PackageState.READY) onOpen() else onDetails() },
+        onClick = { if (map.ready) onOpen() else onDetails() },
         enabled = !busy,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             LibraryMapHeader(map.header)
-            LibraryMapStatus(map.state)
+            LibraryMapStatus(map.statusLabel)
             LibraryMapMetadata(map.sizeBytes, map.hasElevationData)
-            LibraryMapRecovery(map.state, map.missingTiles, failureLabel, needsElevationCredentials, busy, onRestore, onCredentials)
-            LibraryMapActions(map.favourite, map.state == PackageState.READY, busy, savingFavourite, transferBusy, onFavourite, onDetails, onExport, onDelete)
+            LibraryMapRecovery(map.recoverable, map.damaged, map.missingTiles, failureLabel, needsElevationCredentials, busy, onRestore, onCredentials)
+            LibraryMapActions(map.favourite, map.ready, busy, savingFavourite, transferBusy, onFavourite, onDetails, onExport, onDelete)
         }
     }
 }
 
 @Composable
-private fun LibraryMapStatus(state: PackageState) {
-    Text(stringResource(stateLabel(state)), style = MaterialTheme.typography.labelMedium)
+private fun LibraryMapStatus(label: StringResource) {
+    Text(stringResource(label), style = MaterialTheme.typography.labelMedium)
 }
 
 @Composable
@@ -470,7 +454,8 @@ private fun LibraryMapHeader(header: LibraryMapHeaderUi) {
 
 @Composable
 private fun LibraryMapRecovery(
-    state: PackageState,
+    recoverable: Boolean,
+    damaged: Boolean,
     missingTiles: Long,
     failureLabel: StringResource?,
     needsElevationCredentials: Boolean,
@@ -478,7 +463,7 @@ private fun LibraryMapRecovery(
     onRestore: () -> Unit,
     onCredentials: () -> Unit,
 ) {
-    if (state in setOf(PackageState.FAILED, PackageState.PAUSED)) {
+    if (recoverable) {
         Text(
             if (missingTiles == 0L) stringResource(Res.string.library_assets_incomplete)
             else stringResource(Res.string.library_missing_warning, missingTiles),
@@ -492,7 +477,7 @@ private fun LibraryMapRecovery(
             onClick = onRestore,
             enabled = !busy
         ) { Text(stringResource(Res.string.library_restore)) }
-    } else if (state in setOf(PackageState.CORRUPT, PackageState.MISSING)) {
+    } else if (damaged) {
         Text(stringResource(Res.string.library_damaged), color = MaterialTheme.colorScheme.error)
     }
 }
