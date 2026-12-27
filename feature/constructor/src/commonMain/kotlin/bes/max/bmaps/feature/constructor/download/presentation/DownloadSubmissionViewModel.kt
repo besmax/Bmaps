@@ -39,21 +39,13 @@ import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
 
-data class DownloadSubmissionState(
-    val availableBytes: Long? = null, val busy: Boolean = false,
-    val error: StringResource? = null,
-)
-
-sealed interface DownloadSubmissionEvent {
-    data object Started : DownloadSubmissionEvent
-    data object ElevationCredentials : DownloadSubmissionEvent
-}
-
 @Inject
 @ViewModelKey
 @ContributesIntoMap(AppScope::class)
 class DownloadSubmissionViewModel(
-    private val storage: PackageBuildStorage, private val executor: DownloadExecutor, private val planner: DownloadPlanner,
+    storage: PackageBuildStorage,
+    private val executor: DownloadExecutor,
+    private val planner: DownloadPlanner,
     private val credentials: ProviderCredentials,
 ) : ViewModel() {
     private val mutableState = MutableStateFlow(DownloadSubmissionState())
@@ -61,29 +53,18 @@ class DownloadSubmissionViewModel(
     private val channel = Channel<DownloadSubmissionEvent>(Channel.BUFFERED)
     val events = channel.receiveAsFlow()
     private var request: BuildRequest? = null
+    private val capacityReader = DownloadCapacity(viewModelScope, mutableState, storage::availableBytes)
 
-    fun refreshCapacity() { viewModelScope.launch {
-        when (val available = storage.availableBytes()) {
-            is PackageResult.Success -> mutableState.update { it.copy(availableBytes = available.value, error = null) }
-            is PackageResult.Failure -> mutableState.update { it.copy(error = Res.string.download_storage_unavailable) }
-        }
-    } }
+    fun refreshCapacity() = capacityReader.refresh()
 
     fun start(settings: MapSaveSettings, choice: MapChoice) {
         if (state.value.busy) return
-        val config = choice.provider.configFor(choice.style)
         val error = validateComposition(settings, choice)
-        if (error != null) { mutableState.update { it.copy(error = error) }; return }
-        val levels = settings.levels.sorted().toSet()
-        val candidate = BuildRequest(PackageId("draft"), settings.name.trim(), settings.bounds,
-            listOf(BuildLayerRequest(LayerId("base"), choice.id, config, ZoomRange(levels.min(), levels.max()),
-                zoomLevels = levels, visible = settings.rootVisible)) + settings.layers.map { layer ->
-                BuildLayerRequest(LayerId(layer.id), layer.choice.id, layer.choice.provider.configFor(layer.choice.style),
-                    ZoomRange(levels.min(), levels.max()), zoomLevels = levels, visible = layer.visible)
-            }, elevationDataset = settings.elevationDataset)
-        val previous = request
-        val submitting = if (previous != null && previous.copy(packageId = candidate.packageId) == candidate) previous
-            else candidate.copy(packageId = PackageId(Uuid.random().toString())).also { request = it }
+        if (error != null) {
+            mutableState.update { it.copy(error = error) }
+            return
+        }
+        val submitting = requestFor(settings, choice)
         mutableState.update { it.copy(busy = true, error = null) }
         viewModelScope.launch {
             try {
@@ -93,16 +74,7 @@ class DownloadSubmissionViewModel(
                     channel.send(DownloadSubmissionEvent.ElevationCredentials)
                     return@launch
                 }
-                val estimated = settings.sizeEstimate ?: (planner.estimate(submitting) as? PackageResult.Success)?.value
-                val bytes = estimated?.estimatedPackageBytes
-                val capacity = (storage.availableBytes() as? PackageResult.Success)?.value
-                val failure = when {
-                    bytes == null -> Res.string.selection_estimate_unavailable
-                    capacity == null -> Res.string.download_storage_unavailable
-                    bytes > capacity / 2 -> Res.string.download_insufficient_storage
-                    else -> null
-                }
-                if (failure != null) { mutableState.update { it.copy(error = failure, availableBytes = capacity) }; return@launch }
+                if (!hasCapacity(settings, submitting)) return@launch
                 when (val result = executor.start(submitting)) {
                     is PackageResult.Success -> channel.send(DownloadSubmissionEvent.Started)
                     is PackageResult.Failure -> mutableState.update { it.copy(error = when (result.reason) {
@@ -116,6 +88,25 @@ class DownloadSubmissionViewModel(
             catch (_: Exception) { mutableState.update { it.copy(error = Res.string.download_start_failed) } }
             finally { mutableState.update { it.copy(busy = false) } }
         }
+    }
+
+    private suspend fun hasCapacity(settings: MapSaveSettings, submitting: BuildRequest): Boolean {
+        val estimated = settings.sizeEstimate ?: (planner.estimate(submitting) as? PackageResult.Success)?.value
+        return capacityReader.checkForSubmission(estimated?.estimatedPackageBytes)
+    }
+
+    private fun requestFor(settings: MapSaveSettings, choice: MapChoice): BuildRequest {
+        val config = choice.provider.configFor(choice.style)
+        val levels = settings.levels.sorted().toSet()
+        val candidate = BuildRequest(PackageId("draft"), settings.name.trim(), settings.bounds,
+            listOf(BuildLayerRequest(LayerId("base"), choice.id, config, ZoomRange(levels.min(), levels.max()),
+                zoomLevels = levels, visible = settings.rootVisible)) + settings.layers.map { layer ->
+                BuildLayerRequest(LayerId(layer.id), layer.choice.id, layer.choice.provider.configFor(layer.choice.style),
+                    ZoomRange(levels.min(), levels.max()), zoomLevels = levels, visible = layer.visible)
+            }, elevationDataset = settings.elevationDataset)
+        val previous = request
+        return if (previous != null && previous.copy(packageId = candidate.packageId) == candidate) previous
+            else candidate.copy(packageId = PackageId(Uuid.random().toString())).also { request = it }
     }
 }
 
