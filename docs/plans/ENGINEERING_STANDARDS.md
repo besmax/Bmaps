@@ -38,3 +38,19 @@ The shell navigation pilot narrows an observed data model to the only value cons
 The [route start picker](../22_TRACK_MODE_AND_TELEMETRY.md#810-map-preparation-and-tracking-ui) now owns scan cancellation. TrackViewModel no longer keeps a second start position or a picking job. See [track test coverage](../22_TRACK_MODE_AND_TELEMETRY.md#9-current-state-and-evidence).
 
 For subsequent work select one responsibility at a time from the baseline. Keep renderer shutdown and editor import work separate. Do not equate passing change checks with clearing the historical backlog.
+
+## Refactoring checkpoints
+
+Keep each change independently testable. Sol High handles the checker and bounded test work. Astra XHigh owns state transitions and resolves review disagreements. Astra High checks session lifetimes and integration. Run focused tests at each step. For critical changes review the relevant code with Opus High, verify findings and retest fixes before independent Neon High review. Allow one further focused review only for substantial risks introduced by the last fixes. Record unresolved product choices before changing behavior.
+
+| Step | Exit condition | Review |
+| --- | --- | --- |
+| R1 | Integrate the library refresh fix and characterize shell, library, viewer and map-engine host tests | Compare with main |
+| R2 | Flag new mutable fields in presentation helpers without repeating baseline findings | Checker tests and Opus |
+| R3 | Give route preparation and correction one transition owner and reject stale selections | Track tests and sequential review |
+| R4 | Separate editor validation from background read failures and check late export | Annotation tests and sequential review |
+| R5 | Validate map edit cancellation and layer refresh against current session data | Viewer tests and sequential review |
+| R6 | Close confirmed gaps and rerun affected modules | Review changes since R3–R5 |
+| R7 | Check integration, host and mobile regression evidence and outstanding risks before PR | Final Opus then Neon |
+
+After integration, reassess the remaining ViewModels against current code, starting with Library and the map builder. Prioritize duplicated state, overlapping writes and UI decisions. Close the audit with a review of display models, cancellation and remaining findings. A size or field count alone is not an exit condition.
