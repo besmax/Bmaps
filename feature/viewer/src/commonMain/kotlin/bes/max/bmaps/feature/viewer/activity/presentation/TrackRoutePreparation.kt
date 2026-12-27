@@ -13,6 +13,7 @@ import bes.max.bmaps.core.mapengine.TilePyramid
 import bes.max.bmaps.core.mapengine.camera.MapCameraSnapshot
 import bes.max.bmaps.domain.activity.model.ActivityFailure
 import bes.max.bmaps.domain.activity.model.ActivityProfile
+import bes.max.bmaps.domain.activity.model.ActivityResult
 import bes.max.bmaps.domain.activity.model.ActivityRoute
 import bes.max.bmaps.domain.activity.model.ActivityValidation
 import bes.max.bmaps.domain.activity.model.ElevationMeasurement
@@ -134,7 +135,19 @@ internal class TrackRoutePreparation(
 
     suspend fun savePendingCopy(catalog: TrackRouteCatalog): Boolean {
         val draft = selected ?: return true
-        return !draft.requiresImport || catalog.saveCopy(draft.route)
+        if (!draft.requiresImport) return true
+        val saved = catalog.saveCopy(draft.route)
+        if (selected !== draft || active.live != null) return false
+        return when (saved) {
+            is ActivityResult.Failure -> {
+                error(saved.reason)
+                false
+            }
+            is ActivityResult.Success -> {
+                selected = TrackRouteDraft(draft.route)
+                true
+            }
+        }
     }
 
     fun prepareFree() {

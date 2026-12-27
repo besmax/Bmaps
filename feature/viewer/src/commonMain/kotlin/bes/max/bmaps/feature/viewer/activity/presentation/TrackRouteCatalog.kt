@@ -70,15 +70,9 @@ internal class TrackRouteCatalog(
         return TrackRouteDraft(copy, requiresImport = true)
     }
 
-    suspend fun saveCopy(route: ActivityRoute): Boolean {
+    suspend fun saveCopy(route: ActivityRoute): ActivityResult<Unit> {
         val saved = routes.saveImported(listOf(route))
         currentCoroutineContext().ensureActive()
-        return when (saved) {
-            is ActivityResult.Failure -> {
-                error(saved.reason)
-                false
-            }
-            is ActivityResult.Success -> true
-        }
+        return saved
     }
 }

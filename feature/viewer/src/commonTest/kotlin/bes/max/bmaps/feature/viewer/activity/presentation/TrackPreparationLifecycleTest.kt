@@ -34,6 +34,34 @@ class TrackPreparationLifecycleTest {
     private val routes = Routes()
 
     @Test
+    fun mapChangeDuringImportCannotSubmitRecordingForTheOldMap() = withModel {
+        routes.importGate = CompletableDeferred()
+        routes.result.complete(ActivityResult.Success(route.copy(id = "global")))
+        selectRoute("global")
+        awaitState { it.preparing && !it.busy }
+        start()
+        routes.importStarted.await()
+        context("other")
+        routes.importGate?.complete(Unit)
+        awaitState { !it.busy }
+        assertTrue(session.starts.isEmpty())
+    }
+
+    @Test
+    fun queuedCorrectionCannotAdoptANewerCheckpointRevision() = withModel {
+        session.follow(route)
+        awaitState { it.guidance.isNotEmpty() }
+        correct()
+        awaitState { it.correcting && !it.busy }
+        val live = checkNotNull(session.live.value)
+        val navigation = checkNotNull(live.record.navigation)
+        session.live.value = live.copy(record = live.record.copy(navigation = navigation.copy(revision = 1)))
+        applyCorrection()
+        awaitState { !it.busy }
+        assertEquals(navigation.revision, session.commands.single().expectedNavigationRevision)
+    }
+
+    @Test
     fun rejectedImportKeepsPreparationAndDoesNotStartRecording() = withModel {
         routes.importResult = ActivityResult.Failure(ActivityFailure.StorageUnavailable)
         routes.result.complete(ActivityResult.Success(route.copy(id = "global")))
@@ -65,7 +93,7 @@ class TrackPreparationLifecycleTest {
             start()
             awaitState { !it.busy }
         }
-        val copy = routes.imports.distinct().single()
+        val copy = routes.imports.single()
         assertEquals("map", routePackageId(copy.id))
         assertEquals(listOf(copy, copy), session.starts.map { it.route?.snapshot })
     }
@@ -238,6 +266,7 @@ class TrackPreparationLifecycleTest {
         override val live = MutableStateFlow<ActivityLiveState?>(null)
         override val active = live.map { it?.record }
         override val navigationAlerts = MutableSharedFlow<ActivityNavigationAlert>()
+        val commands = mutableListOf<ActivityNavigationCommand>()
         val starts = mutableListOf<ActivityStartRequest>()
         private var guidance: ActivityRoute? = null
 
@@ -266,7 +295,10 @@ class TrackPreparationLifecycleTest {
         }
         override suspend fun apply(command: ActivityCommand) = error("unexpected command")
         override suspend fun recover() = error("unexpected recovery")
-        override suspend fun navigate(command: ActivityNavigationCommand) = error("unexpected navigation")
+        override suspend fun navigate(command: ActivityNavigationCommand): ActivityResult<ActivityNavigationState> {
+            commands += command
+            return ActivityResult.Failure(ActivityFailure.RevisionConflict)
+        }
         override suspend fun create(record: ActivityRecord, started: ActivityEvent) = error("unused")
         override suspend fun commit(value: ActivityCommit) = error("unused")
         override suspend fun history(query: ActivityHistoryQuery) = error("unused")
@@ -278,6 +310,8 @@ class TrackPreparationLifecycleTest {
     }
 
     private class Routes : ActivityRouteRepository {
+        val importStarted = CompletableDeferred<Unit>()
+        var importGate: CompletableDeferred<Unit>? = null
         var importResult: ActivityResult<Unit> = ActivityResult.Success(Unit)
         val imports = mutableListOf<ActivityRoute>()
         var pages = 0
@@ -294,6 +328,8 @@ class TrackPreparationLifecycleTest {
             return ActivityResult.Success(ActivityRoutePage(emptyList(), null))
         }
         override suspend fun saveImported(routes: List<ActivityRoute>): ActivityResult<Unit> {
+            importStarted.complete(Unit)
+            importGate?.await()
             imports += routes
             return importResult
         }

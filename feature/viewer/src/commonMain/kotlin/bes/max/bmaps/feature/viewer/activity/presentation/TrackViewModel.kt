@@ -170,12 +170,10 @@ class TrackViewModel(
         val state = state.value
         if (!state.correcting || state.pickingStart) return
         val position = RoutePosition(state.segment, state.edge, state.startFraction)
-        if (active.navigationRoute?.let {
-                ActivityValidation.validRoutePosition(
-                    it,
-                    position
-                )
-            } != true) return
+        val route = active.navigationRoute ?: return
+        val navigation = active.live?.record?.navigation ?: return
+        if (route.id != navigation.routeId || route.revision != navigation.routeRevision) return
+        if (!ActivityValidation.validRoutePosition(route, position)) return
         navigate(ActivityNavigationAction.CORRECT_POSITION, position)
     }
 
@@ -230,9 +228,9 @@ class TrackViewModel(
         action: ActivityNavigationAction,
         position: RoutePosition? = null,
         alerts: Boolean? = null
-    ) = operations.command {
-        val record = active.live?.record ?: return@command
-        if (state.value.pickingStart) return@command
+    ) {
+        val record = active.live?.record ?: return
+        if (state.value.pickingStart) return
         val command = ActivityNavigationCommand(
             Uuid.random().toString(),
             record.id,
@@ -242,12 +240,15 @@ class TrackViewModel(
             position,
             alerts
         )
-        if (ActivityValidation.navigationCommand(command) != null) {
-            error(ActivityFailure.InvalidInput("navigation")); return@command
-        }
-        when (val result = session.navigate(command)) {
-            is ActivityResult.Failure -> error(result.reason)
-            is ActivityResult.Success -> preparation.navigationApplied()
+        operations.command {
+            if (action == ActivityNavigationAction.CORRECT_POSITION && !state.value.correcting) return@command
+            if (ActivityValidation.navigationCommand(command) != null) {
+                error(ActivityFailure.InvalidInput("navigation")); return@command
+            }
+            when (val result = session.navigate(command)) {
+                is ActivityResult.Failure -> error(result.reason)
+                is ActivityResult.Success -> preparation.navigationApplied()
+            }
         }
     }
 
