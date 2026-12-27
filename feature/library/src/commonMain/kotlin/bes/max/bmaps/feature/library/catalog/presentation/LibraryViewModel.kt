@@ -86,7 +86,9 @@ class LibraryViewModel(
 
     fun refresh() {
         listing?.cancel()
-        mutableState.update { it.copy(loading = true, error = null) }
+        mutableState.update {
+            if (it.error == null) it else it.copy(loading = true, error = null)
+        }
         val pageCount = state.value.pages
         val query = PackageQuery(
             nameContains = state.value.search,
@@ -148,6 +150,7 @@ class LibraryViewModel(
             it.copy(
                 search = value,
                 pages = 1,
+                loading = true,
                 maps = persistentListOf(),
                 hasMore = false
             )
@@ -161,6 +164,7 @@ class LibraryViewModel(
             it.copy(
                 filter = value,
                 pages = 1,
+                loading = true,
                 maps = persistentListOf(),
                 hasMore = false
             )
@@ -203,7 +207,8 @@ class LibraryViewModel(
 
     fun more() {
         if (!state.value.loading) {
-            mutableState.update { it.copy(pages = it.pages + 1) }; refresh()
+            mutableState.update { it.copy(pages = it.pages + 1, loading = true) }
+            refresh()
         }
     }
 
