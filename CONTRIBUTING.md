@@ -37,4 +37,11 @@ From the repository root run `python3 -B scripts/check_kotlin_style.py` before c
 
 The [Kotlin syntax checker](scripts/CheckKotlinStyle.java) scans changed production files under `src/<source set>/kotlin/` outside test source sets. It compares findings by file, rule and declaration name with the base revision, ignoring line movement. Renames receive a fresh review. Fix new syntax errors, non-private top-level types outside their named file, class member order, exposed directly constructed or explicitly typed mutable state flows and repository imports in UI packages. Keep related sealed variants nested.
 
-Review new ViewModel mutable properties and size warnings against [ownership rules](docs/4_STATE_AND_UI.md#ownership-review). Record the rationale in the change description. This is a syntax check. It cannot infer aliases, indirect dependencies, initialization safety, thread safety or intent. Check these in review, including existing fields reused for new work. Run `python3 -B -m unittest discover -s scripts -p 'test_kotlin_style.py'` when changing the rules.
+Review new mutable owner and size signals against the [ownership rules](docs/4_STATE_AND_UI.md#ownership-review). The checker flags member and primary constructor `var` properties in ViewModels. When the declared package contains a `presentation` segment it also flags these properties in other types and top-level `var` declarations. Interface properties, abstract declarations and expect properties are excluded from this signal. Review custom setters even if they delegate the write. Record the rationale in the change description. This is a syntax check. It cannot infer aliases, indirect dependencies, initialization safety, thread safety or intent. Check these in review, including existing fields reused for new work.
+
+Run the focused tests when changing the Kotlin checker rules.
+
+```sh
+python3 -B -m unittest discover -s scripts -p 'test_kotlin_style.py'
+python3 -B -m unittest discover -s scripts -p 'test_presentation_ownership.py'
+```

@@ -45,8 +45,10 @@ class CheckKotlinStyle {
         return 3;
     }
 
-    private void checkType(KtClassOrObject type, String owner) {
-        boolean model = owner.endsWith("ViewModel");
+    private void checkType(KtClassOrObject type, String owner, boolean presentation) {
+        boolean reviewMutableOwner = (presentation || owner.endsWith("ViewModel"))
+                && !type.hasModifier(KtTokens.EXPECT_KEYWORD)
+                && !(type instanceof KtClass klass && klass.isInterface());
         if (type.getText().lines().count() > 300) report(type, owner + " exceeds 300 lines", true);
         int highest = -1;
         for (var member : type.getDeclarations()) {
@@ -56,16 +58,13 @@ class CheckKotlinStyle {
             String key = owner + "." + name;
             if (order >= 0 && order < highest) report(member, "member order " + key, false);
             highest = Math.max(order, highest);
-            if (member instanceof KtProperty property) {
-                if (model && property.isVar()) report(property, "review mutable owner " + key, true);
-                checkFlow(property, key);
-            }
-            if (member instanceof KtClassOrObject nested) checkType(nested, key);
+            if (member instanceof KtProperty property) checkProperty(property, key, reviewMutableOwner);
+            if (member instanceof KtClassOrObject nested) checkType(nested, key, presentation);
         }
         for (var parameter : type.getPrimaryConstructorParameters()) {
             if (!parameter.hasValOrVar()) continue;
             String key = owner + "." + parameter.getName();
-            if (model && parameter.isMutable()) report(parameter, "review mutable owner " + key, true);
+            if (reviewMutableOwner && parameter.isMutable()) report(parameter, "review mutable owner " + key, true);
             var ref = parameter.getTypeReference();
             if (!parameter.hasModifier(KtTokens.PRIVATE_KEYWORD) && ref != null && MUTABLE.matcher(ref.getText()).find()) {
                 report(parameter, "exposed MutableStateFlow " + key, false);
@@ -73,7 +72,11 @@ class CheckKotlinStyle {
         }
     }
 
-    private void checkFlow(KtProperty property, String key) {
+    private void checkProperty(KtProperty property, String key, boolean reviewMutableOwner) {
+        if (reviewMutableOwner && property.isVar() && !property.hasModifier(KtTokens.ABSTRACT_KEYWORD)
+                && !property.hasModifier(KtTokens.EXPECT_KEYWORD)) {
+            report(property, "review mutable owner " + key, true);
+        }
         if (!property.hasModifier(KtTokens.PRIVATE_KEYWORD) && exposesMutableFlow(property)) {
             report(property, "exposed MutableStateFlow " + key, false);
         }
@@ -92,7 +95,9 @@ class CheckKotlinStyle {
         for (var error : PsiTreeUtil.findChildrenOfType(file, PsiErrorElement.class)) {
             report(error, "syntax " + error.getErrorDescription(), false);
         }
-        if (Arrays.asList(file.getPackageFqName().asString().split("\\.")).contains("ui")) {
+        var packageSegments = Arrays.asList(file.getPackageFqName().asString().split("\\."));
+        boolean presentation = packageSegments.contains("presentation");
+        if (packageSegments.contains("ui")) {
             for (var directive : file.getImportDirectives()) {
                 var name = directive.getImportedFqName();
                 if (name != null && (name.asString().endsWith("Repository") ||
@@ -102,13 +107,13 @@ class CheckKotlinStyle {
             }
         }
         for (var declaration : file.getDeclarations()) {
-            if (declaration instanceof KtProperty property) checkFlow(property, property.getName());
+            if (declaration instanceof KtProperty property) checkProperty(property, property.getName(), presentation);
             if (declaration instanceof KtClassOrObject type) {
                 String name = type.getName();
                 if (!type.hasModifier(KtTokens.PRIVATE_KEYWORD) && !file.getName().equals(name + ".kt")) {
                     report(type, "move type to " + name + ".kt", false);
                 }
-                checkType(type, name);
+                checkType(type, name, presentation);
             }
         }
         for (var fn : PsiTreeUtil.findChildrenOfType(file, KtNamedFunction.class)) {
