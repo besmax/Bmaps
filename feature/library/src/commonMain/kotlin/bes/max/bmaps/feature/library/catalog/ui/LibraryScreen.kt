@@ -192,7 +192,9 @@ private fun LibraryList(
                     onCancel = { onCancel(id) },
                 )
             }
-            if (state.loading) item(key = "loading", span = { GridItemSpan(maxLineSpan) }) { LibraryLoadingItem() }
+            if (state.loading && state.maps.isEmpty()) {
+                item(key = "loading", span = { GridItemSpan(maxLineSpan) }) { LibraryLoadingItem() }
+            }
             state.error?.let { error -> item(key = "error", span = { GridItemSpan(maxLineSpan) }) { LibraryErrorItem(error, onRefresh) } }
             if (!state.loading && state.error == null && state.maps.isEmpty()) item(key = "empty", span = { GridItemSpan(maxLineSpan) }) {
                 LibraryEmptyItem(state.search.isNotEmpty() || state.filter != LibraryFilter.ALL)
