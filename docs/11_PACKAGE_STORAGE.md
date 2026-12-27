@@ -70,7 +70,7 @@ Room schema version 2 adds device-local package favourite/avatar preferences wit
 
 ## Phase 7 layer settings
 
-Ready packages support atomic `config.json` replacement through `PackageRepository.setLayerPresentation`. Only visibility, opacity, render order, and the modification timestamp change; tile files and layer IDs remain stable. The file is authoritative and Room metadata follows. Reconciliation removes interrupted `.part` writes before validating the inventory and restores Room metadata from the committed manifest. Package payload limits account for replacing the previous manifest; physical free-space checks still cover the temporary write. A layer completion query uses MBTiles counts to gate subsequent workers without rescanning every tile. See `14_RASTER_LAYER_COMPOSITION.md`.
+Ready packages support atomic `config.json` replacement through `PackageRepository.setLayerPresentation`. Only visibility, opacity, render order, and the modification timestamp change; tile files and layer IDs remain stable. The file is authoritative and Room metadata follows. A cancellation check precedes the dirty flag, manifest replacement and catalog checkpoint. Once that sequence starts, cancellation waits for it to finish. A storage failure after marking the package dirty leaves it pending verification. Reconciliation removes interrupted `.part` writes before validating the inventory and restores Room metadata from the committed manifest. Package payload limits account for replacing the previous manifest; physical free-space checks still cover the temporary write. A layer completion query uses MBTiles counts to gate subsequent workers without rescanning every tile. See `14_RASTER_LAYER_COMPOSITION.md`.
 
 ## Phase 8 annotation storage
 

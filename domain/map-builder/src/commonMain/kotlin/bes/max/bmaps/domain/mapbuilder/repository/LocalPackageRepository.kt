@@ -110,7 +110,7 @@ class LocalPackageRepository(
                 requireCapacity(bytes.size.toLong() * 3 + MANIFEST_RESERVE)
                 currentCoroutineContext().ensureActive()
                 withContext(NonCancellable) {
-                    markNeedsVerification(record)
+                    records.markNeedsVerification(record)
                     routeTexts.remove(packageId)
                     write(packageId, ROUTES_ASSET, Buffer().apply { write(bytes) }, ROUTES_BYTES.toLong(), Long.MAX_VALUE, staged = false)
                     val updated = synchronizeRoutes(manifest, force = true)
@@ -156,7 +156,7 @@ class LocalPackageRepository(
         if (asset == previous && !force) return manifest
         val updated = manifest.copy(auxiliaryAssets = manifest.auxiliaryAssets.filterNot { it.relativePath == ROUTES_ASSET } + asset,
             updatedAtEpochMillis = Clock.System.now().toEpochMilliseconds())
-        records.get(id)?.let { markNeedsVerification(it) }
+        records.get(id)?.let { records.markNeedsVerification(it) }
         write(id, "config.json", Buffer().apply { write(PackageManifestCodec.encode(updated).encodeToByteArray()) }, MANIFEST_RESERVE, Long.MAX_VALUE, staged = false)
         return updated
     }
@@ -240,7 +240,7 @@ class LocalPackageRepository(
             } finally { database.close() }
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
             withContext(NonCancellable) {
-                markNeedsVerification(record)
+                records.markNeedsVerification(record)
                 installElevationTiles(job.packageId.value, relativePath)
                 val bytes = assetSize(job.packageId.value, false, relativePath)
                 if (bytes > manifest.sizePolicy.effectiveLayerLimit) throw StorageLimitExceeded(manifest.sizePolicy.effectiveLayerLimit, bytes)
@@ -604,14 +604,10 @@ class LocalPackageRepository(
                     val setting = layers.single { it.id == layer.id }
                     layer.copy(visible = setting.visible, opacity = setting.opacity, renderOrder = setting.order)
                 })
-            val encoded = PackageManifestCodec.encode(updated)
-            markNeedsVerification(record)
-            write(id.value, "config.json", Buffer().apply { write(encoded.encodeToByteArray()) }, MANIFEST_RESERVE, Long.MAX_VALUE, staged = false)
-            val bytes = size(id.value, false)
-            val updatedRecord = record.copy(manifestJson = encoded, sizeBytes = bytes, updatedAtEpochMillis = updated.updatedAtEpochMillis)
-            val job = records.job(id.value)
-            if (job == null) records.putPackage(updatedRecord)
-            else records.checkpoint(updatedRecord, job.copy(packageBytes = bytes))
+            records.commitLayerPresentation(record, updated) { encoded ->
+                write(id.value, "config.json", Buffer().apply { write(encoded.encodeToByteArray()) }, MANIFEST_RESERVE, Long.MAX_VALUE, staged = false)
+                size(id.value, false)
+            }
         }
     }
 
@@ -653,7 +649,7 @@ class LocalPackageRepository(
             if (creating) removeTemporaryFiles(id.value, staged = false)
             val path = if (creating) "annotations.db.part" else "annotations.db"
             withContext(NonCancellable) {
-                markNeedsVerification(record)
+                records.markNeedsVerification(record)
                 try {
                     AnnotationDatabase.access(asset(id.value, false, path).toString(), id.value, create = creating) {
                         change(rows, deleteId, Long.MAX_VALUE, Clock.System.now().toEpochMilliseconds())
@@ -684,7 +680,7 @@ class LocalPackageRepository(
         if (!force && manifest.annotations?.sizeBytes == bytes && manifest.updatedAtEpochMillis >= modifiedAt) return manifest
         val updated = manifest.copy(annotations = PackageAsset("annotations.db", bytes), updatedAtEpochMillis = maxOf(manifest.updatedAtEpochMillis, modifiedAt))
         val encoded = PackageManifestCodec.encode(updated).encodeToByteArray()
-        records.get(id)?.let { markNeedsVerification(it) }
+        records.get(id)?.let { records.markNeedsVerification(it) }
         write(id, "config.json", Buffer().apply { write(encoded) }, MANIFEST_RESERVE, Long.MAX_VALUE, staged = false)
         return updated
     }
@@ -806,10 +802,6 @@ class LocalPackageRepository(
                 }
             }
         }
-    }
-
-    private suspend fun markNeedsVerification(record: PackageRecord) {
-        if (!record.needsVerification) records.putPackage(record.copy(needsVerification = true))
     }
 
     private fun requiresVerification(record: PackageRecord, manifest: PackageManifest): Boolean =
@@ -1025,6 +1017,30 @@ class LocalPackageRepository(
     private fun fail(failure: PackageFailure): Nothing = throw PackageStorageException(failure)
 
     private companion object { const val MANIFEST_RESERVE = 1_048_576L }
+}
+
+private suspend fun PackageDao.markNeedsVerification(record: PackageRecord) {
+    if (!record.needsVerification) putPackage(record.copy(needsVerification = true))
+}
+
+internal suspend fun PackageDao.commitLayerPresentation(
+    record: PackageRecord,
+    updated: PackageManifest,
+    replaceManifestAndMeasurePackage: suspend (String) -> Long,
+) {
+    val encoded = PackageManifestCodec.encode(updated)
+    currentCoroutineContext().ensureActive()
+    withContext(NonCancellable) {
+        markNeedsVerification(record)
+        val bytes = replaceManifestAndMeasurePackage(encoded)
+        val updatedRecord = record.copy(
+            manifestJson = encoded, sizeBytes = bytes, updatedAtEpochMillis = updated.updatedAtEpochMillis
+        )
+        val job = job(record.id)
+        if (job == null) putPackage(updatedRecord)
+        else checkpoint(updatedRecord, job.copy(packageBytes = bytes))
+    }
+    currentCoroutineContext().ensureActive()
 }
 
 private fun TileKey.address() = TileAddress(level, column, row)
