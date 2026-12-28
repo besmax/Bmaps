@@ -150,7 +150,9 @@ fun FullScreenMap(
             Modifier.align(Alignment.TopCenter).safeDrawingPadding()
                 .padding(top = if (vectorControls) margin + 56.dp else 16.dp)
                 .padding(horizontal = 80.dp).widthIn(max = 360.dp))
-        if (selection.selecting) SelectionFrame(selection, area::startDrawing, area::draw, area::finishDrawing, area::cancelDrawing)
+        if (selection.selecting) SelectionFrame(
+            selection.frame, selection.points, area::startDrawing, area::draw, area::finishDrawing, area::cancelDrawing
+        )
         Row(
             Modifier.align(Alignment.TopStart).safeDrawingPadding().padding(margin),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -202,7 +204,7 @@ fun FullScreenMap(
                 MapButton(
                     stringResource(Res.string.accept),
                     area::accept,
-                    enabled = selection.bounds != null,
+                    enabled = selection.canAccept,
                     confirmation = true
                 )
             } else if (state.selected?.supportsAreaSelection == true) {
