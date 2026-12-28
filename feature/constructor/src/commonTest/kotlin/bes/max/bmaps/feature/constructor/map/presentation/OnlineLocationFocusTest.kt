@@ -21,6 +21,21 @@ class OnlineLocationFocusTest {
     }
 
     @Test
+    fun replacingPendingFirstRequestKeepsInitialZoomAndUsesLatestFix() {
+        val latest = GeographicCoordinate(56.0, 38.0)
+        val accepted = mutableListOf<Pair<GeographicCoordinate, Int?>>()
+        val pending = OnlineLocationFocus { coordinate, zoom ->
+            if (ready) accepted.add(coordinate to zoom)
+            ready
+        }
+        pending.request(point)
+        pending.request(latest)
+        ready = true
+        pending.cameraReady()
+        assertEquals(latest to 13, accepted.single())
+    }
+
+    @Test
     fun firstExplicitRequestWaitsForCameraAndLaterMovesPreserveZoom() {
         focus.request(point)
         ready = true

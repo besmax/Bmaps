@@ -16,7 +16,11 @@ internal class OnlineLocationFocus(
     private var focus: Focus = Focus.Initial
 
     fun request(coordinate: GeographicCoordinate) {
-        val zoom = if (focus == Focus.Initial) 13 else null
+        val zoom = when (val current = focus) {
+            Focus.Initial -> 13
+            Focus.Idle -> null
+            is Focus.Requested -> current.zoom
+        }
         focus = Focus.Requested(coordinate, zoom)
         cameraReady()
     }
