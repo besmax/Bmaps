@@ -25,7 +25,10 @@ internal class ElevationProgress(
 
     fun open(id: PackageId) {
         val previous = current
-        if (previous?.id == id && previous.job.isActive) return
+        if (previous?.id == id && previous.job.isActive) {
+            mutableState.update { it.copy(error = null) }
+            return
+        }
         val job = scope.launch(start = CoroutineStart.LAZY) {
             val owner = coroutineContext.job
             try {

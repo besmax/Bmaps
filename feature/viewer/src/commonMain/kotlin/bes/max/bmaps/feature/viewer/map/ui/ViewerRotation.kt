@@ -30,10 +30,11 @@ import org.jetbrains.compose.resources.stringResource
 @Composable
 internal fun ViewerNorthReset(camera: StateFlow<MapCameraSnapshot?>, enabled: Boolean?, reset: suspend () -> Unit) {
     if (enabled == false) {
+        val currentReset by rememberUpdatedState(reset)
         LaunchedEffect(camera) {
             camera.map { camera -> camera?.let { Triple(it.generation, it.session, it.viewport.rotation != 0.0) } }
                 .distinctUntilChanged().collectLatest { session ->
-                    if (session?.third == true) reset()
+                    if (session?.third == true) currentReset()
                 }
         }
     }
