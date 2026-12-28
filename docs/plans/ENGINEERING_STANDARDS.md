@@ -63,8 +63,14 @@ Opus High reviewed integration before Neon High. Tests reproduced the submission
 
 ### Catalog and map save dialog
 
-The follow-up against `a6e9a51a` covers [library queries and download rows](../13_LIBRARY_AND_OFFLINE_VIEWER.md) and [map settings and capacity checks](../12_DOWNLOAD_PIPELINE.md#background-size-estimates). Opus High and Neon High reviewed each area sequentially. A focused Opus pass checked pagination retry and storage errors. The final change moves cancellation of an outstanding capacity read to the submission check, after credential validation.
+The follow-up rebased onto `9d34d034` covers [library queries and download rows](../13_LIBRARY_AND_OFFLINE_VIEWER.md) and [map settings and capacity checks](../12_DOWNLOAD_PIPELINE.md#background-size-estimates). Opus High and Neon High reviewed each area sequentially. A focused Opus pass checked pagination retry and storage errors. The final change moves cancellation of an outstanding capacity read to the submission check, after credential validation.
 
-Local regression through `573fb86e` passed 848 host and 874 iOS simulator tests without skips, plus all five application instrumentation tests on Android API 36. A prior iOS run timed out during a machine pause. Two gesture checks initially timed out with Android System UI blocking the screen. Both passed on the same APK after dismissing the system dialog and again on the final APK. The separate Android storage, activity and map builder device suites were not rerun for this change.
+Local regression through `21c49c49` passed 848 host and 874 iOS simulator tests without skips, plus all five application instrumentation tests on Android API 36. A prior iOS run timed out during a machine pause. Two gesture checks initially timed out with Android System UI blocking the screen. Both passed on the same APK after dismissing the system dialog and again on the final APK. The separate Android storage, activity and map builder device suites were not rerun for this change.
 
-Next review area selection and online source lifetimes together, including the boundary between the layer picker and the provider catalog. Review transfer and verification cancellation separately. Prioritize duplicated state, overlapping writes and UI decisions. Keep existing tests and characterize each transition before moving it.
+### Area selection and online sources
+
+[Selection and source menus](../4_STATE_AND_UI.md#6-resources-and-map-selection) were checked together through `0e617b37`. A test reproduced the blocked retry after provider cancellation reported by Opus High. Neon High reviewed the fixes and identified a pre-existing loss of initial zoom on a repeated location request. A focused Opus review confirmed the [location fix](../20_CURRENT_LOCATION.md).
+
+Local regression passed 857 host and 883 iOS simulator tests without skips and all five application instrumentation tests on Android API 36.1. In a manual emulator check, switching to ArcGIS, selecting an area, adding OSM and dismissing settings preserved the selection rectangle. No download was submitted.
+
+Next review cancellation in package transfer and verification separately. Prioritize duplicated state, overlapping writes and UI decisions. Keep existing tests and characterize each transition before moving it.
