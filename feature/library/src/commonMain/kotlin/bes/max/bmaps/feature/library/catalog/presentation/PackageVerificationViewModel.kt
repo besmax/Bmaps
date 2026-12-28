@@ -8,7 +8,6 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.library.catalog.presentation
 
-import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import bes.max.bmaps.core.di.AppScope
@@ -23,21 +22,15 @@ import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.StringResource
-
-@Immutable
-data class PackageVerificationState(
-    val summary: LibraryMapUi? = null,
-    val running: Boolean = false,
-    val cancelling: Boolean = false,
-    val progress: LibraryVerificationProgressUi = LibraryVerificationProgressUi(),
-    val result: StringResource? = null,
-)
 
 @Inject
 @ViewModelKey
@@ -52,6 +45,7 @@ class PackageVerificationViewModel(private val packages: PackageRepository) : Vi
         observation?.cancel()
         observation = viewModelScope.launch {
             packages.observe(id).collect { result ->
+                ensureActive()
                 if (result is PackageResult.Success) mutableState.update { it.copy(summary = result.value.toLibraryUi()) }
             }
         }
@@ -59,32 +53,46 @@ class PackageVerificationViewModel(private val packages: PackageRepository) : Vi
 
     fun start(id: PackageId) {
         if (state.value.running) return
-        mutableState.value = PackageVerificationState(summary = state.value.summary, running = true)
-        verification = viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
-            try {
-                val result = packages.verifyFully(id) { progress -> mutableState.update { it.copy(progress = progress.toLibraryUi()) } }
-                mutableState.update { it.copy(result = when (result) {
-                    is PackageResult.Success -> Res.string.verification_success
-                    is PackageResult.Failure -> when (result.reason) {
-                        PackageFailure.CorruptData, PackageFailure.NotFound -> Res.string.verification_damaged
-                        PackageFailure.NotReady -> Res.string.verification_not_ready
-                        else -> Res.string.verification_failed
+        viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            ensureActive()
+            verification = coroutineContext.job
+            mutableState.update { PackageVerificationState(summary = it.summary, running = true) }
+            val result = try {
+                ensureActive()
+                val outcome = packages.verifyFully(id) { progress ->
+                    mutableState.update {
+                        if (it.cancelling || !isActive) it else it.copy(progress = progress.toLibraryUi())
                     }
-                }) }
+                }
+                ensureActive()
+                message(outcome)
             } catch (cancelled: CancellationException) {
-                mutableState.update { it.copy(result = Res.string.verification_cancelled) }
+                finish(Res.string.verification_cancelled)
                 throw cancelled
             } catch (_: Exception) {
-                mutableState.update { it.copy(result = Res.string.verification_failed) }
-            } finally {
-                mutableState.update { it.copy(running = false, cancelling = false) }
+                if (coroutineContext.job.isCancelled) Res.string.verification_cancelled else Res.string.verification_failed
             }
+            finish(result)
         }
     }
 
     fun cancel() {
-        if (!state.value.running) return
+        val active = verification ?: return
         mutableState.update { it.copy(cancelling = true) }
-        verification?.cancel()
+        active.cancel()
+    }
+
+    private fun finish(result: StringResource) {
+        verification = null
+        mutableState.update { it.copy(running = false, cancelling = false, result = result) }
+    }
+
+    private fun message(result: PackageResult<Unit>): StringResource = when (result) {
+        is PackageResult.Success -> Res.string.verification_success
+        is PackageResult.Failure -> when (result.reason) {
+            PackageFailure.CorruptData, PackageFailure.NotFound -> Res.string.verification_damaged
+            PackageFailure.NotReady -> Res.string.verification_not_ready
+            else -> Res.string.verification_failed
+        }
     }
 }
