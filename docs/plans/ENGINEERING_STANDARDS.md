@@ -111,3 +111,11 @@ Viewer display components receive actions from the screen. Presentation resolves
 Opus High reviewed the combined changes. A failing storage test confirmed that oversized GeoJSON opened the store. After the fix, Neon High reviewed the updated diff. A second test reproduced stale cancellation feedback on reopening layers. The fix preserves the live subscription and avoids retry on dismissal. Completed exports remain under the shared cache policy, including when cancellation occurs after the file is committed.
 
 Local regression at `6da83083` passed 923 host, 952 iOS ARM64 simulator and 160 Android API 36 ARM64 emulator tests with no skips. Thirteen common tests were added. Existing tests were unchanged. The integration checks also passed 160 script tests, 14 viewer Python tests and the native DEM checks with sanitizers and a 512 MiB fixture.
+
+### What the rules caught (R13)
+
+Between `31dc8d23` and `6da83083`, explicit ViewModel parameters in feature common UI fell from 37 to 5. Two remain at shell entry points and three coordinate viewer effects. This scan excludes extension receivers, local lookups and captured references. Both revisions declare 24 ViewModel classes. Feature common Kotlin files grew from 188 to 206 as responsibilities moved out. ViewerScreen grew from 497 to 560 lines and still wires broad state. Prefer narrowing one child's inputs when that area changes.
+
+The private mutable field count stayed at 83. The checker caught misplaced declarations and prompted review of four fields. The relief observer belongs to one package and job, the loaded guard to one dialog store, and the request sequence and pending center session to one camera owner. A newer request invalidates pending feedback. Only targeted tests exposed the cancellation and identity bugs.
+
+Keep declaration checks on changed files. Review each new mutable field for lifetime and late results, and prioritize independent review for changes in ownership. A field quota would miss the demonstrated fixes. These observations cover one codebase and do not establish that stricter global rules would improve results.
