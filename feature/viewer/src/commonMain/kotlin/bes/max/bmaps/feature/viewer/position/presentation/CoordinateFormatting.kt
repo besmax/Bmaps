@@ -22,10 +22,10 @@ internal fun fixedDecimal(value: Double, decimals: Int): String {
 }
 
 internal fun formatCoordinate(point: ProjectedCoordinate, format: CoordinateFormat): String? =
-    formatCoordinateAxes(point, format)?.let { (first, second) ->
-        if (point.coordinateSystem == CoordinateSystemId.WebMercator) "X $first · Y $second m"
-        else "$first  $second"
-    }
+    formatCoordinateAxes(point, format)?.coordinateText(point.coordinateSystem == CoordinateSystemId.WebMercator)
+
+internal fun Pair<String, String>.coordinateText(projected: Boolean): String =
+    if (projected) "X $first · Y $second m" else "$first  $second"
 
 internal fun formatCoordinateAxes(point: ProjectedCoordinate, format: CoordinateFormat): Pair<String, String>? =
     when (point.coordinateSystem.value) {

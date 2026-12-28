@@ -13,7 +13,7 @@ import bes.max.bmaps.feature.viewer.annotations.presentation.AnnotationEditorVie
 import bes.max.bmaps.feature.viewer.annotations.ui.AnnotationEditorContent
 import bes.max.bmaps.feature.viewer.annotations.ui.MapObjectsActions
 import bes.max.bmaps.feature.viewer.annotations.presentation.MapObjectsState
-import bes.max.bmaps.feature.viewer.position.presentation.MapPositionState
+import bes.max.bmaps.feature.viewer.position.presentation.PositionReadout
 import bes.max.bmaps.feature.viewer.position.ui.MapPositionOverlay
 import bes.max.bmaps.feature.viewer.map.presentation.ViewerState
 import bes.max.bmaps.feature.viewer.map.presentation.ViewerViewModel
@@ -36,7 +36,7 @@ internal fun ViewerBottomContent(
     state: ViewerState,
     annotations: AnnotationEditorViewModel,
     annotationState: AnnotationEditorState,
-    positionState: MapPositionState,
+    positionState: PositionReadout,
     modifier: Modifier = Modifier,
     singleLine: Boolean = false,
     showPosition: Boolean = true,

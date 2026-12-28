@@ -27,14 +27,13 @@ import org.jetbrains.compose.resources.stringResource
 
 @Composable
 internal fun ManualCoordinateDialog(
-    position: MapPositionState,
+    position: PositionReadout.Entry?,
     pyramid: TilePyramid,
     onDismiss: () -> Unit,
     onConfirm: (GeographicCoordinate) -> Unit,
 ) {
-    val preferences = position.preferences
-    val entry = remember(preferences?.defaultCoordinateSystem, preferences?.coordinateFormat) {
-        preferences?.let { CoordinateEntry(CoordinateSystemId(it.defaultCoordinateSystem), it.coordinateFormat) }
+    val entry = remember(position?.system, position?.format) {
+        position?.let { CoordinateEntry(it.system, it.format) }
     }
     if (entry == null || !entry.supported) {
         AlertDialog(
@@ -51,7 +50,7 @@ internal fun ManualCoordinateDialog(
 
     val model = metroViewModel<ManualCoordinateViewModel>()
     key(entry, pyramid) {
-        val initial = remember { position.displayCoordinate?.takeIf { it.coordinateSystem == entry.system } }
+        val initial = remember { position?.initial }
         val axes = initial?.let { formatCoordinateAxes(it, entry.format) }
         var first by remember { mutableStateOf(axes?.first.orEmpty()) }
         var second by remember { mutableStateOf(axes?.second.orEmpty()) }

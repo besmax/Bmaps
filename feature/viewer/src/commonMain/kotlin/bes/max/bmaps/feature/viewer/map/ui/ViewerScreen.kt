@@ -21,6 +21,7 @@ import bes.max.bmaps.feature.viewer.annotations.ui.MapRouteActionDialogs
 import bes.max.bmaps.feature.viewer.elevation.presentation.ElevationProgressViewModel
 import bes.max.bmaps.feature.viewer.location.ui.locationMessage
 import bes.max.bmaps.feature.viewer.position.presentation.MapPositionViewModel
+import bes.max.bmaps.feature.viewer.position.presentation.readout
 import bes.max.bmaps.feature.viewer.position.ui.MapCrosshair
 import bes.max.bmaps.feature.viewer.map.presentation.ViewerViewModel
 import bes.max.bmaps.feature.viewer.map.presentation.ViewerRotationViewModel
@@ -93,6 +94,7 @@ fun ViewerScreen(
     }
     val position = metroViewModel<MapPositionViewModel>()
     val positionState by position.state.collectAsStateWithLifecycle()
+    val positionReadout = remember(positionState) { positionState.readout() }
     val annotations = metroViewModel<AnnotationEditorViewModel>()
     val annotationState by annotations.state.collectAsStateWithLifecycle()
     NavigationBackHandler(
@@ -365,7 +367,7 @@ fun ViewerScreen(
                 MapCrosshair(Modifier.align(Alignment.Center))
             }
             if (!trackState.pickingStart) ViewerBottomContent(
-                state, annotations, annotationState, positionState,
+                state, annotations, annotationState, positionReadout,
                 Modifier.align(Alignment.BottomCenter),
                 singleLine = maxWidth > maxHeight,
                 showPosition = !trackScreen && activityId == null,
@@ -465,7 +467,7 @@ fun ViewerScreen(
                 onInteraction = { if (!trackScreen) track.inspect(); location.cancelCenter(); model.cancelLocationMove() },
             )
             if (annotationState.draft != null && !annotationState.propertiesOpen && !trackState.pickingStart) {
-                ViewerDrawing(annotations, annotationState, positionState, camera, renderer, maxWidth > maxHeight, maxWidth >= 500.dp)
+                ViewerDrawing(annotations, annotationState, positionReadout, camera, renderer, maxWidth > maxHeight, maxWidth >= 500.dp)
             }
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding()) { data ->
                 val saved = data.visuals as? MarkerSavedNotice
