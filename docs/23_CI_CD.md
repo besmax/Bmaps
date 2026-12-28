@@ -32,6 +32,8 @@ For a cold and warm comparison, run the full workflow twice on the same revision
 | iOS | macOS 26 ARM64 | `iosSimulatorArm64Test` across modules, including common tests and native Keychain, DEM, SQLite and repository scenarios |
 | Distribution | macOS 26 ARM64 | [Mir isolation and consumption](../scripts/ci/mir_distribution.sh) on full runs |
 
+On pull requests Quality runs the [Kotlin change checks](../CONTRIBUTING.md#kotlin-change-checks) against the first parent of the merge commit. The step reuses the compiler classpath prepared for KDoc. Manual runs exercise the checker tests without assuming a PR base.
+
 Quality checks preview coordinates in both builds and the standalone example. Metadata, notice and deployment tests use no signing keys. The [signed rehearsal](../mir/DISTRIBUTION.md#local-rehearsal) runs separately.
 
 The [distribution job](../scripts/ci/mir_distribution.sh) exports Mir and Bmaps separately from the same commit. It uses the project wrapper and pinned graphics archives. Each phase tests a different [resolution mode](9_MAP_ENGINE.md#bmaps-with-maven-artifacts).

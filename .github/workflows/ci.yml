@@ -65,6 +65,9 @@ jobs:
           python3 -B "$GITHUB_WORKSPACE/scripts/ci/kdoc_maven.py"
           test -s classpath.txt
           echo "MIR_KDOC_CLASSPATH=$(cat classpath.txt)" >> "$GITHUB_ENV"
+      - name: Check Kotlin changes against the PR base
+        if: github.event_name == 'pull_request'
+        run: python3 -B scripts/check_kotlin_style.py --base HEAD^1
       - run: python3 -B -m unittest discover -s scripts -p 'test_*.py'
       - name: Check Mir candidate metadata and deployment rules
         working-directory: mir/verification

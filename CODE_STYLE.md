@@ -4,7 +4,11 @@
 
 Group code by capability within its owning module. In features, group by role inside each capability, as in `viewer.activity.ui` and `viewer.activity.presentation`. Follow the [module registry](docs/3_MODULES.md#feature-package-organization) for package names and ownership.
 
-Prefer one primary class or interface per file and name the file after it. Move independently useful classes into their own files. Keep small, closely related declarations together when that makes the code easier to follow. Examples include a ViewModel with its state and events, a sealed interface with its variants, and a screen with small private composables.
+Give each independent Kotlin type its own file named for the type. This includes ViewModels, states, events, actions, enums and implementations. Keep sealed variants nested. Small private helpers and private composables may stay with their sole caller.
+
+Order class members as properties, initializer blocks and secondary constructors, overrides, public, internal, protected and private functions, nested types and finally the companion. Keep related read-only views beside their backing fields. Kotlin executes property initializers and init blocks in source order. Preserve behavior when moving them.
+
+Review a class beyond 300 lines or a function beyond 50 for multiple responsibilities. Extract by ownership, lifetime or independent behavior. Avoid mechanical splitting.
 
 ## 2. Comments
 

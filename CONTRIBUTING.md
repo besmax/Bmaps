@@ -30,3 +30,18 @@ git diff --check
 The checker supports inline and explicit reference links, ATX/Setext headings, repeated GitHub-style heading anchors and local relative paths, including URL-encoded paths. It skips fenced examples, inline code, HTML comments and external URLs. It does not fetch external links, resolve prose references such as "document 22", evaluate dynamic Gradle settings or verify the semantic correctness of contracts. Keep task-guide entries as actual Markdown links with section anchors where useful. If Gradle project paths become dynamic or use custom directories, update the checker and its focused regression tests with that change.
 
 The [Bmaps CI workflow](.github/workflows/ci.yml) runs these checks, the Python suite under `scripts/` and selected Mir verification tests in its quality job. See [CI triggers and test jobs](docs/23_CI_CD.md) for the draft, ready-for-review and manual run policies.
+
+## Kotlin change checks
+
+From the repository root run `python3 -B scripts/check_kotlin_style.py` before committing. For the branch use `python3 -B scripts/check_kotlin_style.py --base "$(git merge-base HEAD origin/main)"`. The checker reads the working tree including untracked files. Use JDK 21 and the Kotlin/Native distribution pinned in Mir, or provide the same `MIR_KDOC_CLASSPATH` as [Quality](docs/23_CI_CD.md#test-jobs). No Gradle invocation is required.
+
+The [Kotlin syntax checker](scripts/CheckKotlinStyle.java) scans changed production files under `src/<source set>/kotlin/` outside test source sets. It compares findings by file, rule and declaration name with the base revision, ignoring line movement. Renames receive a fresh review. Fix new syntax errors, non-private top-level types outside their named file, class member order, exposed directly constructed or explicitly typed mutable state flows and repository imports in UI packages. Keep related sealed variants nested.
+
+Review new mutable owner and size signals against the [ownership rules](docs/4_STATE_AND_UI.md#ownership-review). The checker flags member and primary constructor `var` properties in ViewModels. When the declared package contains a `presentation` segment it also flags these properties in other types and top-level `var` declarations. Interface properties, abstract declarations and expect properties are excluded from this signal. Review custom setters even if they delegate the write. Record the rationale in the change description. This is a syntax check. It cannot infer aliases, indirect dependencies, initialization safety, thread safety or intent. Check these in review, including existing fields reused for new work.
+
+Run the focused tests when changing the Kotlin checker rules.
+
+```sh
+python3 -B -m unittest discover -s scripts -p 'test_kotlin_style.py'
+python3 -B -m unittest discover -s scripts -p 'test_presentation_ownership.py'
+```

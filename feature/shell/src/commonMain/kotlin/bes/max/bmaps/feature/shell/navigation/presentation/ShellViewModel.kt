@@ -8,10 +8,8 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.shell.navigation.presentation
 
-import bes.max.bmaps.feature.shell.navigation.ui.ShellDestination
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import bes.max.bmaps.core.datastore.UserPreferences
 import bes.max.bmaps.core.datastore.UserPreferencesRepository
 import bes.max.bmaps.core.di.AppScope
 import dev.zacsweers.metro.ContributesIntoMap
@@ -26,13 +24,6 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-data class ShellState(val preferences: UserPreferences? = null, val preferencesUnavailable: Boolean = false)
-
-sealed interface ShellEvent {
-    data class Navigate(val destination: ShellDestination) : ShellEvent
-    data object OpenPreferences : ShellEvent
-}
-
 @Inject
 @ViewModelKey
 @ContributesIntoMap(AppScope::class)
@@ -45,6 +36,10 @@ class ShellViewModel(private val preferencesRepository: UserPreferencesRepositor
 
     init {
         retryPreferences()
+    }
+
+    override fun onCleared() {
+        eventChannel.close()
     }
 
     fun navigateTo(destination: ShellDestination) {
@@ -61,7 +56,7 @@ class ShellViewModel(private val preferencesRepository: UserPreferencesRepositor
         observation = viewModelScope.launch {
             try {
                 preferencesRepository.preferences.collect { preferences ->
-                    mutableState.value = ShellState(preferences = preferences)
+                    mutableState.value = ShellState(preferences = ShellPreferencesUi(preferences.theme))
                 }
             } catch (exception: CancellationException) {
                 throw exception
@@ -69,9 +64,5 @@ class ShellViewModel(private val preferencesRepository: UserPreferencesRepositor
                 mutableState.update { it.copy(preferencesUnavailable = true) }
             }
         }
-    }
-
-    override fun onCleared() {
-        eventChannel.close()
     }
 }

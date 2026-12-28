@@ -21,7 +21,6 @@ import bes.max.bmaps.domain.activity.recording.ActivityLiveState
 import bmaps.feature.viewer.generated.resources.*
 import kotlin.math.*
 import kotlinx.collections.immutable.ImmutableList
-import kotlinx.collections.immutable.persistentListOf
 import org.jetbrains.compose.resources.StringResource
 
 @Immutable
@@ -31,7 +30,7 @@ internal data class TrackLine(val id: String, val points: ImmutableList<TrackCoo
 @Immutable
 internal data class TrackRouteItem(val id: String, val name: String, val segments: Int, val vertices: Int)
 @Immutable
-internal data class TrackRouteDisplay(val name: String, val length: String, val segments: Int, val edges: Int)
+internal data class TrackRouteDisplay(val name: String, val length: String, val segments: Int)
 @Immutable
 internal data class TrackMetrics(
     val name: String, val status: StringResource, val elapsed: String, val primary: String,
@@ -41,29 +40,6 @@ internal data class TrackMetrics(
     val recording: Boolean, val resumable: Boolean, val finalizing: Boolean, val failed: Boolean,
     val routeProgress: String? = null, val course: String = "—", val speed: String = "— km/h",
     val hasPlan: Boolean, val hasNavigation: Boolean, val returning: Boolean, val alertsEnabled: Boolean,
-)
-@Immutable
-internal data class TrackState(
-    val pickingStart: Boolean = false, val pickLoading: Boolean = false,
-    val startFraction: Double = 0.0, val startDistance: String = "0.0",
-    val startCoordinate: TrackCoordinate? = null, val startBearing: Float? = null,
-    val pickOptions: ImmutableList<TrackStartPick> = persistentListOf(), val pickOption: Int = 0,
-    val markerCourse: Float? = null,
-    val packageId: String? = null, val panelCollapsed: Boolean = false,
-    val expanded: Boolean = false, val menu: Boolean = false, val preparing: Boolean = false,
-    val choosing: Boolean = false, val correcting: Boolean = false, val finishConfirmation: Boolean = false,
-    val details: Boolean = false, val busy: Boolean = false, val following: Boolean = false,
-    val profile: Int = 0, val reverse: Boolean = false, val segment: Int = 0, val edge: Int = 0,
-    val selectedAnnotationId: String? = null, val selectedAnnotationLength: String? = null,
-    val route: TrackRouteDisplay? = null, val routes: ImmutableList<TrackRouteItem> = persistentListOf(),
-    val moreRoutes: Boolean = false, val coverageMissing: Boolean = false, val metrics: TrackMetrics? = null,
-    val selectedSection: ImmutableList<TrackLine> = persistentListOf(),
-    val preview: ImmutableList<TrackLine> = persistentListOf(),
-    val planned: ImmutableList<TrackLine> = persistentListOf(),
-    val guidance: ImmutableList<TrackLine> = persistentListOf(),
-    val recorded: ImmutableList<TrackLine> = persistentListOf(),
-    val position: TrackCoordinate? = null, val positionId: String? = null,
-    val error: StringResource? = null,
 )
 internal sealed interface TrackEvent {
     data class Started(val packageId: String?) : TrackEvent

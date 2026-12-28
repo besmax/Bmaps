@@ -17,8 +17,6 @@ import kotlinx.coroutines.flow.receiveAsFlow
 class MapController {
     internal val adaptiveInertia = MutableStateFlow(false)
 
-    private data class Commands(val current: CameraCommand? = null, val queued: List<CameraCommand> = emptyList())
-
     private val submitted = MutableStateFlow(0L)
     internal val inputRevision get() = submitted.value
     private val commandState = MutableStateFlow(Commands())
@@ -41,34 +39,16 @@ class MapController {
         CameraCommand.Seek(session, viewport, (current as? CameraCommand.Seek)?.batch ?: Any())
     }
 
-    internal fun beginGesture() = submit { CameraCommand.Cancel(gesture = true) }
-
     fun cancelMove() = submit { CameraCommand.Cancel() }
 
-    private fun submit(create: (CameraCommand?) -> CameraCommand?) {
-        while (true) {
-            val previous = commandState.value
-            val command = create(previous.current) ?: return
-            // A gesture or animated command supersedes queued work. Consecutive seeks form an ordered batch.
-            val queued = if (command is CameraCommand.Seek && previous.current is CameraCommand.Seek) {
-                previous.queued + command
-            } else listOf(command)
-            if (commandState.compareAndSet(previous, Commands(command, queued))) {
-                submitted.value++
-                report(previous.current, CameraMoveOutcome.CANCELLED, null)
-                wakeUp.trySend(Unit)
-                return
-            }
-        }
+    /** Cancels only the named move, leaving later camera commands untouched. */
+    fun cancelMoveIfCurrent(session: Long, requestId: Long) = submit { current ->
+        if (current is CameraCommand.Move && current.session == session && current.requestId == requestId) {
+            CameraCommand.Cancel()
+        } else null
     }
 
-    private fun takeQueued(): CameraCommand? {
-        while (true) {
-            val previous = commandState.value
-            val next = previous.queued.firstOrNull() ?: return null
-            if (commandState.compareAndSet(previous, previous.copy(queued = previous.queued.drop(1)))) return next
-        }
-    }
+    internal fun beginGesture() = submit { CameraCommand.Cancel(gesture = true) }
 
     internal fun isCurrent(command: CameraCommand): Boolean {
         val current = commandState.value.current
@@ -99,6 +79,33 @@ class MapController {
         }
         if (currentSession == session) CameraCommand.Cancel() else null
     }
+
+    private fun submit(create: (CameraCommand?) -> CameraCommand?) {
+        while (true) {
+            val previous = commandState.value
+            val command = create(previous.current) ?: return
+            // A gesture or animated command supersedes queued work. Consecutive seeks form an ordered batch.
+            val queued = if (command is CameraCommand.Seek && previous.current is CameraCommand.Seek) {
+                previous.queued + command
+            } else listOf(command)
+            if (commandState.compareAndSet(previous, Commands(command, queued))) {
+                submitted.value++
+                report(previous.current, CameraMoveOutcome.CANCELLED, null)
+                wakeUp.trySend(Unit)
+                return
+            }
+        }
+    }
+
+    private fun takeQueued(): CameraCommand? {
+        while (true) {
+            val previous = commandState.value
+            val next = previous.queued.firstOrNull() ?: return null
+            if (commandState.compareAndSet(previous, previous.copy(queued = previous.queued.drop(1)))) return next
+        }
+    }
+
+    private data class Commands(val current: CameraCommand? = null, val queued: List<CameraCommand> = emptyList())
 }
 
 internal sealed interface CameraCommand {

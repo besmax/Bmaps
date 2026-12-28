@@ -14,11 +14,9 @@ import bes.max.bmaps.feature.shell.navigation.presentation.ShellViewModel
 import bes.max.bmaps.core.ui.theme.BmapsTheme
 import bmaps.feature.shell.generated.resources.*
 import org.jetbrains.compose.resources.stringResource
-import org.jetbrains.compose.resources.StringResource
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.TopAppBarDefaults
-import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.WindowInsets
@@ -50,12 +48,6 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import bes.max.bmaps.core.datastore.ThemePreference
 import dev.zacsweers.metrox.viewmodel.metroViewModel
-
-enum class ShellDestination(val route: String, val label: StringResource, val icon: DrawableResource) {
-    LIBRARY("library", Res.string.library, Res.drawable.ic_library),
-    CONSTRUCTOR("constructor", Res.string.build, Res.drawable.ic_build),
-    VIEWER("viewer", Res.string.viewer, Res.drawable.ic_viewer),
-}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

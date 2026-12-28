@@ -19,16 +19,15 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.vector.PathParser
 import androidx.compose.ui.graphics.vector.PathNode
 import androidx.compose.ui.unit.dp
+import bes.max.bmaps.feature.viewer.annotations.presentation.MarkerIconDefinition
 import bmaps.feature.viewer.generated.resources.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import org.jetbrains.compose.resources.StringResource
 
-internal data class MarkerIconDefinition(val id: String, val file: String, val label: StringResource)
 internal data class MarkerIconAsset(val vector: ImageVector, val paths: List<List<PathNode>>)
 
 internal object MarkerIcons {
-    val entries = listOf(MarkerIconDefinition("place", "files/markers/place.svg", Res.string.annotations_place))
+    val entries = MarkerIconDefinition.entries
     private val assets = mutableMapOf<String, MarkerIconAsset>()
     private val mutex = Mutex()
 

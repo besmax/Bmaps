@@ -7,6 +7,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 */
 
 package bes.max.bmaps.feature.shell.settings.presentation
+
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import bes.max.bmaps.core.datastore.CoordinateFormat
@@ -29,19 +30,6 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-enum class PreferenceSetting { THEME, CLUSTERING, COORDINATE_SYSTEM, COORDINATE_FORMAT }
-
-data class PreferencesState(
-    val isLoading: Boolean = true,
-    val selectedTheme: ThemePreference = ThemePreference.SYSTEM,
-    val defaultCoordinateSystem: String = "EPSG:4326",
-    val clusterMapObjects: Boolean = true,
-    val coordinateFormat: CoordinateFormat = CoordinateFormat.DECIMAL_DEGREES,
-    val loadFailed: Boolean = false,
-    val saving: Set<PreferenceSetting> = emptySet(),
-    val saveErrors: Set<PreferenceSetting> = emptySet(),
-)
-
 @Inject
 @ViewModelKey
 @ContributesIntoMap(AppScope::class)
@@ -49,6 +37,7 @@ class PreferencesViewModel(private val preferencesRepository: UserPreferencesRep
     private val mutableState = MutableStateFlow(PreferencesState())
     val state = mutableState.asStateFlow()
     private var loading: Job? = null
+    // A failed optimistic edit rolls back to the latest observation, even if it arrived during the write.
     private var persisted: UserPreferences? = null
 
     init { loadPreferences() }
@@ -77,7 +66,11 @@ class PreferencesViewModel(private val preferencesRepository: UserPreferencesRep
     fun selectTheme(theme: ThemePreference) {
         val previous = state.value.selectedTheme
         if (theme == previous) return
-        change(PreferenceSetting.THEME, { it.copy(selectedTheme = theme) }, { it.copy(selectedTheme = persisted?.theme ?: previous) }) {
+        change(
+            PreferenceSetting.THEME,
+            select = { it.copy(selectedTheme = theme) },
+            rollback = { state, saved -> state.copy(selectedTheme = saved?.theme ?: previous) },
+        ) {
             preferencesRepository.setTheme(theme)
         }
     }
@@ -85,7 +78,11 @@ class PreferencesViewModel(private val preferencesRepository: UserPreferencesRep
     fun clusterMapObjects(enabled: Boolean) {
         val previous = state.value.clusterMapObjects
         if (enabled == previous) return
-        change(PreferenceSetting.CLUSTERING, { it.copy(clusterMapObjects = enabled) }, { it.copy(clusterMapObjects = persisted?.clusterMapObjects ?: previous) }) {
+        change(
+            PreferenceSetting.CLUSTERING,
+            select = { it.copy(clusterMapObjects = enabled) },
+            rollback = { state, saved -> state.copy(clusterMapObjects = saved?.clusterMapObjects ?: previous) },
+        ) {
             preferencesRepository.setClusterMapObjects(enabled)
         }
     }
@@ -93,7 +90,11 @@ class PreferencesViewModel(private val preferencesRepository: UserPreferencesRep
     fun selectCoordinateFormat(format: CoordinateFormat) {
         val previous = state.value.coordinateFormat
         if (format == previous) return
-        change(PreferenceSetting.COORDINATE_FORMAT, { it.copy(coordinateFormat = format) }, { it.copy(coordinateFormat = persisted?.coordinateFormat ?: previous) }) {
+        change(
+            PreferenceSetting.COORDINATE_FORMAT,
+            select = { it.copy(coordinateFormat = format) },
+            rollback = { state, saved -> state.copy(coordinateFormat = saved?.coordinateFormat ?: previous) },
+        ) {
             preferencesRepository.setCoordinateFormat(format)
         }
     }
@@ -101,22 +102,36 @@ class PreferencesViewModel(private val preferencesRepository: UserPreferencesRep
     fun selectCoordinateSystem(identifier: String) {
         val previous = state.value.defaultCoordinateSystem
         if (identifier == previous || DisplayCoordinateSystem.fromIdentifier(identifier) == null) return
-        change(PreferenceSetting.COORDINATE_SYSTEM, { it.copy(defaultCoordinateSystem = identifier) }, { it.copy(defaultCoordinateSystem = persisted?.defaultCoordinateSystem ?: previous) }) {
+        change(
+            PreferenceSetting.COORDINATE_SYSTEM,
+            select = { it.copy(defaultCoordinateSystem = identifier) },
+            rollback = { state, saved -> state.copy(defaultCoordinateSystem = saved?.defaultCoordinateSystem ?: previous) },
+        ) {
             preferencesRepository.setDefaultCoordinateSystem(identifier)
         }
     }
 
-    private fun change(setting: PreferenceSetting, select: (PreferencesState) -> PreferencesState,
-        rollback: (PreferencesState) -> PreferencesState, persist: suspend () -> Unit) {
-        if (state.value.isLoading || state.value.loadFailed || setting in state.value.saving) return
-        mutableState.update { select(it).copy(saving = it.saving + setting, saveErrors = it.saveErrors - setting) }
+    private fun change(
+        setting: PreferenceSetting,
+        select: (PreferencesState) -> PreferencesState,
+        rollback: (PreferencesState, UserPreferences?) -> PreferencesState,
+        persist: suspend () -> Unit,
+    ) {
+        if (!state.value.canEdit(setting)) return
+        mutableState.update { select(it).copy(saving = it.saving.add(setting), saveErrors = it.saveErrors.remove(setting)) }
         viewModelScope.launch(start = CoroutineStart.UNDISPATCHED) {
             // An accepted setting must finish persisting even if Back immediately clears this screen.
             withContext(NonCancellable) {
-                try { persist() }
-                catch (cancelled: CancellationException) { throw cancelled }
-                catch (_: Exception) { mutableState.update { rollback(it).copy(saveErrors = it.saveErrors + setting) } }
-                finally { mutableState.update { it.copy(saving = it.saving - setting) } }
+                try {
+                    persist()
+                } catch (cancelled: CancellationException) {
+                    throw cancelled
+                } catch (_: Exception) {
+                    val saved = persisted
+                    mutableState.update { rollback(it, saved).copy(saveErrors = it.saveErrors.add(setting)) }
+                } finally {
+                    mutableState.update { it.copy(saving = it.saving.remove(setting)) }
+                }
             }
         }
     }
