@@ -81,7 +81,7 @@ fun FullScreenMap(
     val uri = LocalUriHandler.current
     val settings by rememberUpdatedState(onSettings)
     val ready =
-        state.fixture == showFixture && state.selected?.id?.let { it.provider.value == provider && it.style.value == style } == true
+        state.fixture == showFixture && state.source?.let { it.providerId == provider && it.styleId == style } == true
     LaunchedEffect(provider, style, showFixture, state.choices) {
         model.display(provider, style, showFixture)
     }
@@ -207,7 +207,7 @@ fun FullScreenMap(
                     enabled = selection.canAccept,
                     confirmation = true
                 )
-            } else if (state.selected?.supportsAreaSelection == true) {
+            } else if (state.source?.supportsAreaSelection == true) {
                 MapIconButton(
                     onClick = { interacted(); area.choose() },
                     iconResId = Res.drawable.ic_crop_area,
@@ -247,11 +247,9 @@ fun FullScreenMap(
                     Text(stringResource(message), style = MaterialTheme.typography.bodySmall)
                     Row {
                         TextButton(onClick = model::retry) { Text(stringResource(Res.string.retry)) }
-                        state.selected?.style?.endpoint?.credential?.let { key ->
+                        state.source?.credentialKey?.let { key ->
                             TextButton(onClick = {
-                                onCredentials(
-                                    key.key
-                                )
+                                onCredentials(key)
                             }) { Text(stringResource(Res.string.api_key)) }
                         }
                     }

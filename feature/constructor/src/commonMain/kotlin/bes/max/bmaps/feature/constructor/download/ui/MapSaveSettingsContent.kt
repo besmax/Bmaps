@@ -32,7 +32,8 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import bes.max.bmaps.core.mapengine.ZoomRange
+import bes.max.bmaps.feature.constructor.map.presentation.MapSourceUi
+import kotlinx.collections.immutable.ImmutableList
 import bes.max.bmaps.domain.providers.*
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 
@@ -52,8 +53,7 @@ fun MapSaveSettingsContent(mapOwner: ViewModelStoreOwner, onStarted: () -> Unit,
     LaunchedEffect(model, selection.acceptedBounds, source) {
         val bounds = selection.acceptedBounds ?: return@LaunchedEffect
         val choice = source ?: return@LaunchedEffect
-        val limits = choice.provider.configFor(choice.style).levelLimits
-        model.initialize(bounds, ZoomRange(limits.levelMin, limits.levelMax ?: limits.levelMin), selection.settings, choice)
+        model.initialize(bounds, choice.downloadRange, selection.settings, choice)
         submission.refreshCapacity()
     }
     val dismiss by rememberUpdatedState(onDismiss)
@@ -79,13 +79,10 @@ fun MapSaveSettingsContent(mapOwner: ViewModelStoreOwner, onStarted: () -> Unit,
     if (state.addingLayer) AlertDialog(
         onDismissRequest = { model.showLayerPicker(false) },
         title = { Text(stringResource(Res.string.layer_add)) },
-        text = { Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState())) {
-            online.choices.filter { !it.style.content.isBasicVector }.forEach { choice ->
-                TextButton(onClick = { model.addLayer(choice) }) {
-                    Text("${choice.provider.name} · ${choice.style.name}")
-                }
-            }
-        } },
+        text = {
+            val options = remember(online.choices) { online.layerOptions() }
+            LayerOptions(options) { option -> online.choice(option)?.let(model::addLayer) }
+        },
         confirmButton = { TextButton(onClick = { model.showLayerPicker(false) }) { Text(stringResource(Res.string.cancel)) } },
     ) else AlertDialog(
         shape = MaterialTheme.shapes.medium,
@@ -203,4 +200,18 @@ private fun elevationDescription(dataset: ElevationDataset) = when (dataset) {
     ElevationDataset.COP90 -> Res.string.elevation_cop90_description
     ElevationDataset.EU_DTM -> Res.string.elevation_eu_dtm_description
     ElevationDataset.NONE -> null
+}
+
+@Composable
+private fun LayerOptions(options: ImmutableList<MapSourceUi>, onSelect: (MapSourceUi) -> Unit) {
+    Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState())) {
+        options.forEach { option -> LayerOption(option, onSelect) }
+    }
+}
+
+@Composable
+private fun LayerOption(option: MapSourceUi, onSelect: (MapSourceUi) -> Unit) {
+    TextButton(onClick = { onSelect(option) }) {
+        Text("${option.providerName} · ${option.styleName}")
+    }
 }
