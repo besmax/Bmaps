@@ -8,15 +8,11 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.viewer.map.ui
 
-import bes.max.bmaps.feature.viewer.annotations.presentation.AnnotationEditorState
-import bes.max.bmaps.feature.viewer.annotations.presentation.AnnotationEditorViewModel
-import bes.max.bmaps.feature.viewer.annotations.ui.AnnotationEditorContent
-import bes.max.bmaps.feature.viewer.annotations.ui.MapObjectsActions
-import bes.max.bmaps.feature.viewer.annotations.presentation.MapObjectsState
+import bes.max.bmaps.core.mapengine.camera.MapCameraSnapshot
+import kotlinx.coroutines.flow.StateFlow
+import bes.max.bmaps.feature.viewer.map.presentation.ViewerControlsState
 import bes.max.bmaps.feature.viewer.position.presentation.PositionReadout
 import bes.max.bmaps.feature.viewer.position.ui.MapPositionOverlay
-import bes.max.bmaps.feature.viewer.map.presentation.ViewerState
-import bes.max.bmaps.feature.viewer.map.presentation.ViewerViewModel
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -33,15 +29,11 @@ import org.jetbrains.compose.resources.StringResource
 
 @Composable
 internal fun ViewerBottomContent(
-    state: ViewerState,
-    annotations: AnnotationEditorViewModel,
-    annotationState: AnnotationEditorState,
     positionState: PositionReadout,
     modifier: Modifier = Modifier,
     singleLine: Boolean = false,
     showPosition: Boolean = true,
-    objects: MapObjectsState,
-    objectActions: MapObjectsActions,
+    editor: @Composable () -> Unit,
 ) {
     Column(
         modifier.fillMaxWidth().safeDrawingPadding().padding(
@@ -51,16 +43,20 @@ internal fun ViewerBottomContent(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        AnnotationEditorContent(annotations, annotationState, objects, objectActions)
-        if (showPosition && state.error == null && annotationState.draft == null) MapPositionOverlay(positionState, singleLine = singleLine)
+        editor()
+        if (showPosition) MapPositionOverlay(positionState, singleLine = singleLine)
     }
 }
 
 @Composable
 internal fun BoxScope.ViewerMapControls(
-    model: ViewerViewModel,
-    state: ViewerState,
-    annotations: AnnotationEditorViewModel,
+    controls: ViewerControlsState,
+    camera: StateFlow<MapCameraSnapshot?>,
+    cancelExpansion: () -> Unit,
+    showLayers: () -> Unit,
+    zoomIn: () -> Unit,
+    zoomOut: () -> Unit,
+    showAttribution: () -> Unit,
     onBack: () -> Unit,
     onNorth: () -> Unit,
     landscape: Boolean,
@@ -83,16 +79,16 @@ internal fun BoxScope.ViewerMapControls(
 
     val layers: @Composable () -> Unit = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (!state.vectorOnly) MapIconButton(
-                onClick = { onInteraction(); model.showLayers() },
+            if (controls.layersVisible) MapIconButton(
+                onClick = { onInteraction(); showLayers() },
                 iconResId = MapIcons.layers,
                 contentDescription = stringResource(Res.string.layers_title),
-                enabled = state.manifest != null && state.error == null,
+                enabled = controls.layersEnabled,
             )
-            if (onRotationChange != null && !state.vectorOnly && state.manifest != null && state.error == null) {
-                ViewerRotationControls(model, rotationEnabled, onNorth, onRotationChange, tiltEnabled, onTiltChange) {
+            if (onRotationChange != null && controls.layersEnabled) {
+                ViewerRotationControls(camera, rotationEnabled, onNorth, onRotationChange, tiltEnabled, onTiltChange) {
                     onInteraction()
-                    annotations.cancelExpansion()
+                    cancelExpansion()
                 }
             }
         }
@@ -100,12 +96,12 @@ internal fun BoxScope.ViewerMapControls(
     val zoom: @Composable () -> Unit = {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             MapIconButton(
-                onClick = { onInteraction(); annotations.cancelExpansion(); model.renderer.controller.zoomIn() },
+                onClick = { onInteraction(); cancelExpansion(); zoomIn() },
                 iconResId = MapIcons.zoomIn,
                 contentDescription = stringResource(Res.string.viewer_zoom_in),
             )
             MapIconButton(
-                onClick = { onInteraction(); annotations.cancelExpansion(); model.renderer.controller.zoomOut() },
+                onClick = { onInteraction(); cancelExpansion(); zoomOut() },
                 iconResId = MapIcons.zoomOut,
                 contentDescription = stringResource(Res.string.viewer_zoom_out),
             )
@@ -117,7 +113,7 @@ internal fun BoxScope.ViewerMapControls(
                 MapIconButton(
                     onClick = {
                         onInteraction()
-                        annotations.cancelExpansion()
+                        cancelExpansion()
                         onAddObject()
                     },
                     iconResId = Res.drawable.ic_add_object,
@@ -125,15 +121,15 @@ internal fun BoxScope.ViewerMapControls(
                 )
             }
             MapIconButton(
-                onClick = { annotations.cancelExpansion(); onLocation() },
+                onClick = { cancelExpansion(); onLocation() },
                 iconResId = if (locationUnavailable) MapIcons.myLocationOff else MapIcons.myLocation,
                 iconTint = if (locationUnavailable) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
                 contentDescription = locationDescription ?: stringResource(Res.string.my_location),
-                enabled = (state.vectorOnly || state.manifest != null) && state.error == null,
+                enabled = controls.locationEnabled,
             )
-            if (state.manifest?.layers.orEmpty().any { it.attribution.isNotEmpty() }) {
+            if (controls.hasAttribution) {
                 MapIconButton(
-                    onClick = { model.showAttribution(true) },
+                    onClick = showAttribution,
                     iconResId = Res.drawable.ic_info,
                     contentDescription = stringResource(Res.string.viewer_attribution),
                 )

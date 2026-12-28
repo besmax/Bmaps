@@ -12,7 +12,6 @@ import bes.max.bmaps.feature.viewer.elevation.presentation.ElevationProgressStat
 import bes.max.bmaps.feature.viewer.elevation.ui.ElevationGenerationControls
 import bes.max.bmaps.feature.viewer.elevation.ui.ReliefColorScale
 import bes.max.bmaps.feature.viewer.map.presentation.ViewerState
-import bes.max.bmaps.feature.viewer.map.presentation.ViewerViewModel
 import bes.max.bmaps.feature.viewer.position.presentation.fixedDecimal
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -30,9 +29,9 @@ import androidx.compose.ui.semantics.contentDescription
 import bes.max.bmaps.domain.mapbuilder.model.PackageLayer
 
 @Composable
-internal fun ViewerLayersDialog(model: ViewerViewModel, state: ViewerState, progress: ElevationProgressState, onCancelGeneration: () -> Unit) {
+internal fun ViewerLayersDialog(actions: LayerActions, state: ViewerState, progress: ElevationProgressState, onCancelGeneration: () -> Unit) {
     AlertDialog(
-        onDismissRequest = model::dismissLayers,
+        onDismissRequest = actions.dismissLayers,
         title = { Text(stringResource(Res.string.layers_title)) },
         text = {
             Column(
@@ -41,35 +40,35 @@ internal fun ViewerLayersDialog(model: ViewerViewModel, state: ViewerState, prog
             ) {
                 Text(stringResource(Res.string.layers_hint))
                 if (state.manifest?.elevation != null) {
-                    TextButton(model::showReliefSettings, enabled = !state.busy && progress.job?.active != true) {
+                    TextButton(actions.showReliefSettings, enabled = !state.busy && progress.job?.active != true) {
                         Text(stringResource(if (state.manifest.layers.any { it.elevationRelief != null }) Res.string.relief_regenerate else Res.string.relief_create))
                     }
                     ElevationGenerationControls(progress.job, progress.error, onCancelGeneration)
                 }
-                ViewerLevelSelector(model, state)
+                ViewerLevelSelector(actions.selectLevel, state)
                 if (state.regionCount > 1) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     repeat(state.regionCount) { region ->
                         FilterChip(
                             selected = state.region == region,
-                            onClick = { model.selectRegion(region) },
+                            onClick = { actions.selectRegion(region) },
                             enabled = !state.busy,
                             label = { Text(stringResource(Res.string.layers_region, region + 1)) })
                     }
                 }
                 state.layerDraft.forEachIndexed { index, layer ->
-                    ViewerLayerAppearance(model, state, layer, index)
+                    ViewerLayerAppearance(actions, state, layer, index)
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = model::saveLayers, enabled = !state.busy) {
+            TextButton(onClick = actions.saveLayers, enabled = !state.busy) {
                 Text(
                     stringResource(Res.string.layers_save)
                 )
             }
         },
         dismissButton = {
-            TextButton(onClick = model::dismissLayers, enabled = !state.busy) {
+            TextButton(onClick = actions.dismissLayers, enabled = !state.busy) {
                 Text(
                     stringResource(Res.string.layers_cancel)
                 )
@@ -79,20 +78,20 @@ internal fun ViewerLayersDialog(model: ViewerViewModel, state: ViewerState, prog
 }
 
 @Composable
-private fun ViewerLevelSelector(model: ViewerViewModel, state: ViewerState) {
+private fun ViewerLevelSelector(selectLevel: (Int?) -> Unit, state: ViewerState) {
     Row(
         Modifier.horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         if (state.automaticAvailable) FilterChip(
             selected = state.selectedLevel == null,
-            onClick = { model.selectLevel(null) },
+            onClick = { selectLevel(null) },
             enabled = !state.busy,
             label = { Text(stringResource(Res.string.layers_automatic_zoom)) })
         state.levels.forEach { level ->
             FilterChip(
                 selected = state.selectedLevel == level,
-                onClick = { model.selectLevel(level) },
+                onClick = { selectLevel(level) },
                 enabled = !state.busy,
                 label = { Text(stringResource(Res.string.viewer_level, level)) })
         }
@@ -101,7 +100,7 @@ private fun ViewerLevelSelector(model: ViewerViewModel, state: ViewerState) {
 
 @Composable
 private fun ViewerLayerAppearance(
-    model: ViewerViewModel,
+    actions: LayerActions,
     state: ViewerState,
     layer: PackageLayer,
     index: Int,
@@ -111,8 +110,8 @@ private fun ViewerLayerAppearance(
         Checkbox(
             layer.visible,
             {
-                model.layerAppearance(layer.id, it, layer.opacity)
-                model.previewLayers()
+                actions.layerAppearance(layer.id, it, layer.opacity)
+                actions.previewLayers()
             },
             enabled = !state.busy,
             modifier = Modifier.semantics { contentDescription = layer.name })
@@ -120,17 +119,17 @@ private fun ViewerLayerAppearance(
     Text(stringResource(Res.string.layer_opacity, (layer.opacity * 100).toInt()))
     Slider(
         layer.opacity.toFloat(),
-        { model.layerAppearance(layer.id, layer.visible, it.toDouble()) },
-        onValueChangeFinished = model::previewLayers,
+        { actions.layerAppearance(layer.id, layer.visible, it.toDouble()) },
+        onValueChangeFinished = actions.previewLayers,
         enabled = !state.busy,
         modifier = Modifier.semantics { contentDescription = layer.name })
     Row {
         TextButton(
-            onClick = { model.moveLayer(layer.id, -1) },
+            onClick = { actions.moveLayer(layer.id, -1) },
             enabled = !state.busy && index > 0
         ) { Text(stringResource(Res.string.layer_down)) }
         TextButton(
-            onClick = { model.moveLayer(layer.id, 1) },
+            onClick = { actions.moveLayer(layer.id, 1) },
             enabled = !state.busy && index < state.layerDraft.lastIndex
         ) { Text(stringResource(Res.string.layer_up)) }
     }

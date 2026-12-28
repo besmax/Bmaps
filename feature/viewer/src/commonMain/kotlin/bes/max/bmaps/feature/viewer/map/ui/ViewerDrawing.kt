@@ -8,6 +8,7 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.viewer.map.ui
 
+import bes.max.bmaps.feature.viewer.annotations.ui.DrawingCallbacks
 import bes.max.bmaps.core.mapengine.integration.MapRenderer
 
 import bes.max.bmaps.core.mapengine.camera.MapCameraSnapshot
@@ -25,7 +26,6 @@ import androidx.compose.ui.unit.dp
 import bes.max.bmaps.core.mapengine.*
 import bes.max.bmaps.domain.mapbuilder.annotations.AnnotationKind
 import bes.max.bmaps.feature.viewer.annotations.presentation.AnnotationEditorState
-import bes.max.bmaps.feature.viewer.annotations.presentation.AnnotationEditorViewModel
 import bes.max.bmaps.feature.viewer.annotations.ui.DrawingToolbar
 import bes.max.bmaps.feature.viewer.annotations.ui.icons.MovingMarkerIcon
 import androidx.compose.ui.semantics.contentDescription
@@ -39,7 +39,7 @@ import org.jetbrains.compose.resources.stringResource
 
 @Composable
 internal fun BoxScope.ViewerDrawing(
-    model: AnnotationEditorViewModel,
+    drawing: DrawingCallbacks,
     state: AnnotationEditorState,
     position: PositionReadout,
     camera: MapCameraSnapshot?,
@@ -53,7 +53,7 @@ internal fun BoxScope.ViewerDrawing(
     val bottom = Modifier.align(Alignment.BottomCenter).safeDrawingPadding()
         .padding(start = if (wide) 76.dp else 8.dp, end = 76.dp, bottom = 12.dp)
     if (draft.kind != AnnotationKind.MARKER) {
-        DrawingToolbar(model, state, bottom, center?.let { point -> { model.addPoint(point) } }, { model.requestDiscard() })
+        DrawingToolbar(drawing, state, bottom, center?.let { point -> { drawing.addPoint(point) } }, { drawing.requestDiscard() })
         return
     }
     var manual by remember(draft.id) { mutableStateOf(false) }
@@ -80,7 +80,7 @@ internal fun BoxScope.ViewerDrawing(
             val target = frame.pyramid.positionOf(coordinate)
             if (target != null) {
                 manual = false
-                model.manualPoint(coordinate)
+                drawing.manualPoint(coordinate)
                 renderer.controller.seek(frame.session, frame.viewport.copy(center = target))
             }
         }
@@ -92,7 +92,7 @@ internal fun BoxScope.ViewerDrawing(
             kotlinx.coroutines.delay(1000)
             // A superseded seek must never silently save the old camera center.
             manual = true
-            model.manualPoint(null)
+            drawing.manualPoint(null)
         }
     }
     val point = when {
@@ -118,15 +118,15 @@ internal fun BoxScope.ViewerDrawing(
         }
         Surface(shape = CircleShape, shadowElevation = 5.dp) {
             Row(Modifier.padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                IconButton({ model.requestDiscard() }, enabled = !state.busy) {
+                IconButton({ drawing.requestDiscard() }, enabled = !state.busy) {
                     Icon(painterResource(Res.drawable.ic_drawing_cancel), stringResource(Res.string.layers_cancel))
                 }
-                IconButton({ point?.let(model::markerProperties) }, enabled = !state.busy && point != null) {
+                IconButton({ point?.let(drawing.markerProperties) }, enabled = !state.busy && point != null) {
                     Icon(painterResource(Res.drawable.ic_edit), stringResource(Res.string.annotations_edit))
                 }
                 Button(
                     onClick = {
-                        if (state.newMarker && point != null) model.placeMarker(point) else model.save()
+                        if (state.newMarker && point != null) drawing.placeMarker(point) else drawing.save()
                     },
                     enabled = !state.busy && point != null,
                 ) {

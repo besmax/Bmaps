@@ -8,11 +8,10 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.viewer.annotations.ui
 
+import bes.max.bmaps.feature.viewer.annotations.presentation.CalloutLocationState
+import kotlinx.coroutines.flow.StateFlow
 import bes.max.bmaps.feature.viewer.annotations.presentation.AnnotationEditorState
-import bes.max.bmaps.feature.viewer.annotations.presentation.AnnotationEditorViewModel
-import bes.max.bmaps.feature.viewer.annotations.presentation.AnnotationFileEvent
 import bes.max.bmaps.feature.viewer.annotations.presentation.AnnotationFileState
-import bes.max.bmaps.feature.viewer.annotations.presentation.AnnotationFileViewModel
 import bes.max.bmaps.feature.viewer.annotations.presentation.MapObjectsState
 import bes.max.bmaps.feature.viewer.annotations.ui.icons.MarkerIcon
 import bes.max.bmaps.feature.viewer.annotations.ui.icons.MarkerIcons
@@ -27,56 +26,43 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.repeatOnLifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import bes.max.bmaps.core.sharing.rememberNativeDocuments
 import bes.max.bmaps.domain.mapbuilder.annotations.Annotation
 import bes.max.bmaps.domain.mapbuilder.annotations.AnnotationKind
 import bmaps.feature.viewer.generated.resources.*
-import dev.zacsweers.metrox.viewmodel.metroViewModel
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
 internal fun AnnotationEditorContent(
-    model: AnnotationEditorViewModel,
+    actions: AnnotationDialogActions,
     state: AnnotationEditorState,
+    location: StateFlow<CalloutLocationState>,
+    fileState: AnnotationFileState,
+    cancelFile: () -> Unit,
+    share: (String) -> Unit,
     objects: MapObjectsState,
     objectActions: MapObjectsActions,
 ) {
-    val fileModel = metroViewModel<AnnotationFileViewModel>()
-    val fileState by fileModel.state.collectAsStateWithLifecycle()
-    val documents = rememberNativeDocuments({ it.dispose() }, fileModel::nativeFailure)
-    val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(fileModel, model, documents, lifecycle) {
-        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            fileModel.events.collect { event ->
-                when (event) {
-                    is AnnotationFileEvent.Share -> documents.share(event.document)
-                }
-            }
-        }
-    }
-
-    if (state.choosing) CreationSheet(model, state)
-    if (state.panel) AnnotationManagerDialog(model, state, fileModel, fileState, objects, objectActions)
+    if (state.choosing) CreationSheet(actions.create, actions.closeChooser, actions.browser.panel, state.pressedPoint, location)
+    if (state.panel) AnnotationManagerDialog(actions.browser, state, cancelFile, fileState, objects, objectActions)
     state.activeObject?.takeIf { state.objectUi(it.id)?.deleteConfirmation == true }?.let {
-        SelectionDeleteDialog(model, state, it)
+        SelectionDeleteDialog(it, state.busy, actions.confirmDelete, actions.delete)
     }
-    state.draft?.takeIf { state.propertiesOpen && !state.discardRequested }?.let { DraftPropertiesDialog(model, state, it) }
-    if (state.geoJsonOpen) GeoJsonDialog(model, state, fileModel, fileState)
-    if (state.discardRequested) DiscardChanges(model)
+    state.draft?.takeIf { state.propertiesOpen && !state.discardRequested }?.let { DraftPropertiesDialog(actions.draft, state, it) }
+    if (state.geoJsonOpen) GeoJsonDialog(
+        actions.geoJson, actions.geoJsonText, actions.importAnnotations, state, share, fileState,
+    )
+    if (state.discardRequested) DiscardChanges(actions.requestDiscard, actions.cancel)
 }
 
 @Composable
 private fun SelectionDeleteDialog(
-    model: AnnotationEditorViewModel,
-    state: AnnotationEditorState,
-    annotation: Annotation
+    annotation: Annotation,
+    busy: Boolean,
+    confirmDelete: (String, Boolean) -> Unit,
+    delete: (String) -> Unit,
 ) {
     AlertDialog(
-        onDismissRequest = { model.confirmDelete(annotation.id, false) },
+        onDismissRequest = { confirmDelete(annotation.id, false) },
         title = { Text(stringResource(Res.string.annotations_delete)) },
         text = {
             Text(
@@ -86,7 +72,7 @@ private fun SelectionDeleteDialog(
             )
         },
         confirmButton = {
-            TextButton({ model.delete(annotation.id) }, enabled = !state.busy) {
+            TextButton({ delete(annotation.id) }, enabled = !busy) {
                 Text(
                     stringResource(Res.string.annotations_delete)
                 )
@@ -94,8 +80,8 @@ private fun SelectionDeleteDialog(
         },
         dismissButton = {
             TextButton(
-                { model.confirmDelete(annotation.id, false) },
-                enabled = !state.busy
+                { confirmDelete(annotation.id, false) },
+                enabled = !busy
             ) { Text(stringResource(Res.string.layers_cancel)) }
         },
     )
@@ -103,12 +89,12 @@ private fun SelectionDeleteDialog(
 
 @Composable
 private fun DraftPropertiesDialog(
-    model: AnnotationEditorViewModel,
+    actions: DraftActions,
     state: AnnotationEditorState,
     draft: Annotation
 ) {
     AlertDialog(
-        onDismissRequest = { if (!state.busy) model.properties(false) },
+        onDismissRequest = { if (!state.busy) actions.properties(false) },
         title = { Text(stringResource(draft.kind.label())) },
         text = {
             Column(
@@ -117,25 +103,25 @@ private fun DraftPropertiesDialog(
             ) {
                 OutlinedTextField(
                     draft.name,
-                    model::name,
+                    actions.name,
                     label = { Text(stringResource(Res.string.annotations_name)) },
                     enabled = !state.busy,
                     singleLine = true
                 )
                 OutlinedTextField(
                     draft.description,
-                    model::description,
+                    actions.description,
                     label = { Text(stringResource(Res.string.annotations_description)) },
                     enabled = !state.busy
                 )
-                AnnotationColorPicker(model, state, draft)
-                if (draft.kind == AnnotationKind.MARKER) AnnotationIconPicker(model, state, draft)
+                AnnotationColorPicker(draft.color, !state.busy, actions.color)
+                if (draft.kind == AnnotationKind.MARKER) AnnotationIconPicker(draft.icon, !state.busy, actions.icon)
                 TextButton(
-                    { model.properties(false) },
+                    { actions.properties(false) },
                     enabled = !state.busy
                 ) { Text(stringResource(Res.string.annotations_draw)) }
-                AnnotationVertexList(model, state, draft)
-                TextButton(model::undo, enabled = state.history.isNotEmpty() && !state.busy) {
+                AnnotationVertexList(actions, state, draft)
+                TextButton(actions.undo, enabled = state.history.isNotEmpty() && !state.busy) {
                     Text(
                         stringResource(Res.string.annotations_undo)
                     )
@@ -150,13 +136,13 @@ private fun DraftPropertiesDialog(
         },
         confirmButton = {
             TextButton(
-                model::save,
+                actions.save,
                 enabled = !state.busy
             ) { Text(stringResource(Res.string.layers_save)) }
         },
         dismissButton = {
             TextButton(
-                { model.requestDiscard() },
+                { actions.requestDiscard() },
                 enabled = !state.busy
             ) { Text(stringResource(Res.string.layers_cancel)) }
         },
@@ -165,9 +151,9 @@ private fun DraftPropertiesDialog(
 
 @Composable
 private fun AnnotationColorPicker(
-    model: AnnotationEditorViewModel,
-    state: AnnotationEditorState,
-    draft: Annotation
+    selected: String,
+    enabled: Boolean,
+    onSelect: (String) -> Unit,
 ) {
     Text(stringResource(Res.string.annotations_color))
     Row(
@@ -185,9 +171,9 @@ private fun AnnotationColorPicker(
             "#FFFFFF"
         ).forEach { color ->
             FilterChip(
-                draft.color.equals(color, ignoreCase = true),
-                { model.color(color) },
-                enabled = !state.busy,
+                selected.equals(color, ignoreCase = true),
+                { onSelect(color) },
+                enabled = enabled,
                 label = {
                     Text(
                         color,
@@ -202,15 +188,15 @@ private fun AnnotationColorPicker(
 
 @Composable
 private fun AnnotationIconPicker(
-    model: AnnotationEditorViewModel,
-    state: AnnotationEditorState,
-    draft: Annotation
+    selected: String,
+    enabled: Boolean,
+    onSelect: (String) -> Unit,
 ) {
     Text(stringResource(Res.string.annotations_icon))
     Row(Modifier.horizontalScroll(rememberScrollState())) {
         MarkerIcons.entries.forEach { icon ->
             FilterChip(
-                draft.icon == icon.id, { model.icon(icon.id) }, enabled = !state.busy,
+                selected == icon.id, { onSelect(icon.id) }, enabled = enabled,
                 label = { Text(stringResource(icon.label)) },
                 leadingIcon = {
                     MarkerIcon(
@@ -226,7 +212,7 @@ private fun AnnotationIconPicker(
 
 @Composable
 private fun AnnotationVertexList(
-    model: AnnotationEditorViewModel,
+    actions: DraftActions,
     state: AnnotationEditorState,
     draft: Annotation
 ) {
@@ -237,14 +223,14 @@ private fun AnnotationVertexList(
                 Modifier.weight(1f),
                 style = MaterialTheme.typography.bodySmall
             )
-            TextButton({ model.replaceVertex(index) }, enabled = !state.busy) {
+            TextButton({ actions.replaceVertex(index) }, enabled = !state.busy) {
                 Text(
                     stringResource(
                         Res.string.annotations_move
                     )
                 )
             }
-            TextButton({ model.removeVertex(index) }, enabled = !state.busy) {
+            TextButton({ actions.removeVertex(index) }, enabled = !state.busy) {
                 Text(
                     stringResource(
                         Res.string.annotations_remove
@@ -257,20 +243,22 @@ private fun AnnotationVertexList(
 
 @Composable
 private fun GeoJsonDialog(
-    model: AnnotationEditorViewModel,
+    close: (Boolean) -> Unit,
+    change: (String) -> Unit,
+    importAnnotations: () -> Unit,
     state: AnnotationEditorState,
-    fileModel: AnnotationFileViewModel,
+    share: (String) -> Unit,
     fileState: AnnotationFileState,
 ) {
     AlertDialog(
-        onDismissRequest = { model.geoJson(false) },
+        onDismissRequest = { close(false) },
         title = { Text(stringResource(if (state.geoJsonExport) Res.string.annotations_export else Res.string.annotations_import)) },
         text = {
             Column(Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState())) {
                 Text(stringResource(if (state.geoJsonExport) Res.string.annotations_export_hint else Res.string.annotations_import_hint))
                 if (state.geoJsonExport) {
                     TextButton(
-                        { fileModel.share(state.geoJson) },
+                        { share(state.geoJson) },
                         enabled = !fileState.busy
                     ) { Text(stringResource(Res.string.annotations_share_file)) }
                     fileState.error?.let {
@@ -283,7 +271,7 @@ private fun GeoJsonDialog(
                 } else {
                     OutlinedTextField(
                         state.geoJson,
-                        model::geoJsonText,
+                        change,
                         enabled = !state.busy,
                         label = { Text(stringResource(Res.string.annotations_geojson)) })
                 }
@@ -297,7 +285,7 @@ private fun GeoJsonDialog(
         },
         confirmButton = {
             TextButton(
-                if (state.geoJsonExport) ({ model.geoJson(false) }) else model::importAnnotations,
+                if (state.geoJsonExport) ({ close(false) }) else importAnnotations,
                 enabled = !state.busy
             ) {
                 Text(stringResource(if (state.geoJsonExport) Res.string.viewer_done else Res.string.annotations_import))
@@ -305,7 +293,7 @@ private fun GeoJsonDialog(
         },
         dismissButton = {
             if (!state.geoJsonExport) TextButton(
-                { model.geoJson(false) },
+                { close(false) },
                 enabled = !state.busy
             ) { Text(stringResource(Res.string.layers_cancel)) }
         },

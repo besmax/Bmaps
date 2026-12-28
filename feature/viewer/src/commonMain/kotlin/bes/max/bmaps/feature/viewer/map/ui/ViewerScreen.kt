@@ -8,6 +8,11 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.viewer.map.ui
 
+import bes.max.bmaps.feature.viewer.annotations.ui.AnnotationEditorContent
+import bes.max.bmaps.feature.viewer.annotations.presentation.AnnotationFileViewModel
+import bes.max.bmaps.feature.viewer.annotations.presentation.AnnotationFileEvent
+import bes.max.bmaps.feature.viewer.map.presentation.controls
+import bes.max.bmaps.feature.viewer.annotations.presentation.CalloutLocationViewModel
 import bes.max.bmaps.feature.viewer.lab.VectorLabControls
 import bes.max.bmaps.feature.viewer.lab.VectorPairButton
 import bes.max.bmaps.feature.viewer.lab.VectorPairScreen
@@ -96,6 +101,35 @@ fun ViewerScreen(
     val positionState by position.state.collectAsStateWithLifecycle()
     val positionReadout = remember(positionState) { positionState.readout() }
     val annotations = metroViewModel<AnnotationEditorViewModel>()
+    val locationLookup = metroViewModel<CalloutLocationViewModel>()
+    val drawingActions = remember(annotations) { annotations.drawingCallbacks() }
+    val dialogActions = remember(annotations) { annotations.dialogActions() }
+    val layerActions = remember(model) { model.layerActions() }
+    val gestures = remember(model, annotations) {
+        ViewerGestureActions(
+            currentMap = { owner, generation -> owner === model.renderer && generation == model.generation },
+            toggleImmersive = model::toggleImmersive,
+            cancelLocationMove = model::cancelLocationMove,
+            cancelExpansion = annotations::cancelExpansion,
+            dismissSelection = annotations::dismissSelection,
+            clearManualPoint = { annotations.manualPoint(null) },
+            openPanel = { annotations.panel(true) },
+            chooseObject = { annotations.chooseObject(it) },
+            clickOverlay = annotations::clickOverlay,
+        )
+    }
+    val callout = remember(model, annotations, locationLookup) {
+        CalloutActions(
+            location = locationLookup.state,
+            select = locationLookup::select,
+            acceptsPhoto = { id, marker ->
+                model.state.value.manifest?.id == id && annotations.state.value.acceptsPhoto(marker)
+            },
+            edit = { annotations.edit(it) },
+            move = annotations::moveObject,
+            delete = { annotations.confirmDelete(it, true) },
+        )
+    }
     val annotationState by annotations.state.collectAsStateWithLifecycle()
     NavigationBackHandler(
         state = rememberNavigationEventState(NavigationEventInfo.None),
@@ -110,7 +144,7 @@ fun ViewerScreen(
     val rotation = metroViewModel<ViewerRotationViewModel>()
     val rotationEnabled by rotation.enabled.collectAsStateWithLifecycle()
     val tiltEnabled by rotation.tiltEnabled.collectAsStateWithLifecycle()
-    ViewerNorthReset(model, if (offline) rotationEnabled else null)
+    ViewerNorthReset(model.camera, if (offline) rotationEnabled else null) { model.resetNorth(locked = true) }
     LaunchedEffect(rotation) {
         rotation.errors.collect { snackbar.showSnackbar(getString(Res.string.viewer_save_error)) }
     }
@@ -331,7 +365,7 @@ fun ViewerScreen(
             VectorPairScreen(renderer, rotationEnabled == true)
             return@BoxWithConstraints
         }
-        ViewerMapContent(model, renderer, state, annotations, annotationState, camera, calloutAnimated, autoDismiss,
+        ViewerMapContent(gestures, renderer, state, callout, annotationState, camera, calloutAnimated, autoDismiss,
             locationOverlays, { location.cancelCenter(); if (!trackScreen) track.inspect(); if (autoDismiss) objects.callout(false) },
             activityPaths = if (activityId == null) trackPaths + objectPaths.takeIf { !trackState.preparing && trackState.metrics == null && objectRoutesVisible }.orEmpty() else reviewPaths,
             activityMarkers = if (activityId == null) startMarkers else reviewMarkers,
@@ -367,13 +401,18 @@ fun ViewerScreen(
                 MapCrosshair(Modifier.align(Alignment.Center))
             }
             if (!trackState.pickingStart) ViewerBottomContent(
-                state, annotations, annotationState, positionReadout,
-                Modifier.align(Alignment.BottomCenter),
+                positionReadout, Modifier.align(Alignment.BottomCenter),
                 singleLine = maxWidth > maxHeight,
-                showPosition = !trackScreen && activityId == null,
-                objects = objectState,
-                objectActions = objectActions,
-            )
+                showPosition = !trackScreen && activityId == null && state.error == null && annotationState.draft == null,
+            ) {
+                val files = metroViewModel<AnnotationFileViewModel>()
+                val fileState by files.state.collectAsStateWithLifecycle()
+                files.ShareEvents()
+                AnnotationEditorContent(
+                    dialogActions, annotationState, locationLookup.state, fileState,
+                    files::cancel, files::share, objectState, objectActions,
+                )
+            }
             if (activityId != null) ReviewPanel(reviewState, review::panel, review::series, review::selectTime,
                 review::eventList, review::exportOptions, review::retry, review::color,
                 Modifier.align(if (maxWidth > maxHeight && reviewState.panelExpanded) Alignment.CenterStart else Alignment.BottomStart)
@@ -436,13 +475,18 @@ fun ViewerScreen(
                     key(state.manifest?.id) { VectorLabControls(renderer) }
                 }
             }
-            ViewerMapControls(model, state, annotations, {
-                when {
-                    trackState.pickingStart -> track.closeStartPick(false)
-                    annotationState.draft != null -> annotations.requestDiscard()
-                    else -> onBack()
-                }
-            },
+            ViewerMapControls(
+                state.controls, model.camera, annotations::cancelExpansion, model::showLayers,
+                zoomIn = { if (renderer === model.renderer) renderer.controller.zoomIn() },
+                zoomOut = { if (renderer === model.renderer) renderer.controller.zoomOut() },
+                showAttribution = { model.showAttribution(true) },
+                onBack = {
+                    when {
+                        trackState.pickingStart -> track.closeStartPick(false)
+                        annotationState.draft != null -> annotations.requestDiscard()
+                        else -> onBack()
+                    }
+                },
                 tiltEnabled = tiltEnabled == true,
                 onTiltChange = if (canTilt) rotation::setTiltEnabled else null,
                 rotationEnabled = rotationEnabled == true,
@@ -467,7 +511,7 @@ fun ViewerScreen(
                 onInteraction = { if (!trackScreen) track.inspect(); location.cancelCenter(); model.cancelLocationMove() },
             )
             if (annotationState.draft != null && !annotationState.propertiesOpen && !trackState.pickingStart) {
-                ViewerDrawing(annotations, annotationState, positionReadout, camera, renderer, maxWidth > maxHeight, maxWidth >= 500.dp)
+                ViewerDrawing(drawingActions, annotationState, positionReadout, camera, renderer, maxWidth > maxHeight, maxWidth >= 500.dp)
             }
             SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding()) { data ->
                 val saved = data.visuals as? MarkerSavedNotice
@@ -493,5 +537,24 @@ fun ViewerScreen(
         TrackDialogs(trackState, trackActions)
     }
     if (!state.immersive && activityId != null) ReviewDialogs(reviewState, review::selectTime, review::eventList, review::export, { review.exportOptions(false) })
-    if (!state.immersive) ViewerDialogs(model, state, annotations, annotationState, reliefProgress, relief::cancel)
+    if (!state.immersive) ViewerDialogs(
+        layerActions, model::dismissReliefSettings, { model.showAttribution(false) }, model::openLink,
+        { model.showDetails(false) }, model::avatar, state, annotations::dismissSelection,
+        { annotations.select(it) }, annotationState, reliefProgress, relief::cancel,
+    )
+}
+
+@Composable
+private fun AnnotationFileViewModel.ShareEvents() {
+    val documents = rememberNativeDocuments({ it.dispose() }, this::nativeFailure)
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(this, documents, lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            events.collect { event ->
+                when (event) {
+                    is AnnotationFileEvent.Share -> documents.share(event.document)
+                }
+            }
+        }
+    }
 }

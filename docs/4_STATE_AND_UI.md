@@ -23,6 +23,8 @@ Split large composables into separate logical components during development and 
 
 Screen entry points resolve ViewModels, observe state, handle lifecycle/event collection and connect callbacks. Extracted display components accept data and callbacks instead of resolving ViewModels or accessing repositories. Decomposition must retain the existing state owners, lazy item keys, scrolling, interaction rules and lifecycle behavior; extracting visual components alone does not require additional ViewModels.
 
+The offline viewer binds editor, layer and gesture callbacks at the screen. The screen effects coordinate package opening, camera results and subscriptions. Map children check the live renderer and generation before dispatching taps. Photo completion checks the current package and marker at delivery. The picker stays registered across surface recreation. Presentation owns tap routing, long-press eligibility and control availability.
+
 ## 2. State & Event Management
 
 * **Single Immutable State:** Each ViewModel exposes exactly one immutable state object (e.g., `data class ScreenState`), exposed to Compose via a `StateFlow`.

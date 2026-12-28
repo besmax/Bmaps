@@ -8,6 +8,8 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.viewer.map.ui
 
+import bes.max.bmaps.core.mapengine.camera.MapCameraSnapshot
+import kotlinx.coroutines.flow.StateFlow
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.*
@@ -19,7 +21,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import bes.max.bmaps.core.ui.components.MapIconButton
-import bes.max.bmaps.feature.viewer.map.presentation.ViewerViewModel
 import bmaps.feature.viewer.generated.resources.*
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -27,12 +28,12 @@ import kotlinx.coroutines.flow.map
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
-internal fun ViewerNorthReset(model: ViewerViewModel, enabled: Boolean?) {
+internal fun ViewerNorthReset(camera: StateFlow<MapCameraSnapshot?>, enabled: Boolean?, reset: suspend () -> Unit) {
     if (enabled == false) {
-        LaunchedEffect(model) {
-            model.camera.map { camera -> camera?.let { Triple(it.generation, it.session, it.viewport.rotation != 0.0) } }
+        LaunchedEffect(camera) {
+            camera.map { camera -> camera?.let { Triple(it.generation, it.session, it.viewport.rotation != 0.0) } }
                 .distinctUntilChanged().collectLatest { session ->
-                    if (session?.third == true) model.resetNorth(locked = true)
+                    if (session?.third == true) reset()
                 }
         }
     }
@@ -40,7 +41,7 @@ internal fun ViewerNorthReset(model: ViewerViewModel, enabled: Boolean?) {
 
 @Composable
 internal fun ViewerRotationControls(
-    model: ViewerViewModel,
+    cameraState: StateFlow<MapCameraSnapshot?>,
     enabled: Boolean,
     onNorth: () -> Unit,
     onChange: (Boolean) -> Unit,
@@ -58,7 +59,7 @@ internal fun ViewerRotationControls(
         contentDescription = stringResource(Res.string.offline_map_settings),
     )
     if (enabled) {
-        val camera by model.camera.collectAsStateWithLifecycle()
+        val camera by cameraState.collectAsStateWithLifecycle()
         MapIconButton(
             onClick = {
                 onInteraction()

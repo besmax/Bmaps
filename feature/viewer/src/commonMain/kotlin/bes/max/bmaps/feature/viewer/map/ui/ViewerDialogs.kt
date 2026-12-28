@@ -9,12 +9,10 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 package bes.max.bmaps.feature.viewer.map.ui
 
 import bes.max.bmaps.feature.viewer.annotations.presentation.AnnotationEditorState
-import bes.max.bmaps.feature.viewer.annotations.presentation.AnnotationEditorViewModel
 import bes.max.bmaps.feature.viewer.annotations.ui.label
 import bes.max.bmaps.feature.viewer.elevation.presentation.ElevationProgressState
 import bes.max.bmaps.feature.viewer.elevation.ui.ElevationReliefDialog
 import bes.max.bmaps.feature.viewer.map.presentation.ViewerState
-import bes.max.bmaps.feature.viewer.map.presentation.ViewerViewModel
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -32,26 +30,36 @@ import org.jetbrains.compose.resources.painterResource
 
 @Composable
 internal fun ViewerDialogs(
-    model: ViewerViewModel,
+    layers: LayerActions,
+    dismissRelief: () -> Unit,
+    dismissAttribution: () -> Unit,
+    openLink: (String, (String) -> Unit) -> Unit,
+    dismissDetails: () -> Unit,
+    avatar: (MapAvatar) -> Unit,
     state: ViewerState,
-    annotations: AnnotationEditorViewModel,
+    dismissSelection: () -> Unit,
+    select: (String) -> Unit,
     annotationState: AnnotationEditorState,
     progress: ElevationProgressState,
     onCancelGeneration: () -> Unit,
 ) {
-    if (annotationState.clusterMembers.isNotEmpty()) ViewerClusterDialog(annotations, annotationState)
-    if (state.layersVisible) ViewerLayersDialog(model, state, progress, onCancelGeneration)
+    if (annotationState.clusterMembers.isNotEmpty()) ViewerClusterDialog(dismissSelection, select, annotationState)
+    if (state.layersVisible) ViewerLayersDialog(layers, state, progress, onCancelGeneration)
     if (state.reliefDialogVisible) state.manifest?.let { manifest ->
-        ElevationReliefDialog(manifest.id, manifest.layers.firstOrNull { it.elevationRelief != null }?.elevationRelief, model::dismissReliefSettings)
+        ElevationReliefDialog(manifest.id, manifest.layers.firstOrNull { it.elevationRelief != null }?.elevationRelief, dismissRelief)
     }
-    if (state.attributionVisible) ViewerAttributionDialog(model, state)
-    if (state.details) ViewerDetailsDialog(model, state)
+    if (state.attributionVisible) ViewerAttributionDialog(dismissAttribution, openLink, state)
+    if (state.details) ViewerDetailsDialog(dismissDetails, avatar, state)
 }
 
 @Composable
-private fun ViewerClusterDialog(annotations: AnnotationEditorViewModel, annotationState: AnnotationEditorState) {
+private fun ViewerClusterDialog(
+    dismissSelection: () -> Unit,
+    select: (String) -> Unit,
+    annotationState: AnnotationEditorState,
+) {
     AlertDialog(
-        onDismissRequest = annotations::dismissSelection,
+        onDismissRequest = dismissSelection,
         title = {
             Text(
                 stringResource(
@@ -64,7 +72,7 @@ private fun ViewerClusterDialog(annotations: AnnotationEditorViewModel, annotati
             LazyColumn(Modifier.heightIn(max = 440.dp)) {
                 item { Text(stringResource(Res.string.annotations_cluster_hint)) }
                 items(annotationState.clusterMembers, key = { it.id }) { item ->
-                    TextButton({ annotations.select(item.id) }) {
+                    TextButton({ select(item.id) }) {
                         Text(
                             listOf(
                                 item.name,
@@ -75,16 +83,20 @@ private fun ViewerClusterDialog(annotations: AnnotationEditorViewModel, annotati
                 }
             }
         },
-        confirmButton = { TextButton(annotations::dismissSelection) { Text(stringResource(Res.string.viewer_done)) } },
+        confirmButton = { TextButton(dismissSelection) { Text(stringResource(Res.string.viewer_done)) } },
     )
 }
 
 @Composable
-private fun ViewerAttributionDialog(model: ViewerViewModel, state: ViewerState) {
+private fun ViewerAttributionDialog(
+    dismiss: () -> Unit,
+    openLink: (String, (String) -> Unit) -> Unit,
+    state: ViewerState,
+) {
     val uriHandler = LocalUriHandler.current
     val attribution = state.manifest?.layers.orEmpty().flatMap { it.attribution }.distinct()
     AlertDialog(
-        onDismissRequest = { model.showAttribution(false) },
+        onDismissRequest = dismiss,
         title = { Text(stringResource(Res.string.viewer_attribution)) },
         text = {
             Column(
@@ -97,8 +109,8 @@ private fun ViewerAttributionDialog(model: ViewerViewModel, state: ViewerState) 
                         Text(entry.text, style = MaterialTheme.typography.bodyMedium)
                         Text(entry.url, style = MaterialTheme.typography.bodySmall)
                         TextButton(onClick = {
-                            model.showAttribution(false)
-                            model.openLink(entry.url, uriHandler::openUri)
+                            dismiss()
+                            openLink(entry.url, uriHandler::openUri)
                         }) {
                             Text(stringResource(Res.string.viewer_open_link))
                         }
@@ -107,7 +119,7 @@ private fun ViewerAttributionDialog(model: ViewerViewModel, state: ViewerState) 
             }
         },
         confirmButton = {
-            TextButton(onClick = { model.showAttribution(false) }) {
+            TextButton(onClick = dismiss) {
                 Text(stringResource(Res.string.viewer_done))
             }
         },
@@ -115,9 +127,9 @@ private fun ViewerAttributionDialog(model: ViewerViewModel, state: ViewerState) 
 }
 
 @Composable
-private fun ViewerDetailsDialog(model: ViewerViewModel, state: ViewerState) {
+private fun ViewerDetailsDialog(dismiss: () -> Unit, onAvatar: (MapAvatar) -> Unit, state: ViewerState) {
     AlertDialog(
-        onDismissRequest = { model.showDetails(false) },
+        onDismissRequest = dismiss,
         title = { Text(state.summary?.name ?: stringResource(Res.string.viewer_details)) },
         text = {
             Column(
@@ -148,7 +160,7 @@ private fun ViewerDetailsDialog(model: ViewerViewModel, state: ViewerState) {
                             FilterChip(
                                 selected = state.summary?.avatarKey == avatar.storageKey,
                                 enabled = !state.busy,
-                                onClick = { model.avatar(avatar) },
+                                onClick = { onAvatar(avatar) },
                                 leadingIcon = {
                                     Icon(
                                         painterResource(avatarIcon(avatar)),
@@ -163,7 +175,7 @@ private fun ViewerDetailsDialog(model: ViewerViewModel, state: ViewerState) {
             }
         },
         confirmButton = {
-            TextButton(onClick = { model.showDetails(false) }) {
+            TextButton(onClick = dismiss) {
                 Text(
                     stringResource(
                         Res.string.viewer_done

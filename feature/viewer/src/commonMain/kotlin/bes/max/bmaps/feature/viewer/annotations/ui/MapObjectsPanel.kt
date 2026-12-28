@@ -35,9 +35,9 @@ import org.jetbrains.compose.resources.stringResource
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AnnotationManagerDialog(
-    model: AnnotationEditorViewModel,
+    browser: ObjectBrowserActions,
     state: AnnotationEditorState,
-    fileModel: AnnotationFileViewModel,
+    cancelFile: () -> Unit,
     fileState: AnnotationFileState,
     objects: MapObjectsState,
     objectActions: MapObjectsActions,
@@ -46,13 +46,13 @@ internal fun AnnotationManagerDialog(
     val busy = state.busy || objects.busy || fileState.busy
     val add = objectActions.onAdd?.takeIf { objects.hasPackage }?.let { open ->
         {
-            model.panel(false)
+            browser.panel(false)
             open()
         }
     }
     val status: @Composable () -> Unit = {
         if (objects.loading || fileState.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-        if (fileState.busy) TextButton(fileModel::cancel) { Text(stringResource(Res.string.layers_cancel)) }
+        if (fileState.busy) TextButton(cancelFile) { Text(stringResource(Res.string.layers_cancel)) }
         fileState.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
         val error = when {
             state.catalogFailed -> Res.string.annotations_cluster_unavailable
@@ -61,7 +61,7 @@ internal fun AnnotationManagerDialog(
         }
         error?.let {
             Text(stringResource(it), color = MaterialTheme.colorScheme.error)
-            TextButton(model::retry) { Text(stringResource(Res.string.viewer_retry)) }
+            TextButton(browser.retry) { Text(stringResource(Res.string.viewer_retry)) }
         }
         if (!state.catalogReady && objects.hasPackage) {
             Text(stringResource(Res.string.browser_partial))
@@ -89,10 +89,10 @@ internal fun AnnotationManagerDialog(
             },
             onBack = { category = null }, onAdd = add,
             onSelect = { item ->
-                model.visibility(item.kind, true)
+                browser.visibility(item.kind, true)
                 if (item.route != null) objectActions.select(item.id)
                 else {
-                    model.select(item.id)
+                    browser.select(item.id)
                     objectActions.onLocate(item.id)
                 }
             },
@@ -100,19 +100,19 @@ internal fun AnnotationManagerDialog(
         return
     }
     val counts = remember(state.source) { state.source.groupingBy { it.kind }.eachCount() }
-    ModalBottomSheet(onDismissRequest = { model.panel(false) }) {
+    ModalBottomSheet(onDismissRequest = { browser.panel(false) }) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp)) {
             Text(stringResource(Res.string.annotations_title), style = MaterialTheme.typography.titleLarge,
                 modifier = Modifier.padding(bottom = 16.dp))
             state.layers.forEach { layer ->
                 val extra = if (layer.kind == AnnotationKind.LINE) objects.catalogRoutes.size else 0
                 ObjectCategory(layer.kind, (counts[layer.kind] ?: 0) + extra, layer.visible,
-                    { category = layer.kind.name }, { model.visibility(layer.kind, !layer.visible) })
+                    { category = layer.kind.name }, { browser.visibility(layer.kind, !layer.visible) })
             }
             status()
             Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 ImportMenu(!busy, objectActions.pick, objectActions.beginImport)
-                TextButton(model::exportGeoJson, enabled = !busy && objects.hasPackage) {
+                TextButton(browser.exportGeoJson, enabled = !busy && objects.hasPackage) {
                     Text(stringResource(Res.string.browser_export))
                 }
                 Spacer(Modifier.weight(1f))

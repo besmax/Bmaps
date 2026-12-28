@@ -8,13 +8,13 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.viewer.map.ui
 
-import bes.max.bmaps.feature.viewer.annotations.presentation.CalloutLocationViewModel
+import bes.max.bmaps.feature.viewer.map.presentation.ViewerTap
+import bes.max.bmaps.feature.viewer.map.presentation.viewerTap
+import bes.max.bmaps.feature.viewer.map.presentation.acceptsLongPress
 import bes.max.bmaps.feature.viewer.annotations.presentation.MapRouteSelection
 import bes.max.bmaps.domain.mapbuilder.annotations.AnnotationKind
-import dev.zacsweers.metrox.viewmodel.metroViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import bes.max.bmaps.feature.viewer.annotations.presentation.AnnotationEditorState
-import bes.max.bmaps.feature.viewer.annotations.presentation.AnnotationEditorViewModel
 import bes.max.bmaps.feature.viewer.annotations.presentation.AnnotationHit
 import bes.max.bmaps.feature.viewer.annotations.presentation.annotationOverlays
 import bes.max.bmaps.feature.viewer.annotations.presentation.renderData
@@ -23,7 +23,6 @@ import bes.max.bmaps.feature.viewer.annotations.ui.MapObjectCallout
 import bes.max.bmaps.feature.viewer.annotations.ui.icons.MarkerIcon
 import bes.max.bmaps.feature.viewer.annotations.ui.icons.MovingMarkerIcon
 import bes.max.bmaps.feature.viewer.map.presentation.ViewerState
-import bes.max.bmaps.feature.viewer.map.presentation.ViewerViewModel
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.border
 import androidx.compose.foundation.shape.CircleShape
@@ -55,10 +54,10 @@ import bes.max.bmaps.core.mapengine.GeographicCoordinate
 
 @Composable
 internal fun ViewerMapContent(
-    model: ViewerViewModel,
+    gestures: ViewerGestureActions,
     owner: MapRenderer,
     state: ViewerState,
-    annotations: AnnotationEditorViewModel,
+    callout: CalloutActions,
     annotationState: AnnotationEditorState,
     camera: MapCameraSnapshot?,
     calloutAnimated: Boolean,
@@ -102,15 +101,15 @@ internal fun ViewerMapContent(
     }?.overlays ?: remember(renderData, state.annotationPyramid) {
         annotationOverlays(annotationState, state.annotationPyramid)
     }
-    fun currentMap() = owner === model.renderer && camera?.generation == model.generation
+    fun currentMap() = gestures.currentMap(owner, camera?.generation)
     val handleOverlayClick: (String, MapPoint) -> Unit = click@{ id, point ->
         if (!currentMap()) return@click
-        if (onStartPick != null) onStartPick(point)
-        else if (!state.immersive) {
-            if (annotationState.centerMode && overlays.targets[id] !is AnnotationHit.Vertex) return@click
-            if (id.startsWith("track:object-route:")) onObjectRouteClick(id.removePrefix("track:object-route:").substringBefore('~'), point)
-            if (id.startsWith("track:recorded:")) onActivityClick?.invoke(id, point)
-            overlays.targets[id]?.let { annotations.clickOverlay(it, point, owner.controller) }
+        when (val tap = viewerTap(id, overlays.targets[id], onStartPick != null, state.immersive, annotationState.centerMode)) {
+            ViewerTap.PickStart -> onStartPick?.invoke(point)
+            is ViewerTap.Route -> onObjectRouteClick(tap.id, point)
+            is ViewerTap.Recording -> onActivityClick?.invoke(tap.id, point)
+            is ViewerTap.Annotation -> gestures.clickOverlay(tap.hit, point, owner.controller)
+            null -> Unit
         }
     }
     val annotationMarkers = remember(overlays.markers, overlays.targets, state.immersive, annotationState.draft?.kind) {
@@ -123,7 +122,7 @@ internal fun ViewerMapContent(
     val paths = remember(overlays.paths, location.paths, activityPaths) { overlays.paths + location.paths + activityPaths }
     val nativeMarkers = useViewerNativeMarkers(viewerAssistiveNavigation())
     val openCluster = remember(annotationState.clusterMembers) { annotationState.openClusterId() }
-    val photos = remember(model, state.manifest?.id) { ViewerPhotoSession() }
+    val photos = remember(gestures, state.manifest?.id) { ViewerPhotoSession() }
     LaunchedEffect(photos, annotationState.catalogReady, annotationState.catalog) {
         photos.reconcile(annotationState)
     }
@@ -135,29 +134,29 @@ internal fun ViewerMapContent(
     MapView(
         owner,
         Modifier.fillMaxSize()
-            .then(viewerImmersiveGesture(state.immersive, model::toggleImmersive, tiltEnabled)),
+            .then(viewerImmersiveGesture(state.immersive, gestures.toggleImmersive, tiltEnabled)),
         remember(pins, otherMarkers) { pins + otherMarkers },
         paths,
         handleOverlayClick,
         onGestureStart = gesture@{
             if (!currentMap()) return@gesture
             onLocationGesture()
-            model.cancelLocationMove()
-            annotations.cancelExpansion()
-            if (autoDismiss && !annotationState.hasMovingObject) annotations.dismissSelection()
+            gestures.cancelLocationMove()
+            gestures.cancelExpansion()
+            if (autoDismiss && !annotationState.hasMovingObject) gestures.dismissSelection()
         },
         onPan = {
             if (currentMap()) {
-                annotations.manualPoint(null)
+                gestures.clearManualPoint()
                 onMapPan()
             }
         },
         rotationEnabled = rotationEnabled,
         tiltEnabled = tiltEnabled,
         onLongPress = { point ->
-            if (currentMap() && onStartPick == null && !navigatorMarker && !state.immersive && (state.manifest != null || state.vectorOnly) && state.error == null && !annotationState.busy && annotationState.draft == null) {
-                if (state.vectorOnly) annotations.panel(true)
-                else state.annotationPyramid?.coordinateAt(point)?.let(annotations::chooseObject)
+            if (currentMap() && state.acceptsLongPress(annotationState, onStartPick != null, navigatorMarker)) {
+                if (state.vectorOnly) gestures.openPanel()
+                else state.annotationPyramid?.coordinateAt(point)?.let(gestures.chooseObject)
             }
         }
     ) { marker ->
@@ -175,7 +174,7 @@ internal fun ViewerMapContent(
         }
     }
     if (!state.immersive && showCallout) {
-        ViewerObjectCallout(model, owner, state, annotations, annotationState, camera, calloutAnimated, onFollow, followLength,
+        ViewerObjectCallout(owner, state, callout, annotationState, camera, calloutAnimated, onFollow, followLength,
             routeSelection, routeBusy, onRouteFollow, onRouteEdit, onRouteDelete, photoSession)
     }
 }
@@ -236,10 +235,9 @@ private fun ViewerMarker(
 
 @Composable
 private fun ViewerObjectCallout(
-    model: ViewerViewModel,
     owner: MapRenderer,
     state: ViewerState,
-    annotations: AnnotationEditorViewModel,
+    callout: CalloutActions,
     annotationState: AnnotationEditorState,
     camera: MapCameraSnapshot?,
     animated: Boolean,
@@ -254,8 +252,7 @@ private fun ViewerObjectCallout(
 ) {
     val activeObject = annotationState.activeObject
     val activeObjectUi = annotationState.activeObjectUi
-    val locationModel = metroViewModel<CalloutLocationViewModel>()
-    val locationState by locationModel.state.collectAsStateWithLifecycle()
+    val locationState by callout.location.collectAsStateWithLifecycle()
     val coordinate = if (annotationState.pressedPoint != null) annotationState.pressedPoint
     else if (routeSelection != null) GeographicCoordinate(routeSelection.coordinate.latitude, routeSelection.coordinate.longitude)
     else if (activeObject?.kind == AnnotationKind.MARKER)
@@ -266,11 +263,11 @@ private fun ViewerObjectCallout(
         val index = if (value.kind == AnnotationKind.MARKER) 0 else coordinate?.let(value.coordinates::indexOf) ?: -1
         value.elevations.getOrNull(index)?.meters
     }
-    LaunchedEffect(locationModel, manifest?.id, coordinate, manifest?.elevation, storedElevation) {
-        locationModel.select(manifest?.id, coordinate, manifest?.elevation != null && storedElevation == null)
+    LaunchedEffect(callout, manifest?.id, coordinate, manifest?.elevation, storedElevation) {
+        callout.select(manifest?.id, coordinate, manifest?.elevation != null && storedElevation == null)
     }
-    DisposableEffect(locationModel) {
-        onDispose { locationModel.select(null, null, false) }
+    DisposableEffect(callout) {
+        onDispose { callout.select(null, null, false) }
     }
     val locationMatches = locationState.packageId == manifest?.id && locationState.coordinate == coordinate
     val photoMarker = activeObject?.takeIf {
@@ -281,8 +278,7 @@ private fun ViewerObjectCallout(
     val actions = if (photos == null || photoMarker == null) null else {
         key(photos, photoMarker.id) {
             rememberViewerPhotoActions(photos, photoMarker.id) {
-                model.state.value.manifest?.id == manifest?.id &&
-                    annotations.state.value.acceptsPhoto(photoMarker.id)
+                callout.acceptsPhoto(manifest?.id, photoMarker.id)
             }
         }
     }
@@ -309,8 +305,8 @@ private fun ViewerObjectCallout(
         else onFollow?.takeIf { activeObject?.kind == AnnotationKind.LINE }?.let { callback ->
             { activeObject?.id?.let(callback) }
         },
-        onEdit = { if (routeSelection != null) onRouteEdit() else activeObject?.let { annotations.edit(it.id) } },
-        onMove = { activeObject?.let { annotations.moveObject(it.id) } },
-        onDelete = { if (routeSelection != null) onRouteDelete() else activeObject?.let { annotations.confirmDelete(it.id, true) } },
+        onEdit = { if (routeSelection != null) onRouteEdit() else activeObject?.let { callout.edit(it.id) } },
+        onMove = { activeObject?.let { callout.move(it.id) } },
+        onDelete = { if (routeSelection != null) onRouteDelete() else activeObject?.let { callout.delete(it.id) } },
     )
 }
