@@ -39,7 +39,7 @@ fun ActivityListScreen(
     val state by model.state.collectAsStateWithLifecycle()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(model, lifecycle) {
-        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { model.refresh() }
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) { model.onResume() }
     }
     Scaffold(topBar = {
         TopAppBar(
@@ -65,7 +65,7 @@ fun ActivityListScreen(
             state.error?.let {
                 Text(stringResource(it), color = MaterialTheme.colorScheme.error)
                 TextButton(
-                    model::refresh,
+                    model::retry,
                     enabled = !state.busy
                 ) { Text(stringResource(Res.string.viewer_retry)) }
             }
@@ -74,6 +74,7 @@ fun ActivityListScreen(
                     state.activities,
                     state.busy,
                     state.more,
+                    state.showEmpty,
                     model::more,
                     onDetails,
                     onRecord,
@@ -89,7 +90,7 @@ fun ActivityListScreen(
 
 @Composable
 private fun RecordedActivityList(
-    items: ImmutableList<HistoryItem>, busy: Boolean, more: Boolean,
+    items: ImmutableList<HistoryItem>, busy: Boolean, more: Boolean, showEmpty: Boolean,
     onMore: () -> Unit, onDetails: (String) -> Unit, onRecord: () -> Unit, modifier: Modifier
 ) {
     LazyColumn(
@@ -97,7 +98,7 @@ private fun RecordedActivityList(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         contentPadding = PaddingValues(vertical = 8.dp)
     ) {
-        if (items.isEmpty() && !busy) item {
+        if (showEmpty) item {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(stringResource(Res.string.history_completed_empty))
                 TextButton(onRecord) { Text(stringResource(Res.string.history_new_from_map)) }

@@ -11,23 +11,20 @@ package bes.max.bmaps.feature.viewer.activity.presentation
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import bes.max.bmaps.core.di.AppScope
-import bes.max.bmaps.domain.activity.model.ActivityFailure
-import bes.max.bmaps.domain.activity.model.ActivityProfile
 import bes.max.bmaps.domain.activity.model.ActivityResult
 import bes.max.bmaps.domain.activity.model.ActivityStatus
 import bes.max.bmaps.domain.activity.model.ActivityValidation
 import bes.max.bmaps.domain.activity.recording.ActivitySession
 import bes.max.bmaps.domain.activity.repository.ActivityHistoryCursor
+import bes.max.bmaps.domain.activity.repository.ActivityHistoryPage
 import bes.max.bmaps.domain.activity.repository.ActivityHistoryQuery
 import bes.max.bmaps.domain.activity.repository.ActivityRepository
-import bmaps.feature.viewer.generated.resources.*
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
-import org.jetbrains.compose.resources.StringResource
 
 @Inject
 @ViewModelKey
@@ -35,20 +32,97 @@ import org.jetbrains.compose.resources.StringResource
 class HistoryViewModel(private val activities: ActivityRepository, private val session: ActivitySession) : ViewModel() {
     private val mutableState = MutableStateFlow(HistoryState())
     internal val state = mutableState.asStateFlow()
-    private var cursor: ActivityHistoryCursor? = null
-    private var load: Job? = null
-    private var generation = 0
+    private var request: Job? = null
+
     init {
         session.initialize()
         observeLoadingIndicator()
-        viewModelScope.launch { session.active.collect { record ->
-            val active = record?.takeIf { it.status != ActivityStatus.COMPLETED }
-            mutableState.update { it.copy(activeItem = active?.let { value ->
-                HistoryItem(value.id, value.name, activityTimeText(value.startedAt.epochMillis),
-                    historyStatus(value.status), historyProfile(value.profile))
-            }) }
-        } }
+        viewModelScope.launch {
+            session.active.collect { record ->
+                val item = record?.takeIf { it.status != ActivityStatus.COMPLETED }?.let {
+                    HistoryItem(it.id, it.name, activityTimeText(it.startedAt.epochMillis),
+                        historyStatus(it.status), historyProfile(it.profile))
+                }
+                mutableState.update { it.copy(activeItem = item) }
+            }
+        }
     }
+
+    fun refresh() {
+        if (!state.value.busy) load(state.value.search)
+    }
+
+    fun search(value: String) {
+        if (value.length <= 120) load(value)
+    }
+
+    fun more() {
+        val current = state.value
+        if (!current.busy) current.next?.let { load(current.search, it) }
+    }
+
+    internal fun onResume() = load(state.value.search)
+
+    internal fun retry() {
+        when (state.value.failure) {
+            HistoryState.Failure.Refresh -> refresh()
+            HistoryState.Failure.Append -> more()
+            null -> Unit
+        }
+    }
+
+    private fun load(search: String, before: HistoryState.Cursor? = null) {
+        val query = ActivityHistoryQuery(
+            before?.let { ActivityHistoryCursor(it.time, it.id) }, 50, search,
+            statuses = setOf(ActivityStatus.COMPLETED),
+        )
+        if (ActivityValidation.history(query) != null) return
+        val previous = request
+        val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
+            try {
+                val result = activities.history(query)
+                ensureActive()
+                when (result) {
+                    is ActivityResult.Success -> applyPage(result.value, append = before != null)
+                    is ActivityResult.Failure -> showFailure(before)
+                }
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                ensureActive()
+                showFailure(before)
+            } finally {
+                if (request === coroutineContext.job) {
+                    request = null
+                    mutableState.update { it.copy(busy = false) }
+                }
+            }
+        }
+        request = job
+        previous?.cancel()
+        mutableState.update {
+            if (it.search == search) it.copy(busy = true, failure = null)
+            else HistoryState(search = search, busy = true, loadingVisible = it.loadingVisible, activeItem = it.activeItem)
+        }
+        job.start()
+    }
+
+    private fun applyPage(page: ActivityHistoryPage, append: Boolean) {
+        val rows = page.items.map {
+            HistoryItem(it.id, it.name, activityTimeText(it.startedAtEpochMillis),
+                historyStatus(it.status), historyProfile(it.profile))
+        }
+        val next = page.next?.let { HistoryState.Cursor(it.startedAtEpochMillis, it.id) }
+        mutableState.update {
+            it.copy(loaded = (if (append) it.activities + rows else rows).toImmutableList(), next = next)
+        }
+    }
+
+    private fun showFailure(before: HistoryState.Cursor?) {
+        val failure = if (before == null) HistoryState.Failure.Refresh else HistoryState.Failure.Append
+        mutableState.update { it.copy(failure = failure) }
+    }
+
     private fun observeLoadingIndicator() {
         viewModelScope.launch {
             var indicator: Job? = null
@@ -71,51 +145,4 @@ class HistoryViewModel(private val activities: ActivityRepository, private val s
             }
         }
     }
-    fun refresh() { if (!state.value.busy) load(false) }
-    fun search(value: String) {
-        if (value.length > 120) return
-        mutableState.update { it.copy(search = value) }; load(false)
-    }
-    fun more() { if (state.value.more && !state.value.busy) load(true) }
-    private fun load(append: Boolean) {
-        val request = state.value
-        val token = ++generation
-        load?.cancel()
-        if (!append) cursor = null
-        load = viewModelScope.launch {
-            mutableState.update { it.copy(busy = true, error = null) }
-            try {
-                val query = ActivityHistoryQuery(if (append) cursor else null, 50, request.search, statuses = setOf(ActivityStatus.COMPLETED))
-                if (ActivityValidation.history(query) != null) return@launch
-                val page = activities.history(query).valueOrThrow()
-                if (token != generation) return@launch
-                cursor = page.next
-                val display = page.items.map { HistoryItem(it.id, it.name, activityTimeText(it.startedAtEpochMillis),
-                    historyStatus(it.status), historyProfile(it.profile)) }
-                mutableState.update { it.copy(activities = (if (append) it.activities + display else display).toImmutableList(), more = page.next != null) }
-            } catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { mutableState.update { it.copy(error = Res.string.history_error) } }
-            finally { if (token == generation) mutableState.update { it.copy(busy = false) } }
-        }
-    }
-}
-internal class ReviewFailure(val reason: ActivityFailure) : Exception()
-internal fun <T> ActivityResult<T>.valueOrThrow(): T = when (this) { is ActivityResult.Success -> value; is ActivityResult.Failure -> throw ReviewFailure(reason) }
-internal fun historyFailure(reason: ActivityFailure): StringResource = when (reason) {
-    ActivityFailure.ActivityBusy, ActivityFailure.AnotherActivityActive -> Res.string.history_active_protected
-    ActivityFailure.RevisionConflict -> Res.string.history_changed
-    ActivityFailure.CapacityExceeded -> Res.string.history_limit
-    else -> Res.string.history_error
-}
-internal fun historyStatus(status: ActivityStatus): StringResource = when (status) {
-    ActivityStatus.RECORDING -> Res.string.track_recording
-    ActivityStatus.PAUSED -> Res.string.track_paused
-    ActivityStatus.INTERRUPTED -> Res.string.track_interrupted
-    ActivityStatus.FINALIZING -> Res.string.track_finalizing
-    ActivityStatus.COMPLETED -> Res.string.track_completed
-}
-internal fun historyProfile(profile: ActivityProfile): StringResource = when (profile) {
-    ActivityProfile.HIKING -> Res.string.track_hiking
-    ActivityProfile.OFF_ROAD_MOTORCYCLE -> Res.string.track_motorcycle
-    ActivityProfile.ROAD_TRAVEL -> Res.string.track_road
 }
