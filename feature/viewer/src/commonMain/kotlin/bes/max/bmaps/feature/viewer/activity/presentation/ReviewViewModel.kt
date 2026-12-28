@@ -80,9 +80,12 @@ class ReviewViewModel(
     fun eventList(show: Boolean) { mutableState.update { it.copy(eventList = show) } }
 
     fun series(index: Int) {
-        if (index in state.value.series.indices) mutableState.update {
-            it.copy(selectedSeries = index, trackColor = if (it.trackColor == TrackColor.Grade &&
-                it.series[index].metric != Res.string.history_elevation) TrackColor.Measurement else it.trackColor)
+        mutableState.update {
+            val series = it.series.getOrNull(index) ?: return@update it
+            val mode = if (it.trackColor == TrackColor.Grade && !series.supportsGrade) {
+                TrackColor.Measurement
+            } else it.trackColor
+            it.copy(selectedSeries = index, trackColor = mode)
         }
     }
 
@@ -108,7 +111,7 @@ class ReviewViewModel(
 
     internal fun color(mode: TrackColor) {
         mutableState.update {
-            if (mode == TrackColor.Grade && it.series.getOrNull(it.selectedSeries)?.metric != Res.string.history_elevation) it
+            if (mode == TrackColor.Grade && it.series.getOrNull(it.selectedSeries)?.supportsGrade != true) it
             else it.copy(trackColor = mode)
         }
     }
