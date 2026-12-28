@@ -30,7 +30,7 @@ import bes.max.bmaps.feature.viewer.annotations.ui.DrawingToolbar
 import bes.max.bmaps.feature.viewer.annotations.ui.icons.MovingMarkerIcon
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import bes.max.bmaps.feature.viewer.position.presentation.MapPositionState
+import bes.max.bmaps.feature.viewer.position.presentation.PositionReadout
 import bes.max.bmaps.feature.viewer.position.ui.ManualCoordinateDialog
 import bes.max.bmaps.feature.viewer.position.ui.MapPositionOverlay
 import bmaps.feature.viewer.generated.resources.*
@@ -41,7 +41,7 @@ import org.jetbrains.compose.resources.stringResource
 internal fun BoxScope.ViewerDrawing(
     model: AnnotationEditorViewModel,
     state: AnnotationEditorState,
-    position: MapPositionState,
+    position: PositionReadout,
     camera: MapCameraSnapshot?,
     renderer: MapRenderer,
     landscape: Boolean,
@@ -76,7 +76,7 @@ internal fun BoxScope.ViewerDrawing(
         )
     }
     if (manual && frame != null) {
-        ManualCoordinateDialog(position, frame.pyramid, { manual = false }) { coordinate ->
+        ManualCoordinateDialog(position.entry, frame.pyramid, { manual = false }) { coordinate ->
             val target = frame.pyramid.positionOf(coordinate)
             if (target != null) {
                 manual = false
