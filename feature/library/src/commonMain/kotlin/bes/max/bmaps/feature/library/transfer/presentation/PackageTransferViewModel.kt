@@ -26,27 +26,29 @@ import kotlinx.coroutines.flow.*
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
 
-data class TransferState(val busy: Boolean = false)
-sealed interface TransferEvent {
-    data class Message(val message: StringResource) : TransferEvent
-    data class Share(val document: SharedDocument) : TransferEvent
-}
-
 @Inject
 @ViewModelKey
 @ContributesIntoMap(AppScope::class)
 class PackageTransferViewModel(private val transfer: PackageTransfer, private val files: SharedDocumentStore) : ViewModel() {
     private val mutableState = MutableStateFlow(TransferState())
-     val state = mutableState.asStateFlow()
+    val state = mutableState.asStateFlow()
     private val channel = Channel<TransferEvent>(Channel.BUFFERED)
-     val events = channel.receiveAsFlow()
+    val events = channel.receiveAsFlow()
     private var work: Job? = null
 
-    fun cancel() { work?.cancel() }
-    fun nativeFailure() { channel.trySend(TransferEvent.Message(Res.string.transfer_failed)) }
+    fun cancel() {
+        work?.cancel()
+    }
+
+    fun nativeFailure() {
+        channel.trySend(TransferEvent.Message(Res.string.transfer_failed))
+    }
 
     fun importFile(document: PickedDocument) {
-        if (state.value.busy) { document.dispose(); return }
+        if (state.value.busy) {
+            document.dispose()
+            return
+        }
         val extension = document.name.substringAfterLast('.', "").lowercase()
         if (extension !in setOf("bmaps", "mbtiles")) {
             document.dispose()
@@ -54,21 +56,24 @@ class PackageTransferViewModel(private val transfer: PackageTransfer, private va
             return
         }
         val name = document.name.substringBeforeLast('.').trim().take(120)
-        launch {
+        var releaseOnCompletion = true
+        launch(onFinished = { if (releaseOnCompletion) document.dispose() }) {
             val displayName = name.ifBlank { getString(Res.string.transfer_default_name) }
             val result = withContext(Dispatchers.IO) {
+                releaseOnCompletion = false
                 try {
                     document.open().use { source ->
                         if (extension == "bmaps") transfer.importPackage(source) else transfer.importMbTiles(source, displayName)
                     }
-                } finally { document.dispose() }
+                } finally {
+                    document.dispose()
+                }
             }
             when (result) {
                 is PackageResult.Success -> channel.send(TransferEvent.Message(Res.string.transfer_imported))
                 is PackageResult.Failure -> channel.send(TransferEvent.Message(message(result.reason)))
             }
         }
-        work?.invokeOnCompletion { document.dispose() }
     }
 
     fun export(id: PackageId) = launch {
@@ -77,23 +82,43 @@ class PackageTransferViewModel(private val transfer: PackageTransfer, private va
             val document = files.create("bmaps", "application/octet-stream") { sink ->
                 when (val result = transfer.exportPackage(id, sink)) {
                     is PackageResult.Success -> Unit
-                    is PackageResult.Failure -> { failure = result.reason; error("Export failed") }
+                    is PackageResult.Failure -> {
+                        failure = result.reason
+                        error("Export failed")
+                    }
                 }
             }
             channel.send(TransferEvent.Share(document))
-        } catch (cancelled: CancellationException) { throw cancelled }
-        catch (_: Exception) { channel.send(TransferEvent.Message(failure?.let(::message) ?: Res.string.transfer_failed)) }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (_: Exception) {
+            currentCoroutineContext().ensureActive()
+            channel.send(TransferEvent.Message(failure?.let(::message) ?: Res.string.transfer_failed))
+        }
     }
 
-    private fun launch(block: suspend () -> Unit) {
+    private fun launch(onFinished: () -> Unit = {}, block: suspend () -> Unit) {
         if (state.value.busy) return
-        mutableState.value = TransferState(busy = true)
-        work = viewModelScope.launch {
-            try { block() }
-            catch (cancelled: CancellationException) { throw cancelled }
-            catch (_: Exception) { channel.send(TransferEvent.Message(Res.string.transfer_failed)) }
-            finally { mutableState.value = TransferState() }
+        val job = viewModelScope.launch(start = CoroutineStart.LAZY) {
+            try {
+                block()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                ensureActive()
+                channel.send(TransferEvent.Message(Res.string.transfer_failed))
+            }
         }
+        work = job
+        mutableState.value = TransferState(busy = true)
+        job.invokeOnCompletion {
+            try {
+                onFinished()
+            } finally {
+                mutableState.value = TransferState()
+            }
+        }
+        job.start()
     }
 
     private fun message(failure: PackageFailure): StringResource = when (failure) {
