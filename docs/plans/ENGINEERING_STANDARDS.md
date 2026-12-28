@@ -102,4 +102,12 @@ R8 examined `31dc8d23` across the four feature modules. The baseline host suites
 | Medium | Constructor location notices choose permission and retry actions inside Compose. | R10. Check all statuses and inspect library and shell boundaries. |
 | Integration | Recheck the combined changes and compare rule coverage with the baseline. | R12. Sequential Opus High and Neon High reviews and local regression. R13. Assess rules without changing global defaults. |
 
-Opus High and Neon High independently reviewed selected sources in sequence. Both public open methods already guard repeated package IDs. The relief dialog clears its own ViewModel store on disposal. A second package handle for sampling is intentional and closed by its consumer. These checks rule out the proposed blanket guards and ownership changes. The remaining review focuses on observable outcomes.
+Opus High and Neon High independently reviewed selected sources in sequence. Both public open methods already guard repeated package IDs. The relief dialog clears its own ViewModel store on disposal. A second package handle for sampling is intentional and closed by its consumer. These checks rule out the proposed blanket guards and ownership changes.
+
+### Integration (R9–R12)
+
+Viewer display components receive actions from the screen. Presentation resolves [tap priority and camera feedback](../4_STATE_AND_UI.md) and [location actions](../20_CURRENT_LOCATION.md). New tests reproduced a lost callout lookup after reselection, stuck export progress after cancellation, unrelated camera rejection feedback and late relief errors.
+
+Opus High reviewed the combined changes. A failing storage test confirmed that oversized GeoJSON opened the store. After the fix, Neon High reviewed the updated diff. A second test reproduced stale cancellation feedback on reopening layers. The fix preserves the live subscription and avoids retry on dismissal. Completed exports remain under the shared cache policy, including when cancellation occurs after the file is committed.
+
+Local regression at `6da83083` passed 923 host, 952 iOS ARM64 simulator and 160 Android API 36 ARM64 emulator tests with no skips. Thirteen common tests were added. Existing tests were unchanged. The integration checks also passed 160 script tests, 14 viewer Python tests and the native DEM checks with sanitizers and a 512 MiB fixture.
