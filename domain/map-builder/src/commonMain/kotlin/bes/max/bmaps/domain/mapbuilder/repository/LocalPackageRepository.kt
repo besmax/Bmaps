@@ -566,17 +566,18 @@ class LocalPackageRepository(
                 }
                 LocalOpenedPackage(manifest, manifest.layers.associate {
                     it.id to asset(id.value, false, it.tiles.relativePath).toString()
-                }, manifest.elevation?.let { asset(id.value, false, it.relativePath).toString() }, demReaders).also {
-                    val opened = sessions.getOrPut(id) { mutableListOf() }
-                    opened.removeAll { it.closed }
-                    opened.add(it)
-                }
+                }, manifest.elevation?.let { asset(id.value, false, it.relativePath).toString() }, demReaders)
             } catch (error: Exception) {
                 if (error is CancellationException) throw error
                 ElevationDiagnostics.error("package_open package=${id.value} reason=${failureOf(error)}", error)
                 records.putPackage(record.copy(state = if (error is FileNotFoundException) PackageState.MISSING.name else PackageState.CORRUPT.name, needsVerification = true))
                 throw error
             }
+        }.also { session ->
+            // Register only after storage has delivered its result across the IO dispatcher boundary.
+            val opened = sessions.getOrPut(id) { mutableListOf() }
+            opened.removeAll { it.closed }
+            opened.add(session)
         }
     }
 
