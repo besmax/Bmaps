@@ -76,3 +76,7 @@ Local regression passed 857 host and 883 iOS simulator tests without skips and a
 ### Package cancellation
 
 The [transfer](../19_PACKAGE_TRANSFER.md) and [verification](../13_LIBRARY_AND_OFFLINE_VIEWER.md) tests reproduced duplicate document disposal, a stuck busy state and late verification updates. Sequential Opus High and Neon High reviews led to additional checks for partial export cleanup and cancellation during import. All 17 library host tests and 15 library iOS simulator tests passed, including five new scenarios on both targets.
+
+### Map objects
+
+[Map object sessions](../15_ANNOTATIONS_AND_GEOJSON.md#unified-object-import-and-map-owned-routes) separate catalog reads, route actions and imports. Opus High and Neon High reviewed the changes sequentially. A focused Opus review covered partial imports. Tests reproduced the deferred retry and catalog refresh gaps found during final review. All 218 Viewer host tests and 218 Viewer iOS simulator tests passed, including 15 new scenarios. Full application regression remains a separate checkpoint.
