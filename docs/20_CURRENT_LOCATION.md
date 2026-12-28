@@ -2,7 +2,7 @@
 
 ## Ownership and contracts
 
-`core:location` owns `LocationService.observe(LocationRequest)`, platform Metro bindings, native permission launchers, and a shared location widget ViewModel. It has no renderer, domain, or feature dependency. `LocationFix` contains WGS 84 latitude/longitude, horizontal accuracy in meters, acquisition time in epoch milliseconds, and optional speed in meters/second and course in degrees clockwise from true north. Course describes movement, not device compass heading.
+`core:location` owns `LocationService.observe(LocationRequest)`, platform Metro bindings, native permission launchers, a shared location widget ViewModel and the permission/settings action used by both maps. Each screen supplies its own refresh or centering callback. It has no renderer, domain, or feature dependency. `LocationFix` contains WGS 84 latitude/longitude, horizontal accuracy in meters, acquisition time in epoch milliseconds, and optional speed in meters/second and course in degrees clockwise from true north. Course describes movement, not device compass heading.
 
 `LocationService` is the raw platform subscription contract. `SharedLocationService` is the application-scoped distributor used by both `LocationViewModel` and the T2 phone recorder. It owns one native collection while consumers exist, merges the smallest interval/distance hints and activates background policy only when a recorder requests it. Identical effective requests do not restart the stream; explicit Retry/permission refresh restarts the shared native source even when recording retains a consumer; policy changes restart with explicit waiting/quality handling. The last consumer releases listeners/delegates. Distribution preserves each update with bounded queues rather than conflating native batches; overflow explicitly interrupts the recorder. iOS forwards every supplied native location in a batch. Native collection runs on the main dispatcher for iOS manager/run-loop ownership. `LocationRequest` has interval/distance hints and a background flag; background ownership and foreground-start permission policy belong to `domain:activity`, not the renderer. Ordinary map consumers request foreground updates only.
 
@@ -52,6 +52,8 @@ The recorder accepts stricter positional quality than the map (five-second age a
 On 2026-10-11 the owner reported that the Android position appeared realistic after source-conflict protection. This was a visual observation. Diagnostic logging retains lifecycle, status, conflict transitions and failures without per-fix coordinates.
 
 ## Tracking screen foreground location
+
+The offline viewer reports a centering rejection only for the outstanding center request and matching camera session. Following, fitting and north reset supersede that request.
 
 The dedicated tracking viewer retains its foreground map subscription during a recording pause, while the recorder stops all telemetry acquisition. Map fixes never enter recording through presentation. Fresh non-conflicted fixes drive the navigator arrow and camera free area; stopped direction retains the last valid arrow orientation while course text becomes unknown. Unavailable location shows a neutral marker/status and stops following. Pan/pinch enters inspection; explicit recenter restores following, while taps/zoom buttons do not permanently disable it. GPS recovery retains recorder segment breaks.
 

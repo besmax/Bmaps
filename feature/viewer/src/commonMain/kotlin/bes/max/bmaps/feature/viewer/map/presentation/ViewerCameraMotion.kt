@@ -11,7 +11,6 @@ package bes.max.bmaps.feature.viewer.map.presentation
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.tween
 import bes.max.bmaps.core.mapengine.*
-import bes.max.bmaps.core.mapengine.camera.CameraMoveOutcome
 import bes.max.bmaps.core.mapengine.camera.CameraMoveResult
 import bes.max.bmaps.feature.viewer.activity.presentation.TrackLine
 import bmaps.feature.viewer.generated.resources.*
@@ -31,7 +30,7 @@ internal class ViewerCameraMotion(
     private val renderer get() = scene.renderer
     private val generation get() = scene.generation
     private var pending: PendingLocation? = null
-    private var locationRequestId = Long.MIN_VALUE
+    private val requests = ViewerCameraRequests()
     private var vectorFocused = false
     private var activityMove: Job? = null
     private var northMove: Job? = null
@@ -53,7 +52,7 @@ internal class ViewerCameraMotion(
         val points = coordinates.mapNotNull(camera.pyramid::positionOf)
         if (points.isEmpty()) return false
         cancelLocationMove()
-        renderer.controller.moveTo(camera.session, locationRequestId++, camera.fitRoute(points))
+        renderer.controller.moveTo(camera.session, requests.next(), camera.fitRoute(points))
         return true
     }
 
@@ -97,14 +96,14 @@ internal class ViewerCameraMotion(
                 val t = (index + 1) / 12.0
                 val eased = t * t * (3 - 2 * t)
                 val center = MapPoint(start.x + (target.x - start.x) * eased, start.y + (target.y - start.y) * eased)
-                owner.controller.moveTo(camera.session, locationRequestId++, camera.viewport.copy(center = center))
+                owner.controller.moveTo(camera.session, requests.next(), camera.viewport.copy(center = center))
                 delay(25)
             }
         }
     }
 
     fun locationCameraResult(result: CameraMoveResult) {
-        if (result.requestId < 0 && result.outcome == CameraMoveOutcome.REJECTED) {
+        if (requests.rejectedCenter(result)) {
             channel.trySend(Res.string.location_center_failed)
         }
     }
@@ -114,6 +113,7 @@ internal class ViewerCameraMotion(
         northMove = null
         activityMove?.cancel()
         activityMove = null
+        requests.cancelCenter()
         pending = null
         if (state.value.vectorOnly) vectorFocused = true
     }
@@ -128,7 +128,7 @@ internal class ViewerCameraMotion(
             val current = owner.camera.value
             if (owner === renderer && generation == start.generation && current?.session == start.session && current.generation == start.generation) {
                 val angle = northRotation(start.viewport.rotation, fraction.toDouble())
-                owner.controller.moveTo(start.session, locationRequestId++, current.viewport.copy(rotation = angle))
+                owner.controller.moveTo(start.session, requests.next(), current.viewport.copy(rotation = angle))
             }
         }
     }
@@ -141,7 +141,7 @@ internal class ViewerCameraMotion(
             (it / (camera.fitScale * 2.0.pow(camera.pyramid.levels.max))).coerceIn(camera.minScale, camera.maxScale)
         } ?: camera.viewport.scale
         cancelLocationMove()
-        renderer.controller.moveTo(camera.session, locationRequestId++, camera.viewport.copy(center = point, scale = scale))
+        renderer.controller.moveTo(camera.session, requests.center(camera.session), camera.viewport.copy(center = point, scale = scale))
     }
 
     private class PendingLocation(val coordinate: GeographicCoordinate, val zoomScale: Double?)

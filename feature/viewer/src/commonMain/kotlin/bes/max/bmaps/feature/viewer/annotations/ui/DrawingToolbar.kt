@@ -31,7 +31,7 @@ import org.jetbrains.compose.resources.stringResource
 
 @Composable
 internal fun DrawingToolbar(
-    model: AnnotationEditorViewModel,
+    drawing: DrawingCallbacks,
     state: AnnotationEditorState,
     modifier: Modifier,
     onAddCenter: (() -> Unit)?,
@@ -58,13 +58,13 @@ internal fun DrawingToolbar(
         Surface(shape = RoundedCornerShape(26.dp), shadowElevation = 6.dp) {
             Column(Modifier.padding(4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                 FlowRow(Modifier.selectableGroup(), horizontalArrangement = Arrangement.Center) {
-                    DrawingMode(Res.string.drawing_tap, !state.centerMode, !state.busy) { model.centerMode(false) }
-                    DrawingMode(Res.string.drawing_crosshair, state.centerMode, !state.busy) { model.centerMode(true) }
+                    DrawingMode(Res.string.drawing_tap, !state.centerMode, !state.busy) { drawing.centerMode(false) }
+                    DrawingMode(Res.string.drawing_crosshair, state.centerMode, !state.busy) { drawing.centerMode(true) }
                 }
                 FlowRow(horizontalArrangement = Arrangement.Center) {
                     DrawingButton(Res.drawable.ic_drawing_cancel, Res.string.layers_cancel, !state.busy, onClick = onCancel)
-                    DrawingButton(Res.drawable.ic_drawing_undo, Res.string.annotations_undo, actions.undo, onClick = model::undo)
-                    DrawingButton(Res.drawable.ic_drawing_redo, Res.string.drawing_redo, actions.redo, onClick = model::redo)
+                    DrawingButton(Res.drawable.ic_drawing_undo, Res.string.annotations_undo, actions.undo, onClick = drawing.undo)
+                    DrawingButton(Res.drawable.ic_drawing_redo, Res.string.drawing_redo, actions.redo, onClick = drawing.redo)
                     if (state.centerMode) {
                         DrawingButton(
                             Res.drawable.ic_drawing_add,
@@ -78,7 +78,7 @@ internal fun DrawingToolbar(
                         Res.string.annotations_finish,
                         actions.finish,
                         primary = !state.centerMode,
-                    ) { model.properties(true) }
+                    ) { drawing.properties(true) }
                 }
             }
         }

@@ -8,6 +8,9 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.viewer.annotations.ui
 
+import bes.max.bmaps.feature.viewer.annotations.presentation.CalloutLocationState
+import kotlinx.coroutines.flow.StateFlow
+import bes.max.bmaps.core.mapengine.GeographicCoordinate
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -24,37 +27,40 @@ import bes.max.bmaps.feature.viewer.annotations.presentation.*
 import bes.max.bmaps.feature.viewer.position.presentation.fixedDecimal
 import bes.max.bmaps.feature.viewer.position.presentation.formatCoordinate
 import bmaps.feature.viewer.generated.resources.*
-import dev.zacsweers.metrox.viewmodel.metroViewModel
 import org.jetbrains.compose.resources.stringResource
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun CreationSheet(model: AnnotationEditorViewModel, state: AnnotationEditorState) {
-    ModalBottomSheet(onDismissRequest = model::closeChooser) {
+internal fun CreationSheet(
+    create: (AnnotationKind) -> Unit,
+    closeChooser: () -> Unit,
+    panel: (Boolean) -> Unit,
+    point: GeographicCoordinate?,
+    location: StateFlow<CalloutLocationState>,
+) {
+    ModalBottomSheet(onDismissRequest = closeChooser) {
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            val point = state.pressedPoint
             if (point == null) Text(stringResource(Res.string.add_map_object), style = MaterialTheme.typography.titleLarge)
             else {
-                val lookup = metroViewModel<CalloutLocationViewModel>()
-                val place by lookup.state.collectAsStateWithLifecycle()
+                val place by location.collectAsStateWithLifecycle()
                 val current = place.takeIf { it.coordinate == point }
                 val text = current?.displayCoordinate?.let { formatCoordinate(it, current.format) }
                     ?: "WGS 84  ${fixedDecimal(point.latitude, 6)}, ${fixedDecimal(point.longitude, 6)}"
                 PointHeader(text, current?.elevationMeters)
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                CreationTile(AnnotationKind.MARKER, Modifier.weight(1f), model::create)
-                CreationTile(AnnotationKind.LINE, Modifier.weight(1f), model::create)
-                CreationTile(AnnotationKind.POLYGON, Modifier.weight(1f), model::create)
+                CreationTile(AnnotationKind.MARKER, Modifier.weight(1f), create)
+                CreationTile(AnnotationKind.LINE, Modifier.weight(1f), create)
+                CreationTile(AnnotationKind.POLYGON, Modifier.weight(1f), create)
             }
             if (point == null) {
                 HorizontalDivider()
                 TextButton(onClick = {
-                    model.closeChooser()
-                    model.panel(true)
+                    closeChooser()
+                    panel(true)
                 }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(Res.string.annotations_title)) }
             }
             Spacer(Modifier.height(8.dp))
@@ -95,11 +101,11 @@ private fun CreationTile(kind: AnnotationKind, modifier: Modifier, onCreate: (An
 }
 
 @Composable
-internal fun DiscardChanges(model: AnnotationEditorViewModel) {
+internal fun DiscardChanges(requestDiscard: (Boolean) -> Unit, cancel: () -> Unit) {
     AlertDialog(
-        onDismissRequest = { model.requestDiscard(false) },
+        onDismissRequest = { requestDiscard(false) },
         title = { Text(stringResource(Res.string.create_discard)) },
-        confirmButton = { TextButton(model::cancel) { Text(stringResource(Res.string.create_discard_confirm)) } },
-        dismissButton = { TextButton({ model.requestDiscard(false) }) { Text(stringResource(Res.string.create_keep)) } },
+        confirmButton = { TextButton(cancel) { Text(stringResource(Res.string.create_discard_confirm)) } },
+        dismissButton = { TextButton({ requestDiscard(false) }) { Text(stringResource(Res.string.create_keep)) } },
     )
 }

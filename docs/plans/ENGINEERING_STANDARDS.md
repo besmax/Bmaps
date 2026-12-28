@@ -90,3 +90,32 @@ Combined local regression for map objects, recording review and map position pas
 ### Activity history and track colors
 
 Opus High followed by Neon High reviewed [history requests and track colors](../22_TRACK_MODE_AND_TELEMETRY.md#811-activity-browsing-review-and-sharing) separately. New tests reproduced stale errors, incorrect page retries, skipped refresh on resume and measurement offsets for a subset of fixes. Local regression on top of `79669ffd` passed 910 host, 939 iOS simulator and 160 Android ARM64 emulator tests on API 36 without skips.
+
+## Closing review (R8–R13)
+
+R8 examined `31dc8d23` across the four feature modules. The baseline host suites passed. In common UI sources, 37 explicit ViewModel parameter declarations included two shell entry points, three parameters of a viewer lifecycle coordinator, 31 viewer display parameters and one constructor notice parameter. The scan counts declarations, not unique types. The 22 ViewModel files contained 22 direct private mutable fields. Across feature common sources the same four-space `private var` scan found 83 fields, including working buffers and cancellation handles.
+
+| Priority | Evidence and scope | Checkpoint |
+|---|---|---|
+| High | Viewer children receive editor and map owners. Renderer identity, photo target validation and event collection must survive callback extraction. | R9. Test tap precedence and control eligibility, preserve effect keys and live checks. |
+| High | Camera rejection handling uses the sign of a shared request counter. File sharing sets busy before a cancellable launch. Progress observation and cancellation errors may outlive their package. | R11. Reproduce late results and queued cancellation before changing ownership. |
+| Medium | Constructor location notices choose permission and retry actions inside Compose. | R10. Check all statuses and inspect library and shell boundaries. |
+| Integration | Recheck the combined changes and compare rule coverage with the baseline. | R12. Sequential Opus High and Neon High reviews and local regression. R13. Assess rules without changing global defaults. |
+
+Opus High and Neon High independently reviewed selected sources in sequence. Both public open methods already guard repeated package IDs. The relief dialog clears its own ViewModel store on disposal. A second package handle for sampling is intentional and closed by its consumer. These checks rule out the proposed blanket guards and ownership changes.
+
+### Integration (R9–R12)
+
+Viewer display components receive actions from the screen. Presentation resolves [tap priority and camera feedback](../4_STATE_AND_UI.md) and [location actions](../20_CURRENT_LOCATION.md). New tests reproduced a lost callout lookup after reselection, stuck export progress after cancellation, unrelated camera rejection feedback and late relief errors.
+
+Opus High reviewed the combined changes. A failing storage test confirmed that oversized GeoJSON opened the store. After the fix, Neon High reviewed the updated diff. A second test reproduced stale cancellation feedback on reopening layers. The fix preserves the live subscription and avoids retry on dismissal. Completed exports remain under the shared cache policy, including when cancellation occurs after the file is committed.
+
+Local regression at `6da83083` passed 923 host, 952 iOS ARM64 simulator and 160 Android API 36 ARM64 emulator tests with no skips. Thirteen common tests were added. Existing tests were unchanged. The integration checks also passed 160 script tests, 14 viewer Python tests and the native DEM checks with sanitizers and a 512 MiB fixture.
+
+### What the rules caught (R13)
+
+Between `31dc8d23` and `6da83083`, explicit ViewModel parameters in feature common UI fell from 37 to 5. Two remain at shell entry points and three coordinate viewer effects. This scan excludes extension receivers, local lookups and captured references. Both revisions declare 24 ViewModel classes. Feature common Kotlin files grew from 188 to 206 as responsibilities moved out. ViewerScreen grew from 497 to 560 lines and still wires broad state. Prefer narrowing one child's inputs when that area changes.
+
+The private mutable field count stayed at 83. The checker caught misplaced declarations and prompted review of four fields. The relief observer belongs to one package and job, the loaded guard to one dialog store, and the request sequence and pending center session to one camera owner. A newer request invalidates pending feedback. Only targeted tests exposed the cancellation and identity bugs.
+
+Keep declaration checks on changed files. Review each new mutable field for lifetime and late results, and prioritize independent review for changes in ownership. A field quota would miss the demonstrated fixes. These observations cover one codebase and do not establish that stricter global rules would improve results.
