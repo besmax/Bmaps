@@ -86,3 +86,7 @@ The [transfer](../19_PACKAGE_TRANSFER.md) and [verification](../13_LIBRARY_AND_O
 Sequential Opus High and Neon High reviews covered [recording review](../22_TRACK_MODE_AND_TELEMETRY.md#811-activity-browsing-review-and-sharing) and [map position](../17_ELEVATION_READER.md) lifetimes. Tests cover late selections, queued shares after deletion and rapid camera changes during package cleanup. Five additional tests cover the presentation model used by the coordinate overlay and manual entry dialog.
 
 Combined local regression for map objects, recording review and map position passed on top of `ee4b43a7`. Reports contain 893 host tests, 922 iOS simulator tests and 160 Android ARM64 emulator tests on API 36 with no skips. All 160 Python tests and both native DEM configurations passed, including the 512 MiB fixture and sanitizer checks.
+
+### Activity history and track colors
+
+Opus High followed by Neon High reviewed [history requests and track colors](../22_TRACK_MODE_AND_TELEMETRY.md#811-activity-browsing-review-and-sharing) separately. New tests reproduced stale errors, incorrect page retries, skipped refresh on resume and measurement offsets for a subset of fixes. Local regression on top of `79669ffd` passed 910 host, 939 iOS simulator and 160 Android ARM64 emulator tests on API 36 without skips.

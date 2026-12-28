@@ -11,8 +11,6 @@ package bes.max.bmaps.feature.viewer.activity.presentation
 import kotlin.math.*
 import kotlinx.collections.immutable.toImmutableList
 
-internal enum class TrackColor { Plain, Measurement, Grade }
-
 private const val MAX_INTERVAL = 15_000L
 
 // The sorted, distinct times belong to displayed fixes. The chart may discard the
