@@ -498,14 +498,11 @@ fun ViewerScreen(
                 locationDescription = if (locationState.status != LocationStatus.ACTIVE)
                     "$locationLabel: ${stringResource(locationMessage(locationState.status))}" else locationLabel,
                 onLocation = {
-                    when (locationState.status) {
-                        LocationStatus.PERMISSION_DENIED, LocationStatus.PRECISE_PERMISSION_REQUIRED -> locationAccess.requestPermission(openSettingsIfDenied = true)
-                        LocationStatus.DISABLED -> locationAccess.openSettings()
-                        else -> { if (!trackState.pickingStart) track.followPosition()
-                            if (trackScreen && usableLocation) locationState.fix?.let {
-                                model.followActivityLocation(GeographicCoordinate(it.latitude, it.longitude), force = true)
-                            } else location.center()
-                        }
+                    locationState.status.action.perform(locationAccess) {
+                        if (!trackState.pickingStart) track.followPosition()
+                        if (trackScreen && usableLocation) locationState.fix?.let {
+                            model.followActivityLocation(GeographicCoordinate(it.latitude, it.longitude), force = true)
+                        } else location.center()
                     }
                 },
                 onInteraction = { if (!trackScreen) track.inspect(); location.cancelCenter(); model.cancelLocationMove() },

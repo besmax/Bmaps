@@ -146,7 +146,8 @@ fun FullScreenMap(
                 key(state.session?.generation) { vectorLabControls(renderer) }
             }
         }
-        if (!showFixture) LocationNotice(locationState, locationAccess, location,
+        if (!showFixture) LocationNotice(
+            locationState.status, { locationState.status.action.perform(locationAccess, location::refresh) },
             Modifier.align(Alignment.TopCenter).safeDrawingPadding()
                 .padding(top = if (vectorControls) margin + 56.dp else 16.dp)
                 .padding(horizontal = 80.dp).widthIn(max = 360.dp))
@@ -184,11 +185,7 @@ fun FullScreenMap(
             )
             if (!showFixture) MapIconButton(
                 onClick = {
-                    when (locationState.status) {
-                        LocationStatus.PERMISSION_DENIED, LocationStatus.PRECISE_PERMISSION_REQUIRED -> locationAccess.requestPermission(openSettingsIfDenied = true)
-                        LocationStatus.DISABLED -> locationAccess.openSettings()
-                        else -> location.center()
-                    }
+                    locationState.status.action.perform(locationAccess, location::center)
                 },
                 iconResId = MapIcons.myLocation,
                 contentDescription = locationLabel,

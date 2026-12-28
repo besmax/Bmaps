@@ -16,26 +16,17 @@ import org.jetbrains.compose.resources.stringResource
 
 @Composable
 internal fun LocationNotice(
-    state: LocationState,
-    access: LocationAccess,
-    model: LocationViewModel,
+    status: LocationStatus,
+    onAction: () -> Unit,
     modifier: Modifier = Modifier,
-    outsideCoverage: Boolean = false,
 ) {
-    if (state.status == LocationStatus.ACTIVE && !outsideCoverage) return
-    val settings = state.status in setOf(LocationStatus.PERMISSION_DENIED,
-        LocationStatus.PRECISE_PERMISSION_REQUIRED, LocationStatus.DISABLED)
+    if (status == LocationStatus.ACTIVE) return
+    val label = if (status.action == LocationAction.UseLocation) Res.string.location_retry else Res.string.location_settings
     MapStatusNotice(
-        message = stringResource(if (outsideCoverage) Res.string.location_outside_map else locationMessage(state.status)),
-        busy = state.status == LocationStatus.WAITING,
+        message = stringResource(locationMessage(status)),
+        busy = status == LocationStatus.WAITING,
         modifier = modifier,
-        actionLabel = if (outsideCoverage) null else stringResource(if (settings) Res.string.location_settings else Res.string.location_retry),
-        onAction = {
-            when (state.status) {
-                LocationStatus.PERMISSION_DENIED, LocationStatus.PRECISE_PERMISSION_REQUIRED -> access.requestPermission(openSettingsIfDenied = true)
-                LocationStatus.DISABLED -> access.openSettings()
-                else -> model.refresh()
-            }
-        },
+        actionLabel = stringResource(label),
+        onAction = onAction,
     )
 }
