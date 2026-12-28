@@ -42,12 +42,14 @@ class AnnotationFileViewModel(private val files: SharedDocumentStore) : ViewMode
     fun nativeFailure() { mutableState.update { it.copy(error = Res.string.annotations_file_error) } }
 
     fun share(text: String) = launch {
+        val bytes = withContext(Dispatchers.Default) {
+            text.encodeToByteArray().also { require(it.size <= AnnotationGeoJson.MAX_BYTES) }
+        }
         val document = files.create("geojson", "application/geo+json") { sink ->
-            val bytes = text.encodeToByteArray()
-            require(bytes.size <= AnnotationGeoJson.MAX_BYTES)
             currentCoroutineContext().ensureActive()
             val buffer = Buffer().apply { write(bytes) }
             sink.write(buffer, bytes.size.toLong())
+            currentCoroutineContext().ensureActive()
         }
         currentCoroutineContext().ensureActive()
         channel.send(AnnotationFileEvent.Share(document))
