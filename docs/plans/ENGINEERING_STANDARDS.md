@@ -53,8 +53,6 @@ Keep each change independently testable. Sol High handles the checker and bounde
 | R6 | Close confirmed gaps and rerun affected modules | Review changes since R3–R5 |
 | R7 | Check integration, host and mobile regression evidence and outstanding risks before PR | Final Opus then Neon |
 
-After integration, reassess the remaining ViewModels against current code, starting with Library and the map builder. Prioritize duplicated state, overlapping writes and UI decisions. Close the audit with a review of display models, cancellation and remaining findings. A size or field count alone is not an exit condition.
-
 ### Local verification against main at `910efb61`
 
 R1–R6 through `dedf39ab` cover the checker, Track, annotations and Viewer. Regression tests shipped with their fixes. The three ViewModels now have 267, 252 and 140 lines respectively and no direct private mutable properties. The checker still flags 41 mutable properties in their collaborators for review. Track owns the active recording, route drafts and cancellable work separately. The editor scopes pending operations and queries to their document. Viewer separates camera requests, open package lifetime, saving and renderer resources.
@@ -62,3 +60,17 @@ R1–R6 through `dedf39ab` cover the checker, Track, annotations and Viewer. Reg
 R7 local regression passed with published Mir. Host and iOS simulator reports contain 830 and 856 tests respectively, with no failures or skips. Android ARM64 instrumentation passed 160 tests on API 36, including both gesture replays and raster rendering. CI uses API 35. The 160 Python tests, documentation, notices, Kotlin checks and native DEM checks including sanitizers passed. No physical device acceptance or remote CI result is implied.
 
 Opus High reviewed integration before Neon High. Tests reproduced the submission races reported by Neon. A focused Opus review confirmed the fixes. The remaining [map copy limitation](../22_TRACK_MODE_AND_TELEMETRY.md#810-map-preparation-and-tracking-ui) affects unassigned routes during an interrupted import. Map objects only offers routes already owned by the map. No automatic deletion is planned.
+
+### Catalog and map save dialog
+
+The follow-up rebased onto `9d34d034` covers [library queries and download rows](../13_LIBRARY_AND_OFFLINE_VIEWER.md) and [map settings and capacity checks](../12_DOWNLOAD_PIPELINE.md#background-size-estimates). Opus High and Neon High reviewed each area sequentially. A focused Opus pass checked pagination retry and storage errors. The final change moves cancellation of an outstanding capacity read to the submission check, after credential validation.
+
+Local regression through `21c49c49` passed 848 host and 874 iOS simulator tests without skips, plus all five application instrumentation tests on Android API 36. A prior iOS run timed out during a machine pause. Two gesture checks initially timed out with Android System UI blocking the screen. Both passed on the same APK after dismissing the system dialog and again on the final APK. The separate Android storage, activity and map builder device suites were not rerun for this change.
+
+### Area selection and online sources
+
+[Selection and source menus](../4_STATE_AND_UI.md#6-resources-and-map-selection) were checked together through `0e617b37`. A test reproduced the blocked retry after provider cancellation reported by Opus High. Neon High reviewed the fixes and identified a pre-existing loss of initial zoom on a repeated location request. A focused Opus review confirmed the [location fix](../20_CURRENT_LOCATION.md).
+
+Local regression passed 857 host and 883 iOS simulator tests without skips and all five application instrumentation tests on Android API 36.1. In a manual emulator check, switching to ArcGIS, selecting an area, adding OSM and dismissing settings preserved the selection rectangle. No download was submitted.
+
+Next review cancellation in package transfer and verification separately. Prioritize duplicated state, overlapping writes and UI decisions. Keep existing tests and characterize each transition before moving it.

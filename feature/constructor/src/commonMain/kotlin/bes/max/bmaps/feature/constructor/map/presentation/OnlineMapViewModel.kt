@@ -8,63 +8,35 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.constructor.map.presentation
 
-import bes.max.bmaps.core.mapengine.camera.CameraMoveOutcome
-import bes.max.bmaps.core.mapengine.integration.MapRenderer
-
-import bes.max.bmaps.core.mapengine.overlay.scaleAtZoom
-import bes.max.bmaps.core.mapengine.render.RendererRetryBudget
-import bes.max.bmaps.core.mapengine.tiles.VectorDetailSource
-import bes.max.bmaps.feature.constructor.map.fixture.openFixtureTileSource
-import bmaps.feature.constructor.generated.resources.*
-import org.jetbrains.compose.resources.StringResource
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import bes.max.bmaps.core.di.AppScope
 import bes.max.bmaps.core.mapengine.*
+import bes.max.bmaps.core.mapengine.camera.CameraMoveOutcome
+import bes.max.bmaps.core.mapengine.integration.MapRenderer
+import bes.max.bmaps.core.mapengine.overlay.scaleAtZoom
+import bes.max.bmaps.core.mapengine.render.RendererRetryBudget
+import bes.max.bmaps.core.mapengine.tiles.VectorDetailSource
 import bes.max.bmaps.domain.providers.*
+import bes.max.bmaps.feature.constructor.map.fixture.openFixtureTileSource
+import bmaps.feature.constructor.generated.resources.*
 import dev.zacsweers.metro.ContributesIntoMap
 import dev.zacsweers.metro.Inject
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
+import kotlinx.collections.immutable.persistentListOf
+import kotlinx.collections.immutable.toImmutableList
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.withContext
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-
-
-data class MapChoice(val provider: TileProvider, val style: TileStyle) {
-    val detailLevel get() = provider.configFor(style).levelLimits.levelMax?.takeIf {
-        style.content.isBasicVector && it in 0..49
-    }
-    val supportsAreaSelection get() = style.content.kind == TileContentKind.RASTER || id == BuiltInProviders.openFreeMapId
-    val id get() = ProviderStyleId(provider.id, style.id)
-    val unavailableReason: StringResource? get() = when (id.onlineMapAvailability()) {
-        OnlineMapAvailability.AVAILABLE, OnlineMapAvailability.ACCOUNT_KEY_REQUIRED -> null
-        OnlineMapAvailability.PROVIDER_PERMISSION_REQUIRED -> Res.string.provider_permission_required
-        OnlineMapAvailability.ESRI_LICENSE_REQUIRED -> Res.string.arcgis_unavailable
-        OnlineMapAvailability.YANDEX_INTEGRATION_REQUIRED -> Res.string.yandex_unavailable
-    }
-}
-
-data class OnlineMapSession(val generation: Int, val config: MapConfig, val layers: List<TileLayer>)
-data class OnlineMapState(
-    val choices: List<MapChoice> = emptyList(),
-    val selected: MapChoice? = null,
-    val session: OnlineMapSession? = null,
-    val fixture: Boolean = false,
-    val loading: Boolean = true,
-    val sourceMenuExpanded: Boolean = false,
-    val linkError: Boolean = false,
-    val visibleWindow: MapWindow? = null,
-    val rotation: Double = 0.0,
-    val error: StringResource? = null,
-)
+import kotlinx.coroutines.withContext
+import org.jetbrains.compose.resources.StringResource
 
 @Inject
 @ViewModelKey
@@ -78,30 +50,32 @@ class OnlineMapViewModel(private val providers: ProviderRepository, private val 
     private val recovery = RendererRetryBudget()
     private var failedOpenGeneration: Int? = null
     private var viewport: MapViewport? = null
-    private var initialLocationPending = true
+    private val focus = OnlineLocationFocus(::centerLocation)
     private var locationRequestId = Long.MIN_VALUE
-    private var requestedLocation: GeographicCoordinate? = null
-    private var requestedLocationZoom: Int? = null
+    val renderer = MapRenderer()
 
-    fun requestLocationCenter(coordinate: GeographicCoordinate) {
-        requestedLocationZoom = if (initialLocationPending) 13 else null
-        initialLocationPending = false
-        requestedLocation = coordinate
-        applyRequestedLocation()
+    init {
+        viewModelScope.launch { renderer.camera.collect { focus.cameraReady() } }
+        viewModelScope.launch {
+            renderer.controller.results.collect {
+                if (it.session == renderer.camera.value?.takeIf { camera -> camera.generation == state.value.session?.generation }?.session &&
+                    it.requestId < 0 && it.outcome == CameraMoveOutcome.REJECTED
+                ) channel.trySend(Res.string.location_center_failed)
+            }
+        }
+        viewModelScope.launch { renderer.events.collect { onEvent(it.generation, it.event) } }
+        viewModelScope.launch { renderer.run() }
+        loadChoices()
     }
 
-    private fun applyRequestedLocation() {
-        val coordinate = requestedLocation ?: return
-        if (centerLocation(coordinate, requestedLocationZoom)) cancelLocationCenter()
-    }
+    fun requestLocationCenter(coordinate: GeographicCoordinate) = focus.request(coordinate)
 
-    fun cancelLocationCenter() { requestedLocation = null; requestedLocationZoom = null }
-    fun interacted() { initialLocationPending = false; cancelLocationCenter() }
+    fun cancelLocationCenter() = focus.cancelRequest()
 
-    fun focusInitially(coordinate: GeographicCoordinate, accuracyMeters: Double) {
-        if (!initialLocationPending || !accuracyMeters.isFinite() || accuracyMeters < 0) return
-        if (centerLocation(coordinate, zoom = 13)) initialLocationPending = false
-    }
+    fun interacted() = focus.interacted()
+
+    fun focusInitially(coordinate: GeographicCoordinate, accuracyMeters: Double) =
+        focus.initial(coordinate, accuracyMeters)
 
     fun centerLocation(coordinate: GeographicCoordinate, zoom: Int? = null): Boolean {
         val choice = state.value.selected ?: return false
@@ -121,22 +95,6 @@ class OnlineMapViewModel(private val providers: ProviderRepository, private val 
         return true
     }
 
-    val renderer = MapRenderer()
-
-    init {
-        viewModelScope.launch { renderer.camera.collect { applyRequestedLocation() } }
-        viewModelScope.launch {
-            renderer.controller.results.collect {
-                if (it.session == renderer.camera.value?.takeIf { camera -> camera.generation == state.value.session?.generation }?.session &&
-                    it.requestId < 0 && it.outcome == CameraMoveOutcome.REJECTED
-                ) channel.trySend(Res.string.location_center_failed)
-            }
-        }
-        viewModelScope.launch { renderer.events.collect { onEvent(it.generation, it.event) } }
-        viewModelScope.launch { renderer.run() }
-        loadChoices()
-    }
-
     fun sourceMenu(expanded: Boolean) { mutableState.update { it.copy(sourceMenuExpanded = expanded) } }
     fun linkFailed() { mutableState.update { it.copy(linkError = true) } }
     fun display(provider: String, style: String, fixture: Boolean) {
@@ -144,15 +102,6 @@ class OnlineMapViewModel(private val providers: ProviderRepository, private val 
         if (choice == state.value.selected && fixture == state.value.fixture) return
         if (fixture) cancelLocationCenter()
         start(choice, fixture)
-    }
-
-    private fun loadChoices() = viewModelScope.launch {
-        try {
-            val choices = providers.list().flatMap { provider -> provider.styles.map { MapChoice(provider, it) } }
-            mutableState.update { it.copy(choices = choices, loading = false) }
-            choices.firstOrNull()?.let(::select)
-        } catch (cancelled: CancellationException) { throw cancelled }
-        catch (_: Exception) { mutableState.update { it.copy(loading = false, error = Res.string.map_sources_unavailable) } }
     }
 
     fun select(choice: MapChoice) {
@@ -163,7 +112,76 @@ class OnlineMapViewModel(private val providers: ProviderRepository, private val 
 
     fun retry() {
         val choice = state.value.selected
-        if (choice == null) loadChoices() else start(choice)
+        if (choice != null) start(choice)
+        else if (!state.value.loading) loadChoices()
+    }
+
+    fun onEvent(token: Int, event: MapEvent) {
+        if (state.value.session?.generation != token) return
+        if (event is MapEvent.Unavailable && event.reason == MapUnavailableReason.INITIALIZATION &&
+            token != failedOpenGeneration
+        ) {
+            val choice = state.value.selected ?: return
+            renderer.camera.value?.takeIf { it.generation == token }?.let {
+                recordViewport(it.viewport, it.visibleWindow)
+            }
+            if (recovery.tryRestart()) {
+                start(choice, recovering = true)
+            } else {
+                mutableState.update { it.copy(session = null, loading = false, error = Res.string.map_display_error) }
+                renderer.clearContent()
+            }
+            return
+        }
+        if (event is MapEvent.ViewportChanged) {
+            recordViewport(event.viewport, event.visibleWindow)
+            return
+        }
+        val error = when (event) {
+            is MapEvent.TileFailed -> when (event.failure) {
+                TileReadFailure.AUTHENTICATION -> Res.string.provider_access_denied
+                TileReadFailure.RATE_LIMITED -> Res.string.provider_rate_limited
+                TileReadFailure.NETWORK, TileReadFailure.TIMEOUT -> Res.string.tile_connection_error
+                else -> Res.string.tile_load_error
+            }
+            is MapEvent.TileMissing -> Res.string.visible_tile_missing
+            is MapEvent.Unavailable -> Res.string.map_display_error
+            else -> null
+        }
+        mutableState.update { it.copy(loading = false, error = it.error ?: error) }
+    }
+
+    internal fun selectSource(source: MapSourceUi) {
+        val choice = state.value.choice(source)
+        if (choice == null) sourceMenu(false) else select(choice)
+    }
+
+    private fun loadChoices() {
+        mutableState.update { it.copy(loading = true, error = null) }
+        viewModelScope.launch {
+            val choices = try {
+                providers.list().flatMap { provider ->
+                    provider.styles.map { MapChoice(provider, it) }
+                }.toImmutableList()
+            } catch (cancelled: CancellationException) {
+                currentCoroutineContext().ensureActive()
+                catalogUnavailable()
+                throw cancelled
+            } catch (_: Exception) {
+                persistentListOf()
+            }
+            currentCoroutineContext().ensureActive()
+            if (choices.isEmpty()) {
+                catalogUnavailable()
+                return@launch
+            }
+            mutableState.update { it.copy(choices = choices) }
+            select(choices.first())
+        }
+    }
+
+    private fun catalogUnavailable() {
+        mutableState.update { it.copy(loading = false, error = Res.string.map_sources_unavailable) }
     }
 
     private fun start(choice: MapChoice, fixture: Boolean = state.value.fixture, recovering: Boolean = false) {
@@ -237,64 +255,8 @@ class OnlineMapViewModel(private val providers: ProviderRepository, private val 
             }
         }
 
-    fun onEvent(token: Int, event: MapEvent) {
-        if (state.value.session?.generation != token) return
-        if (event is MapEvent.Unavailable && event.reason == MapUnavailableReason.INITIALIZATION &&
-            token != failedOpenGeneration
-        ) {
-            val choice = state.value.selected ?: return
-            renderer.camera.value?.takeIf { it.generation == token }?.let {
-                recordViewport(it.viewport, it.visibleWindow)
-            }
-            if (recovery.tryRestart()) {
-                start(choice, recovering = true)
-            } else {
-                mutableState.update { it.copy(session = null, loading = false, error = Res.string.map_display_error) }
-                renderer.clearContent()
-            }
-            return
-        }
-        if (event is MapEvent.ViewportChanged) {
-            recordViewport(event.viewport, event.visibleWindow)
-            return
-        }
-        val error = when (event) {
-            is MapEvent.TileFailed -> when (event.failure) {
-                TileReadFailure.AUTHENTICATION -> Res.string.provider_access_denied
-                TileReadFailure.RATE_LIMITED -> Res.string.provider_rate_limited
-                TileReadFailure.NETWORK, TileReadFailure.TIMEOUT -> Res.string.tile_connection_error
-                else -> Res.string.tile_load_error
-            }
-            is MapEvent.TileMissing -> Res.string.visible_tile_missing
-            is MapEvent.Unavailable -> Res.string.map_display_error
-            else -> null
-        }
-        mutableState.update { it.copy(loading = false, error = it.error ?: error) }
-    }
-
     private fun recordViewport(position: MapViewport, window: MapWindow?) {
         viewport = position
         mutableState.update { it.copy(visibleWindow = window, rotation = position.rotation) }
     }
 }
-
-internal fun rasterConfig(config: ProviderConfig, viewport: MapViewport? = null): MapConfig? = try {
-    val matrix = config.tileMatrix
-    val levels = config.levelLimits
-    require(matrix.coordinateSystem == CoordinateSystemId.WebMercator && matrix.tileWidth == matrix.tileHeight)
-    val world = viewport ?: MapViewport(MapPoint(config.initialViewport.scrollX, config.initialViewport.scrollY), config.initialViewport.scale)
-    val minimum = levels.levelMin
-    val maximum = requireNotNull(levels.levelMax)
-    require(minimum in 0..52 && maximum in minimum..52)
-    // A full world above level 30 cannot fit its base column count in Int. Keep the
-    // same XYZ coordinates with a level-zero root and restrict reads to the source.
-    val root = if (minimum <= 30) minimum else 0
-    val side = 1 shl root
-    MapConfig(
-        pyramid = TilePyramid(ZoomRange(root, maximum), columns = side, rows = side, tileSize = matrix.tileWidth),
-        initialViewport = config.scaleLimits.maxScale?.let { world.copy(scale = world.scale.coerceAtMost(it)) } ?: world,
-        minScale = config.scaleLimits.minScale ?: 1.0,
-        maxScale = config.scaleLimits.maxScale,
-        availableLevels = if (root == minimum) null else (minimum..maximum).toSet(),
-    )
-} catch (_: IllegalArgumentException) { null }

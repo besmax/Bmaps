@@ -8,7 +8,9 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.constructor.selection.ui
 
-import bes.max.bmaps.feature.constructor.selection.presentation.AreaSelectionState
+import bes.max.bmaps.core.mapengine.MapPoint
+import bes.max.bmaps.feature.constructor.selection.presentation.SelectionRectangle
+import kotlinx.collections.immutable.ImmutableList
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -35,7 +37,8 @@ import org.jetbrains.compose.resources.stringResource
 
 @Composable
 internal fun SelectionFrame(
-    selection: AreaSelectionState,
+    frame: SelectionRectangle?,
+    points: ImmutableList<MapPoint>,
     onStart: (Float, Float) -> Unit,
     onPoint: (Float, Float) -> Unit,
     onFinish: () -> Unit,
@@ -79,8 +82,7 @@ internal fun SelectionFrame(
                 }
             }
         }) {
-            val frame = selection.frame
-            if (frame != null && !selection.drawing) {
+            if (frame != null && points.isEmpty()) {
                 val x = size.width * frame.left
                 val y = size.height * frame.top
                 val right = size.width * frame.right
@@ -93,9 +95,9 @@ internal fun SelectionFrame(
                 drawRect(amber.copy(alpha = 0.12f), Offset(x, y), Size(right - x, bottom - y))
                 drawRect(amber, Offset(x, y), Size(right - x, bottom - y), style = Stroke(2.dp.toPx()))
             }
-            if (selection.points.isNotEmpty()) {
+            if (points.isNotEmpty()) {
                 val path = Path()
-                selection.points.forEachIndexed { index, point ->
+                points.forEachIndexed { index, point ->
                     val x = point.x.toFloat() * size.width
                     val y = point.y.toFloat() * size.height
                     if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)

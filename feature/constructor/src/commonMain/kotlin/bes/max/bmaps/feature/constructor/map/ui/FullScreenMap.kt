@@ -81,7 +81,7 @@ fun FullScreenMap(
     val uri = LocalUriHandler.current
     val settings by rememberUpdatedState(onSettings)
     val ready =
-        state.fixture == showFixture && state.selected?.id?.let { it.provider.value == provider && it.style.value == style } == true
+        state.fixture == showFixture && state.source?.let { it.providerId == provider && it.styleId == style } == true
     LaunchedEffect(provider, style, showFixture, state.choices) {
         model.display(provider, style, showFixture)
     }
@@ -150,7 +150,9 @@ fun FullScreenMap(
             Modifier.align(Alignment.TopCenter).safeDrawingPadding()
                 .padding(top = if (vectorControls) margin + 56.dp else 16.dp)
                 .padding(horizontal = 80.dp).widthIn(max = 360.dp))
-        if (selection.selecting) SelectionFrame(selection, area::startDrawing, area::draw, area::finishDrawing, area::cancelDrawing)
+        if (selection.selecting) SelectionFrame(
+            selection.frame, selection.points, area::startDrawing, area::draw, area::finishDrawing, area::cancelDrawing
+        )
         Row(
             Modifier.align(Alignment.TopStart).safeDrawingPadding().padding(margin),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -202,10 +204,10 @@ fun FullScreenMap(
                 MapButton(
                     stringResource(Res.string.accept),
                     area::accept,
-                    enabled = selection.bounds != null,
+                    enabled = selection.canAccept,
                     confirmation = true
                 )
-            } else if (state.selected?.supportsAreaSelection == true) {
+            } else if (state.source?.supportsAreaSelection == true) {
                 MapIconButton(
                     onClick = { interacted(); area.choose() },
                     iconResId = Res.drawable.ic_crop_area,
@@ -245,11 +247,9 @@ fun FullScreenMap(
                     Text(stringResource(message), style = MaterialTheme.typography.bodySmall)
                     Row {
                         TextButton(onClick = model::retry) { Text(stringResource(Res.string.retry)) }
-                        state.selected?.style?.endpoint?.credential?.let { key ->
+                        state.source?.credentialKey?.let { key ->
                             TextButton(onClick = {
-                                onCredentials(
-                                    key.key
-                                )
+                                onCredentials(key)
                             }) { Text(stringResource(Res.string.api_key)) }
                         }
                     }

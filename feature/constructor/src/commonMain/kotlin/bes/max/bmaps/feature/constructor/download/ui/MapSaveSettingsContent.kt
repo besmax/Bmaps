@@ -32,7 +32,8 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import bes.max.bmaps.core.mapengine.ZoomRange
+import bes.max.bmaps.feature.constructor.map.presentation.MapSourceUi
+import kotlinx.collections.immutable.ImmutableList
 import bes.max.bmaps.domain.providers.*
 import dev.zacsweers.metrox.viewmodel.metroViewModel
 
@@ -52,18 +53,16 @@ fun MapSaveSettingsContent(mapOwner: ViewModelStoreOwner, onStarted: () -> Unit,
     LaunchedEffect(model, selection.acceptedBounds, source) {
         val bounds = selection.acceptedBounds ?: return@LaunchedEffect
         val choice = source ?: return@LaunchedEffect
-        val limits = choice.provider.configFor(choice.style).levelLimits
-        model.initialize(bounds, ZoomRange(limits.levelMin, limits.levelMax ?: limits.levelMin), selection.settings, choice)
+        model.initialize(bounds, choice.downloadRange, selection.settings, choice)
         submission.refreshCapacity()
     }
-    val currentSource by rememberUpdatedState(source)
     val dismiss by rememberUpdatedState(onDismiss)
     val started by rememberUpdatedState(onStarted)
     val credentials by rememberUpdatedState(onCredentials)
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     LaunchedEffect(model, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            model.events.collect { settings -> currentSource?.let { choice ->
+            model.events.collect { settings -> model.source?.let { choice ->
                 area.retain(settings)
                 authorizeNotifications { submission.start(settings, choice) }
             } }
@@ -80,13 +79,10 @@ fun MapSaveSettingsContent(mapOwner: ViewModelStoreOwner, onStarted: () -> Unit,
     if (state.addingLayer) AlertDialog(
         onDismissRequest = { model.showLayerPicker(false) },
         title = { Text(stringResource(Res.string.layer_add)) },
-        text = { Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState())) {
-            online.choices.filter { !it.style.content.isBasicVector }.forEach { choice ->
-                TextButton(onClick = { source?.let { model.addLayer(choice, it) } }) {
-                    Text("${choice.provider.name} · ${choice.style.name}")
-                }
-            }
-        } },
+        text = {
+            val options = remember(online.choices) { online.layerOptions() }
+            LayerOptions(options) { option -> online.choice(option)?.let(model::addLayer) }
+        },
         confirmButton = { TextButton(onClick = { model.showLayerPicker(false) }) { Text(stringResource(Res.string.cancel)) } },
     ) else AlertDialog(
         shape = MaterialTheme.shapes.medium,
@@ -113,25 +109,25 @@ fun MapSaveSettingsContent(mapOwner: ViewModelStoreOwner, onStarted: () -> Unit,
                     )
                 }
                 Text(stringResource(Res.string.layers_title), style = MaterialTheme.typography.titleSmall)
-                Text(stringResource(if (source?.style?.content?.isBasicVector == true) Res.string.vector_download_area_hint else Res.string.layers_hint), style = MaterialTheme.typography.bodySmall)
-                source?.let { root ->
-                    LayerVisibility("${root.provider.name} · ${root.style.name}", state.rootVisible, !download.busy) { visible ->
+                Text(stringResource(if (state.vector) Res.string.vector_download_area_hint else Res.string.layers_hint), style = MaterialTheme.typography.bodySmall)
+                state.root?.let { root ->
+                    LayerVisibility(root.label, state.rootVisible, !download.busy) { visible ->
                         model.layerVisibility(null, visible)
                     }
-                    root.provider.attributionFor(root.style).forEach { Text(it.text, style = MaterialTheme.typography.bodySmall) }
+                    root.attributions.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
                 }
                 state.layers.forEachIndexed { index, layer ->
-                    LayerVisibility("${layer.choice.provider.name} · ${layer.choice.style.name}", layer.visible, !download.busy) { visible ->
+                    LayerVisibility(layer.source.label, layer.visible, !download.busy) { visible ->
                         model.layerVisibility(layer.id, visible)
                     }
-                    layer.choice.provider.attributionFor(layer.choice.style).forEach { Text(it.text, style = MaterialTheme.typography.bodySmall) }
+                    layer.source.attributions.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
                     Row {
                         TextButton(onClick = { model.moveLayer(layer.id, -1) }, enabled = !download.busy && index > 0) { Text(stringResource(Res.string.layer_down)) }
                         TextButton(onClick = { model.moveLayer(layer.id, 1) }, enabled = !download.busy && index < state.layers.lastIndex) { Text(stringResource(Res.string.layer_up)) }
                         TextButton(onClick = { model.removeLayer(layer.id) }, enabled = !download.busy) { Text(stringResource(Res.string.layer_remove)) }
                     }
                 }
-                if (source?.style?.content?.isBasicVector != true) TextButton(onClick = { model.showLayerPicker(true) }, enabled = !download.busy && state.layers.size < 31) { Text(stringResource(Res.string.layer_add)) }
+                if (!state.vector) TextButton(onClick = { model.showLayerPicker(true) }, enabled = !download.busy && state.canAddLayer) { Text(stringResource(Res.string.layer_add)) }
                 Text(stringResource(Res.string.estimated_size_mb, formatMegabytes(state.estimate?.estimatedPackageBytes) ?: stringResource(Res.string.unavailable)),
                     style = MaterialTheme.typography.displaySmall, color = MaterialTheme.colorScheme.tertiary)
                 if (state.estimating) Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically,
@@ -161,6 +157,7 @@ fun MapSaveSettingsContent(mapOwner: ViewModelStoreOwner, onStarted: () -> Unit,
                 }
                 Text(stringResource(Res.string.download_available_mb, formatMegabytes(download.availableBytes) ?: stringResource(Res.string.unavailable)))
                 TextButton(onClick = submission::refreshCapacity, enabled = !download.busy) { Text(stringResource(Res.string.download_refresh_capacity)) }
+                download.capacityError?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
                 download.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
                 state.error?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
             }
@@ -203,4 +200,18 @@ private fun elevationDescription(dataset: ElevationDataset) = when (dataset) {
     ElevationDataset.COP90 -> Res.string.elevation_cop90_description
     ElevationDataset.EU_DTM -> Res.string.elevation_eu_dtm_description
     ElevationDataset.NONE -> null
+}
+
+@Composable
+private fun LayerOptions(options: ImmutableList<MapSourceUi>, onSelect: (MapSourceUi) -> Unit) {
+    Column(Modifier.heightIn(max = 400.dp).verticalScroll(rememberScrollState())) {
+        options.forEach { option -> LayerOption(option, onSelect) }
+    }
+}
+
+@Composable
+private fun LayerOption(option: MapSourceUi, onSelect: (MapSourceUi) -> Unit) {
+    TextButton(onClick = { onSelect(option) }) {
+        Text("${option.providerName} · ${option.styleName}")
+    }
 }

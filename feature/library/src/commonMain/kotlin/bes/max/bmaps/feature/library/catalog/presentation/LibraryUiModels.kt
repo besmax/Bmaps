@@ -8,63 +8,24 @@ Commercial permissions: see COMMERCIAL-LICENSE.md in the project root.
 
 package bes.max.bmaps.feature.library.catalog.presentation
 
-import androidx.compose.runtime.Immutable
-import bes.max.bmaps.domain.mapbuilder.download.BuildJobState
 import bes.max.bmaps.domain.mapbuilder.download.BuildProgress
 import bes.max.bmaps.domain.mapbuilder.model.MapAvatar
 import bes.max.bmaps.domain.mapbuilder.model.PackageFailure
 import bes.max.bmaps.domain.mapbuilder.model.PackageState
 import bes.max.bmaps.domain.mapbuilder.model.PackageSummary
 import bes.max.bmaps.domain.mapbuilder.repository.PackageVerificationProgress
-import bes.max.bmaps.domain.mapbuilder.repository.PackageVerificationStage
 import bmaps.feature.library.generated.resources.*
-import kotlinx.collections.immutable.ImmutableList
 import kotlinx.collections.immutable.toImmutableList
-import org.jetbrains.compose.resources.StringResource
 
-@Immutable
-data class LibraryMapHeaderUi(val name: String, val avatar: MapAvatar)
-
-@Immutable
-data class LibraryBoundsUi(val south: Double, val west: Double, val north: Double, val east: Double)
-
-@Immutable
-data class LibraryMapUi(
-    val id: String,
-    val header: LibraryMapHeaderUi,
-    val state: PackageState,
-    val sizeBytes: Long,
-    val hasElevationData: Boolean,
-    val totalTiles: Long,
-    val downloadedTiles: Long,
-    val favourite: Boolean,
-    val bounds: LibraryBoundsUi?,
-    val zoomLevels: ImmutableList<Int>,
-) {
-    val name: String get() = header.name
-    val avatar: MapAvatar get() = header.avatar
-    val missingTiles: Long get() = (totalTiles - downloadedTiles).coerceAtLeast(0)
+internal fun stateLabel(state: PackageState) = when (state) {
+    PackageState.READY -> Res.string.library_ready
+    PackageState.BUILDING -> Res.string.library_downloading
+    PackageState.FINALIZING -> Res.string.library_finalizing
+    PackageState.PAUSED -> Res.string.library_paused
+    PackageState.FAILED -> Res.string.library_failed
+    PackageState.DELETING -> Res.string.library_deleting
+    PackageState.CORRUPT, PackageState.MISSING -> Res.string.library_damaged
 }
-
-@Immutable
-data class LibraryDownloadUi(
-    val jobId: String,
-    val packageId: String,
-    val state: BuildJobState,
-    val totalTiles: Long,
-    val completedTiles: Long,
-    val failureLabel: StringResource?,
-    val needsElevationCredentials: Boolean,
-) {
-    val missingTiles: Long get() = (totalTiles - completedTiles).coerceAtLeast(0)
-}
-
-@Immutable
-data class LibraryVerificationProgressUi(
-    val stage: PackageVerificationStage = PackageVerificationStage.WAITING,
-    val checkedTiles: Long = 0,
-    val totalTiles: Long = 0,
-)
 
 internal fun PackageSummary.toLibraryUi() = LibraryMapUi(
     id = id.value,
