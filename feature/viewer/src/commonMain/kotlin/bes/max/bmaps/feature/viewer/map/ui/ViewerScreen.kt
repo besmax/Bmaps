@@ -91,9 +91,9 @@ fun ViewerScreen(
     val state by model.state.collectAsStateWithLifecycle()
     val relief = metroViewModel<ElevationProgressViewModel>()
     val reliefProgress by relief.state.collectAsStateWithLifecycle()
-    LaunchedEffect(packageId) { packageId?.let(relief::open) }
+    LaunchedEffect(packageId, state.layersVisible) { packageId?.let(relief::open) }
     LaunchedEffect(reliefProgress.job?.token, reliefProgress.job?.state, state.manifest) {
-        val job = reliefProgress.job
+        val job = reliefProgress.job?.takeIf { it.packageId == state.manifest?.id }
         if (job?.state == bes.max.bmaps.domain.mapbuilder.elevation.relief.ElevationGenerationState.COMPLETED &&
             state.manifest != null && state.manifest?.layers?.none { it.tiles.relativePath == "layers/elevation-relief-${job.token}.mbtiles" } == true) model.refreshRelief()
     }

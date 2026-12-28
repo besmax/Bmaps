@@ -28,16 +28,6 @@ import dev.zacsweers.metro.Inject
 import dev.zacsweers.metrox.viewmodel.ViewModelKey
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
-import org.jetbrains.compose.resources.StringResource
-
-internal data class CalloutLocationState(
-    val packageId: PackageId? = null,
-    val coordinate: GeographicCoordinate? = null,
-    val elevationMeters: Double? = null,
-    val displayCoordinate: ProjectedCoordinate? = null,
-    val coordinateError: StringResource? = null,
-    val format: CoordinateFormat = CoordinateFormat.DECIMAL_DEGREES,
-)
 
 @Inject
 @ViewModelKey
@@ -47,7 +37,8 @@ class CalloutLocationViewModel(
     private val preferences: UserPreferencesRepository,
     private val transformers: ProjTransformerFactory,
 ) : ViewModel() {
-    private data class Lookup(val id: PackageId, val coordinate: GeographicCoordinate, val hasElevation: Boolean)
+    // A clear followed by the same selection can be conflated before either collector runs.
+    private class Lookup(val id: PackageId, val coordinate: GeographicCoordinate, val hasElevation: Boolean)
     private data class DisplaySettings(val format: CoordinateFormat, val system: CoordinateSystemId)
     private var coordinateVersion = 0L
     private val lookup = MutableStateFlow<Lookup?>(null)
@@ -81,11 +72,18 @@ class CalloutLocationViewModel(
                     .collectLatest { (version, request, prefs) ->
                         if (request == null || prefs == null || version != coordinateVersion) return@collectLatest
                         val point = request.coordinate
-                        val result = coordinates.transform(
-                            ProjectedCoordinate(point.longitude, point.latitude, CoordinateSystemId.Wgs84), prefs.system,
-                        )
+                        val result = try {
+                            coordinates.transform(
+                                ProjectedCoordinate(point.longitude, point.latitude, CoordinateSystemId.Wgs84), prefs.system,
+                            )
+                        } catch (cancelled: CancellationException) {
+                            throw cancelled
+                        } catch (error: Exception) {
+                            ElevationDiagnostics.error("callout_coordinate_lookup", error)
+                            TransformResult.Failed
+                        }
                         currentCoroutineContext().ensureActive()
-                        if (version != coordinateVersion || lookup.value != request) return@collectLatest
+                        if (version != coordinateVersion || lookup.value !== request) return@collectLatest
                         mutableState.update { it.copy(
                             displayCoordinate = (result as? TransformResult.Success)?.coordinate,
                             coordinateError = when (result) {
@@ -112,7 +110,7 @@ class CalloutLocationViewModel(
                     session = opened
                     val result = opened.elevation(request.coordinate.latitude, request.coordinate.longitude)
                     currentCoroutineContext().ensureActive()
-                    if (lookup.value == request) mutableState.update {
+                    if (lookup.value === request) mutableState.update {
                         it.copy(elevationMeters = (result as? PackageElevation.Value)?.meters?.takeIf(Double::isFinite))
                     }
                 } catch (cancelled: CancellationException) { throw cancelled }
@@ -129,7 +127,10 @@ class CalloutLocationViewModel(
 
     fun select(id: PackageId?, coordinate: GeographicCoordinate?, hasElevation: Boolean) {
         val next = if (id != null && coordinate != null) Lookup(id, coordinate, hasElevation) else null
-        if (lookup.value == next) return
+        val current = lookup.value
+        if (current == null && next == null) return
+        if (current != null && current.id == id && current.coordinate == coordinate &&
+            current.hasElevation == hasElevation) return
         coordinateVersion++
         mutableState.update { it.copy(packageId = id, coordinate = coordinate, elevationMeters = null,
             displayCoordinate = null, coordinateError = null) }

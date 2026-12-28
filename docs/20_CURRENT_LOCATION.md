@@ -53,6 +53,8 @@ On 2026-10-11 the owner reported that the Android position appeared realistic af
 
 ## Tracking screen foreground location
 
+The offline viewer reports a centering rejection only for the outstanding center request and matching camera session. Following, fitting and north reset supersede that request.
+
 The dedicated tracking viewer retains its foreground map subscription during a recording pause, while the recorder stops all telemetry acquisition. Map fixes never enter recording through presentation. Fresh non-conflicted fixes drive the navigator arrow and camera free area; stopped direction retains the last valid arrow orientation while course text becomes unknown. Unavailable location shows a neutral marker/status and stops following. Pan/pinch enters inspection; explicit recenter restores following, while taps/zoom buttons do not permanently disable it. GPS recovery retains recorder segment breaks.
 
 [Document 22, section 8.10](22_TRACK_MODE_AND_TELEMETRY.md#810-map-preparation-and-tracking-ui) owns arrow/course thresholds and camera behavior. Detailed feature evidence is maintained only in [document 22, section 9](22_TRACK_MODE_AND_TELEMETRY.md#9-current-state-and-evidence).
