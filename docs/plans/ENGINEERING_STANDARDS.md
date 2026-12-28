@@ -73,4 +73,6 @@ Local regression through `21c49c49` passed 848 host and 874 iOS simulator tests 
 
 Local regression passed 857 host and 883 iOS simulator tests without skips and all five application instrumentation tests on Android API 36.1. In a manual emulator check, switching to ArcGIS, selecting an area, adding OSM and dismissing settings preserved the selection rectangle. No download was submitted.
 
-Next review cancellation in package transfer and verification separately. Prioritize duplicated state, overlapping writes and UI decisions. Keep existing tests and characterize each transition before moving it.
+### Package cancellation
+
+The [transfer](../19_PACKAGE_TRANSFER.md) and [verification](../13_LIBRARY_AND_OFFLINE_VIEWER.md) tests reproduced duplicate document disposal, a stuck busy state and late verification updates. Sequential Opus High and Neon High reviews led to additional checks for partial export cleanup and cancellation during import. All 17 library host tests and 15 library iOS simulator tests passed, including five new scenarios on both targets.
